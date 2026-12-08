@@ -747,13 +747,12 @@ describe("red-team regressions", () => {
     "#9 SIGTERM to the CLI gives the claims back and exits 143",
     async () => {
       startProgress(tmp, plan(READ_ONLY));
-      const tsx = path.join(root, "node_modules", "tsx", "dist", "cli.mjs");
       const worker = `${JSON.stringify(process.execPath)} -e "process.stdin.resume(); setTimeout(() => {}, 20000)"`;
       const child = spawn(
         process.execPath,
         [
-          tsx,
-          path.join(root, "src", "cli.ts"),
+          // The compiled CLI, not a tsx wrapper: the wrapper relays signals its own way and can exit before the CLI does.
+          path.join(root, "dist", "cli.js"),
           "team",
           "run",
           "--command",
