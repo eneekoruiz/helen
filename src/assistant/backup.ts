@@ -253,7 +253,8 @@ export function createAssistantBackup(
   return withHomeLock(home, () => {
     safePath(path.join(home, "config.json"));
     safePath(path.join(home, "memory"));
-    const config = readConfig(home);
+    // readConfig returns a shared cached object: strip a copy, never the original.
+    const config = structuredClone(readConfig(home));
     delete config.capture;
     delete config.gmail;
     delete config.gmailAuth;

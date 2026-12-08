@@ -182,3 +182,22 @@ it("keeps this installation's channels and links when a backup is restored over 
   expect(restored.owner).toBe("Restored owner");
   expect(JSON.stringify(restored.channels)).not.toContain("666");
 });
+
+it("making a backup never strips the live, cached configuration", () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "helen-life-backup-cache-"));
+  const home = path.join(root, "source");
+  writeConfig(
+    {
+      owner: "Test",
+      locale: "es-ES",
+      provider: { type: "command", command: ["cli"] },
+      channels: { webhook: { url: "https://example.com/hook" } },
+    },
+    home,
+  );
+  expect(readConfig(home).provider?.type).toBe("command");
+  createAssistantBackup(home, path.join(root, "backup.json"), new Date());
+  const live = readConfig(home);
+  expect(live.provider?.type).toBe("command");
+  expect(live.channels.webhook?.url).toBe("https://example.com/hook");
+});
