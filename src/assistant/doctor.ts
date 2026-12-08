@@ -5,6 +5,7 @@ import { deliveryStatus } from "./scheduler.js";
 import { isValidTimeZone } from "./time.js";
 import { readGmailConnection } from "./gmailAuth.js";
 import { listGmailDrafts } from "./gmail.js";
+import { recordatoriosStatus } from "./recordatorios.js";
 
 export interface AssistantDiagnostic {
   name: string;
@@ -56,6 +57,22 @@ export async function diagnoseAssistant(
   }
   const env = options.env ?? process.env;
   try {
+    const status = recordatoriosStatus(home, config.recordatorios);
+    add(
+      "recordatorios",
+      status.connected ? "ok" : "warning",
+      status.connected
+        ? "Authorization saved; live Neon synchronization and phone delivery are not verified"
+        : "Connect Recordatorios from the private chat settings; database and VAPID configuration stay in the PWA",
+    );
+  } catch {
+    add(
+      "recordatorios",
+      "error",
+      "Recordatorios state is invalid; local tasks are preserved and synchronization requires review",
+    );
+  }
+  try {
     const connection = readGmailConnection(home);
     add(
       "gmail",
@@ -78,6 +95,35 @@ export async function diagnoseAssistant(
       "gmail",
       "error",
       "Google authorization or delivery state is invalid; reconnect or reconcile before sending",
+    );
+  }
+  try {
+    const connection = readGmailConnection(home, "calendar");
+    const calendar = config.googleCalendar;
+    const ready =
+      calendar &&
+      connection &&
+      calendar.account.toLowerCase() === connection.account.toLowerCase() &&
+      connection.scopes.length === 1 &&
+      connection.scopes[0] ===
+        "https://www.googleapis.com/auth/calendar.readonly" &&
+      calendar.permissions.includes("calendar:read") &&
+      calendar.allowedChannels.some((channel) =>
+        config.privacy.showSensitiveOn.includes(channel),
+      ) &&
+      (connection.refreshable || connection.expiresAt > Date.now());
+    add(
+      "google-calendar",
+      ready ? "ok" : "warning",
+      ready
+        ? "Separate readonly Calendar grant saved; live queries and account/device access are not tested"
+        : "Use assistant google-calendar connect for a separate readonly grant and enable a private calendar:read channel",
+    );
+  } catch {
+    add(
+      "google-calendar",
+      "error",
+      "Calendar credential state is invalid; reconnect Calendar without changing Gmail authorization",
     );
   }
   add(

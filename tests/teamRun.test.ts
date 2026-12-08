@@ -11,7 +11,11 @@ import {
   runChecks,
   startProgress,
 } from "../src/core/progress.js";
-import { presetCommand, runTeam, splitCommand } from "../src/core/teamRun.js";
+import {
+  presetCommand,
+  runTeam as executeTeam,
+  splitCommand,
+} from "../src/core/teamRun.js";
 
 function plan(steps: PlaybookStep[]): ApplyPlan {
   return {
@@ -67,20 +71,67 @@ describe("command parsing", () => {
     expect(
       presetCommand("claude", { readOnly: false } as typeof item),
     ).toContain("acceptEdits");
+    expect(presetCommand("codex", item)).toEqual([
+      "codex",
+      "exec",
+      "--sandbox",
+      "read-only",
+    ]);
+    expect(presetCommand("codex", { readOnly: false } as typeof item)).toEqual([
+      "codex",
+      "exec",
+      "--sandbox",
+      "workspace-write",
+    ]);
+    expect(presetCommand("agy", item)).toEqual(["agy", "run", "--read-only"]);
+    expect(presetCommand("agy", { readOnly: false } as typeof item)).toEqual([
+      "agy",
+      "run",
+    ]);
+    expect(presetCommand("orca", item)).toEqual([
+      "orca",
+      "dispatch",
+      "--agent",
+      "claude",
+    ]);
+    expect(presetCommand("orca", { readOnly: false } as typeof item)).toEqual([
+      "orca",
+      "dispatch",
+      "--agent",
+      "codex",
+    ]);
     expect(() => presetCommand("nope", item)).toThrow(/Unknown agent preset/);
   });
 });
 
 describe("helen team run", () => {
   let tmp: string;
+  let controller: AbortController;
+  const running = new Set<ReturnType<typeof executeTeam>>();
+  const runTeam = (options: Parameters<typeof executeTeam>[0]) => {
+    const run = executeTeam({ ...options, signal: controller.signal });
+    running.add(run);
+    void run.finally(() => running.delete(run)).catch(() => undefined);
+    return run;
+  };
   beforeEach(() => {
+    controller = new AbortController();
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "helen-run-"));
     fs.writeFileSync(
       path.join(tmp, "package.json"),
       JSON.stringify({ name: "demo", scripts: { test: "echo test" } }),
     );
   });
-  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterEach(async () => {
+    controller.abort();
+    await Promise.allSettled([...running]);
+    fs.rmSync(tmp, {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+      retryDelay: 100,
+    });
+  });
 
   const steps: PlaybookStep[] = [
     {

@@ -223,6 +223,10 @@ export function recordatoriosStatus(
 }
 export function disconnectRecordatoriosAuthorization(home: string): void {
   withHomeLock(home, () => {
+    writePrivate(
+      path.join(home, "recordatorios-auth-generation.json"),
+      JSON.stringify({ id: crypto.randomUUID() }),
+    );
     try {
       fs.unlinkSync(authPath(home));
     } catch (error) {
@@ -266,9 +270,52 @@ export async function recordatoriosRequest(
     throw new Error(
       "Conecta Recordatorios desde los ajustes privados de HELEN.",
     );
-  const url = new URL(pathname, `${originOf(parsed)}/`);
-  if (url.origin !== originOf(parsed))
-    throw new Error("Invalid Recordatorios endpoint");
+  const { result, refreshed } = await recordatoriosRawRequest(
+    parsed.url,
+    token,
+    pathname,
+    body,
+    options,
+  );
+  if (typeof result.accountId === "string")
+    assertRecordatoriosAccount(home, parsed, result.accountId);
+  if (
+    refreshed &&
+    saved &&
+    typeof result.accountId === "string" &&
+    saved.accountId === result.accountId &&
+    saved.url === originOf(parsed) &&
+    !(options.env ?? process.env)[parsed.tokenEnv] &&
+    TokenSchema.safeParse(refreshed).success
+  )
+    withHomeLock(home, () => {
+      const current = readAuth(home);
+      if (
+        current?.url === saved.url &&
+        current.token === saved.token &&
+        current.accountId === saved.accountId
+      )
+        writePrivate(
+          authPath(home),
+          JSON.stringify({ ...current, token: refreshed }),
+        );
+    });
+  return result;
+}
+
+/** Bounded same-origin transport, without account state or JWT persistence. */
+export async function recordatoriosRawRequest(
+  origin: string,
+  token: string,
+  pathname: string,
+  body: unknown,
+  options: RecordatoriosOptions = {},
+): Promise<{ result: Record<string, unknown>; refreshed: string | null }> {
+  const base = new URL(RecordatoriosConfigSchema.shape.url.parse(origin))
+    .origin;
+  TokenSchema.parse(token);
+  const url = new URL(pathname, `${base}/`);
+  if (url.origin !== base) throw new Error("Invalid Recordatorios endpoint");
   const requestSignal = options.signal
     ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
     : AbortSignal.timeout(15000);
@@ -317,31 +364,7 @@ export async function recordatoriosRequest(
         new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
       ),
     );
-  if (typeof result.accountId === "string")
-    assertRecordatoriosAccount(home, parsed, result.accountId);
-  const refreshed = response.headers.get("X-Refreshed-Token");
-  if (
-    refreshed &&
-    saved &&
-    typeof result.accountId === "string" &&
-    saved.accountId === result.accountId &&
-    saved.url === originOf(parsed) &&
-    !(options.env ?? process.env)[parsed.tokenEnv] &&
-    TokenSchema.safeParse(refreshed).success
-  )
-    withHomeLock(home, () => {
-      const current = readAuth(home);
-      if (
-        current?.url === saved.url &&
-        current.token === saved.token &&
-        current.accountId === saved.accountId
-      )
-        writePrivate(
-          authPath(home),
-          JSON.stringify({ ...current, token: refreshed }),
-        );
-    });
-  return result;
+  return { result, refreshed: response.headers.get("X-Refreshed-Token") };
 }
 const fields = ["text", "list", "status", "priority", "due"] as const;
 const modeFields = (mode: z.infer<typeof ModeSchema>) => ModeSchema.parse(mode);
@@ -504,7 +527,7 @@ function applyRemote(
       if (index >= 0) tasks.splice(index, 1);
     } else if (
       !current &&
-      entry?.snapshot &&
+      (entry?.snapshot || (!rejected && sent?.get(row.id))) &&
       !(rejected && sent?.has(row.id) && sent.get(row.id) === undefined)
     ) {
       // A local deletion is still pending; do not resurrect it during a remote edit.
@@ -548,7 +571,7 @@ function applyRemote(
         done:
           status === "open"
             ? undefined
-            : current?.status === "done"
+            : current?.status === "done" && changes.status === "done"
               ? current.done
               : remote.done,
         created: current?.created ?? remote.created,
@@ -871,16 +894,39 @@ export function saveRecordatoriosAuthorization(
   config: RecordatoriosConfig,
   token: string,
   accountId?: string,
+  generation?: string,
 ): void {
   const cfg = RecordatoriosConfigSchema.parse(config);
   if (!accountId)
     throw new Error("Verify the Recordatorios account before connecting");
   const auth = AuthSchema.parse({ url: originOf(cfg), token, accountId });
   withHomeLock(home, () => {
+    if (
+      generation &&
+      z
+        .object({ id: z.string().uuid() })
+        .parse(
+          readPrivateJson(
+            path.join(home, "recordatorios-auth-generation.json"),
+            1024,
+          ),
+        ).id !== generation
+    )
+      throw new Error("Recordatorios connection was cancelled");
     assertRecordatoriosAccount(home, cfg, accountId);
     const state = loadState(home, cfg);
     state.accountId = accountId;
     saveState(home, state);
     writePrivate(authPath(home), JSON.stringify(auth));
+  });
+}
+export function beginRecordatoriosAuthorization(home: string): string {
+  return withHomeLock(home, () => {
+    const id = crypto.randomUUID();
+    writePrivate(
+      path.join(home, "recordatorios-auth-generation.json"),
+      JSON.stringify({ id }),
+    );
+    return id;
   });
 }
