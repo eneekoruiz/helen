@@ -18,6 +18,8 @@ const PendingSchema = z.object({
     "capture",
     "workflow",
     "gmail",
+    "finance",
+    "observer",
     "orca.cancel",
     "orca.queue",
   ]),
