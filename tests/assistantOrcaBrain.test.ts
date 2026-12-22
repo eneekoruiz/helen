@@ -53,7 +53,7 @@ beforeEach(() => {
       owner: "Eneko",
       timezone: "Europe/Madrid",
       locale: "es-ES",
-      automation: { ecosystemDir: eco, projectPath: "C:\\proyecto" },
+      automation: { ecosystemDir: eco, projectPath: eco },
     },
     home,
   );
@@ -137,7 +137,7 @@ it("queues in the project the owner names, taken out of the time", async () => {
       locale: "es-ES",
       automation: {
         ecosystemDir: eco,
-        projects: { tfg: "C:\\trabajos\\tfg" },
+        projects: { tfg: eco },
       },
     },
     home,
@@ -147,9 +147,7 @@ it("queues in the project the owner names, taken out of the time", async () => {
   );
   expect(question.text).toContain("(tfg)");
   await ask("sí");
-  expect(execCalls[0]).toEqual(
-    expect.arrayContaining(["-ProjectPath", "C:\\trabajos\\tfg"]),
-  );
+  expect(execCalls[0]).toEqual(expect.arrayContaining(["-ProjectPath", eco]));
 });
 
 it("tells about AI conversations only to the verified owner", async () => {

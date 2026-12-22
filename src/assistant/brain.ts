@@ -2074,8 +2074,8 @@ function automationQueue(
     "pending",
     say(
       ctx.lang,
-      `¿Programo en ${AGENT_NAME[request.agent]} (${projectName(projectPath)}) para ${at}: «${request.goal.trim()}»? (sí/no)`,
-      `Queue on ${AGENT_NAME[request.agent]} (${projectName(projectPath)}) for ${at}: "${request.goal.trim()}"? (yes/no)`,
+      `¿Programo en ${AGENT_NAME[request.agent]} (${named?.name ?? projectName(projectPath)}) para ${at}: «${request.goal.trim()}»? (sí/no)`,
+      `Queue on ${AGENT_NAME[request.agent]} (${named?.name ?? projectName(projectPath)}) for ${at}: "${request.goal.trim()}"? (yes/no)`,
     ),
   );
 }

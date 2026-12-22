@@ -123,11 +123,14 @@ function repairRun(run: string): string {
   }
 }
 
-/** "AuditorÃƒÂ­a" -> "Auditoría": UTF-8 that some tool read as Windows-1252, once or several times. Display only. */
+/** Undoes UTF-8 that some tool read as Windows-1252, once or several times over. Display only. */
 export function repairText(text: string): string {
   let current = text;
   for (let level = 0; level < 5; level += 1) {
-    const next = current.replace(/[ÂÃâð][^\x00-\x7f]+/g, repairRun);
+    const next = current.replace(
+      /[\u00c2\u00c3\u00e2\u00f0]\P{ASCII}+/gu,
+      repairRun,
+    );
     if (next === current) break;
     current = next;
   }

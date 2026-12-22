@@ -44,7 +44,7 @@ export const isSecretFile = (name: string): boolean => SECRET.test(fold(name));
 function holdsSecret(file: string, size: number): boolean {
   if (
     size > 1024 * 1024 ||
-    !/\.(?:txt|md|json|ya?ml|csv|ini|cfg|conf|toml|xml|log|ps1|sh|bat|py|js|ts)$/i.test(
+    !/\.(?:txt|md|json|yaml|yml|csv|ini|cfg|conf|toml|xml|log|ps1|sh|bat|py|js|ts)$/i.test(
       file,
     )
   )

@@ -258,7 +258,7 @@ it("queues with the goal as one argument and the provider-cli backend", async ()
       agent: "claude",
       due: new Date(NOW.getTime() + 90 * 60_000),
       goal,
-      projectPath: "C:\\p",
+      projectPath: dir,
     },
     NOW,
     exec,

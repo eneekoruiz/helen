@@ -17,6 +17,7 @@ export interface RepoState {
   project?: string;
 }
 
+const OPEN = "state=open";
 const EVERY_MS = 15 * 60_000;
 const FULL_NAME = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
 
@@ -81,7 +82,7 @@ export async function fetchRepos(
 ): Promise<RepoState[] | undefined> {
   const list = await api(
     exec,
-    "user/repos?affiliation=owner&sort=pushed&per_page=50",
+    `user/repos?${new URLSearchParams({ affiliation: "owner", sort: "pushed", per_page: "50" })}`,
   );
   // Not signed in, or gh is not installed: say nothing rather than "no repositories".
   if (!Array.isArray(list)) return undefined;
@@ -102,10 +103,10 @@ export async function fetchRepos(
     const [runs, pulls, alerts] = await Promise.all([
       api(
         exec,
-        `${base}/actions/runs?branch=${encodeURIComponent(repo.default_branch)}&per_page=30`,
+        `${base}/actions/runs?${new URLSearchParams({ branch: repo.default_branch, per_page: "30" })}`,
       ),
-      api(exec, `${base}/pulls?state=open&per_page=50`),
-      api(exec, `${base}/dependabot/alerts?state=open&per_page=100`),
+      api(exec, `${base}/pulls?${OPEN}&per_page=50`),
+      api(exec, `${base}/dependabot/alerts?${OPEN}&per_page=100`),
     ]);
     const project = local.get(String(repo.full_name).toLowerCase());
     states.push({
