@@ -486,12 +486,23 @@ export type ActionRequest =
 // ---------------------------------------------------------------- real-time voice
 
 /** POST /api/live: what the browser needs to talk to the model directly, without ever seeing the key. */
+export interface LiveTicketRequest {
+  timeZone: string;
+  demo?: unknown;
+  /** To go on with a conversation that was cut: the last handle the model gave. */
+  resume?: string;
+  /** The ticket that this one replaces, so its unused minutes are given back. */
+  replaces?: string;
+}
+
 export interface LiveTicket {
   /** Full WebSocket URL with the single-use token in it. */
   url: string;
   /** First message to send. */
   setup: unknown;
   expiresAt: string;
+  id?: string;
+  demo?: unknown;
 }
 
 /** POST /api/live/tool: runs one tool the model asked for, with the same rules as the chat. */
@@ -500,6 +511,10 @@ export interface LiveToolRequest {
   args: unknown;
   timeZone: string;
   demo?: unknown;
+  /** The last thing he said, as transcribed. A spoken yes is only taken from here. */
+  said?: string;
+  /** He tapped one of the buttons of a question. */
+  confirm?: { id: string; ok: boolean };
 }
 
 export interface LiveToolReply {
@@ -508,4 +523,12 @@ export interface LiveToolReply {
   ask?: Proposal;
   demo?: unknown;
 }
-// POST /api/live/turns {turns: Turn[]} keeps what was said in the shared conversation.
+
+/** POST /api/live/turns: keeps what was said in the shared conversation and, with `done`, closes the ticket. */
+export interface LiveTurnsRequest {
+  turns: Array<{ role: 'user' | 'helen'; text: string }>;
+  timeZone: string;
+  demo?: unknown;
+  ticket?: string;
+  done?: boolean;
+}
