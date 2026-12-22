@@ -11,7 +11,7 @@ export const sayDate = (at: Date, ctx: ToolContext): string =>
   `el ${longDay(dayOf(at, ctx.timeZone), dayOf(ctx.now, ctx.timeZone))} a las ${clock(at, ctx.timeZone)}`;
 
 export const tell = (ctx: ToolContext, errand: Gestion, title: string, text: string, buttons?: Notice['buttons']): Promise<boolean> =>
-  ctx.notify({ id: `errand-${errand.id}-${errand.sent}-${errand.received}-${errand.calls?.length ?? 0}`, title, text, ...(buttons ? { buttons } : {}), sensitive: true });
+  ctx.notify({ id: `errand-${errand.id}-${errand.status}-${errand.sent}-${errand.received}-${errand.calls?.length ?? 0}`, title, text, ...(buttons ? { buttons } : {}), sensitive: true });
 
 /** The appointment is agreed: it goes to his calendar, he is told and the errand is over. */
 export async function settle(ctx: ToolContext, id: string, at: Date): Promise<Gestion | null> {

@@ -1,7 +1,8 @@
 /**
  * Errands: appointments, messages, groceries and websites Helen sorts out with someone else.
  * `handleErrandReply`, `handleErrandResult` and `watchedNumbers` are the hooks of `/api/pc`; `tickErrands` of the
- * heartbeat; `advanceDemo` of a demo turn; `offerFor` of the reminders; `callsEnabled` of `features.calls`.
+ * heartbeat; `advanceDemo` of a demo turn; `offerFor` of the reminders; `callsEnabled` of `features.calls`;
+ * `cancelErrand` of the cancel button.
  */
 import type { HelenTool, ToolContext } from '../tool.ts';
 import { appointmentTools } from './appointments.ts';
@@ -14,6 +15,7 @@ import { webTools } from './web.ts';
 export { handleErrandReply } from './appointments.ts';
 export { callsEnabled } from './calls.ts';
 export { offerFor, type Offer } from './cycles.ts';
+export { cancelErrand } from './store.ts';
 export { advanceDemo } from './demo.ts';
 export { handleErrandResult } from './web.ts';
 

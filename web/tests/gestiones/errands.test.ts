@@ -248,3 +248,12 @@ test('a doc without errands is fine', async () => {
   assert.match((await run('responder_gestion', { accion: 'ya_esta' })).error, /No hay ninguna/);
   assert.equal(errand(world), undefined);
 });
+
+test('words about something else never cancel the only errand there is', async () => {
+  const world = scene();
+  await asked(world);
+  assert.match((await run('responder_gestion', { accion: 'cancelar', gestion: 'el dentista' })).error, /Pregúntale cuál/);
+  assert.equal(errand(world).status, 'waiting');
+  await run('responder_gestion', { accion: 'cancelar', gestion: 'lo del peluquero' });
+  assert.equal(errand(world).status, 'cancelled');
+});

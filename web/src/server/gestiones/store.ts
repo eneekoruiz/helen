@@ -1,8 +1,9 @@
 /** Errands in the hidden document `errands` and the few moves each one can make. */
 import type { Card, Errand, Slot } from '../../lib/contract.ts';
 import { newId } from '../crypto.ts';
+import { NO_PC } from '../docs.ts';
 import { DAY } from '../time.ts';
-import { ToolError, type Docs } from '../tool.ts';
+import { ToolError, type Docs, type ToolContext } from '../tool.ts';
 
 /** More than this and it is his turn. */
 export const MAX_MESSAGES = 6;
@@ -91,6 +92,13 @@ export async function expireErrands(docs: Docs, now: Date): Promise<Gestion[]> {
 /** What goes on screen: without the machinery. */
 export function errandCard({ reason: _r, duration: _d, sent: _s, received: _v, seen: _n, jobs: _j, calls: _c, talk: _t, items: _i, ...errand }: Gestion): Card {
   return { kind: 'errand', errand };
+}
+
+/** Drops an errand and takes back what no computer has picked up yet. */
+export async function cancelErrand(ctx: ToolContext, id: string): Promise<Gestion | null> {
+  const errand = await changeErrand(ctx.docs, id, ctx.now, () => ({ status: 'cancelled', detail: 'Lo has cancelado tú.' }));
+  if (errand?.jobs.length) await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => !errand.jobs.includes(job.id)) }));
+  return errand;
 }
 
 export const futureSlots = (slots: Slot[], now: Date, duration: number): Slot[] =>
