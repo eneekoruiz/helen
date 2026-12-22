@@ -247,8 +247,26 @@ export interface RecordatoriosOptions {
   fetcher?: typeof fetch;
   env?: NodeJS.ProcessEnv;
   signal?: AbortSignal;
+  timeoutMs?: number;
   now?: Date;
   timezone?: string;
+}
+/** The owner's session, which is also how this computer identifies itself to his cloud. */
+export function recordatoriosToken(
+  home: string,
+  config: RecordatoriosConfig,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const parsed = RecordatoriosConfigSchema.parse(config);
+  const saved = readAuth(home);
+  if (saved && saved.url !== originOf(parsed))
+    throw new Error("Recordatorios authorization belongs to another origin");
+  const token = env[parsed.tokenEnv] ?? saved?.token;
+  if (!token)
+    throw new Error(
+      "Conecta Recordatorios desde los ajustes privados de HELEN.",
+    );
+  return TokenSchema.parse(token);
 }
 export async function recordatoriosRequest(
   home: string,
@@ -260,16 +278,7 @@ export async function recordatoriosRequest(
   const parsed = RecordatoriosConfigSchema.parse(config);
   loadState(home, parsed);
   const saved = readAuth(home);
-  if (saved && saved.url !== originOf(parsed))
-    throw new Error("Recordatorios authorization belongs to another origin");
-  const rawToken =
-    (options.env ?? process.env)[parsed.tokenEnv] ??
-    (saved?.url === originOf(parsed) ? saved.token : undefined);
-  const token = rawToken ? TokenSchema.parse(rawToken) : undefined;
-  if (!token)
-    throw new Error(
-      "Conecta Recordatorios desde los ajustes privados de HELEN.",
-    );
+  const token = recordatoriosToken(home, parsed, options.env);
   const { result, refreshed } = await recordatoriosRawRequest(
     parsed.url,
     token,
@@ -316,9 +325,10 @@ export async function recordatoriosRawRequest(
   TokenSchema.parse(token);
   const url = new URL(pathname, `${base}/`);
   if (url.origin !== base) throw new Error("Invalid Recordatorios endpoint");
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 15000);
   const requestSignal = options.signal
-    ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
-    : AbortSignal.timeout(15000);
+    ? AbortSignal.any([options.signal, timeout])
+    : timeout;
   const response = await (options.fetcher ?? fetch)(url, {
     method: body === undefined ? "GET" : "POST",
     headers: {

@@ -36,6 +36,7 @@
     "scripts/import-specialty-outcomes.mjs",
     "scripts/orca-handoff.mjs",
     "scripts/finance-workbook.py",
+    "scripts/oye-helen.ps1",
     "!docs/ECC-LOCAL-SKILLS-*.json",
     "!docs/AUDIT-*.md",
     "!docs/CIERRE-*.md",

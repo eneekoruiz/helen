@@ -88,6 +88,23 @@ import {
 } from "./tasks.js";
 import { runDailyKickoff, runDailyShutdown } from "./dailyRitual.js";
 import { summarizeCodexWork, getLastAgentTurn } from "./codexBridge.js";
+import { describeSessions, readAgentActivity } from "./agentSessions.js";
+import { prepareAntigravity } from "./pcAgy.js";
+import {
+  automationSettings,
+  cancelOrcaTask,
+  listProjects,
+  mentionedProject,
+  projectName,
+  queueOrcaTask,
+  quotaDue,
+  readOrcaState,
+  resolveTaskId,
+  shortId,
+  summarizeOrcaWork,
+  validateQueueRequest,
+  type AutomationSettings,
+} from "./orcaBridge.js";
 import { formatCapabilities } from "./capabilities.js";
 import { getAppMode } from "./appMode.js";
 import {
@@ -1851,6 +1868,336 @@ async function askModel(ctx: Context, message: string): Promise<BrainReply> {
 // Entry point
 // ---------------------------------------------------------------------------------------------
 
+const AGENT_NAME: Record<string, string> = {
+  claude: "Claude",
+  codex: "Codex",
+  agy: "Antigravity",
+};
+const ORCA_REASON_ES: Record<string, string> = {
+  not_found: "No encuentro esa tarea.",
+  not_cancellable:
+    "Esa tarea ya está en curso o terminada; no se puede cancelar.",
+  engine: "No encuentro orca-queue.ps1 en automation.ecosystemDir.",
+  engine_old:
+    "El ai-ecosystem de este PC es antiguo y no cancela esa tarea; actualízalo con git pull.",
+  goal_length: "El objetivo debe tener entre 3 y 2000 caracteres.",
+  goal_chars:
+    "El objetivo no puede empezar por «-», «/» o «@» ni llevar saltos de línea.",
+  goal_secret: "El objetivo lleva una contraseña o una clave; quítala.",
+  past: "Esa hora ya pasó o es dentro de menos de un minuto.",
+  too_far: "Solo programo con 7 días de antelación como mucho.",
+  project:
+    "No sé en qué proyecto. Nómbralo, o configura automation.projectPath (ruta absoluta).",
+  project_missing: "La carpeta de ese proyecto no existe en este PC.",
+  timeout: "El motor tardó demasiado; mira la cola antes de repetir.",
+  conversation: "El identificador de conversación no es válido.",
+  failed: "El motor no pudo hacerlo. Revisa la cola en el PC.",
+};
+
+const automation = (ctx: Context): AutomationSettings | undefined =>
+  automationSettings(ctx.config, ctx.channel);
+function automationOff(ctx: Context, intent: BrainReply["intent"]): BrainReply {
+  return reply(
+    ctx,
+    intent,
+    say(
+      ctx.lang,
+      "Aún no sé dónde está ai-ecosystem. Configura automation.ecosystemDir.",
+      "I do not know where ai-ecosystem is yet. Set automation.ecosystemDir.",
+    ),
+  );
+}
+const orcaReason = (ctx: Context, reason: string): string =>
+  ctx.lang === "es"
+    ? (ORCA_REASON_ES[reason] ?? ORCA_REASON_ES.failed)
+    : `Could not do it (${reason}).`;
+
+function automationStatus(ctx: Context, provider?: string): BrainReply {
+  const dir = automation(ctx)?.dir;
+  if (!dir) return automationOff(ctx, "automation.status");
+  const owner = ctx.ownerVerified && !ctx.speaker;
+  const result = summarizeOrcaWork({
+    dir,
+    lang: ctx.lang,
+    now: ctx.now,
+    timezone: ctx.config.timezone,
+    locale: localeFor(ctx),
+    owner,
+    showGoals: owner && ctx.showSensitive,
+    provider,
+  });
+  if (owner) ctx.privateAccess = true;
+  return reply(ctx, "automation.status", result.text, {
+    speech: result.speech,
+  });
+}
+
+function automationCancel(ctx: Context, input: string): BrainReply {
+  const settings = automation(ctx);
+  const dir = settings?.dir;
+  if (!dir) return automationOff(ctx, "automation.cancel");
+  if (!ctx.ownerVerified || ctx.speaker || !settings.canQueue)
+    return reply(
+      ctx,
+      "automation.cancel",
+      say(
+        ctx.lang,
+        "Solo cancelo tareas desde el canal verificado del propietario.",
+        "I only cancel tasks from the owner's verified channel.",
+      ),
+    );
+  const found = resolveTaskId(dir, input);
+  if ("error" in found)
+    return reply(
+      ctx,
+      "automation.cancel",
+      found.error === "ambiguous"
+        ? say(
+            ctx.lang,
+            "Ese inicio de id coincide con varias tareas; escribe más caracteres.",
+            "That id prefix matches several tasks; type more characters.",
+          )
+        : orcaReason(
+            ctx,
+            found.error === "not_cancellable" ? found.error : "not_found",
+          ),
+    );
+  const task = readOrcaState(dir).tasks.find((t) => t.id === found.id);
+  ctx.conversation.pending = pendingFor(
+    "orca.cancel",
+    { id: found.id },
+    ctx.now,
+  );
+  ctx.privateAccess = true;
+  return reply(
+    ctx,
+    "pending",
+    say(
+      ctx.lang,
+      `¿Cancelo la tarea de ${AGENT_NAME[task?.agent ?? ""] ?? "IA"} [${shortId(found.id)}]? (sí/no)`,
+      `Cancel the ${AGENT_NAME[task?.agent ?? ""] ?? "AI"} task [${shortId(found.id)}]? (yes/no)`,
+    ),
+  );
+}
+
+async function antigravityNote(
+  ctx: Context,
+  intent: Extract<Intent, { name: "automation.queue" }>,
+  settings: AutomationSettings,
+): Promise<BrainReply> {
+  const project = mentionedProject(
+    listProjects(settings),
+    `${intent.when} ${intent.goal}`,
+  );
+  return reply(
+    ctx,
+    "automation.queue",
+    await prepareAntigravity(ctx.home, intent.goal, project?.path, ctx.now),
+  );
+}
+
+function automationQueue(
+  ctx: Context,
+  intent: Extract<Intent, { name: "automation.queue" }>,
+): BrainReply | Promise<BrainReply> {
+  const settings = automation(ctx);
+  if (!settings) return automationOff(ctx, "automation.queue");
+  if (!ctx.ownerVerified || ctx.speaker || !settings.canQueue)
+    return reply(
+      ctx,
+      "automation.queue",
+      say(
+        ctx.lang,
+        "Solo programo tareas desde el canal verificado del propietario.",
+        "I only queue tasks from the owner's verified channel.",
+      ),
+    );
+  if (intent.agent === "antigravity")
+    return antigravityNote(ctx, intent, settings);
+  const agent = intent.agent;
+  // "en tfg mañana a las 9" or "mañana a las 9 en el repo helen": the project is not part of the time.
+  const projects = listProjects(settings);
+  const named = mentionedProject(projects, intent.when);
+  let when = intent.when;
+  if (named)
+    when = when
+      .replace(
+        new RegExp(
+          `(?:\\b(?:en|para|in|on)\\s+)?(?:(?:el|la|the)\\s+)?(?:(?:proyecto|repo|repositorio|carpeta|project)\\s+)?${named.name.replace(/[^\p{L}\p{N}]+/gu, "\\W+")}`,
+          "i",
+        ),
+        " ",
+      )
+      .trim();
+  const projectPath =
+    (named ?? mentionedProject(projects, intent.goal))?.path ??
+    settings.projectPath ??
+    "";
+  let parsed: { due: Date; hadTime: boolean; hadDate: boolean } | null;
+  if (/cuota|quota/i.test(when)) {
+    const soon = new Date(ctx.now.getTime() + 2 * 60_000);
+    const due = quotaDue(
+      readOrcaState(settings.dir),
+      readAgentActivity({ now: ctx.now }).quotas,
+      agent,
+      ctx.now,
+    );
+    parsed = { due: due ?? soon, hadTime: true, hadDate: true };
+  } else
+    parsed = parseWhen(when, {
+      now: ctx.now,
+      timezone: ctx.config.timezone,
+      defaultTime: ctx.config.defaultTime,
+      locale: localeFor(ctx),
+    });
+  if (!parsed || (!parsed.hadTime && !parsed.hadDate))
+    return reply(
+      ctx,
+      "automation.queue",
+      say(
+        ctx.lang,
+        "No entendí la hora. Ejemplo: «programa en codex mañana a las 9: continúa con el plan».",
+        'I did not understand the time. Example: "queue codex tomorrow at 9: continue the plan".',
+      ),
+    );
+  const request = {
+    agent,
+    due: parsed.due,
+    goal: intent.goal,
+    projectPath,
+  };
+  const invalid = validateQueueRequest(request, ctx.now);
+  if (invalid) return reply(ctx, "automation.queue", orcaReason(ctx, invalid));
+  ctx.conversation.pending = pendingFor(
+    "orca.queue",
+    {
+      text: JSON.stringify({
+        agent: request.agent,
+        due: request.due.toISOString(),
+        goal: request.goal.trim(),
+        projectPath,
+      }),
+    },
+    ctx.now,
+  );
+  ctx.privateAccess = true;
+  const at = new Intl.DateTimeFormat(localeFor(ctx), {
+    timeZone: ctx.config.timezone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(request.due);
+  return reply(
+    ctx,
+    "pending",
+    say(
+      ctx.lang,
+      `¿Programo en ${AGENT_NAME[request.agent]} (${named?.name ?? projectName(projectPath)}) para ${at}: «${request.goal.trim()}»? (sí/no)`,
+      `Queue on ${AGENT_NAME[request.agent]} (${named?.name ?? projectName(projectPath)}) for ${at}: "${request.goal.trim()}"? (yes/no)`,
+    ),
+  );
+}
+
+/** Conversations with Claude Code, Codex and Antigravity, read from the files each one writes. */
+function agentSessions(
+  ctx: Context,
+  intent: Extract<Intent, { name: "agents.sessions" }>,
+): BrainReply {
+  if (!ctx.ownerVerified || ctx.speaker || !ctx.showSensitive)
+    return reply(
+      ctx,
+      "agents.sessions",
+      say(
+        ctx.lang,
+        "Tus conversaciones con las IAs solo las cuento en un canal privado y verificado.",
+        "I only tell you about your AI conversations on a private, verified channel.",
+      ),
+    );
+  ctx.privateAccess = true;
+  const settings = automation(ctx);
+  // What he calls a project, matched to the folder name the conversations carry.
+  const known =
+    intent.project && settings
+      ? mentionedProject(listProjects(settings), intent.project)
+      : undefined;
+  const result = describeSessions(readAgentActivity({ now: ctx.now }), {
+    now: ctx.now,
+    timezone: ctx.config.timezone,
+    locale: localeFor(ctx),
+    lang: ctx.lang,
+    agent: intent.agent,
+    project: known?.name ?? intent.project,
+  });
+  return reply(ctx, "agents.sessions", result.text, { speech: result.speech });
+}
+
+/** Orca confirmations run the engine, so they cannot live inside the synchronous pending resolver. */
+async function resolveOrcaPending(
+  ctx: Context,
+  intent: Intent,
+): Promise<BrainReply | null> {
+  const pending = ctx.conversation.pending;
+  if (!pending) return null;
+  delete ctx.conversation.pending;
+  if (intent.name === "no")
+    return reply(
+      ctx,
+      "no",
+      say(ctx.lang, "De acuerdo, lo dejo.", "OK, leaving it."),
+    );
+  if (intent.name !== "yes") return null;
+  const settings = automation(ctx);
+  if (!settings?.canQueue || !ctx.ownerVerified || ctx.speaker)
+    return automationOff(ctx, "pending");
+  const { dir } = settings;
+  if (pending.kind === "orca.cancel" && pending.id) {
+    const outcome = await cancelOrcaTask(dir, pending.id);
+    return reply(
+      ctx,
+      "pending",
+      outcome.ok
+        ? say(ctx.lang, "Tarea cancelada.", "Task cancelled.")
+        : orcaReason(ctx, outcome.reason),
+    );
+  }
+  if (pending.kind === "orca.queue" && pending.text) {
+    try {
+      const data = JSON.parse(pending.text) as {
+        agent: "claude" | "codex";
+        due: string;
+        goal: string;
+        projectPath: string;
+      };
+      const outcome = await queueOrcaTask(
+        dir,
+        {
+          agent: data.agent,
+          due: new Date(data.due),
+          goal: data.goal,
+          projectPath: data.projectPath,
+        },
+        ctx.now,
+      );
+      return reply(
+        ctx,
+        "pending",
+        outcome.ok
+          ? say(
+              ctx.lang,
+              "Programada. Te aviso con /cola cuando quieras.",
+              "Queued. Check it with /queue.",
+            )
+          : orcaReason(ctx, outcome.reason),
+      );
+    } catch {
+      return reply(ctx, "pending", orcaReason(ctx, "failed"));
+    }
+  }
+  return null;
+}
+
 async function route(
   ctx: Context,
   intent: Intent,
@@ -1913,6 +2260,14 @@ async function route(
     }
     case "task.next_free":
       return recommendFreeSlotTask(ctx);
+    case "automation.status":
+      return automationStatus(ctx, intent.provider);
+    case "automation.cancel":
+      return automationCancel(ctx, intent.id);
+    case "automation.queue":
+      return automationQueue(ctx, intent);
+    case "agents.sessions":
+      return agentSessions(ctx, intent);
     case "codex.status": {
       const result = summarizeCodexWork({
         lang: ctx.lang,
@@ -2958,11 +3313,13 @@ async function handleTurn(
     "tasks.reschedule_overdue",
     "remove",
   ].includes(understood.intent.name);
-  let result = ctx.conversation.pending
-    ? runAction(ctx.home, ctx.conversation.id, now, () =>
-        resolvePending(ctx, understood.intent, understood.cleaned),
-      )
-    : null;
+  let result: BrainReply | null = null;
+  if (ctx.conversation.pending?.kind.startsWith("orca."))
+    result = await resolveOrcaPending(ctx, understood.intent);
+  else if (ctx.conversation.pending)
+    result = runAction(ctx.home, ctx.conversation.id, now, () =>
+      resolvePending(ctx, understood.intent, understood.cleaned),
+    );
   if (
     !result &&
     ctx.model &&
