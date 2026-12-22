@@ -24,8 +24,14 @@ function first(ctx: Context, names: string[]): string | null {
   return null;
 }
 
-const text = (ctx: Context, file: string | null): string =>
-  file ? (read(ctx.dir, file) ?? "") : "";
+/** Also reads the repository-level files a subfolder leans on (README, workflows, licence). */
+export const text = (ctx: Context, file: string | null): string =>
+  file
+    ? (read(
+        ctx.repoRoot,
+        path.relative(ctx.repoRoot, path.resolve(ctx.dir, file)),
+      ) ?? "")
+    : "";
 
 function packageJson(ctx: Context): Record<string, any> | null {
   try {
@@ -226,7 +232,7 @@ export function workflows(ctx: Context): string[] {
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
-    .filter((name) => /\.ya?ml$/.test(name))
+    .filter((name) => /\.(yml|yaml)$/.test(name))
     .map((name) =>
       path.relative(ctx.dir, path.join(dir, name)).replaceAll("\\", "/"),
     );

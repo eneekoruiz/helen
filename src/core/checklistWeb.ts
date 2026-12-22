@@ -154,7 +154,7 @@ export function socialCard(ctx: Context): CheckOutcome {
     return judgeImage(image.body, image.url);
   }
   const fileImage = ctx.files.find((file) =>
-    /(^|\/)app\/opengraph-image\.(png|jpe?g|gif|tsx|jsx|ts|js)$/.test(file),
+    /(^|\/)app\/opengraph-image\.(png|jpg|jpeg|gif|tsx|jsx|ts|js)$/.test(file),
   );
   const sources = heads(ctx);
   const title = find(sources, /og:title|openGraph/);
@@ -167,7 +167,7 @@ export function socialCard(ctx: Context): CheckOutcome {
       sources.map((s) => s.file),
     );
   if (fileImage) {
-    if (/\.(png|jpe?g|gif)$/.test(fileImage))
+    if (/\.(png|jpg|jpeg|gif)$/.test(fileImage))
       return judgeImage(
         fs.readFileSync(path.join(ctx.dir, fileImage)),
         fileImage,
@@ -186,7 +186,7 @@ export function socialCard(ctx: Context): CheckOutcome {
   for (const candidate of sources) {
     reference =
       metaContent(candidate.text, "og:image") ??
-      /openGraph[\s\S]{0,600}?images\s*:[\s\S]{0,80}?["'`]([^"'`]+\.(?:png|jpe?g|gif|webp|svg))["'`]/i.exec(
+      /openGraph[\s\S]{0,600}?images\s*:[\s\S]{0,80}?["'`]([^"'`]+\.(?:png|jpg|jpeg|gif|webp|svg))["'`]/i.exec(
         candidate.text,
       )?.[1] ??
       null;
@@ -219,7 +219,7 @@ export function socialCard(ctx: Context): CheckOutcome {
 export function favicon(ctx: Context): CheckOutcome {
   const file = ctx.files.find(
     (candidate) =>
-      /(^|\/)(favicon\.(ico|png|svg)|app\/icon\.(ico|png|svg|jpe?g|tsx)|apple-touch-icon\.png)$/.test(
+      /(^|\/)(favicon\.(ico|png|svg)|app\/icon\.(ico|png|svg|jpg|jpeg|tsx)|apple-touch-icon\.png)$/.test(
         candidate,
       ) && !NOT_SHIPPED.test(candidate),
   );
@@ -487,7 +487,7 @@ export function notFound(ctx: Context): CheckOutcome {
 export function imageWeight(ctx: Context): CheckOutcome {
   const heavy = ctx.files
     .filter((file) =>
-      /(^|\/)(public|static|src|app|assets)\/.*\.(png|jpe?g|gif|webp|avif)$/i.test(
+      /(^|\/)(public|static|src|app|assets)\/.*\.(png|jpg|jpeg|gif|webp|avif)$/i.test(
         file,
       ),
     )

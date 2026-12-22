@@ -4,7 +4,6 @@ import { formatBrief, formatChecklist } from "../core/checklistReport.js";
 import { isJsonMode, printJsonAndExit } from "../core/jsonOutput.js";
 
 interface Flags {
-  json?: boolean;
   tipo?: string;
   url?: string;
   area?: string;
@@ -32,9 +31,8 @@ export function registerChecklistCommands(program: Command): void {
     .option("--prueba <texto>", "Qué miraste y qué viste (con --marcar)")
     .option("--exigir", "Sale con código 1 si falta algo obligatorio")
     .option("--encargo", "Escribe el encargo para pasárselo a una IA")
-    .option("--json", "Output machine-readable JSON envelope")
     .action(async (folder: string | undefined, flags: Flags) => {
-      const json = isJsonMode() || Boolean(flags.json);
+      const json = isJsonMode();
       const dir = folder ?? process.cwd();
       try {
         const options = {

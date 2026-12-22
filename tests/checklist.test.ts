@@ -161,6 +161,15 @@ describe("checks", () => {
     );
   });
 
+  it("reads the repository's README from a subfolder", async () => {
+    const dir = project({
+      "README.md": `# X\n\n${"What it is and who it is for. ".repeat(10)}\n\n## Usage\n`,
+      "web/index.html": "<html></html>",
+    });
+    const report = await runChecklist(path.join(dir, "web"), { exec: offline });
+    expect(report.items.find((i) => i.id === "readme")?.status).toBe("done");
+  });
+
   it("never passes a GitHub point it could not read", async () => {
     const dir = project(site("/og.png"));
     for (const id of [

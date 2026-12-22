@@ -29,6 +29,15 @@ export interface GithubFacts {
   secretAlerts?: unknown[];
 }
 
+/** `gh api` arguments for a GET with query parameters. */
+const get = (route: string, ...query: string[]): string[] => [
+  "api",
+  "--method",
+  "GET",
+  route,
+  ...query.flatMap((pair) => ["-f", pair]),
+];
+
 export function readGithub(ctx: Context): GithubFacts {
   const json = <T>(args: string[]): T | undefined => {
     const result = ctx.exec("gh", args, ctx.dir);
@@ -63,16 +72,18 @@ export function readGithub(ctx: Context): GithubFacts {
     ])?.usesCustomOpenGraphImage,
     protected: rules?.length ? true : protectedFlag,
     runs: json<{ workflow_runs?: GithubFacts["runs"] }>([
-      "api",
-      `${base}/actions/runs?branch=${branch}&status=completed&per_page=50`,
+      ...get(
+        `${base}/actions/runs`,
+        `branch=${repo.default_branch}`,
+        "status=completed",
+        "per_page=50",
+      ),
     ])?.workflow_runs,
     dependabot: json([
-      "api",
-      `${base}/dependabot/alerts?state=open&per_page=100`,
+      ...get(`${base}/dependabot/alerts`, "state=open", "per_page=100"),
     ]),
     secretAlerts: json([
-      "api",
-      `${base}/secret-scanning/alerts?state=open&per_page=100`,
+      ...get(`${base}/secret-scanning/alerts`, "state=open", "per_page=100"),
     ]),
   };
 }

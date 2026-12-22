@@ -220,9 +220,10 @@ async function buildContext(
   dir: string,
   options: ChecklistOptions,
 ): Promise<{ ctx: Context; type: ProjectType; detected: boolean }> {
-  const absolute = path.resolve(dir);
-  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isDirectory())
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory())
     throw new Error(`Not a directory: ${dir}`);
+  // git reports real paths; a symlinked folder would not match them.
+  const absolute = fs.realpathSync.native(path.resolve(dir));
   const exec = options.exec ?? defaultExec;
   const get = options.get ?? defaultGet;
   const top = exec("git", ["rev-parse", "--show-toplevel"], absolute);
@@ -326,7 +327,7 @@ export const CHECKERS: Record<string, Checker> = {
       ctx,
       facts,
       files,
-      files.map((file) => read(ctx.dir, file) ?? ""),
+      files.map((file) => repo.text(ctx, file)),
     );
   },
   lockfile: repo.lockfile,
