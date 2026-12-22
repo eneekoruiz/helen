@@ -366,7 +366,8 @@ describe("the Claude API client (real SDK, local stand-in for the API)", () => {
         bodies.push({
           ...body,
           __path: request.url,
-          __key: request.headers["x-api-key"],
+          // Since v1 the SDK sends the key as a bearer token instead of X-Api-Key.
+          __key: request.headers.authorization,
         });
         const { status, json } = respond(body, bodies.length);
         response.writeHead(status, { "Content-Type": "application/json" });
@@ -450,7 +451,7 @@ describe("the Claude API client (real SDK, local stand-in for the API)", () => {
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toMatchObject({
       __path: "/v1/messages",
-      __key: "test-key",
+      __key: "Bearer test-key",
       model: "test-model",
       system: [{ type: "text", cache_control: { type: "ephemeral" } }],
     });
