@@ -19,8 +19,8 @@
   "dependencies": {
     "@ai-sdk/google": "^3.0.123",
     "@hookform/resolvers": "^5.9.1",
-    "@serwist/build": "^9.5.12",
-    "@serwist/next": "^9.5.13",
+    "@serwist/build": "^9.6.0",
+    "@serwist/next": "^9.6.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.45.0",
     "ai": "^6.0.285",
@@ -29,7 +29,7 @@
     "lucide-react": "^1.47.0",
     "motion-dom": "^12.40.0",
     "next": "^16.4.6",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.1",
     "pg": "^8.23.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
@@ -38,7 +38,7 @@
     "sonner": "^2.0.8",
     "vaul": "^1.1.2",
     "web-push": "^3.6.7",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@emnapi/core": "^1.11.3",
