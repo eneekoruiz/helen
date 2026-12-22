@@ -160,6 +160,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback((next: HelenState) => {
     setState(next);
+    // The question may have been asked, or answered, from another device.
+    if (!running.current && !spoken.current) setAsk(next.ask ?? null);
     store(STATE_KEY, next);
   }, []);
 
