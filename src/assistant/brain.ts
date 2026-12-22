@@ -2097,17 +2097,18 @@ function agentSessions(
     );
   ctx.privateAccess = true;
   const settings = automation(ctx);
+  // What he calls a project, matched to the folder name the conversations carry.
+  const known =
+    intent.project && settings
+      ? mentionedProject(listProjects(settings), intent.project)
+      : undefined;
   const result = describeSessions(readAgentActivity({ now: ctx.now }), {
     now: ctx.now,
     timezone: ctx.config.timezone,
     locale: localeFor(ctx),
     lang: ctx.lang,
     agent: intent.agent,
-    project:
-      intent.project &&
-      (settings &&
-        mentionedProject(listProjects(settings), intent.project)?.name) ||
-      intent.project,
+    project: known?.name ?? intent.project,
   });
   return reply(ctx, "agents.sessions", result.text, { speech: result.speech });
 }

@@ -284,8 +284,7 @@ export function readOrcaState(dir: string): OrcaState {
       const status = str(raw?.status);
       if (!id || !status) continue;
       const receipt = raw.providerReceipt as
-        | Record<string, unknown>
-        | undefined;
+        Record<string, unknown> | undefined;
       tasks.push({
         id,
         status,
