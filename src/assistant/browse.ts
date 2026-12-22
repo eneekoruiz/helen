@@ -108,19 +108,13 @@ export const ANSWER_JSON_SCHEMA = closed({
   },
 });
 
-const skillFile = (name: string): string =>
-  fileURLToPath(
-    new URL(`../../skills/helen-navegador/${name}`, import.meta.url),
-  );
+const template = (name: string): string =>
+  fileURLToPath(new URL(`../../templates/navegador/${name}`, import.meta.url));
 
 export function instructions(recipe?: string): string {
-  const read = (name: string): string =>
-    fs
-      .readFileSync(skillFile(name), "utf8")
-      .replace(/^---[\s\S]*?\n---\r?\n/, "");
-  return [read("SKILL.md"), ...(recipe ? [read(`${recipe}.md`)] : [])].join(
-    "\n",
-  );
+  return ["encargo.md", ...(recipe ? [`${recipe}.md`] : [])]
+    .map((name) => fs.readFileSync(template(name), "utf8"))
+    .join("\n");
 }
 
 export function errandText(job: BrowseJob): string {
@@ -153,6 +147,9 @@ export function playwrightServer(
     path.join(browseDir, "perfil"),
     "--output-dir",
     path.join(browseDir, "salida"),
+    // The rule that matters most does not depend on the model: the buttons that pay do nothing in this browser.
+    "--init-script",
+    template("sin-pagar.js"),
     "--browser",
     platform === "win32" ? "msedge" : "chrome",
   ];

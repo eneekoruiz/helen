@@ -59,6 +59,6 @@ Para que un equipo pueda mandarte archivos o capturas necesita tu bot en ese equ
 
 Si en el equipo está Claude Code (o Codex), Helen puede rellenar webs en una ventana visible con un perfil propio de Edge: por ejemplo, el carro de Mercadona. El agente solo tiene el navegador (Playwright MCP): ni terminal, ni archivos, ni tus otras conexiones. Un encargo cada vez, con 10 minutos como máximo.
 
-Sus reglas (`skills/helen-navegador/`) le prohíben pagar, tramitar, enviar, publicar, borrar, aceptar condiciones, crear cuentas y escribir contraseñas. Son instrucciones al modelo, no un bloqueo técnico: revisa lo que deja hecho y no guardes una tarjeta de pago con un solo clic en ese perfil.
+Sus reglas (`templates/navegador/`) le prohíben pagar, tramitar, enviar, publicar, borrar, aceptar condiciones, crear cuentas y escribir contraseñas. Además, en ese navegador los botones de pagar, tramitar o confirmar una compra no hacen nada, decida lo que decida el modelo: paga tú desde tu navegador o tu móvil. Lo demás son instrucciones al modelo, no un bloqueo: revisa lo que deja hecho.
 
 La primera vez te dejará la ventana abierta para que inicies sesión tú; ciérrala y vuelve a pedirlo. Hace falta haber iniciado sesión en `claude` (o `codex login`).

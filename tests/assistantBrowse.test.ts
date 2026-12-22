@@ -3,12 +3,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
+  type BrowseSystem,
   claudeArgs,
   codexArgs,
   createBrowseRunner,
   instructions,
+  playwrightServer,
   readAnswer,
-  type BrowseSystem,
 } from "../src/assistant/browse.js";
 import type { JobDeps } from "../src/assistant/cloudLink.js";
 import { AssistantConfigSchema } from "../src/assistant/home.js";
@@ -119,7 +120,9 @@ it("keeps the rules that stop it before paying", () => {
   const rules = instructions("mercadona");
   expect(rules).toContain("Pay, check out");
   expect(rules).toContain("Mis habituales");
-  expect(rules).not.toContain("name: helen-navegador");
+  const server = playwrightServer("/tmp/helen");
+  const guard = server.args[server.args.indexOf("--init-script") + 1]!;
+  expect(fs.readFileSync(guard, "utf8")).toContain("tramitar");
 });
 
 it("reads what an npm shim would run", () => {
