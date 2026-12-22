@@ -8,7 +8,7 @@ import { Performer, type Cue, type Pose } from '../../src/components/helen/perfo
 import { faceAt, lens, parseMesh, stand, unpackIndices } from '../../src/components/helen/stage.ts';
 
 const file = readFileSync(new URL('../../public/helen/helen.mesh', import.meta.url));
-const mesh = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
+const mesh = new Uint8Array(file).buffer;
 const REST: Cue = { mood: 'idle', level: 0, viseme: undefined, target: null, calm: false };
 
 /** Plays a scene at sixty frames a second and returns where she ends. */
