@@ -185,7 +185,9 @@ function build(said: Said, money: Money, ctx: Context): Line[] {
       if (!name) throw new ToolError(open.length ? `¿Quién? ${way > 0 ? 'Le deben' : 'Les debe a'}: ${open.map((item) => item.who).join(', ')}.` : way > 0 ? 'Nadie le debe nada apuntado.' : 'No debe nada apuntado.');
       const left = way * balanceOf(name, money.movements);
       if (left <= 0)
-        throw new ToolError(way > 0 ? `${name} no le debe nada apuntado. Si es una venta de ahora, tipo venta; si es otra cosa, ingreso. Si no está claro, pregúntale de qué es.` : `No le debe nada a ${name} apuntado. Si ha comprado algo ahora, tipo compra_para_vender; si no, gasto. Si no está claro, pregúntale de qué es.`);
+        throw new ToolError(
+          `${way > 0 ? `No hay apuntado que ${name} le deba nada` : `No hay apuntado que le deba nada a ${name}`}. Si ha dicho cuánto era la deuda, apunta antes una línea ${way > 0 ? 'me_deben' : 'debo'} con esa cantidad y después esta. Si es ${way > 0 ? 'una venta de ahora, usa venta' : 'una compra de ahora, usa compra_para_vender'}. Si no está claro, pregúntale de qué es.`,
+        );
       return [{ ...base, kind, who: name, account, total: amount ?? left }];
     }
     case 'gasto': {
@@ -209,8 +211,9 @@ const already = ({ kind, total, cards, account }: Line, money: Money): boolean =
   kind === 'ajuste' && total === 0 && !cards?.some(({ count }) => count) && (!account || pots(money).some(({ name, counted }) => name === account && counted));
 
 /** The line he means: some words of it, its day or its person. Without them, the last one he noted. */
-function find({ cual, quien }: Args, money: Money, ctx: Context): Movement {
-  const who = person(quien, money);
+function find({ cual, quien, lineas = [] }: Args, money: Money, ctx: Context): Movement {
+  // "No, era a Iker": the name is what changes, not whose line it is.
+  const who = quien && fold(quien) === fold(lineas[0]?.quien ?? '') ? undefined : person(quien, money);
   const lines = money.movements.filter((m) => !who || m.who === who).reverse();
   const today = dayOf(ctx.now, ctx.timeZone);
   const about = (m: Movement) => `${tell(m).title} ${tell(m).note} ${m.what ?? ''} ${euros(m.total)} ${sayDay(dayOf(m.at, ctx.timeZone), today)}`;
@@ -522,7 +525,7 @@ async function work(args: Args, ctx: Context): Promise<ToolOutcome & { done: str
   return { result: { resumen: done }, cards: [...show('Apuntado', saved), ...(promised.length ? [taskCard('created', promised)] : [])], done };
 }
 
-const SPOKEN = /vend|\bventas?\b|compr[oe]|comprad|compran|me (?:ha |han )?compr|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|movimientos|stock|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b/;
+const SPOKEN = /vend|\bventas?\b|compr[oe]|comprad|compran|me (?:ha |han )?compr|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|movimientos|stock|en paz|pavos|\bpasta\b|(?:me|le) (?:ha |han |he )?(?:dado|dio|di)\b|se (?:ha )?llev|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b/;
 
 export const finanzasTools: HelenTool[] = [
   {
@@ -556,7 +559,7 @@ export const finanzasTools: HelenTool[] = [
               },
               importe: { type: ['number', 'string'], description: 'Euros en total, solo si lo dice: «12 con 50» es 12.5. En una deuda que se paga entera, déjalo fuera' },
               pagado: { type: 'number', minimum: 0, description: 'En venta o compra, lo que ya se ha pagado: 0 si queda todo a deber' },
-              a_deber: { type: 'number', minimum: 0, description: 'En venta o compra, lo que queda por pagar' },
+              a_deber: { type: 'number', minimum: 0, description: 'En venta o compra, lo que queda por pagar («y me debe 10»). No hace falta otra línea para esa deuda' },
               cuenta: { type: 'string', description: 'De dónde sale o dónde entra, si lo dice: efectivo, banco (también Bizum), ahorros…' },
               destino: { type: 'string', description: 'En un traspaso, la otra cuenta' },
               entre: { type: 'array', maxItems: 12, items: { type: 'string' }, description: 'Gasto que ha pagado él y va a medias: con quién' },

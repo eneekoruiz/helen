@@ -12,6 +12,7 @@ import { ApiError, toApiError } from './http.ts';
 import { readMoney } from './money.ts';
 import { rules, situation } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
+import { shortcut } from './shortcuts.ts';
 import { dayOf, MINUTE, sayWhen } from './time.ts';
 import type { Ask, ToolContext, ToolOutcome } from './tool.ts';
 import { findTool, runApproved, runTool, toolDeclarations } from './tools/index.ts';
@@ -73,7 +74,11 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
     else {
       const due = await intentsFor(his, ctx);
       if (due.length) yield* say(reply, `Antes de que se me pase, me pediste que te recordara esto: ${due.join('; ').replace(/[.\s]+$/, '')}.`);
-      yield* think({ said, files: request.files, doc, reply, ctx, signal });
+      const quick = request.files?.length ? null : await shortcut(his, ctx);
+      if (quick) {
+        yield* say(reply, quick.text);
+        yield* show(reply, quick.cards);
+      } else yield* think({ said, files: request.files, doc, reply, ctx, signal });
     }
   }
 

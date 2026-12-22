@@ -6,20 +6,16 @@ import { newId } from './crypto.ts';
 import { emergencyPlan } from './emergency.ts';
 import { morningExtras } from './extras/index.ts';
 import { ApiError } from './http.ts';
-import { addDays, clock, DAY, dayOf, startOfDay } from './time.ts';
+import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
 import { moneyMorning } from './tools/finanzas.ts';
+import { inline, join, nameEvent, nameTask, some } from './words.ts';
 
 export interface Said {
   text: string;
   cards?: Card[];
   buttons?: Notice['buttons'];
 }
-
-const join = (items: string[]): string => (items.length > 1 ? `${items.slice(0, -1).join(', ')} y ${items.at(-1)}` : (items[0] ?? ''));
-const inline = (title: string): string => (/^\p{Lu}\p{Ll}+ \p{Ll}/u.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title);
-const name = (task: TaskItem, ctx: Context): string => `${inline(task.title)}${task.due && !task.allDay ? ` a las ${clock(new Date(task.due), ctx.timeZone)}` : ''}`;
-const some = (tasks: TaskItem[], ctx: Context, max = 4): string => join([...tasks.slice(0, max).map((task) => name(task, ctx)), ...(tasks.length > max ? [`${tasks.length - max} más`] : [])]);
 
 function toDo(ctx: Context): TaskItem[] {
   return ctx.tasks
@@ -37,8 +33,8 @@ async function morning(ctx: Context): Promise<Said> {
   const late = open.filter((task) => new Date(task.due!) < from);
   const events = await ctx.calendar.between(from, to);
   const lines = ['Buenos días.'];
-  if (events.length) lines.push(`Hoy tienes ${join(events.slice(0, 4).map((event) => `${inline(event.title)}${event.allDay ? '' : ` a las ${clock(new Date(event.start), ctx.timeZone)}`}`))}.`);
-  if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine, ctx)}.`);
+  if (events.length) lines.push(`Hoy tienes ${join(events.slice(0, 4).map((event) => nameEvent(event, ctx)))}.`);
+  if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine.map((task) => nameTask(task, ctx)))}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
   lines.push(await morningExtras(ctx), moneyMorning(ctx));
@@ -56,8 +52,8 @@ async function night(ctx: Context): Promise<Said> {
   const next = open.filter((task) => new Date(task.due!) >= tomorrow && new Date(task.due!) < after);
   const events = await ctx.calendar.between(tomorrow, after);
   const lines = [done ? `Hoy has quitado ${done === 1 ? 'una cosa' : `${done} cosas`} de en medio.` : 'Se acaba el día.'];
-  if (left.length) lines.push(`${left.length === 1 ? 'Queda' : 'Quedan'} ${some(left, ctx)}.`);
-  const plans = [...events.slice(0, 3).map((event) => `${inline(event.title)}${event.allDay ? '' : ` a las ${clock(new Date(event.start), ctx.timeZone)}`}`), ...next.slice(0, 3).map((task) => name(task, ctx))];
+  if (left.length) lines.push(`${left.length === 1 ? 'Queda' : 'Quedan'} ${some(left.map((task) => nameTask(task, ctx)))}.`);
+  const plans = [...events.slice(0, 3).map((event) => nameEvent(event, ctx)), ...next.slice(0, 3).map((task) => nameTask(task, ctx))];
   lines.push(plans.length ? `Mañana: ${join(plans)}.` : 'Mañana no tienes nada apuntado.');
   return { text: lines.join(' '), ...(left.length ? { cards: [{ kind: 'tasks', title: 'Lo que queda', action: 'found', items: left.slice(0, 12) }], buttons: [{ label: 'Pásalo a mañana', say: 'Pasa a mañana lo que me ha quedado de hoy' }] } : {}) };
 }
@@ -68,7 +64,7 @@ function insist(ctx: Context, last: string | null): Said | null {
   if (!plan || plan.stage === 0 || plan.stage === 5) return null;
   const left = plan.essentials.filter((task) => !task.done);
   const card: Card = { kind: 'emergency', plan };
-  if (plan.stage === 4) return { text: `Del plan de emergencia te ${left.length === 1 ? 'queda' : 'quedan'} ${some(left, ctx)}. Con una hoy ya avanzas.`, cards: [card] };
+  if (plan.stage === 4) return { text: `Del plan de emergencia te ${left.length === 1 ? 'queda' : 'quedan'} ${some(left.map((task) => nameTask(task, ctx)))}. Con una hoy ya avanzas.`, cards: [card] };
   // Early in the month once every three days is enough.
   if (plan.stage === 1 && last && ctx.now.getTime() - Date.parse(last) < 2.5 * DAY) return null;
   const since = plan.daysSinceLast === null ? '' : plan.daysSinceLast > 1 ? `Llevas ${plan.daysSinceLast} días sin limpiar. ` : '';
@@ -77,7 +73,7 @@ function insist(ctx: Context, last: string | null): Said | null {
   const text =
     plan.stage === 1
       ? `${since}¿Empiezas hoy por una sola: ${first}?`
-      : `${since}${time} y ${plan.pending === 1 ? 'falta una' : `faltan ${plan.pending}`}. Con ${left.length === 1 ? 'una' : `estas ${left.length}`} cumples: ${some(left, ctx)}.`;
+      : `${since}${time} y ${plan.pending === 1 ? 'falta una' : `faltan ${plan.pending}`}. Con ${left.length === 1 ? 'una' : `estas ${left.length}`} cumples: ${some(left.map((task) => nameTask(task, ctx)))}.`;
   return { text, cards: [card], buttons: [{ label: plan.stage === 1 ? 'Solo lo imprescindible' : 'Empezar el plan', act: { action: 'emergency', listId: plan.listId, active: true } }] };
 }
 

@@ -1,0 +1,76 @@
+/**
+ * What he asks every day with words that leave no doubt. It needs no model, so the answer is there as soon as his data
+ * is, and it costs nothing. Anything said in another way goes to the model as always.
+ */
+import type { Card, TaskItem } from '../lib/contract.ts';
+import type { Context } from './context.ts';
+import { runTool } from './tools/index.ts';
+import { fold } from './when.ts';
+import { inline, join, nameEvent, nameTask, some } from './words.ts';
+
+interface Quick {
+  text: string;
+  cards: Card[];
+}
+interface Request {
+  tool: string;
+  args: Record<string, string>;
+}
+
+/** Without greetings, her name or the tails of speech: "a ver elen qué tengo hoy y eso". */
+const bare = (said: string): string =>
+  fold(said)
+    .replace(/[¿?¡!.,;:…]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:(?:a ver|oye|venga|vale|bueno|pues|hola|buenas|helen|elen|ellen|jelen|helena|dime|eh|mira|y) )+/, '')
+    .replace(/(?: (?:y eso|y tal|por favor|porfa|helen|elen|ellen|jelen|anda|eh))+$/, '');
+
+const MONEY = (que: string, more = {}): Request => ({ tool: 'finanzas', args: { hacer: 'ver', que, ...more } });
+const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
+  [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
+  [/^que (?:me )?(?:falta|queda|tengo) (?:por|de|que) comprar$|^que hay en la (?:lista de la )?compra$/, () => ({ tool: 'compra', args: {} })],
+  [/^(?:quien(?:es)?|cuanto(?: dinero)?|que) me (?:debe|deben)(?: dinero| pasta| algo)?$|^(?:cuanto(?: dinero)?|a quien(?: le)?|que) debo(?: dinero)?$/, () => MONEY('deudas')],
+  [/^(?:cuanto(?: dinero)?|que) me debe ((?!dinero|pasta)[a-z]+(?: [a-z]+)?)$/, ([who]) => MONEY('deudas', { quien: who })],
+  [/^cuantas (?:tarjetas )?me quedan$|^cuantas tarjetas (?:tengo|quedan)$/, () => MONEY('tarjetas')],
+  [/^cuanto(?: dinero)? he (?:vendido|ganado)(?: (hoy|esta semana|este mes|este ano))?$|^como van las ventas$/, ([when]) => MONEY('ventas', when ? { cuando: when.replace('ano', 'año') } : {})],
+  [/^(?:cuanto(?: dinero)?|en que) he gastado(?: (hoy|esta semana|este mes|este ano))?$/, ([when]) => MONEY('gastos', when ? { cuando: when.replace('ano', 'año') } : {})],
+  [/^cuanto dinero tengo$/, () => MONEY('cuentas')],
+];
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+function sayDay(when: string, cards: Card[], ctx: Context): string {
+  const tasks = cards.flatMap((card) => (card.kind === 'tasks' ? card.items : []));
+  const events = cards.flatMap((card) => (card.kind === 'events' ? card.items : []));
+  const late = tasks.filter(({ overdue }) => overdue);
+  const names = [...events.map((event) => nameEvent(event, ctx)), ...tasks.filter(({ overdue }) => !overdue).map((task) => nameTask(task, ctx))];
+  const past = late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : late.length ? `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.` : '';
+  return [names.length ? `${capital(when)} tienes ${some(names, 5)}.` : `${capital(when)} no tienes nada apuntado.`, past].filter(Boolean).join(' ');
+}
+
+function sayShopping(items: TaskItem[], ctx: Context): string | null {
+  if (!items.length) return 'No tienes nada en la lista de la compra.';
+  const names = items.map(({ title }) => title.toLowerCase());
+  if (names.length <= 8) return `Te ${names.length === 1 ? 'falta' : 'faltan'} ${join(names)}.`;
+  // Where he cannot see the list, the model writes it for him.
+  return ctx.channel === 'web' ? `Tienes ${names.length} cosas en la lista. Lo último que pusiste: ${join(names.slice(0, 3))}.` : null;
+}
+
+/** Null when it has to be thought about. */
+export async function shortcut(said: string, ctx: Context): Promise<Quick | null> {
+  if (!said || said.length > 80) return null;
+  const words = bare(said);
+  for (const [pattern, request] of ASKS) {
+    const found = pattern.exec(words);
+    if (!found) continue;
+    const { tool, args } = request(found.slice(1).filter((word) => word !== undefined));
+    const outcome = await runTool(tool, args, ctx);
+    const cards = outcome.cards ?? [];
+    // Something went wrong: the model knows what to do with it.
+    if (outcome.result && typeof outcome.result === 'object' && 'error' in outcome.result) return null;
+    const text = tool === 'ver_tareas' ? sayDay(args.cuando!, cards, ctx) : tool === 'compra' ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
+    return text ? { text, cards } : null;
+  }
+  return null;
+}

@@ -114,7 +114,7 @@ test('when a model is full or gone the next one answers and he never knows', asy
   const world = new World();
   world.replies = [{ status: 429 }, [call('ver_tareas', { cuando: 'hoy' })], { status: 404 }, { status: 503 }, say('Hoy no tienes nada.')];
   // Step one: the first is full, the second calls a tool. Step two: the second is gone, the third is full, the fourth answers.
-  const { text, types } = await turn({ text: 'qué tengo hoy' });
+  const { text, types } = await turn({ text: 'qué tengo hoy de la uni' });
   assert.equal(text, 'Hoy no tienes nada.');
   assert.ok(!types.includes('error'));
   assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-helium', 'gemini-3.8-flash']);
@@ -263,15 +263,15 @@ test('a shopping list of years is not bought in one go, and the newest goes firs
 test('listens to a recording, and asks again when there is nothing in it', async () => {
   const world = new World();
   world.list('uni', 'Universidad');
-  world.replies = [say('¿Qué tengo hoy?'), [call('ver_tareas', { cuando: 'hoy' })], say('Nada para hoy.')];
+  world.replies = [say('¿Qué tengo hoy de la uni?'), [call('ver_tareas', { cuando: 'hoy' })], say('Nada para hoy.')];
   const { of, text } = await turn({ audio: { data: 'AAAA', mime: 'audio/mp4;codecs=mp4a' } });
-  assert.equal(of('heard')[0]!.text, '¿Qué tengo hoy?');
+  assert.equal(of('heard')[0]!.text, '¿Qué tengo hoy de la uni?');
   assert.equal(text, 'Nada para hoy.');
   const [heard] = world.asked;
   assert.equal(heard!.model, 'gemini-3.5-flash-lite');
   assert.equal(heard!.body.contents[0].parts[0].inlineData.mimeType, 'audio/m4a');
   assert.match(heard!.body.systemInstruction.parts[0].text, /Universidad/);
-  assert.equal(world.doc('chat').turns[0].text, '¿Qué tengo hoy?');
+  assert.equal(world.doc('chat').turns[0].text, '¿Qué tengo hoy de la uni?');
 
   world.replies = [say('<nada>')];
   assert.match((await turn({ audio: { data: 'AAAA', mime: 'audio/webm' } })).text, /No te he oído bien/);

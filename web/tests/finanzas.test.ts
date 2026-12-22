@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fromCsv, toCsv, understand } from '../src/lib/client/ledger.ts';
 import type { Money, Movement } from '../src/lib/contract.ts';
 import { balanceOf, euros, few, people, pots, stock, sumUp, tell } from '../src/lib/money.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
@@ -51,7 +52,7 @@ test('what is owed is paid, all or part of it, and nobody pays what he does not 
   await note({ tipo: 'me_deben', quien: 'Iker', importe: 20, concepto: 'tarjetas' }, { tipo: 'debo', quien: 'proveedor', importe: 40 });
   assert.equal(await note({ tipo: 'me_pagan_deuda', quien: 'Iker', importe: 10 }), 'Apuntado: Iker te ha pagado 10 €. Aún te debe 10 €.');
   assert.equal(await note({ tipo: 'me_pagan_deuda' }), 'Apuntado: Iker te ha pagado 10 €. Ya no te debe nada.', 'only one owes him: it is him, and all of it');
-  assert.match(await note({ tipo: 'me_pagan_deuda', quien: 'Iker', importe: 5 }), /Iker no le debe nada/);
+  assert.match(await note({ tipo: 'me_pagan_deuda', quien: 'Iker', importe: 5 }), /No hay apuntado que Iker le deba nada.*apunta antes una línea me_deben/);
   assert.match(await note({ tipo: 'me_pagan_deuda' }), /Nadie le debe/);
   assert.equal(await note({ tipo: 'pago_deuda', quien: 'mi proveedor', cuenta: 'ahorros' }), 'Apuntado: 40 € a tu proveedor. Ya no le debes nada.');
   assert.deepEqual(pots(money(world)).map(({ name, cents }) => [name, cents]), [['Efectivo', 2000], ['Banco', 0], ['Ahorros', -4000]]);
@@ -137,6 +138,9 @@ test('correcting, deleting and taking it back', async () => {
   await note({ tipo: 'venta', quien: 'Ane', tarjetas: [{ valor: 25 }], pagado: 0 });
   assert.equal(await run({ hacer: 'corregir', lineas: [{ tarjetas: [{ valor: 25, cuantas: 3 }] }] }), 'Cambiado: tres de 25 € a Ane. Te debe 75 €.');
   assert.equal(await run({ hacer: 'corregir', cual: 'la de Javi', lineas: [{ quien: 'Iker' }] }), 'Cambiado: dos de 20 € a Iker. Te ha dado 30 € y te debe 10 €.');
+  await note({ tipo: 'venta', quien: 'Leo', tarjetas: [{ valor: 5 }] });
+  assert.equal(await run({ hacer: 'corregir', quien: 'Iker', lineas: [{ quien: 'Iker' }] }), 'Cambiado: una de 5 € a Iker, 5 € en efectivo.', '“no, era a Iker” changes the last one, not something of Iker');
+  assert.match(await run({ hacer: 'borrar', cual: 'una de 5' }), /^Borrado: Venta a Iker, 5 €/);
   assert.equal(await run({ hacer: 'corregir', cual: 'Iker', lineas: [{ a_deber: 0, cuenta: 'bizum' }] }), 'Cambiado: dos de 20 € a Iker, 40 € en el banco.');
   const gone = await runTool('finanzas', { hacer: 'borrar', quien: 'Ane' }, await open());
   assert.equal(plain(gone.done!), 'Borrado: Venta a Ane, 75 €.');
@@ -246,11 +250,43 @@ test('the good morning tells how the month went and what has been owed for too l
 test('it is only offered when he is talking about money, and the model knows with whom he has accounts', async () => {
   void new World();
   const offered = async (said: string) => toolDeclarations(await open({ said })).some(({ name }) => name === 'finanzas');
-  for (const said of ['Le he vendido a Ane una de 25', 'iker me ha pagado', 'cuánto me debe javi', 'quién me debía algo', 'he pagado al proveedor', 'cuántas de veinte me quedan', 'he gastado doce en el menú', 'pon 50 de los ahorros', 'cómo van las ventas', 'quién me compra más'])
+  for (const said of ['Le he vendido a Ane una de 25', 'iker me ha pagado', 'cuánto me debe javi', 'quién me debía algo', 'he pagado al proveedor', 'cuántas de veinte me quedan', 'he gastado doce en el menú', 'pon 50 de los ahorros', 'cómo van las ventas', 'quién me compra más', 'ya estoy en paz con Javi', 'Ane me dio diez pavos', 'Leo se lleva dos'])
     assert.ok(await offered(said), said);
   for (const said of ['qué tengo mañana', 'pon leche en la compra', 'recuérdame llamar al dentista']) assert.ok(!(await offered(said)), said);
   await note({ tipo: 'me_deben', quien: 'Javi', importe: 20 });
   assert.match(situation(await open()), /Cuentas pendientes con: Javi/);
+});
+
+test('whatever he notes, what he has and what is owed is what the lines say, and Excel gives back the same', async () => {
+  const world = new World();
+  // Always the same sequence: a test that fails has to fail again.
+  let seed = 7;
+  const pick = <T,>(items: readonly T[]): T => items[(seed = (seed * 48_271) % 2_147_483_647) % items.length]!;
+  const names = ['Ane', 'Javi', 'Iker', 'proveedor'];
+  let cash = 0;
+  const owed: Record<string, number> = {};
+  for (let i = 0; i < 120; i += 1) {
+    const [quien, importe] = [pick(names), pick([5, 12.5, 20, 33.33])];
+    const who = quien === 'proveedor' ? 'Proveedor' : quien;
+    const cents = Math.round(importe * 100);
+    const tipo = pick(['venta', 'compra_para_vender', 'me_deben', 'debo', 'presto', 'me_prestan', 'gasto', 'ingreso', 'me_pagan_deuda', 'pago_deuda'] as const);
+    const paid = pick([0, Math.min(cents, 500), cents]);
+    const before = money(world).movements.length;
+    await note({ tipo, quien, importe, cuenta: pick(['efectivo', 'banco', 'ahorros']), ...(tipo === 'venta' || tipo === 'compra_para_vender' ? { pagado: paid / 100, concepto: 'cosas' } : {}) });
+    if (money(world).movements.length === before) continue; // Paying what is not owed is not noted.
+    const [moved, debt] = { venta: [paid, cents - paid], compra_para_vender: [-paid, paid - cents], me_deben: [0, cents], debo: [0, -cents], presto: [-cents, cents], me_prestan: [cents, -cents], gasto: [-cents, 0], ingreso: [cents, 0], me_pagan_deuda: [cents, -cents], pago_deuda: [-cents, cents] }[tipo] as [number, number];
+    cash += moved;
+    owed[who] = (owed[who] ?? 0) + debt;
+  }
+  const { movements, accounts } = money(world);
+  assert.ok(movements.length > 80);
+  const sum = (list: Movement[]) => pots({ accounts, movements: list }).reduce((total, { cents }) => total + cents, 0);
+  assert.equal(sum(movements), cash);
+  for (const [who, cents] of Object.entries(owed)) assert.equal(balanceOf(who, movements), cents, who);
+  const back = await understand({ rows: fromCsv(toCsv({ movements })), mac: false });
+  assert.deepEqual([back.bad, back.unknown, back.movements.length], [[], [], movements.length]);
+  assert.equal(sum(back.movements), cash);
+  for (const [who, cents] of Object.entries(owed)) assert.equal(balanceOf(who, back.movements), cents, `${who}, from Excel`);
 });
 
 test('the buttons: what they save is checked the same way', async () => {

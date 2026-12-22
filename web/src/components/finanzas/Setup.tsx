@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 
-import { Upload } from 'lucide-react';
+import { Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { readTable, understand, type Reading } from '@/lib/client/ledger';
@@ -85,13 +85,13 @@ function Import() {
       )}
       {reading && (
         <div className="ask" role="group" aria-label="Lo que he entendido">
-          <p className="ask__question">{lines.length ? `${lines.length} movimientos, del ${dayMonth(lines[0]!.at)} al ${dayMonth(lines.at(-1)!.at)}` : 'Todavía no he entendido ninguno'}</p>
+          <p className="ask__question">{lines.length > 1 ? `${lines.length} movimientos, del ${dayMonth(lines[0]!.at)} al ${dayMonth(lines.at(-1)!.at)}` : lines.length ? `Un movimiento, del ${dayMonth(lines[0]!.at)}` : 'Todavía no he entendido ninguno'}</p>
           {lines.length > 0 && (
             <p className="ask__detail">
               Con ellos te deben {amount(all.filter(({ cents }) => cents > 0))} y debes {amount(all.filter(({ cents }) => cents < 0))}.
             </p>
           )}
-          {reading.bad.length > 0 && <p className="ask__detail">No sé leer {reading.bad.length === 1 ? `la fila ${reading.bad[0]}` : `las filas ${reading.bad.slice(0, 8).join(', ')}${reading.bad.length > 8 ? '…' : ''}`}: les falta la fecha o el importe.</p>}
+          {reading.bad.length > 0 && <p className="ask__detail">{reading.bad.length === 1 ? `La fila ${reading.bad[0]} se queda fuera: le falta` : `Se quedan fuera las filas ${reading.bad.slice(0, 8).join(', ')}${reading.bad.length > 8 ? '…' : ''}: les falta`} la fecha o el importe.</p>}
           {[...reading.unknown, ...Object.keys(meaning).map((name): [string, number] => [name, 0])].map(([operation, count]) => (
             <label key={operation} className="field">
               ¿Qué es «{operation || 'sin nombre'}»?{count ? ` Sale ${count === 1 ? 'una vez' : `${count} veces`}.` : ''}
@@ -127,6 +127,9 @@ export default function Setup({ money }: { money: Money }) {
   const kinds = kindsOf(money);
   const costOf = costs(money);
   const accounts = pots(money).map(({ name }) => name);
+  /** Without any movement in it, an account can go. */
+  const idle = money.accounts.filter((name) => name !== money.usual && !money.movements.some((m) => m.account === name || m.to === name));
+  const { movements: _, ...now } = money;
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -143,9 +146,8 @@ export default function Setup({ money }: { money: Money }) {
       const prices = kinds.flatMap((kind, i) => {
         const [cost, price] = [cents(`cost-${i}`), cents(`price-${i}`)];
         // Only what he has changed: the average of what he has paid keeps counting by itself.
-        const same = cost === undefined || written(cost) === written(costOf(kind));
-        const old = money.prices.find((item) => sameCard(item, kind));
-        const kept = same ? old?.cost : cost;
+        const same = written(cost) === written(costOf(kind));
+        const kept = same ? money.prices.find((item) => sameCard(item, kind))?.cost : cost;
         return kept === undefined && (price === undefined || price === kind.value) ? [] : [{ ...kind, ...(kept === undefined ? {} : { cost: kept }), ...(price === undefined || price === kind.value ? {} : { price }) }];
       });
       const more = text('account');
@@ -201,6 +203,15 @@ export default function Setup({ money }: { money: Money }) {
           Añadir otra cuenta
           <input name="account" maxLength={40} placeholder="PayPal, hucha del viaje" />
         </label>
+        {idle.length > 0 && accounts.length > 1 && (
+          <div className="chips">
+            {idle.map((name) => (
+              <button key={name} type="button" className="chip" aria-label={`Quitar la cuenta ${name}`} onClick={() => void act({ action: 'setMoney', settings: { ...now, accounts: money.accounts.filter((other) => other !== name) } }, undefined, setProblem)}>
+                {name} <X aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        )}
         <label className="field">
           Avísame si en un mes gasto más de
           <input name="cap" inputMode="decimal" placeholder="Sin tope" defaultValue={written(money.cap)} />

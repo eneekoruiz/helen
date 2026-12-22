@@ -226,7 +226,7 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
       )}
       {money.movements.length === 0 && (
         <p className="empty">
-          ¿Las llevabas en Excel?{' '}
+          Cuéntame cómo estás ahora y sigo desde ahí: «Javi me debe 20, Ane 15, y yo le debo 60 al proveedor». ¿Las llevabas en Excel?{' '}
           <button type="button" className="link" onClick={onSetup}>
             Tráetelas
           </button>

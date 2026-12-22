@@ -72,7 +72,7 @@ test('a key for the iPhone: shown once, works alone, and dies when he removes it
   assert.ok(!JSON.stringify([...world.lists.values()]).includes(key.slice(16)), 'his data does not hold the key');
 
   world.replies = [say('Hoy, nada.')];
-  assert.equal((await ask({ text: 'qué tengo hoy' }, key)).speech, 'Hoy, nada.');
+  assert.equal((await ask({ text: 'qué tengo esta semana' }, key)).speech, 'Hoy, nada.');
   assert.equal(world.doc('chat').turns.at(-1).channel, 'siri');
   const forged = await ask({ text: 'hola' }, `${key.slice(0, -2)}AA`);
   assert.deepEqual([forged.status, forged.speech], [401, 'Esa clave ya no vale. Crea otra en los ajustes de Helen.']);
@@ -238,7 +238,7 @@ async function echo({ type = 'IntentRequest', intent, texto, attributes, skill =
 test('Alexa: nobody but Amazon, for his skill, once and in time', { skip }, async () => {
   forgetAmazon();
   world.replies = [say('Hoy, nada.')];
-  const good = { intent: 'Di_que', texto: 'tengo hoy', id: 'uno' };
+  const good = { intent: 'Di_que', texto: 'tengo esta semana', id: 'uno' };
   assert.equal((await echo({ ...good, tamper: true })).status, 400);
   assert.equal((await echo({ ...good, key: certs!.key('other') })).status, 400);
   assert.equal((await echo({ ...good, skill: 'amzn1.ask.skill.otra' })).status, 400);
@@ -246,7 +246,7 @@ test('Alexa: nobody but Amazon, for his skill, once and in time', { skip }, asyn
   assert.equal(world.asked.length, 0);
   assert.deepEqual(await echo(good).then(({ status, text, open }) => [status, text, open]), [200, 'Hoy, nada.', false]);
   assert.equal((await echo(good)).status, 400, 'the same request again');
-  assert.match(JSON.stringify(world.asked[0]!.body.contents.at(-1)), /qué tengo hoy/);
+  assert.match(JSON.stringify(world.asked[0]!.body.contents.at(-1)), /qué tengo esta semana/);
 
   const now = new Date();
   const { pem, root } = certs!;
@@ -262,7 +262,7 @@ test('Alexa: called by her name she keeps listening until he says so', { skip },
   const hello = await echo({ type: 'LaunchRequest' });
   assert.deepEqual([hello.text, hello.open, hello.directives[0].slotToElicit], ['Dime.', true, 'texto']);
   world.replies = [say('Mañana, el dentista.')];
-  const answer = await echo({ intent: 'HablarIntent', texto: 'qué tengo mañana', attributes: hello.attributes });
+  const answer = await echo({ intent: 'HablarIntent', texto: 'qué tengo mañana por la tarde', attributes: hello.attributes });
   assert.deepEqual([answer.text, answer.open], ['Mañana, el dentista.', true]);
   assert.deepEqual(await echo({ intent: 'AMAZON.FallbackIntent', attributes: hello.attributes }).then(({ open }) => open), true);
   for (const bye of [{ intent: 'AMAZON.StopIntent' }, { intent: 'HablarIntent', texto: 'nada más' }]) assert.deepEqual(await echo({ ...bye, attributes: hello.attributes }).then(({ text, open }) => [text, open]), ['Hasta luego.', false]);
