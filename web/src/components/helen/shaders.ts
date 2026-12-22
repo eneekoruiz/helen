@@ -279,10 +279,12 @@ void paintMouth(vec3 p, inout Paint o) {
   float below = smoothstep(.012, -.012, y);
   vec2 lo = vec2(m.x / (w * .58 + .016), (m.y - yL + .019) / .023), hi = vec2(m.x / (w * .54 + .012), (m.y - yU - .011) / .015);
   float lip = max(exp(-dot(lo, lo)), .7 * exp(-dot(hi, hi))) * (1. - .45 * uTeeth.z) * (1. - open);
-  float rim = smoothstep(mix(.026, .034, below), mix(.008, .014, below), d) * open;
+  // the rim is measured from the centre outwards, so it stays round however small the mouth is
+  vec2 c0 = vec2(m.x, y), outer = vec2(w, sqrt(h2)) + mix(.022, .030, below);
+  float E = max(length(c0 / outer), 1e-3), rim = smoothstep(0., -.018, length(c0) * (1. - 1. / E)) * open;
   o.alb = mix(o.alb, vec3(.70, .185, .150), max(lip * .50, rim * .62));
   o.gloss = mix(o.gloss, 2.2, max(lip * below, rim * below) * .8);
-  o.relief += .015 * max(lip, rim * full * .9);
+  o.relief += .011 * max(lip, rim * .8);
   // shade under the lower lip and a dimple at each corner
   o.alb *= 1. - vec3(.07, .14, .14) * exp(-pow((m.y - yL + .064) / .028, 2.)) * smoothstep(1., .2, x);
   vec2 dm = vec2(end - .016, m.y - lift * .56);
@@ -378,7 +380,7 @@ void main() {
   c += uKeyCol * softbox(r, .34, vec2(.32)) * s * occ * .030;
   c += ambient(r) * f * occ * .70;
   float rim = pow(1. - nv, 2.6) * sat(dot(n, uRimDir) * .8 + .40);
-  c += uRimCol * rim * occ * vec3(.34, .32, .38);
+  c += uRimCol * rim * occ * occ * vec3(.34, .32, .38); // squared, or the creases between strands sparkle
   finish(c);
 }`;
 
