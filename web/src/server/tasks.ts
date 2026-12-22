@@ -81,6 +81,9 @@ export class StoreTasks implements Tasks {
     if (exact) return exact;
     const [best] = lists.map((list) => ({ list, score: likeness(list.name, name) })).sort((a, b) => b.score - a.score);
     if (best && best.score >= 1) return best.list;
+    // "la uni", "el gym"
+    const short = lists.find((list) => tokens(name).some((word) => word.length >= 3 && tokens(list.name).some((full) => full.startsWith(word))));
+    if (short) return short;
     // "la lista del súper", "mis citas": by what it is for.
     const kind = /\bsuper\b/.test(fold(name)) ? 'shopping' : listKind(fold(name).trim(), { id: '', name });
     return (kind !== 'plain' && lists.find((list) => list.kind === kind)) || null;

@@ -118,10 +118,12 @@ export const clock = (at: Date | number, timeZone: string): string => {
   return `${hh}:${String(mm).padStart(2, '0')}`;
 };
 
-/** "jueves 24 de diciembre", with the year when it is not this one. */
+/** "jueves 24 de diciembre", with the year only when it would be taken for another one. */
 export function longDay(day: string, today: string): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
-  return `${DAYS[weekdayOf(day)]} ${d} de ${MONTHS[m - 1]}${today.startsWith(String(y)) ? '' : ` de ${y}`}`;
+  const days = today ? daysBetween(today, day) : NaN;
+  const obvious = today.startsWith(String(y)) || (days > 0 && days < 300);
+  return `${DAYS[weekdayOf(day)]} ${d} de ${MONTHS[m - 1]}${obvious ? '' : ` de ${y}`}`;
 }
 
 /** "hoy", "mañana", "el viernes", "el 3 de marzo", "el 22 de diciembre de 2027". */
