@@ -10,6 +10,8 @@ La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciend
 
 **¿Va lenta?** Con la sesión abierta, entra en `/api/doctor`: mide lo que tardan hoy tus datos y cada modelo de Gemini, sin hacer nada. Si añades `?di=` y una frase tuya, enseña qué entendería cada uno. Con una clave gratuita contestan primero los modelos ligeros, porque los grandes tardan demasiado; si algún día pagas la API, prueba `GEMINI_MODEL=gemini-helium`.
 
+**¿No sale lo último que has cambiado?** El plan gratuito de Vercel admite 100 despliegues al día entre todos tus proyectos. Por eso solo se despliega `main` (`web/vercel.json`): las ramas las comprueba GitHub. Si aun así llegas al tope, en GitHub sale «Deployment rate limited»; al día siguiente, en Vercel, abre el último despliegue y pulsa Redeploy.
+
 Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegador no pueden entrar: no hay nadie que lo escriba.
 
 ## Ordenadores
