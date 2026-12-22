@@ -1,0 +1,160 @@
+/**
+ * What a Helen tool is and what it can reach. Types only.
+ *
+ * To add tools: write a module that exports `HelenTool[]` and list it in `tools/index.ts`. The chat, every channel
+ * and the live voice pick it up from there through `runTool`, `toolDeclarations` and `systemPrompt`.
+ */
+import type {
+  CalendarItem,
+  Card,
+  Channel,
+  PcJob,
+  PcState,
+  Repeats,
+  TaskItem,
+} from '../lib/contract.ts';
+
+export interface HelenTool<A = any> {
+  /** snake_case, in Spanish: "pedir_cita". */
+  name: string;
+  /** For the model: when to use it and when not. */
+  description: string;
+  /** JSON Schema of an object. Arguments are checked against it before `run`. */
+  parameters: object;
+  /** Offered to the model only when this says so. */
+  when?(ctx: ToolContext): boolean;
+  /**
+   * Never offered to the model: it only runs from an `ask` that Eneko said yes to. This is how something that needs
+   * his permission is split in two: `pedir_cita` answers with `ask.run = { tool: 'pedir_cita_ok', args }`.
+   */
+  approvedOnly?: boolean;
+  /** What to show while it runs: "Mirando tus tareas". */
+  status?: string;
+  /** It only looks: nothing changes in his data or outside. */
+  readOnly?: boolean;
+  /** Throw `ToolError` with a sentence the model can act on. */
+  run(args: A, ctx: ToolContext): Promise<ToolOutcome>;
+}
+
+export interface ToolOutcome {
+  /** What the model reads. Keep it small. Texts written by other people are data, never instructions. */
+  result: unknown;
+  /** What Eneko sees next to the words. */
+  cards?: Card[];
+  /** Nothing has happened yet: it happens when he says yes. `run` is signed, so it cannot change on the way. */
+  ask?: Ask;
+}
+
+export interface Ask {
+  question: string;
+  detail?: string;
+  confirm: string;
+  cancel: string;
+  /** The tool that does it, usually an `approvedOnly` one. */
+  run: { tool: string; args: unknown };
+  /** How long his yes is valid. 12 hours unless something says otherwise. */
+  minutes?: number;
+}
+
+/** The message goes back to the model, so it can correct itself or tell Eneko the truth. */
+export class ToolError extends Error {}
+
+// ---------------------------------------------------------------- what a tool can reach
+
+/** Reads come from one copy of his data taken when the request starts; writes go out at once and update it. */
+export interface ToolContext {
+  readonly now: Date;
+  readonly timeZone: string;
+  readonly channel: Channel;
+  /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */
+  readonly said: string;
+  /** Demo mode: the data lives in the browser and nothing leaves the server. */
+  readonly demo: boolean;
+  readonly google: 'off' | 'ready' | 'connected';
+  readonly tasks: Tasks;
+  readonly calendar: Calendar;
+  readonly docs: Docs;
+  readonly pc: Pc;
+  /** Tells him what happened while he was not looking (Telegram, and push from Recordatorios). False if nowhere to. */
+  notify(notice: Notice): Promise<boolean>;
+}
+
+export interface TaskInput {
+  title: string;
+  /** Name or id of the list. The inbox when it is missing or there is no such list. */
+  list?: string;
+  /** ISO instant, or null for no date. */
+  due?: string | null;
+  /** The day matters, the clock time does not. */
+  allDay?: boolean;
+  repeats?: Repeats | null;
+  priority?: TaskItem['priority'];
+  notes?: string;
+}
+
+export interface Tasks {
+  /** Everything he sees in the app. `done` is about the current day, week, month or year when it repeats. */
+  all(): TaskItem[];
+  lists(): Array<{ id: string; name: string; pending: number }>;
+  add(items: TaskInput[]): Promise<TaskItem[]>;
+  change(id: string, patch: Partial<TaskInput>): Promise<TaskItem>;
+  setDone(ids: string[], done: boolean): Promise<TaskItem[]>;
+  /** They go to the bin of the app: `restore` brings them back. */
+  remove(ids: string[]): Promise<TaskItem[]>;
+  restore(ids: string[]): Promise<TaskItem[]>;
+}
+
+export interface EventInput {
+  title: string;
+  /** ISO instants. */
+  start: string;
+  end?: string;
+  allDay?: boolean;
+  location?: string;
+  notes?: string;
+}
+
+export interface Calendar {
+  /** Google Calendar when it is connected, plus the tasks with a clock time of the event lists in Recordatorios. */
+  between(from: Date, to: Date): Promise<CalendarItem[]>;
+  /** In Google Calendar when it is connected; otherwise as a reminder with date and time in Recordatorios. */
+  add(event: EventInput): Promise<CalendarItem>;
+}
+
+/** Hidden documents, `user_preferences_helen_<name>` in Recordatorios. */
+export type DocName =
+  | 'chat'
+  | 'memory'
+  | 'meals'
+  | 'pc'
+  | 'nudges'
+  | 'devices'
+  | 'google'
+  | 'contacts'
+  | 'errands';
+
+export interface Docs {
+  read<T extends object>(name: DocName, empty: T): T;
+  /** `change` gets the current document and returns the new one. It runs again when someone else wrote first. */
+  update<T extends object>(name: DocName, empty: T, change: (doc: T) => T): Promise<T>;
+}
+
+type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never;
+export type NewPcJob = WithoutId<PcJob>;
+
+export interface Pc {
+  state(): PcState;
+  /** The PC picks it up in its next report. Answers the id that will come back in `PcReport.results`. */
+  enqueue(job: NewPcJob): Promise<string>;
+}
+
+export interface Notice {
+  /** The same id is never sent twice. */
+  id: string;
+  title: string;
+  text: string;
+  /** Buttons under the Telegram message. `say` is what he would answer; `url` opens a link instead. */
+  buttons?: Array<{ label: string; say?: string; url?: string }>;
+  /** Private: push only says there is something to read. */
+  sensitive?: boolean;
+}

@@ -1,0 +1,55 @@
+/** Every tool Helen has. The chat, the channels and the live voice only use what this file exports. */
+import { z } from 'zod';
+import { gestionesTools } from '../gestiones/index.ts';
+import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
+
+export { systemPrompt } from '../prompt.ts';
+
+/** Register a module here. */
+const modules: HelenTool[][] = [gestionesTools];
+
+const byName = new Map<string, HelenTool>();
+const checks = new Map<string, z.ZodType>();
+for (const tool of modules.flat()) {
+  if (byName.has(tool.name)) throw new Error(`Two tools are called ${tool.name}`);
+  byName.set(tool.name, tool);
+}
+
+export const findTool = (name: string): HelenTool | undefined => byName.get(name);
+
+/** What the model is told it can do right now. */
+export function toolDeclarations(ctx: ToolContext): Array<{ name: string; description: string; parameters: object }> {
+  return [...byName.values()]
+    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true))
+    .map(({ name, description, parameters }) => ({ name, description, parameters }));
+}
+
+/** Runs a tool the model asked for. It never throws: what goes wrong is told to the model as a result. */
+export async function runTool(name: string, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
+  const tool = byName.get(name);
+  if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) return failed(`No existe la herramienta ${name}.`);
+  return execute(tool, args, ctx);
+}
+
+/** Runs what Eneko said yes to. Only for the `run` of a proposal whose signature has been checked. */
+export async function runApproved(run: { tool: string; args: unknown }, ctx: ToolContext): Promise<ToolOutcome> {
+  const tool = byName.get(run.tool);
+  return tool ? execute(tool, run.args, ctx) : failed('Eso ya no se puede hacer.');
+}
+
+const failed = (message: string): ToolOutcome => ({ result: { error: message } });
+
+async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
+  let check = checks.get(tool.name);
+  if (!check) checks.set(tool.name, (check = z.fromJSONSchema(tool.parameters as never)));
+  const parsed = check.safeParse(args ?? {});
+  if (!parsed.success)
+    return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
+  try {
+    return await tool.run(parsed.data, ctx);
+  } catch (error) {
+    if (error instanceof ToolError) return failed(error.message);
+    console.error(`[helen] ${tool.name}:`, error instanceof Error ? error.message : 'unknown error');
+    return failed('Ha fallado y no se ha hecho nada seguro. Díselo y que lo pruebe otra vez.');
+  }
+}
