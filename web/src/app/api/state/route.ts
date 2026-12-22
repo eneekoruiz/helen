@@ -17,6 +17,6 @@ export const GET = route((req) => answer(req));
 /** The same for the state of the demo, which comes from the browser. */
 export const POST = route(async (req) => {
   requireSameOrigin(req);
-  const { demo } = await readJson(req, z.object({ demo: z.unknown() }), 2_000_000);
+  const { demo } = await readJson(req, z.object({ demo: z.unknown().optional() }), 2_000_000);
   return answer(req, demo);
 });

@@ -8,7 +8,7 @@ import { z } from 'zod';
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
-const body = actionSchema.and(z.object({ demo: z.unknown() }));
+const body = actionSchema.and(z.object({ demo: z.unknown().optional() }));
 
 /** What the buttons do. */
 export const POST = route(async (req) => {
