@@ -256,7 +256,7 @@ export interface Errand {
 export interface Draft {
   id: string;
   via: 'gmail' | 'whatsapp';
-  /** E-mail address or E.164 number. */
+  /** E-mail address or E.164 number. Empty when only the name is known: he picks the person when it opens. */
   to: string;
   toName?: string;
   subject?: string;

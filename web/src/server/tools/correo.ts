@@ -40,12 +40,15 @@ async function recipient(who: string, via: Draft['via'], ctx: Context): Promise<
     if (!isAddress(address)) throw new ToolError(`«${said}» no es una dirección de correo válida.`);
     return { to: address, ...(name === address ? {} : { toName: name }) };
   }
-  if (via === 'whatsapp' && isPhone(phoneOf(said))) return { to: phoneOf(said) };
+  const { contacts } = ctx.docs.read('contacts', NO_CONTACTS);
+  if (via === 'whatsapp' && isPhone(phoneOf(said))) {
+    const known = contacts.find(({ phone }) => phone === phoneOf(said));
+    return { to: phoneOf(said), ...(known ? { toName: known.name } : {}) };
+  }
 
   const value = (c: { email?: string; phone?: string }) => (via === 'gmail' ? c.email : c.phone);
-  const scored = ctx.docs
-    .read('contacts', NO_CONTACTS)
-    .contacts.filter(value)
+  const scored = contacts
+    .filter(value)
     .map((contact) => ({ contact, score: Math.max(likeness(contact.name, said), likeness(contact.role ?? '', said)) }))
     .filter(({ score }) => score >= 0.95)
     .sort((a, b) => b.score - a.score);
@@ -65,14 +68,15 @@ async function recipient(who: string, via: Draft['via'], ctx: Context): Promise<
     if (only && !another) return { to: only[0], toName: only[1] };
     if (only) throw new ToolError(`¿A cuál? En su correo hay ${[...found].slice(0, 4).map(([address, name]) => `${name} <${address}>`).join(', ')}.`);
   }
-  throw new ToolError(`No tengo ${via === 'gmail' ? 'el correo' : 'el número'} de «${said}». Pídeselo; no te lo inventes.`);
+  // His phone does know who it is: the message opens written and he picks the person there.
+  return { to: '', toName: said.slice(0, 120) };
 }
 
 const written = (draft: Draft) => ({
   result: {
     borrador: 'en pantalla, sin enviar',
     para: draft.toName ?? draft.to,
-    nota: draft.direct ? 'Lo envía él con el botón. No digas que está enviado.' : 'El botón lo abre ya escrito en su aplicación y lo envía él. No digas que está enviado.',
+    nota: `${draft.direct ? 'Lo envía él con el botón.' : `El botón lo abre ya escrito en su aplicación${draft.to ? '' : `; no sabes a dónde, así que él elige allí a ${draft.toName}`} y lo envía él.`} No digas que está enviado.`,
   },
   cards: [{ kind: 'draft', draft } satisfies Card],
 });
@@ -160,7 +164,7 @@ export const correoTools: HelenTool[] = [
         if (!subject) throw new ToolError('Falta el asunto: ponle uno corto.');
         to = await recipient(para, 'gmail', ctx);
       }
-      if (!isAddress(to.to)) throw new ToolError('No sé a qué dirección contestar. Pregúntasela.');
+      if ((hilo || to.to) && !isAddress(to.to)) throw new ToolError('No sé a qué dirección contestar. Pregúntasela.');
       const style = connected(ctx) ? await learnStyle(ctx.docs, ctx.now).catch(() => undefined) : undefined;
       const body = inHisStyle(cuerpo, style, to.toName?.includes('@') ? undefined : to.toName).slice(0, MAX_BODY);
       return written(makeDraft(ctx, { via: 'gmail', ...to, subject: subject.slice(0, 300), body, ...(hilo && connected(ctx) ? { thread: hilo } : {}) }));

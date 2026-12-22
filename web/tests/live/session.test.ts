@@ -39,7 +39,7 @@ function fakeAudio() {
   return { audio, port };
 }
 
-async function start(options: { silenceMs?: number } = {}) {
+async function start(options: { silenceMs?: number; only?: string } = {}) {
   const live = liveWorld();
   const google = await fakeLive();
   const { audio, port } = fakeAudio();
@@ -90,6 +90,21 @@ test('sends the microphone, plays her voice, stops when he talks over her and ke
   it.end();
   assert.ok(it.audio.closed);
   await until(() => it.world.doc('chat').live.open.length === 0, 'minutes given back');
+});
+
+test('trying her voice: she says it without the microphone, leaves and nothing is written', async () => {
+  const it = await start({ only: 'Hola, soy Helen.' });
+  await until(() => it.server().received[1], 'the sentence');
+  assert.match(it.server().received[1].realtimeInput.text, /Di solo esto: «Hola, soy Helen\.»/);
+  it.content(voice);
+  it.content({ outputTranscription: { text: 'Hola, soy Helen.' } });
+  it.content({ turnComplete: true });
+  await until(() => it.session.state === 'speaking', 'speaking');
+  it.audio.sounding = false;
+  await until(() => it.session.state === 'closed', 'closed');
+  await until(() => it.world.doc('chat').live.open.length === 0, 'minutes given back');
+  assert.deepEqual([it.world.doc('chat').turns ?? [], it.seen.error], [[], []]);
+  it.end();
 });
 
 test('a spoken yes, heard after the question, does it once; anything earlier does not count', async () => {

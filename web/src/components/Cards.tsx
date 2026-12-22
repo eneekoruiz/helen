@@ -16,12 +16,12 @@ import TaskSheet from './TaskSheet';
 const DID = { created: 'Apuntado', completed: 'Hecho', updated: 'Cambiado', deleted: 'Borrado', found: '' } as const;
 const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
-/** The question she will not act on until he answers. */
-export function Ask({ ask }: { ask: Proposal }) {
+/** The question she will not act on until he answers. It is not written twice when it is all she has said. */
+export function Ask({ ask, said }: { ask: Proposal; said?: string }) {
   const { send } = useTalk();
   return (
     <div className="ask" role="group" aria-label={ask.question}>
-      <p className="ask__question">{ask.question}</p>
+      {said?.trim() !== ask.question && <p className="ask__question">{ask.question}</p>}
       {ask.detail && <p className="ask__detail">{ask.detail}</p>}
       <div className="ask__answers">
         <button type="button" className="button button--main" onClick={() => void send({ text: ask.confirm, confirm: { id: ask.id, ok: true } })}>
@@ -47,7 +47,7 @@ function DraftCard({ draft }: { draft: Draft }) {
   const [message, setMessage] = useState(draft);
   const [state, setState] = useState<'draft' | 'sending' | 'queued' | 'sent'>(draft.status);
   const mail = draft.via === 'gmail';
-  const who = draft.toName ? `${draft.toName}, ${draft.to}` : draft.to;
+  const who = [draft.toName, draft.to].filter(Boolean).join(', ');
   const send = async () => {
     setState('sending');
     const done = await act({ action: 'send', draft: message });

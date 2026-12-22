@@ -169,10 +169,16 @@ test('a draft goes out exactly as he sees it, inside its thread, once', async ()
 });
 
 test('recipients come from contacts or his mail, never invented; WhatsApp needs a computer to send it', async () => {
+  const link = (draft: { to: string; toName?: string; direct: boolean; link: string }) => [draft.to, draft.toName, draft.direct, draft.link];
   const google = new Google();
   google.world.list('user_preferences_helen_contacts', 'c', { helen: { contacts: [{ id: '1', name: 'Marta', phone: '+34600111222' }] } });
-  const unknown = await runTool('redactar_correo', { para: 'Pepe', asunto: 'x', cuerpo: 'y' }, await context());
-  assert.match((unknown.result as any).error, /no te lo inventes/);
+  const letter = card((await runTool('redactar_correo', { para: 'Pepe', asunto: 'x', cuerpo: 'y' }, await context())).cards, 'draft').draft;
+  assert.deepEqual(link(letter).slice(0, 3), ['', 'Pepe', false], 'somebody she does not know: he picks him in his own app');
+  assert.match(letter.link, /^mailto:\?subject=x&body=/);
+  const message = card((await runTool('redactar_whatsapp', { para: 'Javi', texto: 'Llego tarde' }, await context())).cards, 'draft').draft;
+  assert.deepEqual(link(message), ['', 'Javi', false, 'https://wa.me/?text=Llego%20tarde']);
+  const byNumber = card((await runTool('redactar_whatsapp', { para: '600 11 12 22', texto: 'Hola' }, await context())).cards, 'draft').draft;
+  assert.equal(byNumber.toName, 'Marta');
   const draft = card((await runTool('redactar_whatsapp', { para: 'marta', texto: 'Llego 5 min tarde' }, await context())).cards, 'draft').draft;
   assert.deepEqual([draft.to, draft.direct], ['+34600111222', false]);
   assert.equal(draft.link, 'https://wa.me/34600111222?text=Llego%205%20min%20tarde');

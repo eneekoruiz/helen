@@ -53,12 +53,13 @@ interface SaveArgs {
   whatsapp?: boolean;
   email?: string;
   notas?: string;
+  olvidar?: boolean;
 }
 
 export const contactTool: HelenTool<SaveArgs> = {
   name: 'guardar_contacto',
-  description: 'Guarda o corrige a alguien a quien puedas escribir o llamar por él (peluquero, dentista, taller…). Úsala cuando dé un teléfono o diga quién es alguien.',
-  status: 'Guardando el contacto',
+  description: 'Guarda, corrige u olvida a alguien a quien escribir o llamar por él (peluquero, dentista…). Úsala si da un teléfono.',
+  status: 'Con tus contactos',
   parameters: {
     type: 'object',
     properties: {
@@ -68,10 +69,19 @@ export const contactTool: HelenTool<SaveArgs> = {
       whatsapp: { type: 'boolean', description: 'false si dice que no tiene WhatsApp' },
       email: { type: 'string', maxLength: 200 },
       notas: { type: 'string', maxLength: 500 },
+      olvidar: { type: 'boolean', description: 'Borrarlo' },
     },
     required: ['nombre'],
   },
-  async run({ nombre, que_es, telefono, whatsapp, email, notas }, ctx) {
+  async run({ nombre, que_es, telefono, whatsapp, email, notas, olvidar }, ctx) {
+    if (olvidar) {
+      const { contacts } = ctx.docs.read('contacts', NO_CONTACTS);
+      const [who, another] = contacts.filter((c) => likeness(c.name, nombre) >= 0.95);
+      if (!who) throw new ToolError(`No hay ningún contacto que se llame así. Tiene: ${contacts.map((c) => c.name).join(', ') || 'ninguno'}.`);
+      if (another) throw new ToolError(`¿A cuál? Hay ${who.name} y ${another.name}.`);
+      await ctx.docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((c) => c.id !== who.id) }));
+      return { result: { olvidado: who.name } };
+    }
     const phone = telefono ? toE164(telefono) : null;
     if (telefono && !phone) throw new ToolError(`«${telefono}» no parece un teléfono completo. Pídeselo otra vez.`);
     let saved!: Contact;
