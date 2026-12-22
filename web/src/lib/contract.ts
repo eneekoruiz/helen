@@ -112,7 +112,11 @@ export interface PcState {
   projects: string[];
   /** What this PC lets Helen do on it. */
   can: PcAction[];
+  /** whatsapp: his linked account is ready to send. browse: an agent can drive its browser. */
+  tools: PcTool[];
 }
+
+export type PcTool = 'whatsapp' | 'browse';
 
 /** Closed list: free text never becomes a command. sleep and shutdown always ask first. */
 export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown';
@@ -126,20 +130,77 @@ export interface PcReport {
   quotas?: AgentQuota[];
   projects?: string[];
   can?: PcAction[];
-  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
+  tools?: PcTool[];
+  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string; basket?: Basket }>;
+  /** WhatsApp replies, only from the numbers in PcReply.watch. No other chat ever leaves the PC. */
+  messages?: Array<{ id: string; from: string; text: string; at: string }>;
 }
 
 export type PcJob =
   | { id: string; kind: 'queue'; agent: 'claude' | 'codex'; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
   | { id: string; kind: 'cancel'; taskId: string }
   /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
-  | { id: string; kind: 'do'; action: PcAction; arg?: string };
+  | { id: string; kind: 'do'; action: PcAction; arg?: string }
+  /** From Eneko's own number, with a text he approved. `to` is E.164. */
+  | { id: string; kind: 'whatsapp'; to: string; text: string; errand: string }
+  /** Done in the PC's browser by an agent that only has Playwright. It never pays, sends, publishes or deletes. */
+  | { id: string; kind: 'browse'; errand: string; goal: string; url?: string; recipe?: 'mercadona'; items?: string[] };
 
 export interface PcReply {
   ok: true;
   jobs: PcJob[];
   /** Seconds until the next report. */
   next: number;
+  /** Numbers (E.164) with an errand open: report what they answer. */
+  watch?: string[];
+}
+
+// ---------------------------------------------------------------- people and errands
+
+/** Someone Helen can write to or call for Eneko. */
+export interface Contact {
+  id: string;
+  name: string;
+  /** What they are for him: "peluquero", "dentista"… */
+  role?: string;
+  /** E.164, e.g. +34600111222. */
+  phone?: string;
+  whatsapp?: boolean;
+  email?: string;
+  notes?: string;
+}
+
+/** A stretch of time, both ISO instants. */
+export interface Slot {
+  start: string;
+  end: string;
+}
+
+export interface Basket {
+  added: Array<{ name: string; product: string; price?: number }>;
+  missing: string[];
+  total?: number;
+}
+
+/** Something Helen sorts out for him with someone else: an appointment, the groceries, a website. */
+export interface Errand {
+  id: string;
+  kind: 'cita' | 'compra' | 'web' | 'mensaje';
+  title: string;
+  via: 'whatsapp' | 'llamada' | 'navegador';
+  contact?: Contact;
+  /** active: she is on it. waiting: for the other side. needs_you: the decision is Eneko's. */
+  status: 'active' | 'waiting' | 'needs_you' | 'done' | 'failed' | 'cancelled';
+  /** Where it stands, in one plain sentence. */
+  detail: string;
+  /** What he approved: she closes anything inside these, nothing outside. */
+  slots?: Slot[];
+  /** Appointment agreed. */
+  at?: string;
+  basket?: Basket;
+  link?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 // ---------------------------------------------------------------- insistence (cleaning, emergency plan)
@@ -165,6 +226,7 @@ export type Card =
   | { kind: 'meals'; title: string; items: Meal[] }
   | { kind: 'agents'; pc: PcState }
   | { kind: 'emergency'; plan: EmergencyPlan }
+  | { kind: 'errand'; errand: Errand }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -228,28 +290,70 @@ export interface SessionInfo {
     alexa: boolean;
     google: 'off' | 'ready' | 'connected';
     cron: boolean;
+    /** She can phone someone. */
+    calls: boolean;
+    /** Real-time conversation with her natural voice. */
+    live: boolean;
   };
 }
 
-/** GET /api/state: everything the panels need, in one request. */
+/** GET /api/state: everything the panels need, in one request. In demo mode, POST {demo} answers the view of that state. */
 export interface HelenState {
   turns: Turn[];
   overdue: TaskItem[];
   today: TaskItem[];
   upcoming: TaskItem[];
+  /** Pending without a date, the most relevant first. */
+  undated: TaskItem[];
   shopping: TaskItem[];
   doneToday: number;
   events: CalendarItem[];
   meals: Meal[];
   emergency: EmergencyPlan | null;
+  /** Open ones and those finished in the last days, newest first. */
+  errands: Errand[];
+  contacts: Contact[];
   pc: PcState;
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
 }
 
-/** POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}. */
+/**
+ * POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}.
+ * In demo mode the body also carries `demo` and the answer brings the new one.
+ */
 export type ActionRequest =
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
   | { action: 'emergency'; listId: string; active: boolean }
   | { action: 'cancelAgent'; id: string }
+  | { action: 'cancelErrand'; id: string }
+  | { action: 'saveContact'; contact: Omit<Contact, 'id'> & { id?: string } }
+  | { action: 'forgetContact'; id: string }
   | { action: 'forgetChat' };
+
+// ---------------------------------------------------------------- real-time voice
+
+/** POST /api/live: what the browser needs to talk to the model directly, without ever seeing the key. */
+export interface LiveTicket {
+  /** Full WebSocket URL with the single-use token in it. */
+  url: string;
+  /** First message to send. */
+  setup: unknown;
+  expiresAt: string;
+}
+
+/** POST /api/live/tool: runs one tool the model asked for, with the same rules as the chat. */
+export interface LiveToolRequest {
+  name: string;
+  args: unknown;
+  timeZone: string;
+  demo?: unknown;
+}
+
+export interface LiveToolReply {
+  result: unknown;
+  cards?: Card[];
+  ask?: Proposal;
+  demo?: unknown;
+}
+// POST /api/live/turns {turns: Turn[]} keeps what was said in the shared conversation.
