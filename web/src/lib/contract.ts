@@ -128,6 +128,10 @@ export interface RepoState {
   /** Since when it fails. */
   since?: string;
   prs: number;
+  /** Security alerts open. */
+  alerts?: number;
+  /** Local folder, when it is cloned on that device. */
+  project?: string;
 }
 
 /** One computer. Helen sees all of them and gives each job to one. */
@@ -174,7 +178,7 @@ export interface PcReport {
 }
 
 export type PcJob =
-  | { id: string; kind: 'queue'; agent: 'claude' | 'codex'; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
+  | { id: string; kind: 'queue'; agent: AgentName; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
   | { id: string; kind: 'cancel'; taskId: string }
   /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
   | { id: string; kind: 'do'; action: PcAction; arg?: string }
