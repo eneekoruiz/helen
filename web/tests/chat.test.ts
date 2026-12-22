@@ -27,7 +27,7 @@ test('does several things from one messy sentence', async () => {
   assert.deepEqual(of('card').map(({ card }: any) => `${card.kind} ${card.action}`), ['tasks created', 'tasks created']);
 
   const [first, second] = world.asked;
-  assert.equal(first!.model, 'gemini-helium');
+  assert.equal(first!.model, 'gemini-3.5-flash-lite');
   assert.equal(first!.body.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
   assert.match(first!.body.contents.at(-1).parts[0].text, /<situacion>\nAhora: martes 22 de diciembre de 2026, 14:20/);
   const [asked, answered] = second!.body.contents.slice(-2);
@@ -38,7 +38,7 @@ test('does several things from one messy sentence', async () => {
   const doc = world.doc('chat');
   assert.deepEqual(doc.turns.map((item: any) => item.role), ['user', 'helen']);
   assert.equal(doc.turns[1].cards.length, 2);
-  assert.equal(doc.usage.tokens, 2 * (1000 + 20 * 5));
+  assert.equal(doc.usage.tokens, (2 * (1000 + 20 * 5)) / 4);
 });
 
 test('a correction in the next message changes what was made, and knows what is on screen', async () => {
@@ -113,11 +113,11 @@ test('when his data does not answer she says it, and an ended session stops ever
 test('when a model is full or gone the next one answers and he never knows', async () => {
   const world = new World();
   world.replies = [{ status: 429 }, [call('ver_tareas', { cuando: 'hoy' })], { status: 404 }, { status: 503 }, say('Hoy no tienes nada.')];
-  // Step one: the first is full, the second calls a tool. Step two: the second is gone, the third too, and the first is back.
+  // Step one: the first is full, the second calls a tool. Step two: the second is gone, the third is full, the fourth answers.
   const { text, types } = await turn({ text: 'qué tengo hoy' });
   assert.equal(text, 'Hoy no tienes nada.');
   assert.ok(!types.includes('error'));
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-helium']);
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-helium', 'gemini-3.8-flash']);
   const last = world.asked.at(-1)!;
   const signature = last.body.contents.at(-2).parts[0].thoughtSignature;
   assert.equal(signature, 'skip_thought_signature_validator', 'another model signed that call');
@@ -125,12 +125,12 @@ test('when a model is full or gone the next one answers and he never knows', asy
 
 test('without any model: an error in Spanish, or what was done if something was', async () => {
   const world = new World();
-  world.replies = [{ status: 429 }, { status: 429 }, { status: 429 }];
+  world.replies = Array.from({ length: 4 }, () => ({ status: 429 }));
   await assert.rejects(turn({ text: 'hola' }), /límite de Google/);
   assert.equal(world.doc('chat'), undefined);
 
   const other = new World();
-  other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan', cuando: 'mañana a las 9' }] })], { status: 503 }, { status: 503 }, { status: 503 }];
+  other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan', cuando: 'mañana a las 9' }] })], ...Array.from({ length: 4 }, () => ({ status: 503 }))];
   assert.equal((await turn({ text: 'mañana a las 9 pan' })).text, 'Apuntado: Pan, mañana a las 9:00.\n');
 
   const keyless = new World();
@@ -277,8 +277,9 @@ test('past the daily budget she gets cheaper, and far past it she stops', async 
   const world = new World();
   process.env.HELEN_DAILY_TOKENS = '1000';
   world.replies = [say('Uno.'), say('Dos.')];
-  await turn({ text: 'uno' });
-  await turn({ text: 'dos' });
+  const long = 'una cosa larga de contar '.repeat(20);
+  await turn({ text: long });
+  await turn({ text: long });
   assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-helium', 'gemini-3.5-flash-lite']);
   world.doc('chat').usage.tokens = 3001;
   await assert.rejects(turn({ text: 'tres' }), /mi tope de gasto/);

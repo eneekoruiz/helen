@@ -49,8 +49,11 @@ export interface Access {
   headers: Record<string, string>;
 }
 
-/** His data, freshly loaded. In a preview without a session, the demo in `sealed`. */
-export async function open(req: Request, sealed?: unknown, timeZone?: string): Promise<Access> {
+/** In a conversation one message follows another: what he touches meanwhile in Recordatorios can wait this long to be seen. */
+export const RECENT = 45_000;
+
+/** His data, as recent as `maxAge` says. In a preview without a session, the demo in `sealed`. */
+export async function open(req: Request, sealed?: unknown, timeZone?: string, maxAge = 0): Promise<Access> {
   const token = cookieToken(req);
   if (!token) {
     if (!env.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
@@ -60,7 +63,7 @@ export async function open(req: Request, sealed?: unknown, timeZone?: string): P
   requireOwner(token);
   const store = new RemoteStore(token);
   limit(`account ${store.accountId}`, 240, 60);
-  await store.load();
+  await store.load(maxAge);
   return { store, headers: store.renewed ? { 'set-cookie': sessionCookie(req, store.token) } : {} };
 }
 

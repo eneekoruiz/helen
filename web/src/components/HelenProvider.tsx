@@ -46,6 +46,8 @@ interface Data {
   state: HelenState | null;
   offline: string | null;
   refresh(): Promise<void>;
+  /** He is about to say something: has his data and the server awake by the time he sends it. */
+  wake(): void;
   signIn(email: string, password: string, code?: string): Promise<'ok' | 'code'>;
   signOut(): Promise<void>;
   /** Changes something from a button. The screen changes at once and goes back if the server says no. */
@@ -174,7 +176,9 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     return error instanceof Error ? error.message : 'Algo ha fallado. Vuelve a probar.';
   }, []);
 
+  const fresh = useRef(0);
   const refresh = useCallback(async () => {
+    fresh.current = Date.now();
     try {
       show(await (demo.current === undefined ? api<HelenState>('/api/state') : api<HelenState>('/api/state', { demo: demo.current })));
       setOffline(null);
@@ -182,6 +186,10 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       setOffline(lost(error));
     }
   }, [lost, show]);
+
+  const wake = useCallback(() => {
+    if (Date.now() - fresh.current > 90_000 && !running.current) void refresh();
+  }, [refresh]);
 
   // Session first, with the last known state on screen meanwhile.
   useEffect(() => {
@@ -490,8 +498,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   }, [stop]);
 
   const data = useMemo<Data>(
-    () => ({ session, state, offline, refresh, signIn, signOut, act, complete }),
-    [session, state, offline, refresh, signIn, signOut, act, complete],
+    () => ({ session, state, offline, refresh, wake, signIn, signOut, act, complete }),
+    [session, state, offline, refresh, wake, signIn, signOut, act, complete],
   );
   const talk = useMemo<Talk>(
     () => ({ live, ask, problem, phase, pleased, hearing, open, voice, setVoice, level, viseme, send, stop, listen, listenDone, listenCancel }),

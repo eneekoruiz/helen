@@ -8,6 +8,8 @@ La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciend
 | Telegram | `TELEGRAM_BOT_TOKEN` y `TELEGRAM_OWNER_ID` |
 | Alexa | `ALEXA_SKILL_ID` |
 
+**¿Va lenta?** Con la sesión abierta, entra en `/api/doctor`: mide lo que tardan hoy tus datos y cada modelo de Gemini, sin hacer nada. `/api/doctor?di=apunta leche` enseña qué entendería cada uno. Con una clave gratuita contestan primero los modelos ligeros, porque los grandes tardan demasiado; si algún día pagas la API, prueba `GEMINI_MODEL=gemini-helium`.
+
 Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegador no pueden entrar: no hay nadie que lo escriba.
 
 ## Ordenadores

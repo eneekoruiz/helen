@@ -45,7 +45,8 @@ export interface Store {
   readonly demo: boolean;
   /** The copy taken by `load`, with our own writes in it. */
   readonly data: Snapshot;
-  load(): Promise<Snapshot>;
+  /** `maxAge`: milliseconds the last copy is still good for, to answer without waiting for the database. */
+  load(maxAge?: number): Promise<Snapshot>;
   /** Whole items with what changed. Version and date are set here. `build` runs again on fresh data for what it lost. */
   write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void>;
   /** Tools the app already offers through its MCP server. */
@@ -119,8 +120,15 @@ export async function login(email: string, password: string, code?: string): Pro
 /** Row of the computers, as `docId` names it. */
 const PC = `${HIDDEN}helen_pc`;
 
-// One copy per account and server instance: later requests only ask for what changed since.
-const copies = new Map<string, Snapshot>();
+/** Of an account in this server instance, so that later requests only ask for what has changed since. */
+interface Copy {
+  data: Snapshot;
+  at: number;
+  /** Session that Recordatorios accepted for it. */
+  token: string;
+  mark: string | null;
+}
+const copies = new Map<string, Copy>();
 const queues = new Map<string, Promise<unknown>>();
 
 /** Forgets every copy. Only for tests. */
@@ -175,10 +183,18 @@ export class RemoteStore implements Store {
     return answer;
   }
 
-  async load(): Promise<Snapshot> {
+  async load(maxAge = 0): Promise<Snapshot> {
+    const last = copies.get(this.accountId);
     // Before reading: what another channel writes meanwhile must show.
     this.mark = await mark(this.email);
-    const copy = copies.get(this.accountId);
+    // Nobody else in this server has seen a change since, and Recordatorios has already accepted this very session.
+    if (last && this.mark && last.mark === this.mark && last.token === this.token && Date.now() - last.at < maxAge) {
+      this.loadedAt = last.at;
+      this.loaded = last.data;
+      await this.hear();
+      return last.data;
+    }
+    const copy = last?.data;
     const { ok, body } = await this.call(`/api/sync/pull?${new URLSearchParams({ lastToken: String(copy?.serverTime ?? 0) })}`);
     if (!ok || !Array.isArray(body?.tasks) || !Array.isArray(body?.lists)) throw down();
     const data = copy ?? emptySnapshot();
@@ -199,16 +215,21 @@ export class RemoteStore implements Store {
     data.preferences = body.preferences && typeof body.preferences === 'object' ? body.preferences : {};
     data.serverTime = Number(body.serverTime) || 0;
     if (copies.size > 8) copies.clear();
-    copies.set(this.accountId, data);
     this.loadedAt = Date.now();
-    this.heard = await heard(this.email, Object.keys(data.lists.get(PC)?.helen?.devices ?? {}));
-    return (this.loaded = data);
+    copies.set(this.accountId, { data, at: this.loadedAt, token: this.token, mark: this.mark });
+    this.loaded = data;
+    await this.hear();
+    return data;
+  }
+
+  private async hear(): Promise<void> {
+    this.heard = await heard(this.email, Object.keys(this.data.lists.get(PC)?.helen?.devices ?? {}));
   }
 
   write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void> {
     return inTurn(this.accountId, async () => {
-      // A turn can take a while; another channel may have written meanwhile.
-      if (Date.now() - this.loadedAt > 2_000) await this.load();
+      // What another channel has written meanwhile comes back in `stale`; asking first is only worth it after a good while.
+      if (Date.now() - this.loadedAt > 60_000) await this.load();
       let lost: Set<string> | null = null;
       for (let attempt = 0; attempt < 4; attempt += 1) {
         const change = build(this.data, lost ?? new Set());
@@ -217,6 +238,8 @@ export class RemoteStore implements Store {
         const { ok, body } = await this.call('/api/sync/push', sent);
         if (!ok || !body?.success) throw down();
         this.mark = await changed(this.email, this.mark);
+        const copy = copies.get(this.accountId);
+        if (copy?.data === this.data) copy.mark = this.mark;
         lost = new Set();
         for (const kind of ['tasks', 'lists'] as const) {
           for (const item of sent[kind]) this.data[kind].set(item.id, item);

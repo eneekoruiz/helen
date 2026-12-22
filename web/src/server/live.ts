@@ -12,7 +12,7 @@ import { env, redact } from './env.ts';
 import { ApiError, clientIp, json, limit, readJson, requireSameOrigin, route } from './http.ts';
 import { DemoStore } from './demo.ts';
 import type { Store } from './recordatorios.ts';
-import { open } from './session.ts';
+import { open, RECENT } from './session.ts';
 import { dayOf } from './time.ts';
 import { runTool, systemPrompt, toolDeclarations } from './tools/index.ts';
 
@@ -147,7 +147,7 @@ export const liveTicket = route(async (req) => {
   requireSameOrigin(req);
   const { timeZone, demo, resume, replaces } = await readJson(req, ticketBody, 4_500_000);
   if (!env.geminiKey) throw new ApiError(503, 'internal', 'La voz en directo necesita GEMINI_API_KEY en el servidor.', { retry: false });
-  const { store, headers } = await open(req, demo, timeZone);
+  const { store, headers } = await open(req, demo, timeZone, RECENT);
   limit(`live ${store.demo ? clientIp(req) : store.accountId}`, 20, 600);
   // The demo spends his key and its data can be rolled back, so it also counts by address.
   if (store.demo) limit(`demo live ${clientIp(req)}`, 5, 3600);
@@ -199,7 +199,7 @@ const toolBody = z.object({
 export const liveTool = route(async (req) => {
   requireSameOrigin(req);
   const { name, args, timeZone, demo, said = '', confirm } = await readJson(req, toolBody, 4_500_000);
-  const { store, headers } = await open(req, demo, timeZone);
+  const { store, headers } = await open(req, demo, timeZone, RECENT);
   limit(`live tool ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
   const ctx = createContext(store, { timeZone, said, live: true });
   const reply = name === ANSWER.name ? await decide(ctx, store, said, confirm) : await use(ctx, name, args);
@@ -269,7 +269,7 @@ export const liveTurns = (later: Talk['later']) =>
   route(async (req) => {
     requireSameOrigin(req);
     const { turns, timeZone, demo, ticket, done } = await readJson(req, turnsBody, 4_500_000);
-    const { store, headers } = await open(req, demo, timeZone);
+    const { store, headers } = await open(req, demo, timeZone, RECENT);
     limit(`live turns ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
     const ctx = createContext(store, { timeZone });
     const { now } = ctx;
