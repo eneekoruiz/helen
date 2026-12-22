@@ -84,6 +84,7 @@ export const comidaTools: HelenTool[] = [
         result: {
           recetas: found.slice(0, 3).map(({ name, kcal, protein, ingredients }) => ({ nombre: name, kcal, proteina_g: protein, ingredientes: ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`) })),
           se_ve_en_pantalla: found[0]!.name,
+          otras: RECIPES.filter((recipe) => !found.slice(0, 3).includes(recipe)).map(({ name }) => name),
         },
         cards: [{ kind: 'recipe', recipe: found[0]! }],
       };
