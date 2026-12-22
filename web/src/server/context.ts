@@ -3,6 +3,7 @@ import type { Channel } from '../lib/contract.ts';
 import { StoreCalendar } from './calendar.ts';
 import { StoreDocs } from './docs.ts';
 import { env } from './env.ts';
+import { NO_GOOGLE } from './google/auth.ts';
 import { notify } from './notices.ts';
 import { StorePc } from './pc.ts';
 import type { Store } from './recordatorios.ts';
@@ -28,10 +29,10 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     channel: options.channel ?? 'web',
     said: options.said ?? '',
     demo: store.demo,
-    google: !env.googleClient ? 'off' : Object.keys(docs.read('google', {})).length > 0 ? 'connected' : 'ready',
+    google: !env.googleClient ? 'off' : docs.read('google', NO_GOOGLE).refresh ? 'connected' : 'ready',
     store,
     tasks,
-    calendar: new StoreCalendar(tasks),
+    calendar: new StoreCalendar(tasks, store.demo ? undefined : { docs, timeZone }),
     docs,
     pc: new StorePc(docs, now),
     notify: (notice) => notify(ctx, notice),

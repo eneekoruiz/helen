@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ApiError, clientIp, json, limit, readJson, requireSameOrigin, route } from '../../../server/http.ts';
 import { login } from '../../../server/recordatorios.ts';
-import { requireOwner, sessionCookie, sessionInfo } from '../../../server/session.ts';
+import { requireOwner, sessionCookie, sessionInfo, sessionStatus } from '../../../server/session.ts';
 
 export const runtime = 'nodejs';
 
@@ -11,7 +11,7 @@ const credentials = z.object({
   code: z.string().transform((text) => text.replace(/\s/g, '')).optional(),
 });
 
-export const GET = route((req) => json(sessionInfo(req)));
+export const GET = route(async (req) => json(await sessionStatus(req)));
 
 /** Signs in with his Recordatorios account. */
 export const POST = route(async (req) => {

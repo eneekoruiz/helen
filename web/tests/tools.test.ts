@@ -10,10 +10,10 @@ import { nextRun } from '../src/server/settings.ts';
 import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { NOW, token, World } from './fakes.ts';
 
-async function open(now = NOW): Promise<Context> {
+async function open(now = NOW, said = ''): Promise<Context> {
   const store = new RemoteStore(token());
   await store.load();
-  return createContext(store, { now, timeZone: 'Europe/Madrid' });
+  return createContext(store, { now, said, timeZone: 'Europe/Madrid' });
 }
 /** One tool, as the model calls it. */
 async function run(name: string, args: object = {}, ctx?: Context): Promise<any> {
@@ -250,7 +250,7 @@ test('what the model reads every time stays small', async () => {
   computer(world);
   world.list('limpieza', 'Limpieza');
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
-  const tools = JSON.stringify(toolDeclarations(await open()));
+  const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
   assert.ok(tools.length < 14_000, `tools: ${tools.length} characters`);
   assert.ok(rules('web').length < 5_500, `rules: ${rules('web').length}`);
   assert.ok(situation(await open()).length < 600);
