@@ -63,7 +63,14 @@ export const comidaTools: HelenTool[] = [
       }
       const left = tasks.newest(list().filter((item) => !item.done));
       if (!poner.length && !comprado.length && !quitar.length && left.length) cards.push(card('found', left, 'La compra'));
-      return { result: { ...result, en_la_lista: left.slice(0, 40).map((item) => item.title), ...(left.length > 40 ? { y_otras: left.length - 40 } : {}) }, cards, ...(ask ? { ask } : {}) };
+      const names = new Intl.ListFormat('es');
+      const said = [
+        ...(result.puesto ? [`En la compra: ${names.format(result.puesto as string[])}.`] : []),
+        ...(result.comprado ? [`Tachado: ${names.format(result.comprado as string[])}.`] : []),
+        ...(result.quitado ? [`Quitado: ${names.format(result.quitado as string[])}.`] : []),
+      ];
+      const simple = !ask && !result.ya_estaba && said.length > 0;
+      return { result: { ...result, en_la_lista: left.slice(0, 40).map((item) => item.title), ...(left.length > 40 ? { y_otras: left.length - 40 } : {}) }, cards, ...(ask ? { ask } : {}), ...(simple ? { done: said.join(' ') } : {}) };
     },
   },
   {
@@ -116,7 +123,7 @@ export const comidaTools: HelenTool[] = [
         const gone = [...meals].reverse().find((meal) => likeness(meal.text, borrar) >= 1);
         if (!gone) throw new ToolError(`No hay ninguna comida que se parezca a «${borrar}».`);
         await ctx.docs.update('meals', NO_MEALS, (doc) => ({ meals: doc.meals.filter((meal) => meal.id !== gone.id) }));
-        return { result: { quitado: say(gone) } };
+        return { result: { quitado: say(gone) }, done: `Quitado del diario: ${gone.text}.` };
       }
       if (apuntar.length) {
         const fresh = apuntar.map(({ que, cuando, kcal, proteina_g }): Meal => {
@@ -128,7 +135,7 @@ export const comidaTools: HelenTool[] = [
         });
         const oldest = new Date(ctx.now.getTime() - 120 * DAY).toISOString();
         await ctx.docs.update('meals', NO_MEALS, (doc) => ({ meals: [...doc.meals.filter((meal) => meal.at > oldest), ...fresh].sort((a, b) => a.at.localeCompare(b.at)) }));
-        return { result: { apuntado: fresh.map(say) }, cards: [{ kind: 'meals', title: 'Apuntado', items: fresh }] };
+        return { result: { apuntado: fresh.map(say) }, cards: [{ kind: 'meals', title: 'Apuntado', items: fresh }], done: `En tu diario: ${new Intl.ListFormat('es').format(fresh.map(({ text }) => text))}.` };
       }
       const span = understandSpan(ver ?? 'hoy', around);
       if (!span) throw new ToolError(`No se entiende el periodo «${ver}».`);

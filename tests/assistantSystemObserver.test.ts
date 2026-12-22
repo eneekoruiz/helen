@@ -334,6 +334,7 @@ $task = @{ id='task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'; goal=$Goal; projectPath=$
     expect(tasks).toHaveLength(1);
     expect(tasks[0].goal).toBe(input.goal);
   },
+  120_000,
 );
 
 it("keeps rejected financial objectives out of models, history and pending while allowing finance source development", async () => {

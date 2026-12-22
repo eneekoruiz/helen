@@ -78,7 +78,7 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   // What needs his yes always ends in its question, with the details when he cannot see them.
   const { asked } = reply;
   if (asked && !signal?.aborted && !/\?\s*$/.test(reply.text)) yield* say(reply, channel === 'web' || !asked.detail ? asked.question : `${asked.detail}${/[.!?…»]$/.test(asked.detail) ? '' : '.'} ${asked.question}`);
-  turn.text = reply.text;
+  turn.text = reply.text.trim();
   if (reply.cards.length) turn.cards = reply.cards;
   const pending = asked && propose(asked, turn.id, ctx);
   // Nothing was done and nobody is there any more: as if it had not been said.
@@ -130,12 +130,15 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
   if (usedToday > env.dailyTokens * 3)
     throw new ApiError(429, 'quota', 'Hoy ya hemos hablado tanto que he llegado a mi tope de gasto. Mañana vuelvo a empezar; si te corre prisa, sube HELEN_DAILY_TOKENS en Vercel.', { retry: false });
   const light = usedToday > env.dailyTokens;
+  const hard = said.length > 300 || Boolean(files?.length);
 
   const mine: Part[] = [{ text: situation(ctx) }, ...(files ?? []).map(({ mime, data }): Part => ({ inlineData: { mimeType: mime, data } })), { text: said || 'Mira esto.' }];
   const contents: Content[] = [...history(doc), { role: 'user', parts: mine }];
   const tools = toolDeclarations(ctx);
   let confirmed = false;
   let corrected = false;
+  /** She has just told what she did. The model is still asked, in case there was something else in what he said. */
+  let told = false;
   /** She did something a moment ago: "ya te lo he apuntado" may be about that. */
   const recent = doc.turns.slice(-6).some((turn) => turn.cards?.length);
   /** A reminder that came up with this: he cannot lose it because the model fails. */
@@ -143,7 +146,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
 
   try {
     for (let step = 0; step < MAX_STEPS; step += 1) {
-      const words = generate({ system: rules(ctx.channel), contents, tools, light, signal });
+      const words = generate({ system: rules(ctx.channel), contents, tools, light, hard: hard || corrected, signal });
       // The first sentence waits until it is known whether it claims something that no tool has done.
       let held: string | null = confirmed || (corrected && recent) ? null : '';
       let claims = false;
@@ -155,7 +158,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
           answer = next.value;
           break;
         }
-        if (claims) continue;
+        if (claims || told) continue;
         if (held === null) {
           if (first) yield* say(reply, next.value);
           else {
@@ -180,6 +183,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
       contents.push(answer.content);
 
       if (!answer.calls.length) {
+        if (told) break;
         if (claims && !corrected) {
           corrected = true;
           contents.push({ role: 'user', parts: [{ text: NOT_DONE }] });
@@ -193,6 +197,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
         break;
       }
       const results: Part[] = [];
+      const sayings: string[] = [];
       for (const call of answer.calls) {
         const tool = findTool(call.name);
         if (tool?.status) yield { type: 'status', label: tool.status };
@@ -200,6 +205,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
         // The ones that both look and change things say which with `hacer`.
         if (!failed(outcome) && !tool?.readOnly && call.args?.hacer !== 'ver' && !outcome.ask) confirmed = true;
         yield* show(reply, outcome.cards);
+        if (outcome.done) sayings.push(outcome.done);
         let result = outcome.result;
         if (outcome.ask && reply.asked) result = { error: 'Ya hay otra pregunta en este turno. Haz solo esa y esto se lo propones después.' };
         else if (outcome.ask) reply.asked = outcome.ask;
@@ -208,6 +214,11 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
       contents.push({ role: 'user', parts: results });
       // The question is already written: no need to pay for the model to say it again.
       if (reply.asked && answer.calls.length === 1 && !confirmed && reply.text === reminded) break;
+      told = sayings.length === answer.calls.length && reply.text === reminded;
+      // The end of line lets the voice start: nothing else may come.
+      if (told) yield* say(reply, `${[...new Set(sayings)].join(' ')}\n`);
+      // The Echo and Siri wait for the whole answer, and not for long.
+      if (told && (ctx.channel === 'alexa' || ctx.channel === 'siri')) break;
     }
   } catch (error) {
     if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) return yield* say(reply, toApiError(error).message);

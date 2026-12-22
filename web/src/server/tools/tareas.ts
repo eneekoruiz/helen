@@ -12,6 +12,10 @@ const RHYTHM: Record<Repeats, string> = { day: 'cada día', week: 'cada semana',
 export const CUANDO = 'Sus palabras sobre la fecha, sin calcular nada: «luego», «el jueves por la tarde», «en tres semanas», «dentro de un año»';
 const CUALES = { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' }, description: 'Unas palabras del título de cada una' };
 
+/** "Llamar al dentista, el jueves a las 17:00 y Pan". */
+const short = (tasks: TaskItem[], ctx: Context): string =>
+  new Intl.ListFormat('es').format(tasks.map((task) => (task.due ? `${task.title}, ${sayWhen(task.due, task.allDay, ctx.now, ctx.timeZone)}` : task.title)));
+
 /** What the model reads about a task. */
 export const tell = (task: TaskItem, ctx: Context) => ({
   titulo: task.title,
@@ -93,7 +97,11 @@ export const tareasTools: HelenTool[] = [
       }
       if (!items.length) throw new ToolError(failed.map(({ titulo, motivo }) => `«${titulo}»: ${motivo}`).join(' '));
       const made = await ctx.tasks.add(items);
-      return { result: { apuntado: made.map((task) => tell(task, ctx)), ...(failed.length ? { sin_apuntar: failed } : {}) }, cards: [card('created', made)] };
+      return {
+        result: { apuntado: made.map((task) => tell(task, ctx)), ...(failed.length ? { sin_apuntar: failed } : {}) },
+        cards: [card('created', made)],
+        ...(failed.length ? {} : { done: `Apuntado: ${short(made, ctx)}.` }),
+      };
     },
   },
   {
@@ -188,7 +196,7 @@ export const tareasTools: HelenTool[] = [
       const plans = chosen.map((task) => ({ task, patch: { ...patch, ...(cuando ? moveTo(task, cuando, ctx) : {}) } }));
       const changed: TaskItem[] = [];
       for (const { task, patch: mine } of plans) changed.push(await ctx.tasks.change(task.id, mine));
-      return { result: { cambiado: changed.map((task) => tell(task, ctx)) }, cards: [card('updated', changed)] };
+      return { result: { cambiado: changed.map((task) => tell(task, ctx)) }, cards: [card('updated', changed)], done: `Cambiado: ${short(changed, ctx)}.` };
     },
   },
   {
@@ -200,7 +208,7 @@ export const tareasTools: HelenTool[] = [
       const ctx = own(context);
       const items = await ctx.tasks.setDone(ctx.tasks.find(cuales, { done: pendiente }).map(({ id }) => id), !pendiente);
       const left = ctx.tasks.all().filter((task) => !task.done && task.due && dayOf(task.due, ctx.timeZone) <= dayOf(ctx.now, ctx.timeZone)).length;
-      return { result: { [pendiente ? 'pendiente_otra_vez' : 'hecho']: items.map(({ title }) => title), quedan_para_hoy: left }, cards: [card(pendiente ? 'updated' : 'completed', items)] };
+      return { result: { [pendiente ? 'pendiente_otra_vez' : 'hecho']: items.map(({ title }) => title), quedan_para_hoy: left }, cards: [card(pendiente ? 'updated' : 'completed', items)], done: pendiente ? 'Otra vez por hacer.' : `${items.length === 1 ? 'Una menos' : `${items.length} menos`}. ${left ? `Para hoy te ${left === 1 ? 'queda una' : `quedan ${left}`}.` : 'Por hoy no te queda nada.'}` };
     },
   },
   {
@@ -213,7 +221,7 @@ export const tareasTools: HelenTool[] = [
       const items = ctx.tasks.find(cuales);
       if (items.length > 1) return askToRemove(items);
       const gone = await ctx.tasks.remove(items.map(({ id }) => id));
-      return { result: { borrado: gone.map(({ title }) => title), se_puede_deshacer: true }, cards: [card('deleted', gone)] };
+      return { result: { borrado: gone.map(({ title }) => title), se_puede_deshacer: true }, cards: [card('deleted', gone)], done: `Borrado: ${gone.map(({ title }) => title).join(' y ')}.` };
     },
   },
   {
@@ -266,6 +274,7 @@ export const tareasTools: HelenTool[] = [
       return {
         result: { apuntado: event.title, cuando: sayWhen(event.start, event.allDay, ctx.now, ctx.timeZone), ...(near.length ? { a_la_vez_tiene: near.map(({ title, start }) => `${title}, ${sayWhen(start, false, ctx.now, ctx.timeZone)}`) } : {}) },
         cards: [{ kind: 'events', action: 'created', title: 'En la agenda', items: [event] }],
+        ...(near.length ? {} : { done: `En la agenda: ${event.title}, ${sayWhen(event.start, event.allDay, ctx.now, ctx.timeZone)}.` }),
       };
     },
   },

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { ask, patience } from '../src/server/gemini.ts';
 import { say, World } from './fakes.ts';
 
-const [BEST, QUICK, LITE] = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const [BEST, QUICK, THIRD] = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 const usual = patience.hurry;
 beforeEach(() => void (patience.hurry = 40));
 afterEach(() => void (patience.hurry = usual));
@@ -27,7 +27,7 @@ test('a slow one still counts when the others fail', async () => {
   world.thinks = { [BEST]: 200 };
   world.replies = [{ status: 503 }, { status: 503 }, say('Al final yo.')];
   assert.equal((await ask(prompt)).text, 'Al final yo.');
-  assert.deepEqual(models(world), [QUICK, LITE, BEST]);
+  assert.deepEqual(models(world), [QUICK, THIRD, BEST]);
 });
 
 test('with a quick answer nobody else is asked', async () => {

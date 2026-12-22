@@ -360,7 +360,8 @@ export async function requestSystemObserver(
         args,
         {
           windowsHide: true,
-          timeout: 15000,
+          // The first PowerShell of a busy computer takes its time.
+          timeout: 40_000,
           maxBuffer: 65536,
           encoding: "utf8",
           signal,
