@@ -17,7 +17,7 @@ Decide whether the documentation tells the truth, helps real users and maintaine
 
 ## Requirements
 
-Inspect README, docs, comments, examples, scripts, config, screenshots, generated docs and repository metadata.
+Run `helen checklist` first: it proves broken README links, undocumented variables and missing files. Then inspect README, docs, comments, examples, scripts, config, screenshots, generated docs and repository metadata for what it cannot judge.
 
 1. **README truthfulness:** matches current product, commands, setup, outputs, limits and supported scenarios; quick start works from a clean machine.
 2. **Setup:** prerequisites, install steps, environment variables, `.env.example`, secrets guidance, first-run expectations, troubleshooting; nothing assumes hidden local knowledge.

@@ -20,11 +20,11 @@ Keep the project's public presentation and its author's credits accurate and pro
 
 ## Requirements
 
-1. **Author metadata:** `author` in `package.json` (name, public email, website); `CONTRIBUTORS`/`AUTHORS` when there are external contributors.
-2. **Badges:** license, version, CI status, coverage; only badges that reflect real, working signals.
-3. **Links:** GitHub, LinkedIn, portfolio and demo URLs current; no link points to a dead domain.
-4. **Showcase:** screenshots of the current UI (e.g. `docs/assets/`), an updated features and stack list, an Open Graph image.
-5. `SECURITY.md` for responsible vulnerability reports when the project is public.
+1. `helen checklist --area github` and `--area social`: fix what is missing before polishing anything else.
+2. **Author metadata:** `author` in `package.json` (name, public email, website); `CONTRIBUTORS`/`AUTHORS` when there are external contributors.
+3. **Badges:** only those that reflect a real, working signal (license, version, CI, coverage).
+4. **Links:** GitHub, LinkedIn, portfolio and demo URLs open; none points to a dead domain.
+5. **Showcase:** screenshots of the current UI (e.g. `docs/assets/`), current features and stack, social preview matching them.
 
 ## Limits
 

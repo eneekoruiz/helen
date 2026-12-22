@@ -21,8 +21,10 @@ Make sure a public site is indexable, correctly described and shareable before i
 
 ## Requirements
 
+Run `helen checklist --area social --url <address>` first and report its evidence; then check what it does not.
+
 1. `title` and meta description per key page, unique and matching the real content.
-2. Open Graph (`og:title`, `og:type`, `og:image`, `og:url`, plus `og:description`, `og:image:alt`) and Twitter cards; social images readable at small sizes.
+2. Open Graph (`og:title`, `og:type`, `og:image`, `og:url`, plus `og:description`, `og:image:alt`) and Twitter cards; `og:image` is a 1200×630 PNG or JPG that loads, readable at small sizes.
 3. Canonical URLs, `robots.txt`, XML sitemap, no accidental `noindex` in production, no duplicate content.
 4. One `h1` per page and a logical heading order; descriptive link text; image alt text.
 5. Language and alternates (`lang`, `hreflang`) when multilingual; structured data where it clearly applies.
