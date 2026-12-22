@@ -23,10 +23,10 @@ export default function HelenPage() {
     if (!ready) return;
     const query = new URLSearchParams(window.location.search);
     const text = query.get('texto');
-    if (query.get('escucha') !== '1' && !text) return;
+    if (query.get('escucha') === '1') return listen(); // it stays in the address: "Oye Helen" reloads her window to call her again
+    if (!text) return;
     window.history.replaceState(null, '', '/');
-    if (text) void send({ text });
-    else listen();
+    void send({ text });
   }, [ready, listen, send]);
 
   return (
