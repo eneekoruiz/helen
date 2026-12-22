@@ -81,7 +81,7 @@ export function sessionInfo(req: Request, signedInWith: string | null = cookieTo
       google: env.googleClient ? 'ready' : 'off',
       cron: Boolean(env.cronSecret),
       calls: callsEnabled(),
-      live: false,
+      live: Boolean(env.geminiKey),
     },
   };
 }
