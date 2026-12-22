@@ -204,6 +204,10 @@ test('stretches of time', () => {
   assert.equal(span('los próximos días'), '2026-12-22..2026-12-28');
   assert.equal(span('ayer', true), '2026-12-21..2026-12-21');
   assert.equal(span('la semana pasada', true), '2026-12-14..2026-12-20');
+  assert.equal(span('este año', true), '2026-01-01..2026-12-31');
+  assert.equal(span('el año pasado', true), '2025-01-01..2025-12-31');
+  assert.equal(span('los últimos 30 días', true), '2026-11-23..2026-12-22');
+  assert.equal(span('los últimos tres meses', true), '2026-09-23..2026-12-22');
   assert.equal(span('esta semana', true), '2026-12-21..2026-12-27');
   assert.equal(span('cuando pueda'), null);
 });

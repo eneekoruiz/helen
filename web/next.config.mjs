@@ -26,6 +26,7 @@ const nextConfig = withSerwist({
   redirects: async () => [
     { source: '/prompts', destination: '/control', permanent: false },
     { source: '/tasks', destination: '/', permanent: false },
+    { source: '/gestiones', destination: '/control', permanent: false },
   ],
 });
 

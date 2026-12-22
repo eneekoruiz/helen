@@ -225,13 +225,27 @@ test('takes back everything of the last turn, what is not a task too, and nothin
   assert.ok(!world.titled('Renovar el DNI')!.deleted_at, 'that was before');
   assert.match(JSON.stringify(world.asked.at(-1)!.body.contents.at(-1)), /lentejas/i, 'she knows what she has taken away');
 
-  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] }), call('gastos', { hacer: 'apuntar', gastos: [{ importe: 12, concepto: 'cena' }] })], say('Hecho.')];
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] }), call('finanzas', { hacer: 'apuntar', lineas: [{ tipo: 'gasto', importe: 12, concepto: 'cena' }] })], say('Hecho.')];
   await turn({ text: 'apunta pan y que he gastado 12 en la cena' });
-  assert.equal(world.doc('expenses').expenses.length, 1);
+  assert.equal(world.doc('money').movements.length, 1);
   world.replies = [[call('deshacer')], say('Quitado.')];
   await turn({ text: 'deshaz' });
   assert.ok(world.titled('Pan')!.deleted_at);
-  assert.deepEqual(world.doc('expenses').expenses, []);
+  assert.deepEqual(world.doc('money').movements, []);
+  assert.match(JSON.stringify(world.asked.at(-1)!.body.contents.at(-1)), /"cena, 12/, 'and she can say which line of his accounts it was');
+});
+
+test('the same sale sent twice because the connection dropped is noted once', async () => {
+  const world = new World();
+  const sale = () => [[call('finanzas', { hacer: 'apuntar', lineas: [{ tipo: 'venta', quien: 'Ane', tarjetas: [{ valor: 20 }] }] })], say('.')];
+  world.replies = sale();
+  await turn({ text: 'una de 20 euros a ane' });
+  world.replies = sale();
+  assert.match((await turn({ text: 'una de 20 euros a ane' })).text, /ya está apuntado/);
+  assert.equal(world.doc('money').movements.length, 1);
+  world.replies = sale();
+  await turn({ text: 'otra más de 20 euros a ane' });
+  assert.equal(world.doc('money').movements.length, 2);
 });
 
 test('a shopping list of years is not bought in one go, and the newest goes first', async () => {

@@ -146,7 +146,7 @@ export type DocName =
   | 'contacts'
   | 'errands'
   | 'watches'
-  | 'expenses'
+  | 'money'
   | 'places'
   | 'intents'
   | 'study'

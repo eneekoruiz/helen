@@ -8,6 +8,7 @@ import { morningExtras } from './extras/index.ts';
 import { ApiError } from './http.ts';
 import { addDays, clock, DAY, dayOf, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
+import { moneyMorning } from './tools/finanzas.ts';
 
 export interface Said {
   text: string;
@@ -40,7 +41,7 @@ async function morning(ctx: Context): Promise<Said> {
   if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine, ctx)}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
-  lines.push(await morningExtras(ctx));
+  lines.push(await morningExtras(ctx), moneyMorning(ctx));
   const items = [...late, ...mine].slice(0, 12);
   return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), ...(late.length ? { buttons: [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] } : {}) };
 }

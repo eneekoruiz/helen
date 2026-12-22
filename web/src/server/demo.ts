@@ -2,10 +2,10 @@
  * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
  * Nothing leaves the server and no computer or person is ever contacted.
  */
-import type { AgentQuota, Meal, PcReport, RepoState, Watch } from '../lib/contract.ts';
+import type { AgentQuota, Meal, Money, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
 import { seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
-import type { ExpensesDoc } from './extras/expenses.ts';
+import { NO_MONEY } from './money.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { addDays, addMonths, DAY, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -147,6 +147,7 @@ function invent(now: Date, timeZone: string): DemoState {
     can: ['open', 'volume', 'lock', 'notify'],
   };
   const meal = (id: string, at: string, text: string, kcal?: number, protein?: number): Meal => ({ id, at, text, ...(kcal ? { kcal, protein } : {}) });
+  const line = (kind: Movement['kind'], days: number, total: number, extra: Partial<Movement>): Movement => ({ id: `demo-cuenta-${kind}-${days}`, at: time(-days, 18), kind, total, ...extra });
   const doc = (name: Parameters<typeof docId>[0], helen: object): Raw => ({ id: docId(name), version: 1, helen });
   const list = (id: string, name: string, extra: Partial<Raw> = {}): Raw => ({ id, name, version: 1, ...extra });
 
@@ -179,13 +180,22 @@ function invent(now: Date, timeZone: string): DemoState {
           { id: 'demo-contacto-2', name: 'Clínica del centro', role: 'dentista', phone: '+34943000111' },
         ],
       }),
-      doc('expenses', {
-        expenses: [
-          { id: 'demo-gasto-1', at: ago(3 * DAY), amount: 38.9, what: 'La compra de la semana', category: 'compra' },
-          { id: 'demo-gasto-2', at: time(-1, 14, 40), amount: 12.5, what: 'Menú del día', category: 'comida' },
+      doc('money', {
+        ...NO_MONEY,
+        cap: 30_000,
+        movements: [
+          line('ajuste', 40, 0, { account: 'Efectivo', total: 6000 }),
+          line('compra', 38, 8800, { who: 'Proveedor', cards: [{ value: 1000, count: 6 }, { value: 2000, count: 2 }], account: 'Ahorros' }),
+          line('venta', 33, 2000, { who: 'Maider', cards: [{ value: 1000, count: 2 }], account: 'Banco' }),
+          line('venta', 24, 2000, { who: 'Jon', cards: [{ value: 2000, count: 1 }], paid: 0 }),
+          line('compra', 12, 8800, { who: 'Proveedor', cards: [{ value: 2500, count: 2 }, { value: 2000, count: 1 }, { value: 500, count: 6 }], paid: 5000, account: 'Efectivo' }),
+          line('venta', 9, 1500, { who: 'Ane', cards: [{ value: 1000, count: 1 }, { value: 500, count: 1 }], account: 'Efectivo' }),
+          line('gasto', 3, 3890, { what: 'La compra de la semana', category: 'compra', account: 'Banco' }),
+          line('venta', 2, 4500, { who: 'Ane', cards: [{ value: 2500, count: 1 }, { value: 2000, count: 1 }], paid: 2000, account: 'Efectivo' }),
+          line('cobro', 1, 1000, { who: 'Jon', account: 'Efectivo' }),
+          line('gasto', 1, 1250, { what: 'Menú del día', category: 'comida', account: 'Efectivo' }),
         ],
-        cap: 300,
-      } satisfies ExpensesDoc),
+      } satisfies Money),
       doc('watches', {
         watches: [{ id: 'demo-web-1', what: 'que salgan las notas de Redes', url: 'https://ejemplo.es/notas', every: 'hour', checkedAt: ago(40 * MINUTE), last: 'Todavía no están publicadas', status: 'watching' }],
       } satisfies { watches: Watch[] }),

@@ -282,12 +282,80 @@ export interface Watch {
   status: 'watching' | 'changed' | 'failing';
 }
 
-export interface Expense {
+// ---------------------------------------------------------------- money
+
+/** What happened, with the words he uses. `lib/money.ts` knows what each one does to the money, the debts and the cards. */
+export type MovementKind =
+  /** Cards or anything else, paid then or later. */
+  | 'venta'
+  | 'compra'
+  /** What was owed is paid: to him, and by him. */
+  | 'cobro'
+  | 'pago'
+  /** A debt without money changing hands now. */
+  | 'me_deben'
+  | 'debo'
+  | 'presto'
+  | 'me_prestan'
+  | 'gasto'
+  | 'ingreso'
+  | 'traspaso'
+  /** What it takes for an account, a debt or the cards left to be what he says. */
+  | 'ajuste';
+
+/** Gift cards of one value: "dos de 20". */
+export interface GiftCards {
+  /** Cents, like every amount here. */
+  value: number;
+  count: number;
+  brand?: string;
+}
+
+/** One line of his history. No balance is kept anywhere: they all come from adding the lines up. */
+export interface Movement {
   id: string;
   at: string;
-  amount: number;
-  what: string;
-  category: string;
+  kind: MovementKind;
+  /** What it was worth, in cents. Below zero only in `ajuste`. */
+  total: number;
+  /** In a sale or a purchase, what was paid then. The rest is owed. Without it, everything was paid. */
+  paid?: number;
+  /** In a sale, what it had cost him, when he says it. */
+  cost?: number;
+  who?: string;
+  cards?: GiftCards[];
+  /** Where the money came in or went out. */
+  account?: string;
+  /** Where a `traspaso` goes. */
+  to?: string;
+  what?: string;
+  category?: string;
+}
+
+/** What a card costs him and what he sells it for, when it is not its value. */
+export interface CardPrice {
+  value: number;
+  brand?: string;
+  cost?: number;
+  price?: number;
+}
+
+export interface MoneySettings {
+  /** Where the money goes when he does not say. */
+  usual: string;
+  accounts: string[];
+  /** Who sells him the cards. */
+  supplier: string;
+  prices: CardPrice[];
+  /** Cents a month he does not want to spend beyond. */
+  cap?: number;
+  /** The Echo may say amounts out loud. */
+  aloud?: boolean;
+}
+
+export interface Money extends MoneySettings {
+  /** In the order he noted them. */
+  movements: Movement[];
 }
 
 // ---------------------------------------------------------------- what she does by herself, and its controls
@@ -358,7 +426,8 @@ export type Card =
   | { kind: 'watch'; watch: Watch }
   | { kind: 'timer'; timer: Timer }
   | { kind: 'automation'; automation: Automation }
-  | { kind: 'expenses'; title: string; items: Expense[]; total: number }
+  /** Lines of his accounts, or names with what each one owes, has or has left. `gone`: ids that are no longer there and can come back. */
+  | { kind: 'money'; title: string; movements?: Movement[]; gone?: string[]; lines?: Array<{ name: string; amount?: number; note?: string }> }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
@@ -445,6 +514,7 @@ export interface HelenState {
   doneToday: number;
   events: CalendarItem[];
   meals: Meal[];
+  money: Money;
   emergency: EmergencyPlan | null;
   /** Open ones and those finished in the last days, newest first. */
   errands: Errand[];
@@ -484,6 +554,11 @@ export type ActionRequest =
   | { action: 'setPolicy'; policy: AgentPolicy }
   | { action: 'saveContact'; contact: Omit<Contact, 'id'> & { id?: string } }
   | { action: 'forgetContact'; id: string }
+  /** With an id, it changes that line. */
+  | { action: 'saveMovements'; movements: Array<Omit<Movement, 'id'> & { id?: string }> }
+  | { action: 'deleteMovements'; ids: string[] }
+  | { action: 'setMoney'; settings: MoneySettings }
+  | { action: 'renamePerson'; from: string; to: string }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

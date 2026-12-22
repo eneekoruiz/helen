@@ -4,11 +4,13 @@ import { useState } from 'react';
 
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
+import Chores from '@/components/control/Chores';
 import Devices from '@/components/control/Devices';
 import Repos from '@/components/control/Repos';
 import { useData } from '@/components/HelenProvider';
 
 const TABS = [
+  { id: 'gestiones', label: 'Gestiones', View: Chores },
   { id: 'auto', label: 'Rutinas', View: Automations },
   { id: 'equipos', label: 'Ordenadores', View: Devices },
   { id: 'ia', label: 'IA', View: Agents },

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { Handshake, MessageCircle, Settings, SlidersHorizontal, Utensils } from 'lucide-react';
+import { MessageCircle, Settings, SlidersHorizontal, Utensils, WalletCards } from 'lucide-react';
 
 import { needsHim } from '@/lib/greeting';
 
@@ -12,7 +12,7 @@ import MicButton from './MicButton';
 
 const PAGES = [
   { href: '/', label: 'Helen', Icon: MessageCircle },
-  { href: '/gestiones', label: 'Gestiones', Icon: Handshake },
+  { href: '/finanzas', label: 'Finanzas', Icon: WalletCards },
   { href: '/recipes', label: 'Comida', Icon: Utensils },
   { href: '/control', label: 'Control', Icon: SlidersHorizontal },
   { href: '/settings', label: 'Ajustes', Icon: Settings },
@@ -22,7 +22,7 @@ export default function Nav() {
   const path = usePathname();
   const { state } = useData();
   const badge: Record<string, number> = {
-    '/gestiones': state ? needsHim(state) : 0,
+    '/control': state ? needsHim(state) : 0,
   };
   return (
     <nav className="nav" aria-label="Secciones">

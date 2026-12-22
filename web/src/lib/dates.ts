@@ -6,6 +6,9 @@ const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long' });
 const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 const dayMonthYearFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 const headingFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric' });
+const longDayFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long' });
+const monthShortFormat = new Intl.DateTimeFormat(LOCALE, { month: 'short' });
+const monthFormat = new Intl.DateTimeFormat(LOCALE, { month: 'long' });
 const headingMonthFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -56,6 +59,19 @@ export function ago(iso: string, now: Date): string {
   if (days < 7) return `hace ${days} días`;
   return dayName(iso, now);
 }
+
+/** "desde hoy", "desde hace 4 días", "desde el 3 nov". */
+export function since(iso: string, now: Date): string {
+  const days = -daysFrom(iso, now);
+  return days < 1 ? 'desde hoy' : days === 1 ? 'desde ayer' : days < 21 ? `desde hace ${days} días` : `desde el ${dayName(iso, now)}`;
+}
+
+/** "3 de noviembre" and "nov". */
+export const dayMonth = (iso: string) => longDayFormat.format(new Date(iso));
+export const monthShort = (iso: string) => monthShortFormat.format(new Date(iso)).slice(0, 3);
+/** Months since year zero, to compare them and count them. `% 12` is the month of the year. */
+export const monthOf = (at: string | Date): number => new Date(at).getFullYear() * 12 + new Date(at).getMonth();
+export const monthName = (month: number) => capital(monthFormat.format(new Date(2026, month, 15)));
 
 /** Local midnight of a day, as the ISO instant the server expects. */
 export function dayAt(now: Date, plusDays: number, hours = 0): string {

@@ -247,7 +247,7 @@ svg {
 }
 
 .nav__link[data-page='helen'],
-.nav__link[data-page='gestiones'],
+.nav__link[data-page='finanzas'],
 .nav__link[data-page='recipes'],
 .nav__link[data-page='control'] {
   grid-row: 1;
@@ -1145,7 +1145,8 @@ svg {
   text-align: right;
 }
 
-.plain .plain__two {
+.plain .plain__two,
+.debt .plain__two {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1465,6 +1466,463 @@ svg {
   grid-column: 1 / -1;
 }
 
+/* ------------------------------------------------------------------ his accounts */
+
+/* She says how he stands, in her own voice. */
+.tally {
+  color: var(--ink);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 34px;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.link--start {
+  align-self: start;
+  min-height: 44px;
+  text-align: left;
+}
+
+.deck {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 132px));
+  gap: 14px 12px;
+}
+
+.deck li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.deck small {
+  line-height: 18px;
+  text-align: center;
+}
+
+/* A gift card as it hangs in the shop: the hole at the top, and behind it the ones that are left. */
+.gift {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 1.36;
+  padding-top: 12px;
+  border-radius: 9px;
+  background: #2340c7;
+  color: #fff;
+  transition: transform 0.18s var(--ease);
+}
+
+.gift::before {
+  position: absolute;
+  top: 7px;
+  width: 30%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--paper);
+  content: '';
+}
+
+.gift:active {
+  transform: translateY(3px);
+}
+
+.gift[data-left='2'] {
+  box-shadow:
+    0 2px 0 -1px var(--paper),
+    0 5px 0 -2px color-mix(in srgb, #2340c7 60%, var(--paper));
+}
+
+.gift[data-left='3'] {
+  box-shadow:
+    0 2px 0 -1px var(--paper),
+    0 5px 0 -2px color-mix(in srgb, #2340c7 60%, var(--paper)),
+    0 6px 0 -3px var(--paper),
+    0 9px 0 -4px color-mix(in srgb, #2340c7 35%, var(--paper));
+}
+
+.gift[data-left='0'] {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.gift__value {
+  font-size: clamp(18px, 5.4vw, 24px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.gift__brand {
+  max-width: 100%;
+  padding: 0 6px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.debts {
+  border-top: 2px solid var(--text);
+}
+
+.debt {
+  border-bottom: 1px solid var(--rule);
+}
+
+.debt summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.debt summary::-webkit-details-marker {
+  display: none;
+}
+
+.debt summary strong {
+  font-size: 20px;
+}
+
+.debt__more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 18px;
+}
+
+/* A heading with something to do, or to know, at its other end. */
+.headed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.headed p {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+/* The day goes in the margin, once. */
+.ledger__day {
+  flex: none;
+  width: 52px;
+  padding: 13px 6px 8px 0;
+  color: var(--soft);
+  font-weight: 600;
+  text-align: center;
+}
+
+.ledger__day small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 14px;
+}
+
+.ledger__what {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ledger__sum {
+  flex: none;
+  font-weight: 600;
+}
+
+.ledger__sum[data-way='1'] {
+  color: var(--ink);
+}
+
+.months {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.months th,
+.months td {
+  padding: 10px 0 10px 10px;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: top;
+}
+
+.months thead th {
+  padding-top: 0;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.months th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.months td:nth-child(2) {
+  width: 30%;
+}
+
+.months__bar {
+  display: block;
+  height: 6px;
+  margin-top: 4px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ink);
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 150px);
+  gap: 10px;
+}
+
+.over {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 100%;
+  height: var(--visible, 100dvh);
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  color: var(--text);
+  overscroll-behavior: contain;
+}
+
+.over:not([open]) {
+  display: none;
+}
+
+.over::backdrop {
+  background: rgb(12 18 56 / 0.5);
+}
+
+.over__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px 20px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--sheet);
+}
+
+.over__head h2 {
+  font-size: 20px;
+  font-weight: 650;
+}
+
+.over__form {
+  display: contents;
+}
+
+.over__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 0;
+  padding: 20px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.over__foot {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  padding: 12px 20px calc(12px + var(--safe-b));
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+
+.over__foot .button--main {
+  flex: 1;
+}
+
+:root[data-keyboard] .over__foot {
+  padding-bottom: 12px;
+}
+
+.picker,
+.choice,
+.prices fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.picker legend,
+.choice legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.picker__card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 48px;
+  border: 1.5px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+.picker__card[data-some] {
+  border-color: var(--ink);
+}
+
+.picker__card output {
+  color: var(--soft);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.picker__card[data-some] output {
+  color: var(--text);
+}
+
+.picker__card .icon {
+  color: var(--ink);
+}
+
+.picker__card .icon:disabled {
+  opacity: 0.35;
+}
+
+.picker__card input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 0 0 14px;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+
+.picker__card:focus-within {
+  border-color: var(--ink);
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice legend {
+  width: 100%;
+}
+
+.choice label {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 6px 12px;
+  border: 1.5px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.choice label:has(:checked) {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+
+.choice label:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.counts,
+.prices fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.prices {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prices legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.prices .field {
+  font-weight: 400;
+}
+
+.file {
+  position: relative;
+}
+
+.file input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.file:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* ------------------------------------------------------------------ control */
 
 .tabs {
@@ -1742,6 +2200,16 @@ svg {
 }
 
 /* ------------------------------------------------------------------ wide screens: Helen on one side, the paper on the other */
+
+@media (min-width: 640px) {
+  .over {
+    width: 520px;
+    height: auto;
+    max-height: calc(100dvh - 64px);
+    margin: auto;
+    border-radius: 12px;
+  }
+}
 
 @media (min-width: 900px) {
   .shell {

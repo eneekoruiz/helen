@@ -1,6 +1,6 @@
 # Helen en la web: ordenadores, canales y avisos
 
-La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
+La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
 
 | Para tener | Hace falta |
 |---|---|

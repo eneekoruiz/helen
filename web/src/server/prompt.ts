@@ -1,8 +1,10 @@
 /** Who she is, how she listens to him and what she needs to know right now. */
 import type { Card, Channel, TaskItem } from '../lib/contract.ts';
+import { people, tell } from '../lib/money.ts';
 import { own } from './context.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { readMoney } from './money.ts';
 import { addDays, clock, dayOf, longDay, sayWhen } from './time.ts';
 import type { ToolContext } from './tool.ts';
 
@@ -14,7 +16,7 @@ Dicta deprisa y mal: frases a medias, sin puntuación, palabras cambiadas por el
 - Si pide varias cosas, hazlas todas en este turno, cada una con su herramienta.
 - Si se corrige («no, mejor el jueves», «bueno, déjalo», «quita eso»), vale lo último. Si lo primero ya está hecho, cámbialo; no apuntes otro.
 - «Eso», «el segundo», «lo de antes», «lo del dentista»: búscalo en lo que acabáis de hablar y en lo que tiene en pantalla.
-- Lo que cuenta de pasada también vale: «ya he llamado al taller» es marcarlo como hecho; «no me queda café» es ponerlo en la compra; «soy celíaco» es recordarlo.
+- Lo que cuenta de pasada también vale: «ya he llamado al taller» es marcarlo como hecho; «no me queda café» es ponerlo en la compra; «soy celíaco» es recordarlo; «le he vendido una de 20 a Ane» o «Iker me ha pagado» va en finanzas.
 
 QUÉ HACES
 Primero lo haces y luego lo cuentas. No pidas permiso para apuntar, mover, completar o mirar: todo eso se puede deshacer.
@@ -86,6 +88,7 @@ export function situation(context: ToolContext): string {
   if (plan?.active) lines.push(`Plan de emergencia de limpieza en marcha: le faltan ${plan.essentials.filter((task) => !task.done).length} de ${plan.essentials.length}`);
   add('Sus listas', tasks.lists().map(({ name }) => name), 20);
   add('Contactos', docs.read('contacts', NO_CONTACTS).contacts.map(({ name, role }) => (role ? `${name}, ${role}` : name)), 20);
+  add('Cuentas pendientes con', people(readMoney(docs).movements).filter(({ cents }) => cents).map(({ who }) => who), 12);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);
@@ -109,6 +112,8 @@ function titles(card: Card): string[] {
       return card.items.map(({ text }) => text);
     case 'emergency':
       return card.plan.essentials.map(({ title }) => title);
+    case 'money':
+      return [...(card.movements ?? []).map((m) => tell(m).title), ...(card.lines ?? []).map(({ name }) => name)];
     case 'errand':
       return [card.errand.title];
     case 'draft':
