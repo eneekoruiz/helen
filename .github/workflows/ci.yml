@@ -25,6 +25,28 @@ env:
   GIT_LFS_SKIP_SMUDGE: '1'
 
 jobs:
+  # What only touches the web does not need the CLI on four systems, in Docker and installed; nor the web what only touches the CLI.
+  changes:
+    name: What changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      web: ${{ steps.diff.outputs.web }}
+      cli: ${{ steps.diff.outputs.cli }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A pull request is checked out merged: its first parent is the branch it goes to.
+          fetch-depth: 2
+          lfs: false
+          persist-credentials: false
+      - id: diff
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "$files"
+          if grep -qE '^(web/|\.github/)' <<< "$files"; then echo 'web=true' >> "$GITHUB_OUTPUT"; fi
+          if grep -qvE '^(web|docs)/' <<< "$files"; then echo 'cli=true' >> "$GITHUB_OUTPUT"; fi
+
   quality:
     name: Quality Gates
     runs-on: ubuntu-latest
@@ -57,6 +79,8 @@ jobs:
 
   web:
     name: Web
+    needs: changes
+    if: needs.changes.outputs.web
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -83,6 +107,8 @@ jobs:
 
   portability:
     name: Portability (${{ matrix.os }}, Node ${{ matrix.node }})
+    needs: changes
+    if: needs.changes.outputs.cli
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -109,6 +135,8 @@ jobs:
 
   installed-package:
     name: Installed npm package (ubuntu-latest, Node 22)
+    needs: changes
+    if: needs.changes.outputs.cli
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -127,6 +155,8 @@ jobs:
 
   docker:
     name: Docker image
+    needs: changes
+    if: needs.changes.outputs.cli
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

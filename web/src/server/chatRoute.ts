@@ -4,7 +4,7 @@ import type { ChatEvent } from '../lib/contract.ts';
 import { talk, type Talk } from './chat.ts';
 import { DemoStore } from './demo.ts';
 import { clientIp, eventStream, limit, readJson, requireSameOrigin, route, toApiError } from './http.ts';
-import { open } from './session.ts';
+import { open, RECENT } from './session.ts';
 
 const base64 = z.string().max(4_300_000).regex(/^[A-Za-z0-9+/]+={0,2}$/);
 const body = z.object({
@@ -22,7 +22,7 @@ export const chatRoute = (later: Talk['later']) =>
     requireSameOrigin(req);
     // Vercel takes 4.5 MB at most.
     const { demo, timeZone, ...request } = await readJson(req, body, 4_500_000);
-    const { store, headers } = await open(req, demo, timeZone);
+    const { store, headers } = await open(req, demo, timeZone, RECENT);
     limit(`chat ${store.demo ? clientIp(req) : store.accountId}`, 20, 60);
     if (store.demo) limit(`demo chat ${clientIp(req)}`, 60, 3600);
     const gone = new AbortController();

@@ -134,6 +134,28 @@ test('the clock of the platform only wakes the database when something is due', 
   assert.match(JSON.stringify(w.doc('nudges').told), /due-t1/, 'and it is still in time');
 });
 
+test('in a conversation the database is not read again for each message, unless something has changed', async () => {
+  const open = async (bearer = token()) => {
+    const before = w.calls.length;
+    const store = new RemoteStore(bearer);
+    await store.load(45_000);
+    return { store, asked: w.calls.length - before };
+  };
+  const first = await open();
+  assert.equal(first.asked, 1);
+  assert.equal((await open()).asked, 0);
+  await createContext(first.store).tasks.add([{ title: 'Pan' }]);
+  const second = await open();
+  assert.deepEqual([second.asked, createContext(second.store).tasks.all().length], [0, 1], 'what she has just written is there');
+
+  kept.clear();
+  assert.equal((await open()).asked, 1, 'another server has written: who knows what');
+  wait(1);
+  assert.equal((await open()).asked, 1, 'and it does not last');
+  const invented = `${token().split('.').slice(0, 2).join('.')}.otra-firma`;
+  await assert.rejects(open(invented), /sesión ha caducado/);
+});
+
 test('an invented session gets nothing out of the cache', async () => {
   await tells(pc('Torre'));
   wait(1);

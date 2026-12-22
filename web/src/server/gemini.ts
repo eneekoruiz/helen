@@ -5,11 +5,17 @@ import { MINUTE } from './time.ts';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const STREAM = 'alt=sse';
-/** The one that understands best among the quick ones, the quickest of all and the one that is always there. */
-export const MODELS = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const;
-const LITE = MODELS[1];
+/**
+ * The quick ones go first: with a free key the big ones take over twenty seconds, or say they are full, and these
+ * understand the way he talks just as well. Measured with /api/doctor on 22 December 2026.
+ */
+const LITE = 'gemini-3.5-flash-lite';
+const SPARE = 'gemini-3.1-flash-lite';
+const BIG = 'gemini-helium';
+export const MODELS = [LITE, SPARE, BIG, 'gemini-3.8-flash'] as const;
+const CHEAP: ReadonlySet<string> = new Set([LITE, SPARE]);
 /** The rest answer with an error to `minimal`. */
-const QUICK: ReadonlySet<string> = new Set([MODELS[0], LITE]);
+const QUICK: ReadonlySet<string> = new Set([BIG, LITE]);
 /** What Google documents for calls signed by another model. */
 const NO_SIGNATURE = 'skip_thought_signature_validator';
 
@@ -41,7 +47,7 @@ export interface Prompt {
   tools?: Array<{ name: string; description: string; parameters: object }>;
   /** Small jobs, and every job once the day's budget is spent. */
   light?: boolean;
-  /** Worth thinking for a moment before answering: something long or with files. */
+  /** Something long or with files: the big one gets a chance to answer first, and the rest think for a moment. */
   hard?: boolean;
   signal?: AbortSignal;
 }
@@ -50,7 +56,7 @@ export interface Answer {
   content: Content;
   calls: FunctionCall[];
   finish: string;
-  /** Cost of the call in input tokens of the main model. */
+  /** Cost of the call in input tokens of a big model. */
   tokens: number;
 }
 
@@ -63,20 +69,20 @@ class ModelError extends Error {
 }
 
 /** The first model, or null without a key. */
-export const mainModel = (): string | null => (env.geminiKey ? (env.geminiModel ?? MODELS[0]) : null);
+export const mainModel = (): string | null => (env.geminiKey ? (env.geminiModel ?? LITE) : null);
 
 const resting = new Map<string, number>();
 /** Only for tests. */
 export const wakeModels = (): void => resting.clear();
 
-function chain(light = false): string[] {
-  const models = [...new Set(light ? [LITE, MODELS[2]] : [env.geminiModel ?? MODELS[0], LITE, MODELS[2]])];
+function chain({ light, hard }: Prompt): string[] {
+  const models = [...new Set(light ? [LITE, SPARE] : [...(env.geminiModel ? [env.geminiModel] : hard ? [BIG] : []), ...MODELS])];
   const tired = (model: string) => (resting.get(model) ?? 0) > Date.now();
   return [...models.filter((model) => !tired(model)), ...models.filter(tired)];
 }
 
 /** Milliseconds he waits for a model before another one is asked too. Tests make it shorter. */
-export const patience = { hurry: 3_500 };
+export const patience = { hurry: 1_500 };
 
 interface Running {
   words: AsyncGenerator<string, Answer>;
@@ -92,7 +98,7 @@ interface Running {
 export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> {
   if (!env.geminiKey) throw new ApiError(503, 'no_model', 'Me falta la clave de Gemini. Añade GEMINI_API_KEY en las variables de Vercel y vuelve a desplegar.', { retry: false });
   const failures: ModelError[] = [];
-  const waiting = chain(prompt.light);
+  const waiting = chain(prompt);
   const running = new Map<string, Running>();
   const start = () => {
     const model = waiting.shift()!;
@@ -128,7 +134,7 @@ export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> 
       for (const [model, { stop }] of running) {
         stop.abort();
         console.warn(`[helen] ${model}: slow`);
-        resting.set(model, Date.now() + MINUTE);
+        resting.set(model, Date.now() + (model === LITE ? 1 : 10) * MINUTE);
         waiting.unshift(model);
       }
       running.clear();
@@ -207,7 +213,7 @@ export async function* attempt(model: string, { system, contents, tools, light, 
     const cached = Number(usage.cachedContentTokenCount ?? 0);
     const written = Number(usage.candidatesTokenCount ?? 0) + Number(usage.thoughtsTokenCount ?? 0);
     const cost = Number(usage.promptTokenCount ?? 0) - cached * 0.95 + written * 5;
-    return { content: { role: 'model', parts, by: model }, calls, finish, tokens: Math.round(model === LITE ? cost / 4 : cost) };
+    return { content: { role: 'model', parts, by: model }, calls, finish, tokens: Math.round(CHEAP.has(model) ? cost / 4 : cost) };
   } catch (error) {
     // Waiting too long surfaces as an abort: say which one it was.
     throw silence.signal.aborted && !signal?.aborted ? silence.signal.reason : error;

@@ -8,12 +8,16 @@ on:
       - '*.md'
       - '.gitignore'
       - 'LICENSE'
+      - 'docs/**'
+      - 'web/**'
   pull_request:
     branches: [main]
     paths-ignore:
       - '*.md'
       - '.gitignore'
       - 'LICENSE'
+      - 'docs/**'
+      - 'web/**'
 
 permissions:
   contents: read

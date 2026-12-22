@@ -7,11 +7,12 @@ import { ArrowUp, Paperclip, X } from 'lucide-react';
 import { attach } from '@/lib/client/files';
 import type { ChatRequest } from '@/lib/contract';
 
-import { useTalk } from './HelenProvider';
+import { useData, useTalk } from './HelenProvider';
 import Level from './Level';
 import MicButton from './MicButton';
 
 export default function Composer() {
+  const { wake } = useData();
   const { phase, open, send, listenCancel } = useTalk();
   const [text, setText] = useState('');
   const [files, setFiles] = useState<NonNullable<ChatRequest['files']>>([]);
@@ -87,6 +88,7 @@ export default function Composer() {
         rows={1}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onFocus={wake}
         onKeyDown={onKey}
         onPaste={onPaste}
         enterKeyHint="enter"
