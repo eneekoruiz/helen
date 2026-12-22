@@ -1,0 +1,417 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+
+import { toast } from 'sonner';
+
+import { api, ApiError, chat } from '@/lib/client/api';
+import { Listener } from '@/lib/client/listener';
+import { Speaker } from '@/lib/client/speaker';
+import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { Viseme } from '@/lib/speech';
+
+/** The answer being written right now. */
+export interface Live {
+  said: string;
+  files?: string[];
+  status: string;
+  text: string;
+  cards: Card[];
+}
+
+export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+export interface Outgoing {
+  text?: string;
+  audio?: ChatRequest['audio'];
+  files?: ChatRequest['files'];
+  confirm?: ChatRequest['confirm'];
+}
+
+export interface Problem {
+  message: string;
+  /** What to send again, when trying again makes sense. */
+  retry?: Outgoing;
+}
+
+interface Data {
+  /** Null while it is being checked. */
+  session: SessionInfo | null;
+  state: HelenState | null;
+  offline: string | null;
+  refresh(): Promise<void>;
+  signIn(email: string, password: string, code?: string): Promise<'ok' | 'code'>;
+  signOut(): Promise<void>;
+  /** Changes something from a button. The screen changes at once and goes back if the server says no. */
+  act(request: ActionRequest, preview?: (state: HelenState) => HelenState): Promise<boolean>;
+  complete(task: TaskItem): void;
+}
+
+interface Talk {
+  live: Live | null;
+  ask: Proposal | null;
+  problem: Problem | null;
+  phase: Phase;
+  /** Something has just gone well: she smiles for a moment. */
+  pleased: boolean;
+  /** What the dictation understands while he talks. */
+  hearing: string;
+  voice: { on: boolean; name: string | null; rate: number };
+  setVoice(change: Partial<Talk['voice']>): void;
+  level: RefObject<number>;
+  viseme: RefObject<Viseme>;
+  /** Answers her turn, or null when it failed. Quiet: from a field in another page, without reading it aloud. */
+  send(message: Outgoing, quiet?: boolean): Promise<Turn | null>;
+  stop(): void;
+  listen(): void;
+  listenDone(): void;
+  listenCancel(): void;
+}
+
+const DataContext = createContext<Data | null>(null);
+const TalkContext = createContext<Talk | null>(null);
+
+export function useData(): Data {
+  const value = useContext(DataContext);
+  if (!value) throw new Error('useData needs HelenProvider');
+  return value;
+}
+
+export function useTalk(): Talk {
+  const value = useContext(TalkContext);
+  if (!value) throw new Error('useTalk needs HelenProvider');
+  return value;
+}
+
+const STATE_KEY = 'helen:state';
+const VOICE_KEY = 'helen:voice';
+const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+function stored<T>(key: string): T | null {
+  try {
+    return JSON.parse(localStorage.getItem(key) ?? 'null') as T | null;
+  } catch {
+    return null;
+  }
+}
+
+function store(key: string, value: unknown): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Private browsing or a full disk: it only means the next visit starts from the server.
+  }
+}
+
+/** Applies a change to a task wherever it is shown. */
+function withTask(state: HelenState, id: string, change: (task: TaskItem) => TaskItem): HelenState {
+  const apply = (list: TaskItem[]) => list.map((task) => (task.id === id ? change(task) : task));
+  return {
+    ...state,
+    overdue: apply(state.overdue),
+    today: apply(state.today),
+    upcoming: apply(state.upcoming),
+    undated: apply(state.undated),
+    shopping: apply(state.shopping),
+    emergency: state.emergency && { ...state.emergency, essentials: apply(state.emergency.essentials) },
+    turns: state.turns.map((turn) =>
+      turn.cards ? { ...turn, cards: turn.cards.map((card) => (card.kind === 'tasks' ? { ...card, items: apply(card.items) } : card)) } : turn,
+    ),
+  };
+}
+
+export function HelenProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [state, setState] = useState<HelenState | null>(null);
+  const [offline, setOffline] = useState<string | null>(null);
+  const [live, setLive] = useState<Live | null>(null);
+  const [ask, setAsk] = useState<Proposal | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [pleased, setPleased] = useState(false);
+  const [hearing, setHearing] = useState('');
+  const [voice, setVoiceState] = useState<Talk['voice']>({ on: true, name: null, rate: 1.05 });
+
+  const demo = useRef<unknown>(undefined);
+  const running = useRef<AbortController | null>(null);
+  const latest = useRef({ state, voice });
+  const level = useRef(0);
+  const viseme = useRef<Viseme>('sil');
+  const speaker = useRef<Speaker | null>(null);
+  const listener = useRef<Listener | null>(null);
+  /** The last message was spoken: if she answers with a question, she listens again by herself. */
+  const byVoice = useRef(false);
+
+  useEffect(() => {
+    latest.current = { state, voice };
+  });
+
+  const show = useCallback((next: HelenState) => {
+    setState(next);
+    store(STATE_KEY, next);
+  }, []);
+
+  const lost = useCallback((error: unknown): string => {
+    if (error instanceof ApiError && error.status === 401) {
+      store(STATE_KEY, null);
+      setState(null);
+      setSession((current) => current && { ...current, signedIn: false });
+    }
+    return error instanceof Error ? error.message : 'Algo ha fallado. Vuelve a probar.';
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      show(await (demo.current === undefined ? api<HelenState>('/api/state') : api<HelenState>('/api/state', { demo: demo.current })));
+      setOffline(null);
+    } catch (error) {
+      setOffline(lost(error));
+    }
+  }, [lost, show]);
+
+  // Session first, with the last known state on screen meanwhile.
+  useEffect(() => {
+    let gone = false;
+    void (async () => {
+      try {
+        const info = await api<SessionInfo>('/api/session');
+        if (gone) return;
+        if (info.signedIn || info.demo) {
+          const last = stored<HelenState>(STATE_KEY);
+          if (last && !info.demo && Array.isArray(last.devices)) setState(last);
+          setSession(info);
+          await refresh();
+        } else {
+          store(STATE_KEY, null);
+          setSession(info);
+        }
+      } catch (error) {
+        if (gone) return;
+        setState(stored<HelenState>(STATE_KEY));
+        setOffline(error instanceof Error ? error.message : 'No hay conexión.');
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [refresh]);
+
+  // He may have talked to her from the Echo or Telegram meanwhile.
+  const signedIn = Boolean(session?.signedIn);
+  useEffect(() => {
+    if (!signedIn) return;
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && !running.current) void refresh();
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    return () => document.removeEventListener('visibilitychange', onReturn);
+  }, [signedIn, refresh]);
+
+  const send = useCallback(
+    async (message: Outgoing, quiet = false): Promise<Turn | null> => {
+      running.current?.abort();
+      const control = new AbortController();
+      running.current = control;
+      speaker.current?.stop();
+      setProblem(null);
+      setAsk(null);
+      setHearing('');
+      setPhase('thinking');
+      const files = message.files?.map((file) => file.name);
+      let current: Live = { said: message.text ?? '', files, status: message.audio ? 'Escuchando lo que has dicho' : '', text: '', cards: [] };
+      let finished: Turn | null = null;
+      let failed: Problem | null = null;
+      const update = (change: Partial<Live>) => {
+        current = { ...current, ...change };
+        setLive(current);
+      };
+      update({});
+      const aloud = () => (latest.current.voice.on && !quiet ? speaker.current : null);
+
+      try {
+        for await (const event of chat({ ...message, timeZone: timeZone(), demo: demo.current }, control.signal)) {
+          if (event.type === 'heard') update({ said: event.text, status: '' });
+          else if (event.type === 'status') update({ status: event.label });
+          else if (event.type === 'text') {
+            update({ text: current.text + event.delta, status: '' });
+            aloud()?.say(event.delta);
+          } else if (event.type === 'card') update({ cards: [...current.cards, event.card] });
+          else if (event.type === 'ask') setAsk(event.ask);
+          else if (event.type === 'demo') demo.current = event.state;
+          else if (event.type === 'done') finished = event.turn;
+          else failed = { message: event.message, ...(event.retry ? { retry: { ...message, ...(current.said ? { text: current.said, audio: undefined } : {}) } } : {}) };
+        }
+      } catch (error) {
+        if (control.signal.aborted) return null;
+        failed = { message: lost(error), retry: message };
+      }
+      if (running.current !== control) return null;
+      running.current = null;
+
+      const at = new Date().toISOString();
+      const added: Turn[] = [];
+      if (current.said || files?.length) added.push({ id: crypto.randomUUID(), at, channel: 'web', role: 'user', text: current.said, ...(files?.length ? { files } : {}) });
+      const answer = finished ?? (current.text ? { id: crypto.randomUUID(), at, channel: 'web' as const, role: 'helen' as const, text: current.text, cards: current.cards } : null);
+      if (answer) added.push(answer);
+      setState((before) => before && { ...before, turns: [...before.turns, ...added] });
+      setLive(null);
+      if (failed) setProblem(failed);
+      aloud()?.end();
+      setPhase((now) => (now === 'thinking' ? 'idle' : now));
+      if (answer?.cards?.length) {
+        setPleased(true);
+        setTimeout(() => setPleased(false), 2600);
+      }
+      if (answer) void refresh();
+      return answer;
+    },
+    [lost, refresh],
+  );
+
+  const listen = useCallback(() => {
+    speaker.current?.unlock();
+    speaker.current?.stop();
+    setProblem(null);
+    setHearing('');
+    setPhase('listening');
+    byVoice.current = true;
+    listener.current?.start();
+  }, []);
+
+  // The voice lives outside React: it is created once and talks back through these.
+  const sendRef = useRef(send);
+  const listenRef = useRef(listen);
+  const askRef = useRef(ask);
+  useEffect(() => {
+    sendRef.current = send;
+    listenRef.current = listen;
+    askRef.current = ask;
+  });
+  useEffect(() => {
+    const voiceOut = new Speaker(
+      () => ({ voice: latest.current.voice.name, rate: latest.current.voice.rate }),
+      (speaking) => {
+        if (speaking) return setPhase('speaking');
+        setPhase((now) => (now === 'speaking' ? 'idle' : now));
+        const last = latest.current.state?.turns.at(-1);
+        const question = askRef.current !== null || (last?.role === 'helen' && /\?\s*$/.test(last.text));
+        if (byVoice.current && question && !running.current && document.visibilityState === 'visible') listenRef.current();
+      },
+    );
+    const voiceIn = new Listener({
+      onHearing: setHearing,
+      onText: (text) => void sendRef.current({ text }),
+      onAudio: (audio) => void sendRef.current({ audio }),
+      onNothing: (reason) => {
+        setPhase('idle');
+        setHearing('');
+        byVoice.current = false;
+        if (reason === 'denied') setProblem({ message: 'No tengo permiso para usar el micrófono. Actívalo en los ajustes del navegador para esta página y vuelve a tocarlo.' });
+        if (reason === 'unsupported') setProblem({ message: 'Aquí no puedo escucharte: este navegador no da acceso al micrófono. Escríbeme.' });
+      },
+    });
+    speaker.current = voiceOut;
+    listener.current = voiceIn;
+    // One loop feeds the avatar with whichever is sounding, without rendering React.
+    let frame = requestAnimationFrame(function follow() {
+      level.current = voiceIn.active ? voiceIn.level.current : voiceOut.level.current;
+      viseme.current = voiceOut.viseme.current;
+      frame = requestAnimationFrame(follow);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      voiceIn.cancel();
+      voiceOut.stop();
+    };
+  }, []);
+
+  const stop = useCallback(() => {
+    byVoice.current = false;
+    running.current?.abort();
+    running.current = null;
+    speaker.current?.stop();
+    setLive(null);
+    setPhase('idle');
+  }, []);
+  const listenDone = useCallback(() => listener.current?.finish(), []);
+  const listenCancel = useCallback(() => listener.current?.cancel(), []);
+
+  const setVoice = useCallback((change: Partial<Talk['voice']>) => {
+    if (change.on === false) speaker.current?.stop();
+    setVoiceState((before) => {
+      const next = { ...before, ...change };
+      store(VOICE_KEY, next);
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    const saved = stored<Talk['voice']>(VOICE_KEY);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the server cannot know it: it is read once, after hydration
+    if (saved) setVoiceState((before) => ({ ...before, ...saved }));
+  }, []);
+
+  const act = useCallback(
+    async (request: ActionRequest, preview?: (state: HelenState) => HelenState) => {
+      const before = latest.current.state;
+      if (preview && before) setState(preview(before));
+      try {
+        const reply = await api<{ ok: boolean; message?: string; demo?: unknown }>('/api/actions', demo.current === undefined ? request : { ...request, demo: demo.current });
+        if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
+        if (reply.demo !== undefined) demo.current = reply.demo;
+        void refresh();
+        return true;
+      } catch (error) {
+        if (preview && before) setState(before);
+        toast.error(lost(error));
+        return false;
+      }
+    },
+    [lost, refresh],
+  );
+
+  const complete = useCallback(
+    (task: TaskItem) => {
+      const done = !task.done;
+      const flip = (value: boolean) => (current: HelenState) => withTask(current, task.id, (item) => ({ ...item, done: value }));
+      void act({ action: done ? 'complete' : 'reopen', id: task.id }, flip(done)).then((ok) => {
+        if (ok && done) toast(`Hecho: ${task.title}`, { action: { label: 'Deshacer', onClick: () => void act({ action: 'reopen', id: task.id }, flip(false)) } });
+      });
+    },
+    [act],
+  );
+
+  const signIn = useCallback(
+    async (email: string, password: string, code?: string) => {
+      const reply = await api<SessionInfo | { needsCode: true }>('/api/session', { email, password, ...(code ? { code } : {}) });
+      if ('needsCode' in reply) return 'code';
+      setSession(reply);
+      void refresh();
+      return 'ok';
+    },
+    [refresh],
+  );
+
+  const signOut = useCallback(async () => {
+    stop();
+    await api('/api/session', undefined, 'DELETE');
+    store(STATE_KEY, null);
+    demo.current = undefined;
+    setState(null);
+    setSession((current) => current && { ...current, signedIn: false });
+  }, [stop]);
+
+  const data = useMemo<Data>(
+    () => ({ session, state, offline, refresh, signIn, signOut, act, complete }),
+    [session, state, offline, refresh, signIn, signOut, act, complete],
+  );
+  const talk = useMemo<Talk>(
+    () => ({ live, ask, problem, phase, pleased, hearing, voice, setVoice, level, viseme, send, stop, listen, listenDone, listenCancel }),
+    [live, ask, problem, phase, pleased, hearing, voice, setVoice, send, stop, listen, listenDone, listenCancel],
+  );
+  return (
+    <DataContext.Provider value={data}>
+      <TalkContext.Provider value={talk}>{children}</TalkContext.Provider>
+    </DataContext.Provider>
+  );
+}

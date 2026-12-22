@@ -1,0 +1,221 @@
+'use client';
+
+import { useMemo, useState, type FormEvent } from 'react';
+
+import { useRouter } from 'next/navigation';
+
+import { Check, Copy } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { useNow } from '@/hooks/useNow';
+import type { AgentPolicy, AgentQuota, HelenState } from '@/lib/contract';
+import { when } from '@/lib/dates';
+
+import prompts from '../../../data/helen_prompts.json';
+import DeviceCard, { AGENTS } from '../DeviceCard';
+import { useData, useTalk } from '../HelenProvider';
+
+const PHASES: Record<string, string> = {
+  '01-start-project': 'Empezar',
+  '02-building': 'Construir',
+  '03-finish-features': 'Rematar funciones',
+  '04-before-production': 'Antes de producción',
+  '05-final-audit': 'Auditoría final',
+  '06-release': 'Publicar',
+  '07-client-handoff': 'Entregar al cliente',
+  '08-maintenance': 'Mantener',
+  '09-future-knowledge': 'Aprender para la próxima',
+};
+const LIBRARY = prompts.filter((prompt) => PHASES[prompt.phase]);
+const readable = (name: string) => {
+  const text = name.replace(/^\d+[-_]/, '').replaceAll(/[-_]/g, ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+function Quotas({ quotas }: { quotas: AgentQuota[] }) {
+  const now = useNow();
+  return (
+    <ul className="quotas">
+      {quotas.map((quota) => {
+        const left = quota.usedPercent === null ? null : Math.max(0, 100 - quota.usedPercent);
+        return (
+          <li key={`${quota.agent} ${quota.window}`} data-low={(left !== null && left < 20) || undefined}>
+            <span className="quotas__name">
+              {AGENTS[quota.agent]} <small>{quota.window}</small>
+            </span>
+            <meter min={0} max={100} low={20} value={left ?? 0} aria-label={`Cuota libre de ${AGENTS[quota.agent]}, ${quota.window}`} />
+            <span className="quotas__left">
+              {left === null ? 'sin datos' : `queda el ${Math.round(left)} %`}
+              {quota.resetsAt && `, se renueva ${when(quota.resetsAt, false, now)}`}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function NewJob({ projects }: { projects: string[] }) {
+  const { send } = useTalk();
+  const router = useRouter();
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const project = String(form.get('project') ?? '').trim();
+    router.push('/');
+    void send({ text: `Encarga esto a ${form.get('agent')}${project ? `, en el proyecto ${project}` : ''}, ${form.get('when')}: ${String(form.get('goal')).trim()}` });
+  };
+  return (
+    <form className="newjob" onSubmit={submit}>
+      <label className="field">
+        Qué tiene que hacer
+        <textarea name="goal" rows={2} placeholder="Arregla los tests que fallan y deja la rama lista" required />
+      </label>
+      <label className="field">
+        Proyecto
+        <input name="project" list="projects" placeholder="El que toque" />
+        <datalist id="projects">
+          {projects.map((project) => (
+            <option key={project} value={project} />
+          ))}
+        </datalist>
+      </label>
+      <label className="field">
+        Quién
+        <select name="agent" defaultValue="la IA a la que le sobre más cuota">
+          <option value="la IA a la que le sobre más cuota">La más libre</option>
+          <option>Claude</option>
+          <option>Codex</option>
+          <option>Antigravity</option>
+        </select>
+      </label>
+      <label className="field">
+        Cuándo
+        <select name="when" defaultValue="ahora">
+          <option value="ahora">Ahora</option>
+          <option value="en cuanto se renueve la cuota">Al renovarse la cuota</option>
+          <option value="esta noche a las tres">Esta noche</option>
+        </select>
+      </label>
+      <button type="submit" className="button button--main">
+        Encargar
+      </button>
+    </form>
+  );
+}
+
+function Library() {
+  const [query, setQuery] = useState('');
+  const [copied, setCopied] = useState('');
+  const found = useMemo(() => {
+    const plain = (text: string) => text.normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase();
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    return LIBRARY.filter((prompt) => words.every((word) => plain(`${readable(prompt.name)} ${PHASES[prompt.phase]}`).includes(word)));
+  }, [query]);
+  const copy = async (name: string) => {
+    const command = `helen prompts show ${name}`;
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(name);
+      toast(`Copiado: ${command}`);
+    } catch {
+      toast.error('El navegador no deja copiar aquí.');
+    }
+  };
+  return (
+    <details className="fold">
+      <summary>
+        <h2>Prompts de la CLI</h2> <span>{LIBRARY.length}</span>
+      </summary>
+      <input type="search" className="search" aria-label="Buscar prompts" placeholder="Seguridad, tests, lanzar…" value={query} onChange={(event) => setQuery(event.target.value)} />
+      <ul className="plain">
+        {found.map((prompt) => (
+          <li key={prompt.path}>
+            <span>
+              {readable(prompt.name)} <small>{PHASES[prompt.phase]}</small>
+            </span>
+            <button type="button" className="icon" aria-label={`Copiar el comando de ${readable(prompt.name)}`} onClick={() => void copy(prompt.name)}>
+              {copied === prompt.name ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {found.length === 0 && <p className="empty">Ninguno con esas palabras.</p>}
+    </details>
+  );
+}
+
+/** Which AI does the chores and when she has to ask first. */
+export function Policy({ policy }: { policy: AgentPolicy }) {
+  const { act } = useData();
+  const change = (part: Partial<AgentPolicy>) => {
+    const next = { ...policy, ...part };
+    void act({ action: 'setPolicy', policy: next }, (state) => ({ ...state, policy: next }));
+  };
+  return (
+    <div className="newjob">
+      <label className="field">
+        Quién hace el mantenimiento
+        <select value={policy.maintenance} onChange={(event) => change({ maintenance: event.target.value as AgentPolicy['maintenance'] })}>
+          <option value="auto">La que tenga más cuota libre</option>
+          <option value="antigravity">Antigravity</option>
+          <option value="codex">Codex</option>
+          <option value="claude">Claude</option>
+        </select>
+      </label>
+      <label className="field">
+        Si un repo se pone en rojo
+        <select value={policy.repos} onChange={(event) => change({ repos: event.target.value as AgentPolicy['repos'] })}>
+          <option value="preguntar">Preguntarme si lo arregla</option>
+          <option value="solo">Mandarlo a arreglar sola</option>
+          <option value="no">No hacer nada</option>
+        </select>
+      </label>
+      <label className="field">
+        Preguntarme antes si a una IA le queda menos del
+        <select value={policy.reserve} onChange={(event) => change({ reserve: Number(event.target.value) })}>
+          {[10, 20, 30, 50].map((percent) => (
+            <option key={percent} value={percent}>
+              {percent} %
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+export default function Agents({ state }: { state: HelenState }) {
+  const { devices } = state;
+  // The same account reports the same quota from every computer: keep the freshest.
+  const quotas = [...new Map(devices.toReversed().flatMap((device) => device.quotas.map((quota) => [`${quota.agent} ${quota.window}`, quota] as const))).values()];
+  const projects = [...new Set(devices.flatMap((device) => device.projects))].sort((a, b) => a.localeCompare(b, 'es'));
+  const busy = devices.filter((device) => device.tasks.length + device.sessions.length > 0);
+  return (
+    <>
+      <section>
+        <h2>Encargar algo</h2>
+        <NewJob projects={projects} />
+      </section>
+      {busy.length > 0 && (
+        <section>
+          <h2>En qué están</h2>
+          {busy.map((device) => (
+            <DeviceCard key={device.id} device={device} />
+          ))}
+        </section>
+      )}
+      {quotas.length > 0 && (
+        <section>
+          <h2>Cuota</h2>
+          <Quotas quotas={quotas} />
+        </section>
+      )}
+      <section>
+        <h2>Reparto</h2>
+        <Policy policy={state.policy} />
+      </section>
+      <Library />
+    </>
+  );
+}

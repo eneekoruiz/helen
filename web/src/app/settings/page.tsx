@@ -1,130 +1,341 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Settings, Key, Link as LinkIcon, Save, CheckCircle2, Shield, Trash2 } from 'lucide-react';
-import toast from '@/lib/toast';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+
+import { Check, Copy, Trash } from 'lucide-react';
+import { toast } from 'sonner';
+
+import { useData, useTalk } from '@/components/HelenProvider';
+import { useNow } from '@/hooks/useNow';
+import { api } from '@/lib/client/api';
+import type { SessionInfo } from '@/lib/contract';
+import { ago } from '@/lib/dates';
+
+interface Key {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+function CopyLine({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error('El navegador no deja copiar aquí. Mantén pulsado el texto para copiarlo.');
+    }
+  };
+  return (
+    <div className="copyline">
+      <code>{text}</code>
+      <button type="button" className="icon" aria-label="Copiar" onClick={() => void copy()}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+      </button>
+    </div>
+  );
+}
+
+function Connection({ name, on, state, children }: { name: string; on: boolean; state?: string; children?: ReactNode }) {
+  return (
+    <details className="connection" data-on={on}>
+      <summary>
+        <span className="connection__dot" aria-hidden="true" />
+        <span className="connection__name">{name}</span>
+        <span className="connection__state">{state ?? (on ? 'Funcionando' : 'Falta conectar')}</span>
+      </summary>
+      <div className="connection__how">{children}</div>
+    </details>
+  );
+}
+
+const voicesChanged = (tick: () => void) => {
+  if (!('speechSynthesis' in window)) return () => {};
+  window.speechSynthesis.addEventListener('voiceschanged', tick);
+  return () => window.speechSynthesis.removeEventListener('voiceschanged', tick);
+};
+const spanishVoices = () =>
+  'speechSynthesis' in window
+    ? window.speechSynthesis
+        .getVoices()
+        .filter((voice) => /^es\b/i.test(voice.lang))
+        .map((voice) => voice.name)
+        .join('\n')
+    : '';
+
+function VoiceSettings() {
+  const { voice, setVoice } = useTalk();
+  const names = useSyncExternalStore(voicesChanged, spanishVoices, () => '').split('\n').filter(Boolean);
+  const [rate, setRate] = useState(voice.rate);
+  const test = () => {
+    window.speechSynthesis.cancel();
+    const sample = new SpeechSynthesisUtterance('Hola, soy Helen. Así voy a sonar.');
+    sample.lang = 'es-ES';
+    sample.rate = rate;
+    const chosen = window.speechSynthesis.getVoices().find((item) => item.name === voice.name);
+    if (chosen) sample.voice = chosen;
+    window.speechSynthesis.speak(sample);
+  };
+  return (
+    <section>
+      <h2>Voz</h2>
+      <label className="switch">
+        Que hable en voz alta
+        <input type="checkbox" role="switch" checked={voice.on} onChange={(event) => setVoice({ on: event.target.checked })} />
+      </label>
+      {names.length > 0 && (
+        <label className="field">
+          Voz
+          <select value={voice.name ?? ''} onChange={(event) => setVoice({ name: event.target.value || null })}>
+            <option value="">La mejor de este dispositivo</option>
+            {names.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label className="field">
+        Velocidad
+        <input type="range" min={0.8} max={1.5} step={0.05} value={rate} onChange={(event) => setRate(Number(event.target.value))} onPointerUp={() => setVoice({ rate })} onKeyUp={() => setVoice({ rate })} />
+      </label>
+      <button type="button" className="button" onClick={test}>
+        Probar la voz
+      </button>
+    </section>
+  );
+}
+
+/** A key for something that is not a browser: the Siri shortcut, a script. It is shown once. */
+function SiriSetup({ origin }: { origin: string }) {
+  const [keys, setKeys] = useState<Key[]>([]);
+  const [fresh, setFresh] = useState('');
+  const now = useNow();
+  const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices), () => setKeys([]));
+  useEffect(() => {
+    void load();
+  }, []);
+  const create = async () => {
+    try {
+      setFresh((await api<{ token: string }>('/api/devices', { name: 'iPhone' })).token);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave.');
+    }
+  };
+  const revoke = async (id: string) => {
+    await api('/api/devices', { id }, 'DELETE').catch(() => toast.error('No se ha podido quitar.'));
+    await load();
+  };
+  return (
+    <>
+      <p>Con un atajo del iPhone dices «Oye Siri, Helen», le hablas y te contesta en voz alta, sin abrir nada.</p>
+      {fresh ? (
+        <>
+          <ol>
+            <li>En la app Atajos crea uno nuevo y llámalo Helen.</li>
+            <li>Añade «Dictar texto», en español y que pare tras una pausa.</li>
+            <li>
+              Añade «Obtener contenido de URL» con esta dirección y método POST:
+              <CopyLine text={`${origin}/api/ask`} />
+            </li>
+            <li>
+              En Cabeceras pon Authorization con este valor. Solo se enseña esta vez:
+              <CopyLine text={`Bearer ${fresh}`} />
+            </li>
+            <li>
+              En Cuerpo elige JSON y añade dos textos: <code>text</code>, con el texto dictado, y <code>channel</code>, con <code>siri</code>.
+            </li>
+            <li>
+              Añade «Obtener valor del diccionario» con la clave <code>speech</code> y, al final, «Leer texto».
+            </li>
+          </ol>
+        </>
+      ) : (
+        <button type="button" className="button" onClick={() => void create()}>
+          Crear la clave para el iPhone
+        </button>
+      )}
+      {keys.length > 0 && (
+        <ul className="plain">
+          {keys.map((key) => (
+            <li key={key.id}>
+              <span>{key.name}</span>
+              <span className="plain__side">creada {ago(key.createdAt, now)}</span>
+              <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
+                <Trash aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const Var = ({ children }: { children: string }) => <code>{children}</code>;
+
+function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
+  const { state } = useData();
+  const online = state?.devices.filter((device) => device.online) ?? [];
+  const whatsapp = online.some((device) => device.tools.includes('whatsapp'));
+  return (
+    <section>
+      <h2>Dónde te escucha</h2>
+      <Connection name="Tus ordenadores" on={online.length > 0} state={online.length > 0 ? `${online.map((device) => device.name).join(' y ')} en línea` : state?.devices.length ? 'Apagados' : undefined}>
+        <p>En cada ordenador con Helen instalada, escribe esto una vez. A partir de ahí se reparte el trabajo sola.</p>
+        <CopyLine text={`helen assistant cloud connect ${origin}`} />
+        <p>Para que se abra al decir «Oye Helen»:</p>
+        <CopyLine text="helen assistant oye install" />
+      </Connection>
+      <Connection name="Siri en el iPhone" on={features.channels} state={features.channels ? 'Lista para usar' : undefined}>
+        {features.channels ? <SiriSetup origin={origin} /> : <MissingAccount />}
+      </Connection>
+      <Connection name="Telegram" on={features.telegram && features.channels}>
+        {features.channels ? (
+          features.telegram ? (
+            <p>Escríbele o mándale audios al bot. Es la misma conversación que esta.</p>
+          ) : (
+            <p>
+              En Vercel, añade <Var>TELEGRAM_BOT_TOKEN</Var> y <Var>TELEGRAM_OWNER_ID</Var> y vuelve a desplegar.
+            </p>
+          )
+        ) : (
+          <MissingAccount />
+        )}
+      </Connection>
+      <Connection name="Echo" on={features.alexa && features.channels}>
+        {features.alexa && features.channels ? (
+          <p>Di «Alexa, abre Helen» y háblale. Amazon no deja cambiar la palabra «Alexa» por «Helen».</p>
+        ) : (
+          <>
+            <p>
+              En Vercel, añade <Var>ALEXA_SKILL_ID</Var>. En la consola de Alexa, la dirección de tu skill es:
+            </p>
+            <CopyLine text={`${origin}/api/alexa`} />
+          </>
+        )}
+      </Connection>
+      <Connection name="WhatsApp" on={whatsapp}>
+        <p>{whatsapp ? 'Puede escribir por ti desde tu número. Siempre te enseña antes el mensaje.' : 'Sin conectar te deja el mensaje escrito y lo envías tú. Para que lo envíe ella hace falta un ordenador encendido con WhatsApp vinculado:'}</p>
+        {!whatsapp && <CopyLine text="helen assistant whatsapp start" />}
+      </Connection>
+      <Connection name="Google: correo y calendario" on={features.google === 'connected'}>
+        {features.google === 'off' ? (
+          <p>
+            En Vercel, añade <Var>GOOGLE_CLIENT_ID</Var> y <Var>GOOGLE_CLIENT_SECRET</Var>.
+          </p>
+        ) : (
+          <a className="button" href="/api/google/connect">
+            {features.google === 'connected' ? 'Volver a conectar' : 'Conectar Google'}
+          </a>
+        )}
+      </Connection>
+      <Connection name="Llamadas de teléfono" on={features.calls}>
+        <p>
+          {features.calls ? (
+            'Puede llamar para pedir una cita. Siempre te pregunta antes y se presenta como tu asistente virtual.'
+          ) : (
+            <>
+              Hace falta una cuenta de Twilio, que se paga por minuto. En Vercel, añade <Var>TWILIO_ACCOUNT_SID</Var>, <Var>TWILIO_AUTH_TOKEN</Var> y <Var>TWILIO_FROM</Var>.
+            </>
+          )}
+        </p>
+      </Connection>
+      {!features.model && (
+        <Connection name="Modelo de IA" on={false}>
+          <p>
+            En Vercel, añade <Var>GEMINI_API_KEY</Var>. Sin ella Helen no puede contestar.
+          </p>
+        </Connection>
+      )}
+    </section>
+  );
+}
+
+function MissingAccount() {
+  return (
+    <p>
+      Fuera de esta página Helen necesita entrar sola en Recordatorios. En Vercel, añade <Var>RECORDATORIOS_EMAIL</Var> y <Var>RECORDATORIOS_PASSWORD</Var>.
+    </p>
+  );
+}
 
 export default function SettingsPage() {
-  const [geminiKey, setGeminiKey] = useState('');
-  const [recordatoriosToken, setRecordatoriosToken] = useState('');
-  const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setGeminiKey(localStorage.getItem('ellen_gemini_key') || '');
-      setRecordatoriosToken(localStorage.getItem('ellen_recordatorios_token') || '');
-    }
-  }, []);
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('ellen_gemini_key', geminiKey.trim());
-      localStorage.setItem('ellen_recordatorios_token', recordatoriosToken.trim());
-    }
-    setSaved(true);
-    toast.success('Ajustes guardados correctamente en este dispositivo.');
-    setTimeout(() => setSaved(false), 2500);
-  };
-
-  const handleClear = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('ellen_gemini_key');
-      localStorage.removeItem('ellen_recordatorios_token');
-      setGeminiKey('');
-      setRecordatoriosToken('');
-    }
-    toast.info('Claves borradas de este dispositivo.');
-  };
+  const { session, state, signOut, act } = useData();
+  const now = useNow();
+  const origin = useSyncExternalStore(
+    () => () => {},
+    () => window.location.origin,
+    () => '',
+  );
+  const [sure, setSure] = useState(false);
+  if (!session) return <div className="page page--wait" aria-busy="true" />;
 
   return (
-    <div className="flex flex-col flex-1 h-full min-h-0 space-y-4">
-      {/* Header */}
-      <div className="p-4 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-white/60 dark:border-slate-800 shadow-sm shrink-0">
-        <div className="flex items-center gap-2 mb-1">
-          <Settings className="w-5 h-5 text-slate-700 dark:text-slate-300" />
-          <h1 className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
-            Ajustes & Conexiones
-          </h1>
-        </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Configura tus credenciales locales para usar Ellen y sincronizar con Recordatorios de forma independiente.
-        </p>
-      </div>
-
-      {/* Settings Form */}
-      <form onSubmit={handleSave} className="space-y-4">
-        {/* Gemini API Key */}
-        <div className="p-4 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/70 dark:border-slate-800 shadow-xs space-y-2">
-          <div className="flex items-center gap-2">
-            <Key className="w-4 h-4 text-cyan-500" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Clave de API de Gemini (Opcional)
-            </h2>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Si no está configurada en las variables de entorno de Vercel, puedes pegarla aquí para que funcione en este navegador o móvil. Se guarda únicamente en tu dispositivo.
-          </p>
-          <input
-            type="password"
-            value={geminiKey}
-            onChange={(e) => setGeminiKey(e.target.value)}
-            placeholder="AIzaSy..."
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-cyan-500"
-          />
-        </div>
-
-        {/* Recordatorios Sync Token */}
-        <div className="p-4 rounded-3xl bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl border border-slate-200/70 dark:border-slate-800 shadow-xs space-y-2">
-          <div className="flex items-center gap-2">
-            <LinkIcon className="w-4 h-4 text-emerald-500" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-              Token de Recordatorios
-            </h2>
-          </div>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            Tu token de sesión para conectar directamente con tu cuenta de Recordatorios Élite (disponible en tu perfil de Recordatorios).
-          </p>
-          <input
-            type="password"
-            value={recordatoriosToken}
-            onChange={(e) => setRecordatoriosToken(e.target.value)}
-            placeholder="eyJhbGciOiJIUzI1NiIsIn..."
-            className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-        </div>
-
-        {/* Privacy Note */}
-        <div className="p-4 rounded-3xl bg-cyan-50/50 dark:bg-cyan-950/20 border border-cyan-100 dark:border-cyan-900/40 text-[11px] text-cyan-800 dark:text-cyan-300 space-y-1">
-          <div className="flex items-center gap-1.5 font-bold">
-            <Shield className="w-3.5 h-3.5" />
-            Privacidad Local de Helen
-          </div>
-          <p className="text-[10px] leading-relaxed">
-            Ninguna clave se envía a servidores de analítica ni terceros. Las llamadas van directamente a Google AI y a tu servidor de Recordatorios.
-          </p>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 pt-2">
-          <button
-            type="submit"
-            className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-cyan-600 hover:bg-slate-800 dark:hover:bg-cyan-500 text-white text-xs font-bold transition shadow-xs"
-          >
-            {saved ? <CheckCircle2 className="w-4 h-4 text-emerald-400" /> : <Save className="w-4 h-4" />}
-            {saved ? 'Guardado' : 'Guardar Ajustes'}
-          </button>
-
+    <div className="page">
+      <h1>Ajustes</h1>
+      <VoiceSettings />
+      <Connections features={session.features} origin={origin} />
+      {state && state.devices.length > 0 && (
+        <section>
+          <h2>Tus ordenadores</h2>
+          <ul className="plain">
+            {state.devices.map((device) => (
+              <li key={device.id}>
+                <span>{device.name}</span>
+                <span className="plain__side">{device.online ? 'encendido' : device.at ? ago(device.at, now) : 'sin conectar'}</span>
+                <button type="button" className="icon" aria-label={`Olvidar ${device.name}`} onClick={() => void act({ action: 'forgetDevice', id: device.id })}>
+                  <Trash aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <section>
+        <h2>Contactos</h2>
+        {state && state.contacts.length > 0 ? (
+          <ul className="plain">
+            {state.contacts.map((contact) => (
+              <li key={contact.id}>
+                <span>
+                  {contact.name} {contact.role && <small>{contact.role}</small>}
+                </span>
+                <span className="plain__side">{contact.phone ?? contact.email}</span>
+                <button type="button" className="icon" aria-label={`Olvidar a ${contact.name}`} onClick={() => void act({ action: 'forgetContact', id: contact.id })}>
+                  <Trash aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="empty">Dile, por ejemplo: «mi peluquero es Javi, su número es el 600 11 22 33». Lo usará para pedirte cita.</p>
+        )}
+      </section>
+      <section>
+        <h2>Cuenta</h2>
+        <p>{session.demo ? 'Modo de prueba, sin cuenta.' : session.email}</p>
+        <div className="chips">
+          {!session.demo && (
+            <button type="button" className="button" onClick={() => void signOut()}>
+              Salir
+            </button>
+          )}
           <button
             type="button"
-            onClick={handleClear}
-            className="p-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 text-slate-500 transition"
-            title="Borrar claves locales"
+            className="button button--danger"
+            onClick={() => {
+              if (!sure) return setSure(true);
+              setSure(false);
+              void act({ action: 'forgetChat' }).then((ok) => ok && toast('Conversación borrada'));
+            }}
           >
-            <Trash2 className="w-4 h-4" />
+            {sure ? 'Sí, borrarla entera' : 'Borrar la conversación'}
           </button>
         </div>
-      </form>
+      </section>
     </div>
   );
 }
