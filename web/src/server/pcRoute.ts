@@ -142,7 +142,7 @@ function pace(ctx: Context): number {
 
 async function notSent(ctx: Context, job: StoredJob, why = 'El ordenador no ha podido.'): Promise<void> {
   if (job.kind === 'whatsapp' && job.errand) await unsent(ctx, job.errand);
-  await ctx.notify({ id: `job-${job.id}`, title: 'Tu WhatsApp no ha salido', text: `${why} Lo tienes en la conversación, por si quieres probar otra vez.`, sensitive: true });
+  await ctx.notify({ id: `job-${job.id}`, title: 'Tu WhatsApp no ha salido', text: `${why.replace(/[.\s]*$/, '.')} Lo tienes en la conversación, por si quieres probar otra vez.`, sensitive: true });
 }
 
 /** He hears about what he was waiting for, and about nothing else. */

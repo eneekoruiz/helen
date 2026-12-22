@@ -25,9 +25,8 @@ function config() {
   const sid = read('TWILIO_ACCOUNT_SID');
   const token = read('TWILIO_AUTH_TOKEN');
   const from = read('TWILIO_FROM');
-  const host = read('VERCEL_PROJECT_PRODUCTION_URL');
   // Where Twilio calls back. It signs that exact address.
-  const base = (read('HELEN_URL') ?? (host && `https://${host}`))?.replace(/\/+$/, '');
+  const base = env.address;
   return sid && token && from && base ? { sid, token, from, base } : null;
 }
 

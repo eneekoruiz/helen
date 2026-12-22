@@ -184,7 +184,7 @@ test('a WhatsApp of his that does not go out is a draft again, and never goes tw
   await assert.rejects(press(), /ya lo he enviado/);
   const [first] = (await torre()).jobs;
   assert.deepEqual([first!.kind, (first as any).text, status()], ['whatsapp', 'Llego en diez minutos', 'sent']);
-  await torre({ results: [{ job: first!.id, ok: false, message: 'WhatsApp no está vinculado.' }] });
+  await torre({ results: [{ job: first!.id, ok: false, message: 'WhatsApp no está vinculado' }] });
   assert.equal(told().length, 1);
   assert.match(told()[0]!, /^Tu WhatsApp no ha salido\nWhatsApp no está vinculado\. Lo tienes en la conversación/);
   assert.equal(status(), 'draft');
