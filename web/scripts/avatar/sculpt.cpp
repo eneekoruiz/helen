@@ -191,16 +191,16 @@ static float collarD(V p) {
   float r = std::sqrt(q.x * q.x + q.z * q.z * 1.02f), a = std::atan2(q.x, q.z);
   float y = p.y - .016f * std::cos(a * 2 + .4f) + .045f * std::cos(a);
   auto wall = [&](float r0, float y0, float r1, float y1, float t0, float t1) { V k = {r - r0, y - y0, 0}, e = {r1 - r0, y1 - y0, 0}; float h = clampf(dot(k, e) / dot(e, e), 0, 1); return len(k - e * h) - mixf(t0, t1, h); };
-  float d = smin(wall(.47f, -1.42f, .450f, -.915f, .060f, .070f), wall(.465f, -.900f, .545f, -1.235f, .080f, .094f), .05f);
+  float d = smin(wall(.47f, -1.34f, .450f, -.915f, .060f, .070f), wall(.465f, -.900f, .545f, -1.185f, .080f, .094f), .05f);
   float rib = std::pow(.5f + .5f * std::cos(a * 34), .8f);
   return d + .020f * (1 - rib) * smooth(.40f, .50f, r);
 }
 static float bodyD(V p) {
   V m = {std::fabs(p.x), p.y, p.z};
-  float d = capsule(p, {0, -1.86f, -.14f}, {0, -4.6f, -.08f}, .56f, .80f);
-  d = smin(d, capsule(m, {.08f, -1.58f, -.15f}, {.66f, -1.84f, -.15f}, .28f, .30f), .24f);  // shoulders
-  d = smin(d, capsule(m, {.76f, -1.95f, -.14f}, {1.00f, -3.1f, -.02f}, .285f, .255f), .10f); // arms
-  d = smin(d, capsule(m, {1.00f, -3.1f, -.02f}, {.86f, -4.6f, .25f}, .255f, .22f), .08f);
+  float d = capsule(p, {0, -1.78f, -.14f}, {0, -4.6f, -.08f}, .56f, .80f);
+  d = smin(d, capsule(m, {.08f, -1.49f, -.15f}, {.68f, -1.75f, -.15f}, .28f, .30f), .24f);  // shoulders
+  d = smin(d, capsule(m, {.78f, -1.86f, -.14f}, {1.01f, -3.1f, -.02f}, .285f, .255f), .10f); // arms
+  d = smin(d, capsule(m, {1.01f, -3.1f, -.02f}, {.86f, -4.6f, .25f}, .255f, .22f), .08f);
   float fold = std::sin((p.y * 1.3f + std::fabs(p.x) * 1.9f) * 9) * std::exp(-9 * (m.x - .74f) * (m.x - .74f)) * smooth(-3.2f, -2.5f, p.y) * (1 - smooth(-2.30f, -1.95f, p.y));
   return d + .014f * fold;
 }
@@ -417,7 +417,7 @@ int main(int argc, char** argv) {
   parts.push_back(run("studs", earringD, {-1.1f, -.52f, -.1f}, {1.1f, -.33f, .12f}, .010f, 420, .004f, [&](V, V n) { return n.z < HEAD_BACK; }));
   parts.push_back(run("neck", neckD, {-.6f, -1.5f, -.75f}, {.6f, -.10f, .45f}, .04f, 300, .01f, [&](V p, V n) { return n.z < BODY_BACK || headSkin(p) < -.08f; }));
   parts.push_back(run("collar", collarD, {-.85f, -1.62f, -1.0f}, {.85f, -.65f, .75f}, .013f, 8000, .006f, [&](V p, V n) { return n.z < BODY_BACK || p.z < -.42f; }));
-  parts.push_back(run("body", bodyD, {-1.5f, -4.2f, -1.2f}, {1.5f, -1.05f, 1.1f}, .032f, 2800, .012f, [&](V p, V n) { return n.z < BODY_BACK || neckD(p) < .02f; }));
+  parts.push_back(run("body", bodyD, {-1.5f, -4.2f, -1.2f}, {1.5f, -.95f, 1.1f}, .032f, 2800, .012f, [&](V p, V n) { return n.z < BODY_BACK || neckD(p) < .02f; }));
 
   Field all = [](V p) { return std::min({headSkin(p), hairD(p), bunD(p), pencilD(p), collarD(p), bodyD(p), neckD(p)}); };
   Grid scene = sample(all, {-1.7f, -3.2f, -1.5f}, {1.7f, 2.1f, 1.5f}, .026f);

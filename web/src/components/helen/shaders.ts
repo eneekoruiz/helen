@@ -92,7 +92,9 @@ float shadow(vec3 n) {
     vec2 at = (base - .5 + vec2(ou[i], ov[j])) / size;
     s += wu[i] * wv[j] * texture(uShadowTex, vec3(at, c.z - .0016 + dot(at - c.xy, lean)));
   }
-  return s / 2704.;
+  // past the edge of the map there is only the lower body, always in the light
+  vec2 edge = abs(c.xy - .5);
+  return mix(s / 2704., 1., smoothstep(.40, .47, max(edge.x, edge.y)));
 }
 /** The key light is a big softbox, so glossy things show a rounded window instead of a dot. */
 float softbox(vec3 r, float blur, vec2 size) {
@@ -213,9 +215,10 @@ void paintEye(vec3 p, float side, vec3 vl, inout Paint o) {
   // lash line: thick above and towards the temple, a breath below
   float upper = smoothstep(-.30, .70, (t.y + .02) / .2), outer = smoothstep(-1., 1., t.x / R.x);
   float thick = mix(mix(.0015 + .0045 * smoothstep(.1, .3, low), .020 + .012 * outer, upper), .013 + .005 * outer, closed);
-  float cornerY = mix(.074, mix(-.090 + 1.5 * R.x * R.x, .030 - 2.9 * R.x * R.x, arc), closed);
-  vec2 wa = vec2(R.x * mix(.93, .97, closed), cornerY), wb = wa + mix(vec2(.070, .034), mix(vec2(.050, .012), vec2(.040, -.030), arc), closed);
-  float lash = min(d - thick, taper(t, wa, wb, mix(.026, .0165, closed), .003));
+  float xc = R.x * .95 * R.x * .95, shutC = mix(-.090 + 1.5 * xc, .030 - 2.9 * xc, arc);
+  vec2 wa = vec2(R.x * mix(.93, .97, closed), mix(min(.074, mix(.222 * grow - 1.3 * xc, shutC, lid)), shutC, closed));
+  vec2 wb = wa + mix(vec2(.070, .034), mix(vec2(.050, .012), vec2(.040, -.030), arc), smoothstep(.3, 1., lid));
+  float lash = min(d - thick, taper(t, wa, wb, mix(.026, .0165, smoothstep(.3, .9, lid)), .003));
   o.alb *= 1. - vec3(.10, .17, .17) * smoothstep(.05, 0., lash) * upper;
   float lashA = cover(lash);
   o.alb = mix(o.alb, vec3(.018, .010, .012), lashA);
@@ -274,12 +277,12 @@ void paintMouth(vec3 p, inout Paint o) {
 
   // lips: a line of colour when closed, a soft rim when open, always fuller below
   float below = smoothstep(.012, -.012, y);
-  float reach = mix(.021, .036, below) * (1. - .40 * uTeeth.z) * mix(.45, 1., full);
-  float lip = exp(-max(d, 0.) * max(d, 0.) / (reach * reach)) * smoothstep(.03, 0., end) * mix(full, 1., open);
+  vec2 lo = vec2(m.x / (w * .58 + .016), (m.y - yL + .019) / .023), hi = vec2(m.x / (w * .54 + .012), (m.y - yU - .011) / .015);
+  float lip = max(exp(-dot(lo, lo)), .7 * exp(-dot(hi, hi))) * (1. - .45 * uTeeth.z) * (1. - open);
   float rim = smoothstep(mix(.026, .034, below), mix(.008, .014, below), d) * open;
-  o.alb = mix(o.alb, vec3(.70, .185, .150), max(lip * .55, rim * .62));
+  o.alb = mix(o.alb, vec3(.70, .185, .150), max(lip * .50, rim * .62));
   o.gloss = mix(o.gloss, 2.2, max(lip * below, rim * below) * .8);
-  o.relief += .017 * full * max(lip, rim * .8);
+  o.relief += .015 * max(lip, rim * full * .9);
   // shade under the lower lip and a dimple at each corner
   o.alb *= 1. - vec3(.07, .14, .14) * exp(-pow((m.y - yL + .064) / .028, 2.)) * smoothstep(1., .2, x);
   vec2 dm = vec2(end - .016, m.y - lift * .56);

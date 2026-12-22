@@ -31,7 +31,7 @@ const STRIDE = 12;
 const SHADOW_SIZE = 320;
 const EYE: Vec3 = [0, 0.02, 9.6];
 /** World units that must always fit: height in wide boxes, width in tall ones. The top never moves. */
-export const FRAME = { height: 3.86, width: 2.72, top: 2.02 } as const;
+export const FRAME = { height: 3.7, width: 2.9, top: 1.98 } as const;
 /** What public/helen/poster.webp covers, from the same top: all of her, for boxes of any shape. */
 export const POSTER = { width: FRAME.width, height: 5.9 } as const;
 /** Where her eyes fall in a box of this size, and how many pixels one world unit takes. */
@@ -48,8 +48,8 @@ const GROUP: Record<string, { from: 'body' | 'head' | 'top'; to: 'body' | 'head'
   hair: { from: 'head', to: 'head', blend: [0, 1, 0], kind: 2 },
   bun: { from: 'top', to: 'top', blend: [0, 1, 0], kind: 0 },
   pencil: { from: 'top', to: 'top', blend: [0, 1, 0], kind: 0 },
-  neck: { from: 'body', to: 'head', blend: [-1.35, -0.8, 1], kind: 3 },
-  collar: { from: 'body', to: 'head', blend: [-1.45, -0.9, 0.35], kind: 3 },
+  neck: { from: 'body', to: 'head', blend: [-1.3, -0.75, 1], kind: 3 },
+  collar: { from: 'body', to: 'head', blend: [-1.35, -0.8, 0.35], kind: 3 },
   body: { from: 'body', to: 'body', blend: [0, 1, 0], kind: 3 },
 };
 

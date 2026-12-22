@@ -15,7 +15,7 @@ export interface Pose {
 /** What a mood asks for before life (blinks, breath, sway, voice) is added on top. */
 interface Acting {
   yaw: number; pitch: number; roll: number; lift: number; near: number; lean: number;
-  lids: number; lower: number; size: number; arc: number; lookX: number; lookY: number; attention: number;
+  lids: number; lower: number; size: number; arc: number; pupil: number; lookX: number; lookY: number; attention: number;
   browL: Vec3; browR: Vec3;
   open: number; up: number; wide: number; smile: number; teeth: number; tongue: number; shift: number;
   blush: number; cheeks: number; breathRate: number; breathDepth: number; drift: number;
@@ -23,20 +23,26 @@ interface Acting {
 
 const REST: Acting = {
   yaw: 0, pitch: 0, roll: 0, lift: 0, near: 0, lean: 0,
-  lids: 0.2, lower: 0.16, size: 1, arc: 0.4, lookX: 0, lookY: 0, attention: 1,
+  lids: 0.2, lower: 0.16, size: 1, arc: 0.4, pupil: 0.43, lookX: 0, lookY: 0, attention: 1,
   browL: [0.006, 0.014, 0.008], browR: [0.006, 0.014, 0.008],
   open: 0, up: 0, wide: 0.155, smile: 0.056, teeth: 0, tongue: 0, shift: 0,
   blush: 0.42, cheeks: 0.35, breathRate: 0.24, breathDepth: 0.6, drift: 1,
 };
 const MOODS: Record<HelenMood, Acting> = {
   idle: REST,
-  listening: { ...REST, roll: -0.13, pitch: 0.03, yaw: 0.05, near: 0.1, lean: 0.035, lids: 0.1, lower: 0.08, arc: 0.2, size: 1.04, browL: [0.028, 0.04, 0.028], browR: [0.02, 0.028, 0.02], wide: 0.125, smile: 0.044, cheeks: 0.25, attention: 1.1, drift: 0.7 },
+  listening: { ...REST, roll: -0.13, pitch: 0.03, yaw: 0.05, near: 0.1, lean: 0.035, lids: 0.1, lower: 0.08, arc: 0.2, size: 1.04, pupil: 0.48, browL: [0.028, 0.04, 0.028], browR: [0.02, 0.028, 0.02], wide: 0.125, smile: 0.044, cheeks: 0.25, attention: 1.1, drift: 0.7 },
   thinking: { ...REST, yaw: 0.2, pitch: -0.1, roll: 0.07, lookX: 0.75, lookY: 0.95, attention: 0, lids: 0.12, lower: 0.04, arc: 0, browL: [-0.012, -0.006, 0], browR: [0.045, 0.062, 0.04], wide: 0.08, smile: 0.008, shift: 0.035, blush: 0.38, cheeks: 0.15, drift: 1.3 },
   speaking: { ...REST, browL: [0.014, 0.024, 0.014], browR: [0.014, 0.024, 0.014], smile: 0.036, cheeks: 0.25, drift: 1.2 },
-  happy: { ...REST, pitch: -0.05, roll: 0.05, lift: 0.02, lids: 0.1, lower: 0.36, arc: 1, browL: [0.03, 0.05, 0.03], browR: [0.03, 0.05, 0.03], open: 0.1, up: 0.004, wide: 0.17, smile: 0.075, teeth: 1, tongue: 1, blush: 0.75, cheeks: 1, breathRate: 0.4, drift: 1.2 },
+  happy: { ...REST, pitch: -0.05, roll: 0.05, lift: 0.02, lids: 0.1, lower: 0.36, arc: 1, pupil: 0.48, browL: [0.03, 0.05, 0.03], browR: [0.03, 0.05, 0.03], open: 0.1, up: 0.004, wide: 0.17, smile: 0.075, teeth: 1, tongue: 1, blush: 0.75, cheeks: 1, breathRate: 0.4, drift: 1.2 },
   concerned: { ...REST, pitch: 0.07, roll: 0.09, near: 0.05, lids: 0.12, lower: 0.02, arc: 0, lookY: 0.12, browL: [0.062, 0.01, -0.035], browR: [0.062, 0.01, -0.035], wide: 0.098, smile: -0.02, blush: 0.32, cheeks: 0, breathRate: 0.28 },
   sleeping: { ...REST, pitch: 0.17, roll: -0.15, lift: -0.035, lids: 1, lower: 0, arc: 0, browL: [-0.012, 0, -0.012], browR: [-0.012, 0, -0.012], attention: 0, open: 0.016, up: 0.01, wide: 0.05, smile: 0.004, blush: 0.5, cheeks: 0.05, breathRate: 0.15, breathDepth: 1.25, drift: 0.25 },
 };
+
+/** Small things she does on her own while nobody asks for anything: tilt her head and smile, or check that the pencil is still there. */
+const WHIMS: Acting[] = [
+  { ...REST, roll: -0.11, yaw: -0.06, lids: 0.36, lower: 0.5, arc: 0.9, wide: 0.17, smile: 0.074, cheeks: 0.8, blush: 0.55 },
+  { ...REST, pitch: -0.07, yaw: 0.06, lookX: 0.35, lookY: 1.05, attention: 0, lids: 0.08, lower: 0, arc: 0, browL: [0.03, 0.045, 0.03], browR: [0.03, 0.045, 0.03], wide: 0.12, smile: 0.04 },
+];
 
 interface Lips { open: number; up: number; wide: number; teeth: number; tongue: number; press: number }
 const VISEMES: Record<Viseme, Lips> = {
@@ -86,6 +92,9 @@ export class Performer {
   private aim: [number, number] = [0, 0];
   private lips: Lips = { ...VISEMES.sil };
   private voice = 0;
+  private talk = 0;
+  private whim: Acting | undefined;
+  private whimAt = 7;
   private breathPhase = 0;
   private readonly yaw = new Spring(0, 7, 0.85);
   private readonly pitch = new Spring(0, 7, 0.85);
@@ -112,7 +121,11 @@ export class Performer {
       if (!calm && cue.mood === 'happy') this.lift.velocity += 1.1;
       if (!calm && (cue.mood === 'listening' || cue.mood === 'happy')) this.blinkClock = 0;
     }
-    const goal = MOODS[cue.mood], a = this.acting, k = calm ? 1 : ease(9, dt);
+    if (this.time > this.whimAt) {
+      this.whim = this.whim ? undefined : WHIMS[Math.floor(this.random() * WHIMS.length)];
+      this.whimAt = this.time + (this.whim ? 1.7 : 9 + this.random() * 9);
+    }
+    const goal = (cue.mood === 'idle' && !cue.target && !calm && this.whim) || MOODS[cue.mood], a = this.acting, k = calm ? 1 : ease(9, dt);
     for (const key of Object.keys(goal) as (keyof Acting)[]) {
       const to = goal[key], from = a[key];
       if (Array.isArray(to) && Array.isArray(from)) for (let i = 0; i < 3; i++) from[i]! += (to[i]! - from[i]!) * k;
@@ -125,6 +138,7 @@ export class Performer {
     const level = cue.mood === 'speaking' || cue.mood === 'listening' ? Math.min(1, Math.max(0, cue.level || 0)) : 0;
     this.voice += (level - this.voice) * ease(level > this.voice ? 26 : 9, dt);
     const talking = cue.mood === 'speaking' ? 1 : 0;
+    this.talk += (talking - this.talk) * (calm ? 1 : ease(14, dt));
 
     // Gaze: the pointer wins, then small glances that mostly come back to whoever is looking.
     if (t > this.glanceAt) {
@@ -164,8 +178,8 @@ export class Performer {
     m.open += (shape.open * loud - m.open) * mk;
     m.up += (shape.up * loud - m.up) * mk;
     for (const key of ['wide', 'teeth', 'tongue', 'press'] as const) m[key] += (shape[key] - m[key]) * mk;
-    const speak = talking;
-    const mouthDown = speak ? m.open : a.open, mouthUp = speak ? m.up : a.up;
+    const mouth = (rest: number, said: number) => rest + (said - rest) * this.talk;
+    const mouthDown = mouth(a.open, m.open), mouthUp = mouth(a.up, m.up);
 
     const rate = a.breathRate * (1 + this.voice * 0.3);
     this.breathPhase += rate * dt * Math.PI * 2;
@@ -180,10 +194,10 @@ export class Performer {
       bunRoll: this.bunRoll.step(-(this.roll.velocity * 0.05 + this.yaw.velocity * 0.03) * lively, dt) + twirl,
       bunPitch: this.bunPitch.step(-(this.pitch.velocity * 0.06 + this.lift.velocity * 0.12) * lively, dt),
       sway: this.sway.step(-(this.yaw.velocity * 0.05 + this.roll.velocity * 0.04) * lively, dt),
-      lidLeft: lids, lidRight: lids, lidLower: Math.max(a.lower, beam), eyeSize: a.size, eyeSmile: Math.max(beam, a.arc), pupil: 0.43 + (cue.mood === 'listening' ? 0.04 : 0),
+      lidLeft: lids, lidRight: lids, lidLower: Math.max(a.lower, beam), eyeSize: a.size, eyeSmile: Math.max(beam, a.arc * (1 - shut * (1 - a.arc))), pupil: a.pupil,
       lookX, lookY,
       browLeft: this.brow(a.browL, talking), browRight: this.brow(a.browR, talking), browWeight: 1,
-      mouthUp, mouthDown, mouthWide: speak ? m.wide : a.wide, smile: a.smile, teeth: speak ? m.teeth : a.teeth, tongue: speak ? m.tongue : a.tongue, press: speak ? m.press : 0, mouthShift: a.shift,
+      mouthUp, mouthDown, mouthWide: mouth(a.wide, m.wide), smile: a.smile, teeth: mouth(a.teeth, m.teeth), tongue: mouth(a.tongue, m.tongue), press: mouth(0, m.press), mouthShift: a.shift,
       jaw: (mouthDown + mouthUp) * 0.38, cheeks: a.cheeks, blush: a.blush,
     };
   }
