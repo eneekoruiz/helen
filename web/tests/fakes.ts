@@ -46,7 +46,7 @@ export class World {
     resetService();
     resetLimits();
     wakeModels();
-    for (const name of Object.keys(process.env)) if (/^(HELEN_|GEMINI_|GOOGLE_|RECORDATORIOS_|TELEGRAM_|VERCEL|CRON_|ALEXA_)/.test(name)) delete process.env[name];
+    for (const name of Object.keys(process.env)) if (/^(HELEN_|GEMINI_|GOOGLE_|RECORDATORIOS_|TELEGRAM_|VERCEL|ALEXA_)/.test(name)) delete process.env[name];
     process.env.GEMINI_API_KEY = 'clave-de-prueba';
     process.env.HELEN_SECRET = 'secreto-de-prueba';
     globalThis.fetch = this.fetch as typeof fetch;

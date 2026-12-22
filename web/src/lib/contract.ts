@@ -426,7 +426,6 @@ export interface SessionInfo {
     telegram: boolean;
     alexa: boolean;
     google: 'off' | 'ready' | 'connected';
-    cron: boolean;
     /** She can phone someone. */
     calls: boolean;
     /** Real-time conversation with her natural voice. */

@@ -48,7 +48,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     name: 'Eneko',
     email: 'eneko@example.com',
     demo: false,
-    features: { model: 'gemini', recordatorios: true, channels: true, telegram: false, alexa: false, google: 'off', cron: false, calls: false, live: false },
+    features: { model: 'gemini', recordatorios: true, channels: true, telegram: false, alexa: false, google: 'off', calls: false, live: false },
   });
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());

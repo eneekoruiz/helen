@@ -27,7 +27,8 @@ export interface NudgesDoc {
 }
 export const NO_NUDGES: NudgesDoc = { told: {}, held: [], taps: {} };
 
-const [NIGHT, MORNING] = [23, 8];
+const NIGHT = 23;
+export const MORNING = 8;
 export const asleep = ({ now, timeZone }: Pick<Context, 'now' | 'timeZone'>): boolean => {
   const { hh } = wall(now, timeZone);
   return hh >= NIGHT || hh < MORNING;

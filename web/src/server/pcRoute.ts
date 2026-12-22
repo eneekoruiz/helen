@@ -1,6 +1,7 @@
 /** POST /api/pc: a computer tells how it is and takes the work it is given. The other end is src/assistant/cloudLink.ts. */
 import { z } from 'zod';
 import type { AgentTask, PcJob, PcReply, PcReport } from '../lib/contract.ts';
+import { listen, shortcut } from './calm.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical } from './crypto.ts';
 import { AGENTS, chooseDevice, share } from './devices.ts';
@@ -12,8 +13,7 @@ import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
 import { RemoteStore } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
-import { nextTimer, tick } from './tick.ts';
-import { MINUTE } from './time.ts';
+import { nextTimer, TALKING, tick } from './tick.ts';
 
 const text = (max: number) => z.string().transform((value) => value.slice(0, max));
 /** Keeps what is well formed of a list and drops the rest: one odd item must not silence a whole computer. */
@@ -54,17 +54,29 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   requireOwner(token);
   const store = new RemoteStore(token);
   limit(`pc ${store.accountId} ${report.device.id}`, 60, 60);
+  const nothing = await shortcut(store.email, token, report, alike);
+  if (nothing) return json(nothing);
   await store.load();
   const ctx = createContext(store, { channel: 'cron' });
-  const reply = await receive(report, ctx);
-  later(() => tick(ctx));
+  // First, that it is there: the rest may take a while.
+  const kept = await listen(store.email, token, null, report, { next: 60 });
+  store.heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
+  const reply = await receive(report, ctx, kept);
+  const { next, watch, peers } = reply;
+  later(async () => {
+    await tick(ctx);
+    await listen(store.email, token, store.mark, report, { next, watch, peers });
+  });
   return json(reply, store.renewed ? { headers: { 'x-refreshed-token': store.token } } : {});
 });
 
 const FINAL = new Set<AgentTask['status']>(['done', 'failed']);
 
-/** Takes in a report: closes what has finished, shares out what waits and says when to come back. */
-export async function receive({ results = [], messages = [], ...report }: PcReport, ctx: Context): Promise<PcReply> {
+/**
+ * Takes in a report: closes what has finished, shares out what waits and says when to come back.
+ * `kept`: what it says is also in the cache, so the database is only told what calls for something.
+ */
+export async function receive({ results = [], messages = [], ...report }: PcReport, ctx: Context, kept = false): Promise<PcReply> {
   const id = report.device.id;
   const at = ctx.now.toISOString();
   const closed: Array<{ job: StoredJob; ok: boolean; message?: string }> = [];
@@ -104,8 +116,8 @@ export async function receive({ results = [], messages = [], ...report }: PcRepo
     send = jobs.filter((job) => job.device === id);
     const next: PcDoc = { ...doc, devices, jobs, asked: [...asked].slice(-50) };
     // Saying the same again every few seconds is not worth a write: only that it is still there, now and then.
-    const quiet = before && Date.parse(at) - Date.parse(before.at) < SILENCE / 2 && same(before.report, report) && JSON.stringify(doc.jobs) === JSON.stringify(jobs);
-    return quiet ? doc : next;
+    const quiet = before && (kept ? alike(before.report, report) : Date.parse(at) - Date.parse(before.at) < SILENCE / 2 && same(before.report, report));
+    return quiet && JSON.stringify(doc.jobs) === JSON.stringify(jobs) ? doc : next;
   });
 
   const errands = results.filter(({ job }) => closed.some((item) => item.job.id === job && (item.job.kind === 'whatsapp' || item.job.kind === 'browse')));
@@ -123,6 +135,10 @@ export async function receive({ results = [], messages = [], ...report }: PcRepo
 const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell: _5, ...job }: StoredJob): PcJob => job as PcJob;
 /** The load moves all the time and says nothing new. */
 const same = ({ load: _, ...a }: PcReport, { load: __, ...b }: PcReport): boolean => canonical(a) === canonical(b);
+/** What may call for doing something. The rest (quotas, repositories, the last words of a conversation) is only to look at. */
+const matters = ({ device, version, share, lan, projects, can, tools, tasks = [], sessions = [] }: PcReport): string =>
+  canonical({ device, version, share, lan, projects, can, tools, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state }) => [id, state]) });
+const alike = (a: PcReport, b: PcReport): boolean => matters(a) === matters(b);
 
 function peers(ctx: Context, id: string): PcReply['peers'] {
   return Object.entries(ctx.docs.read('pc', NO_PC).devices)
@@ -134,7 +150,7 @@ function peers(ctx: Context, id: string): PcReply['peers'] {
 /** Soon while he is talking or a timer is about to ring; otherwise once a minute. What it finishes it tells at once. */
 function pace(ctx: Context): number {
   const last = ctx.docs.read('chat', NO_CHAT).turns.at(-1);
-  const talking = last && ctx.now.getTime() - Date.parse(last.at) < 5 * MINUTE;
+  const talking = last && ctx.now.getTime() - Date.parse(last.at) < TALKING;
   const timer = nextTimer(ctx);
   const calm = talking ? 10 : 60;
   return timer === null ? calm : Math.min(calm, Math.max(3, Math.ceil((timer - ctx.now.getTime()) / 1000)));

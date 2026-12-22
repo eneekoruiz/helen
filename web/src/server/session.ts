@@ -79,7 +79,6 @@ export function sessionInfo(req: Request, signedInWith: string | null = cookieTo
       telegram: Boolean(env.telegramToken && env.telegramOwner),
       alexa: env.alexaSkills.length > 0,
       google: env.googleClient ? 'ready' : 'off',
-      cron: Boolean(env.cronSecret),
       calls: callsEnabled(),
       live: Boolean(env.geminiKey),
     },

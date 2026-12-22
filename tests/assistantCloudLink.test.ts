@@ -9,6 +9,7 @@ import {
   type CloudOptions,
 } from "../src/assistant/cloudLink.js";
 import { readConfig, writeConfig } from "../src/assistant/home.js";
+import { syncPause } from "../src/assistant/recordatorios.js";
 
 const NOW = new Date("2026-11-10T08:00:00Z");
 const ENV = { HELEN_RECORDATORIOS_TOKEN: "token-de-prueba" };
@@ -88,6 +89,12 @@ it("connects with the owner's session and reports who this computer is", async (
     kind: "sobremesa",
   });
   expect(sent[0]!.body.projects).toEqual(["tfg"]);
+});
+
+it("stops asking Recordatorios every few seconds once the web looks after it", async () => {
+  expect(syncPause(home, readConfig(home))).toBe(5000);
+  await connect({});
+  expect(syncPause(home, readConfig(home))).toBe(3_600_000);
 });
 
 it("runs a job once, even after a restart, and tells the result", async () => {

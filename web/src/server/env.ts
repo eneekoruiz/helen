@@ -50,9 +50,6 @@ export const env = {
     const secret = read('GOOGLE_CLIENT_SECRET');
     return id && secret ? { id, secret } : undefined;
   },
-  get cronSecret() {
-    return read('CRON_SECRET');
-  },
   /** Where others reach this server from outside. */
   get address() {
     const host = read('VERCEL_PROJECT_PRODUCTION_URL');
@@ -70,7 +67,7 @@ export const env = {
 /** Takes every configured secret out of a text before it reaches a log. */
 export function redact(text: string): string {
   let out = text.replace(/hln_[\w-]+|ya29\.[\w.-]+|1\/\/[\w-]+|Bearer\s+[\w.~+/-]+=*|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[secreto]');
-  for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, env.cronSecret, read('TWILIO_AUTH_TOKEN')])
+  for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, read('TWILIO_AUTH_TOKEN')])
     if (secret && secret.length > 5) out = out.split(secret).join('[secreto]');
   return out;
 }

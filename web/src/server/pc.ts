@@ -2,6 +2,7 @@
 import type { AgentTask, PcAction, PcState } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import { NO_PC, type PcDoc, type StoredJob } from './docs.ts';
+import type { Store } from './recordatorios.ts';
 import { likeness } from './tasks.ts';
 import { MINUTE } from './time.ts';
 import { ToolError, type Docs, type NewPcJob, type Pc } from './tool.ts';
@@ -12,13 +13,19 @@ export const SILENCE = 3 * MINUTE;
 export class StorePc implements Pc {
   private readonly docs: Docs;
   private readonly now: Date;
-  constructor(docs: Docs, now: Date) {
+  private readonly store: Pick<Store, 'heard'>;
+  constructor(docs: Docs, now: Date, store: Pick<Store, 'heard'> = {}) {
     this.docs = docs;
     this.now = now;
+    this.store = store;
   }
 
   state({ devices, jobs }: Pick<PcDoc, 'devices' | 'jobs'> = this.docs.read('pc', NO_PC)): PcState[] {
-    const states = Object.entries(devices).map(([id, { report, at, name, always }]): PcState => ({
+    const latest = ([id, stored]: [string, PcDoc['devices'][string]]) => {
+      const live = this.store.heard?.[id];
+      return { id, ...stored, ...(live && live.at > stored.at ? live : {}) };
+    };
+    const states = Object.entries(devices).map(latest).map(({ id, report, at, name, always }): PcState => ({
       id,
       name: name ?? report.device.name,
       kind: report.device.kind,
