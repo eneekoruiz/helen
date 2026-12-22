@@ -1,0 +1,195 @@
+/** The language model, over plain HTTP. When one is full or gone the next one answers, and he never notices. */
+import { env, redact } from './env.ts';
+import { ApiError } from './http.ts';
+import { MINUTE } from './time.ts';
+
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const STREAM = 'alt=sse';
+/** From the one that understands best to the one that never fails. */
+const MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
+const LITE = MODELS[2];
+/** What Google documents for calls signed by another model. */
+const NO_SIGNATURE = 'skip_thought_signature_validator';
+
+export interface FunctionCall {
+  id?: string;
+  name: string;
+  args?: Record<string, unknown>;
+}
+
+export interface Part {
+  text?: string;
+  thought?: boolean;
+  thoughtSignature?: string;
+  inlineData?: { mimeType: string; data: string };
+  functionCall?: FunctionCall;
+  functionResponse?: { id?: string; name: string; response: unknown };
+}
+
+export interface Content {
+  role: 'user' | 'model';
+  parts: Part[];
+  /** Model that wrote it: a signature only means something to its author. */
+  by?: string;
+}
+
+export interface Prompt {
+  system: string;
+  contents: Content[];
+  tools?: Array<{ name: string; description: string; parameters: object }>;
+  /** Small jobs, and every job once the day's budget is spent. */
+  light?: boolean;
+  signal?: AbortSignal;
+}
+
+export interface Answer {
+  content: Content;
+  calls: FunctionCall[];
+  finish: string;
+  /** Cost of the call in input tokens of the main model. */
+  tokens: number;
+}
+
+class ModelError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** The first model, or null without a key. */
+export const mainModel = (): string | null => (env.geminiKey ? (env.geminiModel ?? MODELS[0]) : null);
+
+const resting = new Map<string, number>();
+/** Only for tests. */
+export const wakeModels = (): void => resting.clear();
+
+function chain(light = false): string[] {
+  const models = [...new Set(light ? [LITE, MODELS[1]] : [env.geminiModel ?? MODELS[0], MODELS[1], LITE])];
+  const tired = (model: string) => (resting.get(model) ?? 0) > Date.now();
+  return [...models.filter((model) => !tired(model)), ...models.filter(tired)];
+}
+
+/** Yields the words as they come and returns the whole turn. Throws an `ApiError` written for him. */
+export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> {
+  if (!env.geminiKey) throw new ApiError(503, 'no_model', 'Me falta la clave de Gemini. Añade GEMINI_API_KEY en las variables de Vercel y vuelve a desplegar.', { retry: false });
+  const failures: ModelError[] = [];
+  for (const model of chain(prompt.light)) {
+    let started = false;
+    try {
+      const words = attempt(model, prompt);
+      for (let next = await words.next(); ; next = await words.next()) {
+        if (next.done) return next.value;
+        started = true;
+        yield next.value;
+      }
+    } catch (error) {
+      if (prompt.signal?.aborted) throw error;
+      const failure = error instanceof ModelError ? error : new ModelError(0, error instanceof Error ? error.message : 'unknown');
+      failures.push(failure);
+      console.warn(`[helen] ${model}: ${failure.status} ${redact(failure.message).slice(0, 200)}`);
+      resting.set(model, Date.now() + (failure.status === 404 ? 60 : failure.status === 429 ? 1 : 0.5) * MINUTE);
+      // Half an answer is already on his screen: starting another one would say it twice.
+      if (started) break;
+    }
+  }
+  if (failures.some(({ status, message }) => status === 403 || /api.key/i.test(message)))
+    throw new ApiError(503, 'no_model', 'La clave de Gemini no vale: puede haber caducado o estar restringida. Crea otra en aistudio.google.com y cámbiala en Vercel.', { retry: false });
+  if (failures.every(({ status }) => status === 429))
+    throw new ApiError(429, 'quota', 'He gastado el límite de Google por ahora. Suele volver en un minuto; si no, es el cupo gratuito del día.');
+  throw new ApiError(503, 'busy', 'Ahora mismo no consigo pensar: el modelo de Google no responde. Prueba en un momento.');
+}
+
+async function* attempt(model: string, { system, contents, tools, light, signal }: Prompt): AsyncGenerator<string, Answer> {
+  const silence = new AbortController();
+  const wait = (ms: number) => setTimeout(() => silence.abort(new ModelError(504, 'no answer in time')), ms);
+  let timer = wait(20_000);
+  try {
+    const response = await fetch(`${ENDPOINT}${encodeURIComponent(model)}:streamGenerateContent?${STREAM}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey! },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: contents.map(({ role, parts, by }) => ({ role, parts: by && by !== model ? parts.map(unsigned) : parts })),
+        ...(tools?.length ? { tools: [{ functionDeclarations: tools.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }] } : {}),
+        generationConfig: { thinkingConfig: { thinkingLevel: light && model === LITE ? 'minimal' : 'low' }, maxOutputTokens: 8192 },
+      }),
+      signal: signal ? AbortSignal.any([signal, silence.signal]) : silence.signal,
+    });
+    if (!response.ok) {
+      const body: any = await response.json().catch(() => null);
+      throw new ModelError(response.status, String(body?.error?.message ?? response.statusText));
+    }
+
+    const parts: Part[] = [];
+    const calls: FunctionCall[] = [];
+    let finish = '';
+    let usage: any = {};
+    for await (const chunk of chunks(response.body)) {
+      clearTimeout(timer);
+      timer = wait(20_000);
+      if (chunk.error) throw new ModelError(Number(chunk.error.code) || 500, String(chunk.error.message));
+      usage = chunk.usageMetadata ?? usage;
+      const candidate = chunk.candidates?.[0];
+      finish = candidate?.finishReason ?? (chunk.promptFeedback?.blockReason ? 'PROHIBITED_CONTENT' : finish);
+      for (const part of (candidate?.content?.parts ?? []) as Part[]) {
+        const last = parts.at(-1);
+        const plain = (one: Part | undefined) => one !== undefined && typeof one.text === 'string' && !one.thought && !one.thoughtSignature;
+        // Parts with a signature have to go back exactly as they came; loose text can be joined.
+        if (plain(part) && plain(last)) last!.text += part.text!;
+        else parts.push(part);
+        if (part.functionCall) calls.push(part.functionCall);
+        if (part.text && !part.thought) yield part.text;
+      }
+    }
+    if (!finish && !parts.length) throw new ModelError(502, 'empty answer');
+    const cached = Number(usage.cachedContentTokenCount ?? 0);
+    const written = Number(usage.candidatesTokenCount ?? 0) + Number(usage.thoughtsTokenCount ?? 0);
+    const cost = Number(usage.promptTokenCount ?? 0) - cached * 0.95 + written * 5;
+    return { content: { role: 'model', parts, by: model }, calls, finish, tokens: Math.round(model === LITE ? cost / 4 : cost) };
+  } catch (error) {
+    // Waiting too long surfaces as an abort: say which one it was.
+    throw silence.signal.aborted && !signal?.aborted ? silence.signal.reason : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const unsigned = ({ thoughtSignature: _, ...part }: Part): Part => (part.functionCall ? { ...part, thoughtSignature: NO_SIGNATURE } : part);
+
+async function* chunks(body: ReadableStream<Uint8Array> | null): AsyncGenerator<any> {
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const bytes of (body ?? []) as AsyncIterable<Uint8Array>) {
+    buffer += decoder.decode(bytes, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop()!;
+    for (const line of lines) if (line.startsWith('data:')) yield JSON.parse(line.slice(5));
+  }
+  if (buffer.startsWith('data:')) yield JSON.parse(buffer.slice(5));
+}
+
+/** The whole answer at once, for small jobs nobody is watching. */
+export async function ask(prompt: Prompt): Promise<{ text: string; tokens: number }> {
+  const words = generate(prompt);
+  let text = '';
+  for (;;) {
+    const next = await words.next();
+    if (next.done) return { text: text.trim(), tokens: next.value.tokens };
+    text += next.value;
+  }
+}
+
+/** What he said in a recording, or '' when nobody speaks. `names` are words the dictation usually gets wrong. */
+export async function transcribe(audio: { data: string; mime: string }, names: string[], signal?: AbortSignal): Promise<{ text: string; tokens: number }> {
+  // Safari records MP4; Google calls the same thing M4A.
+  const mimeType = audio.mime.split(';')[0]!.replace(/^audio\/(?:mp4|x-m4a)$/, 'audio/m4a');
+  const heard = await ask({
+    light: true,
+    signal,
+    system: `Transcribes lo que dice una persona a su asistente, Helen, casi siempre en español. Devuelve solo sus palabras, con puntuación, sin resumir ni contestar. Si nadie habla, devuelve <nada>. Nombres que suele decir: ${['Helen', ...names].slice(0, 60).join(', ')}.`,
+    contents: [{ role: 'user', parts: [{ inlineData: { mimeType, data: audio.data } }, { text: 'Transcribe el audio.' }] }],
+  });
+  return { ...heard, text: /<nada>/i.test(heard.text) ? '' : heard.text.replace(/^["«]|["»]$/g, '') };
+}

@@ -1,0 +1,142 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import {
+  findEcosystems,
+  findProjectFolders,
+  setupComputer,
+  type SetupDeps,
+  type Ui,
+} from "../src/assistant/connectSetup.js";
+import { setCloudControl } from "../src/assistant/cloudLink.js";
+import { readConfig } from "../src/assistant/home.js";
+
+let home: string;
+let repos: string;
+let asked: string[];
+let scripts: Array<Record<string, string> | undefined>;
+
+const json = (value: unknown) =>
+  new Response(JSON.stringify(value), {
+    headers: { "Content-Type": "application/json" },
+  });
+const fetcher = (async (url: unknown) => {
+  const where = String(url);
+  if (where.endsWith("/api/auth/login"))
+    return json({ token: "token-de-prueba", user: { id: "cuenta" } });
+  if (where.endsWith("/api/helen/sync")) return json({ accountId: "cuenta" });
+  return json({ ok: true, jobs: [], next: 60 });
+}) as typeof fetch;
+
+const answers: Ui = {
+  text: async (message, initial) => {
+    asked.push(message);
+    return message === "Correo" ? "yo@example.com" : (initial ?? "");
+  },
+  password: async (message) => {
+    asked.push(message);
+    return "secreta";
+  },
+  confirm: async (message, initial) => {
+    asked.push(message);
+    return initial;
+  },
+  select: async (message, options, initial) => {
+    asked.push(message);
+    return initial ?? options[0]!.value;
+  },
+  note: () => undefined,
+};
+
+const deps = (): SetupDeps => ({
+  home,
+  ui: answers,
+  platform: "win32",
+  places: [repos],
+  node: "C:\\node\\node.exe",
+  cli: "C:\\helen\\dist\\cli.js",
+  listening: async () => true,
+  exec: async (file, _args, env) => {
+    if (file === "gh") return { code: 1, stdout: "" };
+    scripts.push(env);
+    return { code: 0, stdout: "" };
+  },
+  cloud: {
+    fetcher,
+    env: {},
+    system: { battery: async () => undefined },
+  },
+});
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), "helen-setup-"));
+  repos = fs.mkdtempSync(path.join(os.tmpdir(), "helen-repos-"));
+  for (const name of ["ai-ecosystem", "tfg"])
+    fs.mkdirSync(path.join(repos, name, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(repos, "ai-ecosystem", "orca-queue.ps1"), "#");
+  asked = [];
+  scripts = [];
+});
+afterEach(() => {
+  for (const dir of [home, repos])
+    fs.rmSync(dir, { recursive: true, force: true });
+});
+
+it("finds ai-ecosystem and the projects folder", () => {
+  expect(findEcosystems([repos])).toEqual([path.join(repos, "ai-ecosystem")]);
+  expect(findProjectFolders([repos], home)).toEqual([repos]);
+});
+
+it("signs in, connects and leaves it running; repeating asks no password", async () => {
+  const summary = await setupComputer(undefined, {}, deps());
+  const config = readConfig(home);
+  expect(config.cloud).toMatchObject({
+    url: "https://mi-coach-nutricional.vercel.app",
+    runAgentTasks: true,
+    files: true,
+  });
+  expect(config.automation).toMatchObject({
+    ecosystemDir: path.join(repos, "ai-ecosystem"),
+    projectsRoot: repos,
+  });
+  expect(scripts[0]!.HELEN_ARG).toBe(
+    '--headless "C:\\node\\node.exe" "C:\\helen\\dist\\cli.js" assistant serve',
+  );
+  expect(summary.slice(0, 4)).toHaveLength(4);
+  expect(summary.join("\n")).toContain("gh con sesión");
+  expect(summary.join("\n")).not.toContain("secreta");
+
+  asked = [];
+  await setupComputer(
+    undefined,
+    { si: true, soloMirar: true, nombre: "PC de casa", siempre: true },
+    deps(),
+  );
+  expect(asked).toEqual([]);
+  expect(readConfig(home).cloud).toMatchObject({
+    runAgentTasks: false,
+    files: false,
+    control: [],
+  });
+  expect(readConfig(home).device).toMatchObject({
+    name: "PC de casa",
+    always: true,
+  });
+});
+
+it("cannot ask for a password without questions", async () => {
+  await expect(setupComputer(undefined, { si: true }, deps())).rejects.toThrow(
+    "sin --si",
+  );
+});
+
+it("changes what it allows without reconnecting", async () => {
+  await setupComputer(undefined, { soloMirar: true }, deps());
+  expect(setCloudControl(home, "todo").control).toContain("lock");
+  expect(setCloudControl(home, "open,lock")).toMatchObject({
+    control: ["open", "lock"],
+    runAgentTasks: true,
+  });
+  expect(() => setCloudControl(home, "format")).toThrow("format");
+});

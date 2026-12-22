@@ -4,6 +4,18 @@ El ordenador llama a tu web (`POST /api/pc`) con la sesión de Recordatorios que
 
 ## En cada ordenador
 
+Instala y escribe una sola cosa:
+
+```powershell
+git pull; npm ci; npm run build; npm link
+helen conectar
+```
+
+Te pide la cuenta de Recordatorios (una vez), el nombre del equipo, si lo dejas siempre encendido y si Helen puede hacer «todo lo de la lista» o «solo mirar». Encuentra `ai-ecosystem` y tus proyectos, deja el arranque automático puesto y en marcha, y ofrece «Oye Helen». Repítelo para cambiar respuestas, o sin preguntas: `helen conectar --todo --nombre "PC de casa" --siempre --si`. Cambiar solo los permisos: `helen assistant cloud control todo` (o `nada`).
+
+## Paso a paso, si prefieres
+
+
 ```powershell
 helen assistant cloud connect https://mi-coach-nutricional.vercel.app --tareas --archivos --control todo
 helen assistant cloud name "PC de casa" --siempre     # --siempre solo en el que no se apaga
@@ -42,3 +54,11 @@ Reconocimiento sin conexión de Windows con una lista cerrada de frases; el audi
 La cola de Orca no puede lanzarlo sin ventana. Helen deja el encargo en el portapapeles y en `~/.helen/encargos/` para que lo pegues.
 
 Para que un equipo pueda mandarte archivos o capturas necesita tu bot en ese equipo: la variable `HELEN_TELEGRAM_TOKEN` y `helen assistant telegram allow <tu chat id>`.
+
+## El navegador (gestiones en webs)
+
+Si en el equipo está Claude Code (o Codex), Helen puede rellenar webs en una ventana visible con un perfil propio de Edge: por ejemplo, el carro de Mercadona. El agente solo tiene el navegador (Playwright MCP): ni terminal, ni archivos, ni tus otras conexiones. Un encargo cada vez, con 10 minutos como máximo.
+
+Sus reglas (`templates/navegador/`) le prohíben pagar, tramitar, enviar, publicar, borrar, aceptar condiciones, crear cuentas y escribir contraseñas. Además, en ese navegador los botones de pagar, tramitar o confirmar una compra no hacen nada, decida lo que decida el modelo: paga tú desde tu navegador o tu móvil. Lo demás son instrucciones al modelo, no un bloqueo: revisa lo que deja hecho.
+
+La primera vez te dejará la ventana abierta para que inicies sesión tú; ciérrala y vuelve a pedirlo. Hace falta haber iniciado sesión en `claude` (o `codex login`).

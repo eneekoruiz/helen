@@ -20,17 +20,16 @@ Decide whether the project is genuinely ready to be shown publicly (GitHub, port
 
 ## Requirements
 
+Start with `helen checklist --area github` and `--area social` (add `--url` for a live site): files, GitHub metadata, social preview, `og:image` (1200×630) and license are checked there. Spend your judgment on what it cannot see:
+
 1. **Truthfulness:** what the project is today; working vs partial, demo-only, stubbed, mocked or roadmap; every mismatch with its public description.
-2. **README:** the first paragraph explains the project fast and honestly; it answers what, for whom, scope, how to run, required environment, tradeoffs and known limits; no inflated wording or stale links.
-3. **Assets:** screenshots real, current, readable and representative; no placeholders or mocked impossible states; sensible file names, alt text and sizes.
-4. **GitHub:** name, description, topics, website URL, social preview, license, releases; `.gitignore` excludes personal notes, credentials and temporary files; demo, docs and repository URLs reinforce each other.
-5. **Open Graph** for a live site: `og:title`, `og:type`, `og:image`, `og:url`, ideally `og:description`, `og:site_name`, `og:locale`, `og:image:alt`; images readable small and on light and dark surfaces.
-6. **Proof:** real gates run (build, lint, tests, types, preview, accessibility, performance, security, SEO); downgrade any claim that cannot be shown.
-7. **Credibility:** would a recruiter, client or peer trust it after opening it cold?
+2. **README:** the first paragraph says what it is, for whom and its scope, without inflated wording; tradeoffs and known limits are stated.
+3. **Assets:** screenshots show the current version, are readable and representative, with no mocked impossible states or private data.
+4. **Social images:** readable as a thumbnail and on light and dark surfaces. The repository's own image (1280×640) is uploaded by hand in Settings → Social preview; GitHub has no API for it.
+5. **Proof:** downgrade any claim that no command, screenshot or live response backs.
+6. **Credibility:** would a recruiter, client or peer trust it after opening it cold?
 
-**Automatic FAIL:** inaccurate setup; fake, stale or misleading screenshots; metadata that overstates; absent or unreproducible claimed features; secrets, broken links, placeholder copy or contradictory docs; core verification failing without explanation.
-
-References: GitHub social preview and topics docs, [ogp.me](https://ogp.me/).
+**Automatic FAIL:** an obligatory checklist point in these two areas missing or unchecked; inaccurate setup; fake, stale or misleading screenshots; metadata that overstates; absent or unreproducible claimed features; secrets, broken links, placeholder copy or contradictory docs.
 
 ## Beyond the checklist
 

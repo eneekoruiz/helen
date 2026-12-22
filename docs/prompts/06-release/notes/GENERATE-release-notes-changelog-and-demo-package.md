@@ -21,7 +21,7 @@ Make releases understandable, credible and reusable: notes, changelog and demo m
 2. Explain user value, breaking changes, known issues and verification commands.
 3. Flag missing screenshots or demo steps.
 4. Remove inflated claims and vague release language.
-5. Every artifact matches the shipped state (check against git history and the code).
+5. Every artifact matches the shipped state (check against git history and the code); `helen checklist --area entrega` shows no obligatory point open.
 
 ## Beyond the checklist
 

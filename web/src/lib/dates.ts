@@ -1,0 +1,63 @@
+/** Dates the way Eneko says them. Everything in the local time zone of the device. */
+
+const LOCALE = 'es-ES';
+const clockFormat = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const weekdayFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long' });
+const dayMonthFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
+const dayMonthYearFormat = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+const headingFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric' });
+const headingMonthFormat = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Calendar days from today: 0 today, 1 tomorrow, -1 yesterday. */
+export function daysFrom(iso: string, now: Date): number {
+  const date = new Date(iso);
+  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((day - today) / 86_400_000);
+}
+
+export const clock = (iso: string) => clockFormat.format(new Date(iso));
+
+/** "hoy", "mañana", "jueves", "3 ene", "3 ene 2028". */
+export function dayName(iso: string, now: Date): string {
+  const days = daysFrom(iso, now);
+  if (days === 0) return 'hoy';
+  if (days === 1) return 'mañana';
+  if (days === -1) return 'ayer';
+  const date = new Date(iso);
+  if (days > 1 && days < 7) return weekdayFormat.format(date);
+  return (date.getFullYear() === now.getFullYear() || (days > 0 && days < 90) ? dayMonthFormat : dayMonthYearFormat).format(date);
+}
+
+/** "hoy 17:00", "mañana", "jueves 9:30". */
+export function when(iso: string, allDay: boolean | undefined, now: Date): string {
+  return allDay ? dayName(iso, now) : `${dayName(iso, now)} ${clock(iso)}`;
+}
+
+/** Heading of a group of days: "Hoy", "Mañana", "Jueves 24", "Lunes 12 de enero". */
+export function dayHeading(iso: string, now: Date): string {
+  const days = daysFrom(iso, now);
+  if (days === 0) return 'Hoy';
+  if (days === 1) return 'Mañana';
+  const date = new Date(iso);
+  return capital((date.getMonth() === now.getMonth() && days > 0 ? headingFormat : headingMonthFormat).format(date));
+}
+
+/** "ahora", "hace 5 min", "hace 3 h", "ayer", "hace 4 días", "3 nov". */
+export function ago(iso: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return 'ahora';
+  if (minutes < 60) return `hace ${minutes} min`;
+  const days = -daysFrom(iso, now);
+  if (days < 1 || minutes < 360) return `hace ${Math.floor(minutes / 60)} h`;
+  if (days === 1) return 'ayer';
+  if (days < 7) return `hace ${days} días`;
+  return dayName(iso, now);
+}
+
+/** Local midnight of a day, as the ISO instant the server expects. */
+export function dayAt(now: Date, plusDays: number, hours = 0): string {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + plusDays, hours).toISOString();
+}

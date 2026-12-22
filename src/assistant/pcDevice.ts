@@ -76,6 +76,25 @@ export function ensureDevice(
   return device;
 }
 
+export function renameDevice(
+  home: string,
+  name: string,
+  always?: boolean,
+): NonNullable<AssistantConfig["device"]> {
+  const device = ensureDevice(home);
+  return writeConfig(
+    {
+      ...readConfig(home),
+      device: {
+        ...device,
+        name: name.trim().slice(0, 40),
+        always: always ?? device.always,
+      },
+    },
+    home,
+  ).device!;
+}
+
 export async function readBattery(
   exec: Run = run,
   platform: NodeJS.Platform = process.platform,

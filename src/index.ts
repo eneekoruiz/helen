@@ -8,6 +8,7 @@ import { registerSkillsCommands } from "./commands/skillsCmd.js";
 import { registerJobsCommands } from "./commands/jobsCmd.js";
 import { registerWorkCommands } from "./commands/workCmd.js";
 import { registerEccCommands } from "./commands/eccCmd.js";
+import { registerChecklistCommands } from "./commands/checklistCmd.js";
 export {
   recordOutcome,
   readOutcomes,
@@ -1282,6 +1283,7 @@ export function createProgram(): Command {
   registerJobsCommands(program);
   registerWorkCommands(program);
   registerEccCommands(program);
+  registerChecklistCommands(program);
   const scripts = program
     .command("scripts")
     .description("Manage and run utility scripts");

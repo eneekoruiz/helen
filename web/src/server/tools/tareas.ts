@@ -1,0 +1,293 @@
+/** Tasks, reminders and appointments. */
+import type { CalendarItem, Card, Repeats, TaskItem } from '../../lib/contract.ts';
+import { own, type Context } from '../context.ts';
+import { NO_CHAT } from '../docs.ts';
+import { addDays, dayOf, instant, MINUTE, sayWhen, startOfDay, wall } from '../time.ts';
+import { ToolError, type HelenTool, type TaskInput } from '../tool.ts';
+import { repeatsIn, understandSpan, understandWhen } from '../when.ts';
+
+export const REPEATS: Record<string, Repeats> = { diario: 'day', semanal: 'week', mensual: 'month', anual: 'year' };
+const RHYTHM: Record<Repeats, string> = { day: 'cada día', week: 'cada semana', month: 'cada mes', year: 'cada año' };
+export const CUANDO = 'Sus palabras sobre la fecha, sin calcular nada: «luego», «el jueves por la tarde», «en tres semanas», «dentro de un año»';
+const CUALES = { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' }, description: 'Unas palabras del título de cada una' };
+
+/** What the model reads about a task. */
+export const tell = (task: TaskItem, ctx: Context) => ({
+  titulo: task.title,
+  cuando: task.due ? sayWhen(task.due, task.allDay, ctx.now, ctx.timeZone) : 'sin fecha',
+  ...(task.repeats ? { repite: RHYTHM[task.repeats] } : {}),
+  ...(task.overdue ? { atrasada: true } : {}),
+  ...(task.done ? { hecha: true } : {}),
+  lista: task.list,
+});
+
+export const card = (action: Extract<Card, { kind: 'tasks' }>['action'], items: TaskItem[], title = items.length > 1 ? `${items.length} cosas` : ''): Card => ({ kind: 'tasks', action, title, items });
+
+/** The instant he means, or an error the model can act on. */
+export function moment(words: string, ctx: Context, from?: Date) {
+  const when = understandWhen(words, { now: ctx.now, timeZone: ctx.timeZone, from });
+  if (!when) throw new ToolError(`No se entiende la fecha «${words}». Pásala como «mañana a las 9», «el 3 de marzo» o AAAA-MM-DD HH:MM.`);
+  const late = when.allDay ? dayOf(when.at, ctx.timeZone) < dayOf(ctx.now, ctx.timeZone) : when.at.getTime() < ctx.now.getTime() - MINUTE;
+  if (late) throw new ToolError(`${sayWhen(when.at, when.allDay, ctx.now, ctx.timeZone)} ya ha pasado. Si es para otro día, dilo con el día; si no se sabe, pregúntale.`);
+  return when;
+}
+
+function rhythm(repite: string | undefined, cuando: string | undefined): Repeats | undefined {
+  const heard = cuando ? repeatsIn(cuando) : null;
+  if (heard === 'odd') throw new ToolError('Solo se puede repetir cada día, semana, mes o año. Para «de lunes a viernes», apunta una semanal por cada día; para lo demás, propón lo más parecido.');
+  return (repite ? REPEATS[repite] : undefined) ?? heard ?? undefined;
+}
+
+interface Thing {
+  titulo: string;
+  cuando?: string;
+  repite?: string;
+  lista?: string;
+  urgente?: boolean;
+  notas?: string;
+}
+
+export const tareasTools: HelenTool[] = [
+  {
+    name: 'apuntar',
+    description: 'Apunta tareas y recordatorios: todos los que haya dicho, de una vez. Lo del súper va en compra; las citas con hora, en crear_evento.',
+    status: 'Apuntándolo',
+    parameters: {
+      type: 'object',
+      properties: {
+        cosas: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 20,
+          items: {
+            type: 'object',
+            properties: {
+              titulo: { type: 'string', description: 'Corto, con el verbo delante y sin la fecha: «Llamar al dentista»' },
+              cuando: { type: 'string', description: `${CUANDO}. Déjalo fuera si no lo ha dicho` },
+              repite: { type: 'string', enum: Object.keys(REPEATS) },
+              lista: { type: 'string', description: 'Solo si la nombra o encaja sin duda' },
+              urgente: { type: 'boolean' },
+              notas: { type: 'string' },
+            },
+            required: ['titulo'],
+          },
+        },
+      },
+      required: ['cosas'],
+    },
+    async run({ cosas }: { cosas: Thing[] }, context) {
+      const ctx = own(context);
+      const items: TaskInput[] = [];
+      const failed: Array<{ titulo: string; motivo: string }> = [];
+      for (const { titulo, cuando, repite, lista, urgente, notas } of cosas) {
+        try {
+          const repeats = rhythm(repite, cuando);
+          // "todos los días" says how often, not when it starts.
+          const when = cuando?.trim() && !(repeats && !understandWhen(cuando, ctx)) ? moment(cuando, ctx) : null;
+          items.push({ title: titulo, due: when?.at.toISOString() ?? null, allDay: when?.allDay, repeats, list: lista, priority: urgente ? 'high' : 'normal', notes: notas });
+        } catch (error) {
+          if (!(error instanceof ToolError)) throw error;
+          failed.push({ titulo, motivo: error.message });
+        }
+      }
+      if (!items.length) throw new ToolError(failed.map(({ titulo, motivo }) => `«${titulo}»: ${motivo}`).join(' '));
+      const made = await ctx.tasks.add(items);
+      return { result: { apuntado: made.map((task) => tell(task, ctx)), ...(failed.length ? { sin_apuntar: failed } : {}) }, cards: [card('created', made)] };
+    },
+  },
+  {
+    name: 'ver_tareas',
+    description: 'Mira sus tareas, recordatorios y citas: de un día o periodo, de una lista o que hablen de algo. Úsala antes de decir qué tiene o qué ha hecho.',
+    status: 'Mirando tus tareas',
+    readOnly: true,
+    parameters: {
+      type: 'object',
+      properties: {
+        cuando: { type: 'string', description: 'Periodo con sus palabras: «hoy», «mañana», «esta semana», «enero». Sin él: lo atrasado, lo de hoy y lo próximo' },
+        buscar: { type: 'string', description: 'Palabras del título' },
+        lista: { type: 'string' },
+        solo: { type: 'string', enum: ['atrasadas', 'sin_fecha', 'hechas'] },
+      },
+    },
+    async run({ cuando, buscar, lista, solo }: { cuando?: string; buscar?: string; lista?: string; solo?: string }, context) {
+      const ctx = own(context);
+      const { now, timeZone, tasks } = ctx;
+      const today = dayOf(now, timeZone);
+      const past = solo === 'hechas';
+      const span = cuando ? understandSpan(cuando, { now, timeZone, past }) : null;
+      if (cuando && !span) throw new ToolError(`No se entiende el periodo «${cuando}». Prueba con «hoy», «esta semana» o «enero».`);
+      const list = lista ? tasks.list(lista) : null;
+      if (lista && !list) throw new ToolError(`No hay ninguna lista «${lista}». Tiene: ${tasks.lists().map(({ name }) => name).join(', ')}.`);
+      const todayIncluded = span && span.from <= now && span.to > now;
+
+      let found = past ? tasks.finished(span?.from ?? startOfDay(today, timeZone), span?.to ?? startOfDay(addDays(today, 1), timeZone)) : tasks.all().filter((task) => !task.done);
+      let events: CalendarItem[] = [];
+      if (buscar) found = tasks.search(buscar, found);
+      if (list) found = found.filter((task) => task.listId === list.id);
+      else if (!buscar && !past) found = found.filter((task) => ['plain', 'expiry'].includes(tasks.kind(task.listId)));
+      if (solo === 'atrasadas') found = found.filter((task) => task.overdue);
+      else if (solo === 'sin_fecha') found = found.filter((task) => !task.due);
+      else if (span && !past) {
+        const inside = (task: TaskItem) => task.due && new Date(task.due) >= span.from && new Date(task.due) < span.to;
+        found = found.filter((task) => inside(task) || (todayIncluded && task.overdue));
+        if (!buscar && !list) events = await ctx.calendar.between(span.from, span.to);
+      } else if (!buscar && !list && !past) {
+        // Nothing said: what presses, then what comes next.
+        const week = startOfDay(addDays(today, 8), timeZone);
+        found = found.filter((task) => task.due && new Date(task.due) < week);
+        events = await ctx.calendar.between(startOfDay(today, timeZone), week);
+      }
+      found.sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9'));
+      const title = buscar ? `Con «${buscar}»` : list ? list.name : solo === 'atrasadas' ? 'Atrasadas' : solo === 'sin_fecha' ? 'Sin fecha' : past ? 'Hecho' : cuando ? cuando.charAt(0).toUpperCase() + cuando.slice(1) : 'Lo que viene';
+      return {
+        result: {
+          tareas: found.slice(0, 20).map((task) => tell(task, ctx)),
+          ...(found.length > 20 ? { hay_mas: found.length - 20 } : {}),
+          ...(events.length ? { citas: events.slice(0, 15).map((event) => ({ titulo: event.title, cuando: sayWhen(event.start, event.allDay, now, timeZone), ...(event.location ? { lugar: event.location } : {}) })) } : {}),
+        },
+        cards: [
+          ...(found.length ? [card('found', found.slice(0, 20), title)] : []),
+          ...(events.length ? [{ kind: 'events', action: 'found', title: 'Citas', items: events.slice(0, 15) } satisfies Card] : []),
+        ],
+      };
+    },
+  },
+  {
+    name: 'cambiar_tareas',
+    description: 'Cambia tareas o citas que ya existen: mueve la fecha, el título, la lista… También cuando corrige algo recién apuntado.',
+    status: 'Cambiándolo',
+    parameters: {
+      type: 'object',
+      properties: {
+        cuales: CUALES,
+        cuando: { type: 'string', description: 'Fecha nueva con sus palabras; basta con lo que cambia: «mejor el jueves», «por la tarde», «una hora antes»' },
+        sin_fecha: { type: 'boolean' },
+        titulo: { type: 'string' },
+        lista: { type: 'string' },
+        repite: { type: 'string', enum: [...Object.keys(REPEATS), 'nunca'] },
+        urgente: { type: 'boolean' },
+        notas: { type: 'string' },
+      },
+      required: ['cuales'],
+    },
+    async run({ cuales, cuando, sin_fecha, titulo, lista, repite, urgente, notas }: Omit<Thing, 'titulo'> & { cuales: string[]; titulo?: string; sin_fecha?: boolean }, context) {
+      const ctx = own(context);
+      const chosen = ctx.tasks.find(cuales);
+      if (titulo && chosen.length > 1) throw new ToolError('Un título nuevo es para una sola tarea.');
+      if (lista && !ctx.tasks.list(lista)) throw new ToolError(`No hay ninguna lista «${lista}». Tiene: ${ctx.tasks.lists().map(({ name }) => name).join(', ')}.`);
+      const patch: Partial<TaskInput> = {
+        ...(titulo ? { title: titulo } : {}),
+        ...(lista ? { list: lista } : {}),
+        ...(repite === 'nunca' ? { repeats: null } : repite || (cuando && repeatsIn(cuando)) ? { repeats: rhythm(repite, cuando) } : {}),
+        ...(urgente === undefined ? {} : { priority: urgente ? 'high' : 'normal' }),
+        ...(notas ? { notes: notas } : {}),
+        ...(sin_fecha ? { due: null } : {}),
+      };
+      if (!cuando && !Object.keys(patch).length) throw new ToolError('Falta decir qué cambia.');
+      const plans = chosen.map((task) => ({ task, patch: { ...patch, ...(cuando ? moveTo(task, cuando, ctx) : {}) } }));
+      const changed: TaskItem[] = [];
+      for (const { task, patch: mine } of plans) changed.push(await ctx.tasks.change(task.id, mine));
+      return { result: { cambiado: changed.map((task) => tell(task, ctx)) }, cards: [card('updated', changed)] };
+    },
+  },
+  {
+    name: 'completar_tareas',
+    description: 'Marca tareas como hechas cuando dice que ya lo ha hecho. Con pendiente: true las vuelve a dejar por hacer.',
+    status: 'Marcándolo',
+    parameters: { type: 'object', properties: { cuales: CUALES, pendiente: { type: 'boolean' } }, required: ['cuales'] },
+    async run({ cuales, pendiente = false }: { cuales: string[]; pendiente?: boolean }, context) {
+      const ctx = own(context);
+      const items = await ctx.tasks.setDone(ctx.tasks.find(cuales, { done: pendiente }).map(({ id }) => id), !pendiente);
+      const left = ctx.tasks.all().filter((task) => !task.done && task.due && dayOf(task.due, ctx.timeZone) <= dayOf(ctx.now, ctx.timeZone)).length;
+      return { result: { [pendiente ? 'pendiente_otra_vez' : 'hecho']: items.map(({ title }) => title), quedan_para_hoy: left }, cards: [card(pendiente ? 'updated' : 'completed', items)] };
+    },
+  },
+  {
+    name: 'borrar_tareas',
+    description: 'Borra tareas o citas que ya no quiere. Si es más de una, se le pregunta antes.',
+    status: 'Borrándolo',
+    parameters: { type: 'object', properties: { cuales: CUALES }, required: ['cuales'] },
+    async run({ cuales }: { cuales: string[] }, context) {
+      const ctx = own(context);
+      const items = ctx.tasks.find(cuales);
+      if (items.length > 1) return askToRemove(items);
+      const gone = await ctx.tasks.remove(items.map(({ id }) => id));
+      return { result: { borrado: gone.map(({ title }) => title), se_puede_deshacer: true }, cards: [card('deleted', gone)] };
+    },
+  },
+  {
+    name: 'borrar_tareas_ok',
+    description: 'Borra las que él ha confirmado.',
+    approvedOnly: true,
+    parameters: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } } }, required: ['ids'] },
+    async run({ ids }: { ids: string[] }, context) {
+      const { tasks } = own(context);
+      const gone = await tasks.remove(ids.filter((id) => tasks.raw(id) && !tasks.raw(id)!.deleted_at));
+      if (!gone.length) throw new ToolError('Ya no estaban.');
+      return { result: { borrado: gone.map(({ title }) => title), se_puede_deshacer: true }, cards: [card('deleted', gone)] };
+    },
+  },
+  {
+    name: 'deshacer',
+    description: 'Deshace lo último que hiciste con sus tareas o su compra: «deshazlo», «no, recupérala», «déjalo como estaba».',
+    status: 'Deshaciéndolo',
+    when: (ctx) => Boolean(ctx.docs.read('chat', NO_CHAT).undo?.length),
+    parameters: { type: 'object', properties: {} },
+    async run(_args, context) {
+      const { tasks, docs } = own(context);
+      const { items, skipped } = await tasks.revert(docs.read('chat', NO_CHAT).undo ?? []);
+      if (!items.length) throw new ToolError('Eso ha cambiado después en otro sitio: ya no se puede deshacer sin pisar lo nuevo.');
+      const back = items.filter(({ id }) => !tasks.raw(id)?.deleted_at);
+      const gone = items.filter(({ id }) => tasks.raw(id)?.deleted_at);
+      return {
+        result: { como_estaba: back.map((task) => tell(task, own(context))), quitado: gone.map(({ title }) => title), ...(skipped ? { sin_tocar: skipped } : {}) },
+        cards: [...(back.length ? [card('updated', back)] : []), ...(gone.length ? [card('deleted', gone)] : [])],
+      };
+    },
+  },
+  {
+    name: 'crear_evento',
+    description: 'Apunta en su agenda una cita o un plan que ya está cerrado: médico, clase, cena, examen. Si no dice el día, pregúntaselo.',
+    status: 'Poniéndolo en la agenda',
+    parameters: {
+      type: 'object',
+      properties: { titulo: { type: 'string' }, cuando: { type: 'string', description: CUANDO }, minutos: { type: 'integer', minimum: 5, maximum: 1440, description: 'Duración, si la dice' }, lugar: { type: 'string' }, notas: { type: 'string' } },
+      required: ['titulo', 'cuando'],
+    },
+    async run({ titulo, cuando, minutos, lugar, notas }: { titulo: string; cuando: string; minutos?: number; lugar?: string; notas?: string }, context) {
+      const ctx = own(context);
+      const { at, allDay } = moment(cuando, ctx);
+      const end = minutos && !allDay ? new Date(at.getTime() + minutos * MINUTE).toISOString() : undefined;
+      const event = await ctx.calendar.add({ title: titulo, start: at.toISOString(), end, allDay, location: lugar, notes: notas });
+      const near = (await ctx.calendar.between(new Date(event.start), new Date(event.end))).filter((other) => other.id !== event.id && !other.allDay && !event.allDay);
+      return {
+        result: { apuntado: event.title, cuando: sayWhen(event.start, event.allDay, ctx.now, ctx.timeZone), ...(near.length ? { a_la_vez_tiene: near.map(({ title, start }) => `${title}, ${sayWhen(start, false, ctx.now, ctx.timeZone)}`) } : {}) },
+        cards: [{ kind: 'events', action: 'created', title: 'En la agenda', items: [event] }],
+      };
+    },
+  },
+];
+
+/** Several at once are only deleted with his yes. */
+export function askToRemove(items: TaskItem[]) {
+  const names = items.map(({ title }) => title);
+  return {
+    result: { falta_su_si: `borrar ${items.length}`, cuales: names },
+    ask: {
+      question: `¿Borro ${items.length === 2 ? 'las dos' : `las ${items.length}`}?`,
+      detail: names.join(', '),
+      confirm: 'Sí, bórralas',
+      cancel: 'No, déjalas',
+      run: { tool: 'borrar_tareas_ok', args: { ids: items.map(({ id }) => id) } },
+    },
+  };
+}
+
+/** Moving something keeps what he does not mention: the hour when he names a day, the day when he names an hour. */
+function moveTo(task: TaskItem, words: string, ctx: Context): Pick<TaskInput, 'due' | 'allDay'> {
+  const before = task.due ? new Date(task.due) : undefined;
+  const when = moment(words, ctx, before);
+  if (!when.allDay || !before || task.allDay) return { due: when.at.toISOString(), allDay: when.allDay };
+  const { hh, mm } = wall(before, ctx.timeZone);
+  return { due: instant(dayOf(when.at, ctx.timeZone), hh, mm, ctx.timeZone).toISOString(), allDay: false };
+}

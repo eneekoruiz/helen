@@ -13,10 +13,11 @@ import {
 } from "./recordatorios.js";
 import type { ServerOptions } from "./server.js";
 
+export const DEFAULT_RECORDATORIOS_URL = "https://eneko-ruiz.com";
 const generations = new WeakMap<ServerOptions, number>();
 const ConnectSchema = z
   .object({
-    url: z.string().url().default("https://eneko-ruiz.com"),
+    url: z.string().url().default(DEFAULT_RECORDATORIOS_URL),
     email: z.email().max(254).optional(),
     password: z.string().min(1).max(1000).optional(),
     code: z
@@ -82,6 +83,92 @@ async function json(response: Response): Promise<Record<string, unknown>> {
   return z
     .record(z.string(), z.unknown())
     .parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+}
+
+/**
+ * Sign in to Recordatorios and keep the private token, after checking that it opens that same account.
+ * The settings page and `helen conectar` both come through here.
+ */
+export async function authorizeRecordatorios(
+  home: string,
+  input: z.input<typeof ConnectSchema>,
+  options: {
+    fetcher?: typeof fetch;
+    signal?: AbortSignal;
+    /** False once a newer attempt or a disconnection has replaced this one. */
+    stillCurrent?: () => boolean;
+    /** Records in the settings that this address is connected. */
+    save: () => void;
+  },
+): Promise<{ twoFactorRequired: true } | { accountId: string }> {
+  const config = RecordatoriosConfigSchema.parse({
+    url: input.url ?? DEFAULT_RECORDATORIOS_URL,
+  });
+  const persistedGeneration = beginRecordatoriosAuthorization(home);
+  let token = input.token;
+  let loginAccount: string | undefined;
+  if (!token) {
+    const response = await (options.fetcher ?? fetch)(
+      new URL("/api/auth/login", config.url),
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: input.email,
+          password: input.password,
+          ...(input.code ? { code: input.code } : {}),
+        }),
+        redirect: "error",
+        signal: options.signal
+          ? AbortSignal.any([options.signal, AbortSignal.timeout(15000)])
+          : AbortSignal.timeout(15000),
+      },
+    );
+    const result = await json(response);
+    if (response.status === 401 && result.twoFactorRequired === true)
+      return { twoFactorRequired: true };
+    // A missing login route is not the "sync not deployed yet" case.
+    if (!response.ok)
+      throw new RecordatoriosHttpError(
+        response.status === 404 ? 400 : response.status,
+      );
+    token = z
+      .string()
+      .min(1)
+      .max(16000)
+      .regex(/^[^\r\n]+$/)
+      .parse(result.token);
+    loginAccount = z
+      .object({ id: z.string().min(1).max(200) })
+      .parse(result.user).id;
+  }
+  const remote = await recordatoriosRequest(
+    home,
+    config,
+    "/api/helen/sync",
+    undefined,
+    {
+      fetcher: options.fetcher,
+      env: { [config.tokenEnv]: token },
+      signal: options.signal,
+    },
+  );
+  const accountId = z.string().min(1).max(200).parse(remote.accountId);
+  if (loginAccount && loginAccount !== accountId) throw new Error();
+  options.signal?.throwIfAborted();
+  if (options.stillCurrent && !options.stillCurrent()) throw new Error();
+  const verified = token;
+  withHomeLock(home, () => {
+    saveRecordatoriosAuthorization(
+      home,
+      config,
+      verified,
+      accountId,
+      persistedGeneration,
+    );
+    options.save();
+  });
+  return { accountId };
 }
 
 /** Called only after the assistant's bearer authentication. Never returns remote task content. */
@@ -155,83 +242,31 @@ export async function handleRecordatoriosRequest(
       const config = RecordatoriosConfigSchema.parse({ url: input.url });
       const generation = (generations.get(options) ?? 0) + 1;
       generations.set(options, generation);
-      const persistedGeneration = beginRecordatoriosAuthorization(options.home);
-      let token = input.token;
-      let loginAccount: string | undefined;
-      if (!token) {
-        const response = await (options.fetcher ?? fetch)(
-          new URL("/api/auth/login", config.url),
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              email: input.email,
-              password: input.password,
-              ...(input.code ? { code: input.code } : {}),
-            }),
-            redirect: "error",
-            signal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(15000),
-            ]),
-          },
-        );
-        const result = await json(response);
-        if (response.status === 401 && result.twoFactorRequired === true) {
-          send(409, {
-            twoFactorRequired: true,
-            error:
-              "Introduce el código de verificación y vuelve a escribir tu contraseña.",
-          });
-          return true;
-        }
-        if (!response.ok) throw new Error();
-        token = z
-          .string()
-          .min(1)
-          .max(16000)
-          .regex(/^[^\r\n]+$/)
-          .parse(result.token);
-        loginAccount = z
-          .object({ id: z.string().min(1).max(200) })
-          .parse(result.user).id;
-      }
-      const remote = await recordatoriosRequest(
-        options.home,
-        config,
-        "/api/helen/sync",
-        undefined,
-        {
-          fetcher: options.fetcher,
-          env: { [config.tokenEnv]: token },
-          signal: controller.signal,
-        },
-      );
-      const accountId = z.string().min(1).max(200).parse(remote.accountId);
-      if (loginAccount && loginAccount !== accountId) throw new Error();
-      controller.signal.throwIfAborted();
-      if (generations.get(options) !== generation) throw new Error();
-      withHomeLock(options.home, () => {
-        saveRecordatoriosAuthorization(
-          options.home,
-          config,
-          token,
-          accountId,
-          persistedGeneration,
-        );
-        Object.assign(
-          options.config,
-          writeConfig(
-            { ...options.config, recordatorios: config },
-            options.home,
+      const outcome = await authorizeRecordatorios(options.home, input, {
+        fetcher: options.fetcher,
+        signal: controller.signal,
+        stillCurrent: () => generations.get(options) === generation,
+        save: () =>
+          Object.assign(
+            options.config,
+            writeConfig(
+              { ...options.config, recordatorios: config },
+              options.home,
+            ),
           ),
-        );
       });
-      send(200, {
-        connected: true,
-        url: new URL(config.url).origin,
-        accountId,
-      });
+      if ("twoFactorRequired" in outcome)
+        send(409, {
+          twoFactorRequired: true,
+          error:
+            "Introduce el código de verificación y vuelve a escribir tu contraseña.",
+        });
+      else
+        send(200, {
+          connected: true,
+          url: new URL(config.url).origin,
+          accountId: outcome.accountId,
+        });
       return true;
     }
     if (

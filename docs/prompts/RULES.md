@@ -23,6 +23,10 @@ When missing preferences, constraints or acceptance decisions materially affect 
 3. Record a baseline: reproducible defect, current behavior, relevant command results and unavailable checks.
 4. Separate facts, inferences and assumptions. Never invent metrics, customer claims, data, references or successful checks.
 
+## Definition of done
+
+A project is finished when `helen checklist` reports nothing obligatory as missing or unchecked. Run it in the project before claiming completion; `helen checklist --encargo` writes the ordered task for what is open. Close a manual point only with `--marcar <id> --prueba "<what you ran or opened and what you saw>"`, never to shorten the list. A point that needs the owner (a licence, a GitHub setting, real content) is reported as pending, not done. Where `helen` is unavailable, say so and apply the prompt's own requirements.
+
 ## Autonomous improvement discovery
 
 Execute: inspect → implement authorized changes → verify → targeted discovery.

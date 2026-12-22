@@ -32,6 +32,7 @@ import {
 } from "./mcpTypes.js";
 import { TEAM_TOOLS } from "./mcpTeam.js";
 import { DESIGN_TOOLS } from "./mcpDesign.js";
+import { CHECKLIST_TOOLS } from "./mcpChecklist.js";
 import { ASSISTANT_TOOLS } from "../assistant/mcpAssistant.js";
 import { jobProviderSchema } from "./jobTypes.js";
 import { z } from "zod";
@@ -597,6 +598,7 @@ const CORE_TOOLS: McpTool[] = [
 const EXTENSION_TOOLS: McpToolHandler[] = [
   ...TEAM_TOOLS,
   ...DESIGN_TOOLS,
+  ...CHECKLIST_TOOLS,
   ...ASSISTANT_TOOLS,
 ];
 
