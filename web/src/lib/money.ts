@@ -163,6 +163,13 @@ export function sumUp(lines: Movement[], money: Pick<Money, 'movements' | 'price
   return { ...sums, earned: Math.round(sums.earned), categories: [...spent].sort((a, b) => b[1] - a[1]) };
 }
 
+/** Who buys most from him, the best first. */
+export function buyers(movements: Movement[]): Array<{ who: string; cents: number }> {
+  const all = new Map<string, number>();
+  for (const m of movements) if (m.kind === 'venta' && m.who) all.set(m.who, (all.get(m.who) ?? 0) + m.total);
+  return [...all].map(([who, cents]) => ({ who, cents })).sort((a, b) => b.cents - a.cents);
+}
+
 // ---------------------------------------------------------------- saying it
 
 /** What he writes in a field: "12", "12,5", "12.50 €". Null when it is not an amount. */

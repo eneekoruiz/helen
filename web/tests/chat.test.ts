@@ -235,6 +235,19 @@ test('takes back everything of the last turn, what is not a task too, and nothin
   assert.match(JSON.stringify(world.asked.at(-1)!.body.contents.at(-1)), /"cena, 12/, 'and she can say which line of his accounts it was');
 });
 
+test('the same sale sent twice because the connection dropped is noted once', async () => {
+  const world = new World();
+  const sale = () => [[call('finanzas', { hacer: 'apuntar', lineas: [{ tipo: 'venta', quien: 'Ane', tarjetas: [{ valor: 20 }] }] })], say('.')];
+  world.replies = sale();
+  await turn({ text: 'una de 20 euros a ane' });
+  world.replies = sale();
+  assert.match((await turn({ text: 'una de 20 euros a ane' })).text, /ya está apuntado/);
+  assert.equal(world.doc('money').movements.length, 1);
+  world.replies = sale();
+  await turn({ text: 'otra más de 20 euros a ane' });
+  assert.equal(world.doc('money').movements.length, 2);
+});
+
 test('a shopping list of years is not bought in one go, and the newest goes first', async () => {
   const world = new World();
   world.list('compra', 'Compra');

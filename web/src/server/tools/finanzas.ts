@@ -1,13 +1,14 @@
 /** His accounts by voice: the gift cards he sells, who owes him, whom he owes, what he spends and what is left. */
 import type { Card, GiftCards, Money, Movement, MovementKind, TaskItem } from '../../lib/contract.ts';
-import { balanceOf, CATEGORIES, euros, few, listed, nextCosts, people, pots, priceOf, sameCard, stock, sumUp, tell } from '../../lib/money.ts';
+import { balanceOf, buyers, CATEGORIES, euros, few, listed, nextCosts, people, pots, priceOf, sameCard, stock, sumUp, tell } from '../../lib/money.ts';
 import { own, type Context } from '../context.ts';
 import { newId } from '../crypto.ts';
+import { NO_CHAT } from '../docs.ts';
 import { mentions } from '../extras/shared.ts';
 import { parsePrice } from '../extras/watch.ts';
 import { closeReminders, deleteMovements, known, readMoney, reminder, renamePerson, saveMovements, setMoney, type Line } from '../money.ts';
 import { likeness } from '../tasks.ts';
-import { addMonths, dayOf, instant, sayDay, sayWhen, startOfDay } from '../time.ts';
+import { addMonths, DAY, dayOf, instant, MINUTE, sayDay, sayWhen, startOfDay } from '../time.ts';
 import { ToolError, type HelenTool, type ToolOutcome } from '../tool.ts';
 import { fold, understandSpan, understandWhen } from '../when.ts';
 import { card as taskCard, moment } from './tareas.ts';
@@ -332,10 +333,16 @@ function report(saved: Movement[], money: Money, ctx: Context, word = 'Apuntado'
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
+/** "¿Quién me compra más?", "¿desde cuándo me debe eso?": the summary is not what he has asked, so the model answers with the details. */
+const finer = (said: string): boolean => /\b(?:mas|menos|media|cuando|cual(?:es)?|compara\w*|tiempo|dias?|compran?)\b/.test(fold(said));
+
 function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): ToolOutcome {
   const { now, timeZone } = ctx;
+  /** The summary at once, or the details for the model to answer. */
+  const answer = (done: string, details: object, cards: Card[]): ToolOutcome => ({ result: { resumen: done, ...details }, cards, ...(finer(ctx.said) ? {} : { done }) });
   const today = dayOf(now, timeZone);
   const day = (iso: string) => sayDay(dayOf(iso, timeZone), today);
+  const line = (m: Movement) => `${day(m.at)}: ${tell(m).title}, ${euros(m.total)}${tell(m).note ? ` (${tell(m).note})` : ''}`;
   const who = person(quien, money);
   const all = [...money.movements].sort((a, b) => b.at.localeCompare(a.at));
 
@@ -348,7 +355,7 @@ function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): T
     return {
       result: {
         ...(who ? { saldo: balanceOf(who, money.movements) > 0 ? `le debe ${euros(balanceOf(who, money.movements))}` : balanceOf(who, money.movements) < 0 ? `él debe ${euros(-balanceOf(who, money.movements))}` : 'en paz' } : {}),
-        movimientos: shown.map((m) => `${day(m.at)}: ${tell(m).title}, ${euros(m.total)}${tell(m).note ? ` (${tell(m).note})` : ''}`),
+        movimientos: shown.map(line),
         ...(lines.length > shown.length ? { hay: lines.length } : {}),
         totales: totals(lines, money),
       },
@@ -371,12 +378,16 @@ function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): T
       const done = seen.length
         ? `${label} has vendido ${sums.cards ? `${sums.cards === 1 ? 'una tarjeta' : `${sums.cards} tarjetas`} por ` : ''}${euros(sums.sold)}${seen.length > sums.blind ? ` y has ganado ${euros(sums.earned)}` : ''}.${blind}`
         : `${label} no has apuntado ninguna venta.`;
-      return { result: { resumen: done, ...totals(lines, money) }, cards: seen.length ? [{ kind: 'money', title: `Ventas: ${euros(sums.sold)}`, movements: seen.slice(0, 30) }] : [], done };
+      const days = new Map<string, number>();
+      for (const m of seen) days.set(day(m.at), (days.get(day(m.at)) ?? 0) + m.total);
+      const sold = stock({ movements: seen }).map(({ left, ...card }) => few([{ ...card, count: -left }]));
+      const details = { ...totals(lines, money), por_persona: amounts(buyers(seen).map(({ who: name, cents }) => [name, cents])), por_tarjeta: sold, por_dia: amounts([...days]) };
+      return answer(done, seen.length ? details : {}, seen.length ? [{ kind: 'money', title: `Ventas: ${euros(sums.sold)}`, movements: seen.slice(0, 30) }] : []);
     }
     const seen = lines.filter(({ kind }) => kind === 'gasto');
     const cap = money.cap && first.slice(0, 7) === today.slice(0, 7) ? ` Tu tope son ${euros(money.cap)}.` : '';
     const done = seen.length ? `${label} has gastado ${euros(sums.spent)}${sums.categories.length > 1 ? `: ${listed(sums.categories.slice(0, 4).map(([name, amount]) => `${euros(amount)} en ${name}`))}` : ''}.${cap}` : `${label} no has apuntado ningún gasto.`;
-    return { result: { resumen: done, ...totals(lines, money) }, cards: seen.length ? [{ kind: 'money', title: `Gastos: ${euros(sums.spent)}`, movements: seen.slice(0, 30) }] : [], done };
+    return answer(done, { ...totals(lines, money), mayores: seen.sort((a, b) => b.total - a.total).slice(0, 5).map((m) => `${tell(m).title}, ${euros(m.total)}, ${day(m.at)}`) }, seen.length ? [{ kind: 'money', title: `Gastos: ${euros(sums.spent)}`, movements: seen.slice(0, 30) }] : []);
   }
 
   if (que === 'tarjetas') {
@@ -401,7 +412,7 @@ function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): T
     const one = open.find((item) => item.who === who);
     const done = !one || !one.cents ? `Con ${named(who)} no hay nada pendiente.` : one.cents > 0 ? `${capital(named(who))} te debe ${euros(one.cents)}, desde ${day(one.since)}.` : `Le debes ${euros(-one.cents)} a ${named(who)}, desde ${day(one.since)}.`;
     const lines = all.filter((m) => m.who === who).slice(0, 10);
-    return { result: { resumen: done, movimientos: lines.map((m) => `${day(m.at)}: ${tell(m).title}, ${euros(m.total)}${tell(m).note ? ` (${tell(m).note})` : ''}`) }, cards: lines.length ? [{ kind: 'money', title: `Cuentas con ${who}`, movements: lines }] : [], done };
+    return answer(done, { movimientos: lines.map(line) }, lines.length ? [{ kind: 'money', title: `Cuentas con ${who}`, movements: lines }] : []);
   }
   const [mine, theirs] = [open.filter(({ cents }) => cents > 0), open.filter(({ cents }) => cents < 0)];
   const total = (list: typeof open) => euros(Math.abs(list.reduce((sum, { cents }) => sum + cents, 0)));
@@ -411,8 +422,11 @@ function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): T
     theirs.length === 1 ? `Tú le debes ${total(theirs)} a ${named(theirs[0]!.who)}.` : theirs.length ? `Tú debes ${total(theirs)}${some(theirs)}.` : 'Tú no debes nada.',
   ];
   const done = open.length ? parts.join(' ') : 'Nadie te debe nada, y tú tampoco debes nada.';
-  return { result: { resumen: done }, cards: open.length ? [{ kind: 'money', title: 'Cuentas pendientes', lines: [...mine, ...theirs].map(({ who: name, cents, since }) => ({ name, amount: Math.abs(cents), note: `${cents > 0 ? 'te debe' : 'le debes'} desde ${day(since)}` })) }] : [], done };
+  const both = [...mine, ...theirs].map(({ who: name, cents, since }) => ({ name, amount: Math.abs(cents), note: `${cents > 0 ? 'te debe' : 'le debes'} desde ${day(since)}` }));
+  return answer(done, { detalle: both.map(({ name, amount, note }) => `${name}: ${euros(amount)}, ${note}`) }, open.length ? [{ kind: 'money', title: 'Cuentas pendientes', lines: both }] : []);
 }
+
+const amounts = (list: Array<[string, number]>) => Object.fromEntries(list.slice(0, 12).map(([name, cents]) => [name, euros(cents)]));
 
 /** The sums the model may be asked for, so it does none. */
 function totals(lines: Movement[], money: Money) {
@@ -420,7 +434,7 @@ function totals(lines: Movement[], money: Money) {
   const came = lines.filter(({ kind }) => kind === 'cobro').reduce((sum, m) => sum + m.total, 0);
   return {
     ...(sold ? { vendido: euros(sold), tarjetas: cards, ganado: blind ? `${euros(earned)}, sin contar ${blind} ventas de coste desconocido` : euros(earned) } : {}),
-    ...(spent ? { gastado: euros(spent), por_categoria: Object.fromEntries(categories.map(([name, amount]) => [name, euros(amount)])) } : {}),
+    ...(spent ? { gastado: euros(spent), por_categoria: amounts(categories) } : {}),
     ...(came ? { cobrado_de_deudas: euros(came) } : {}),
   };
 }
@@ -476,6 +490,10 @@ async function work(args: Args, ctx: Context): Promise<ToolOutcome & { done: str
   }
 
   if (!lineas.length) throw new ToolError('Falta qué hay que apuntar.');
+  // The connection drops, he sends it again: the same words right after are the same sale.
+  const before = docs.read('chat', NO_CHAT).turns.findLast(({ role }) => role === 'user');
+  if (ctx.said && before && before.text === ctx.said && now.getTime() - Date.parse(before.at) < 3 * MINUTE && money.movements.some(({ at }) => at === before.at))
+    return { result: { repetido: 'Lo acaba de decir con las mismas palabras y ya está apuntado.' }, done: 'Eso ya está apuntado. Si es otra igual, dime «otra más».' };
   // Before writing anything: a day that makes no sense must not leave things half done.
   const days = lineas.map(({ paga_el }) => (paga_el ? moment(paga_el, ctx) : null));
   // Each line counts on the ones before: "me ha pagado lo que debía y se lleva otra de 20".
@@ -504,7 +522,7 @@ async function work(args: Args, ctx: Context): Promise<ToolOutcome & { done: str
   return { result: { resumen: done }, cards: [...show('Apuntado', saved), ...(promised.length ? [taskCard('created', promised)] : [])], done };
 }
 
-const SPOKEN = /vend|compr[oe]|comprad|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b/;
+const SPOKEN = /vend|\bventas?\b|compr[oe]|comprad|compran|me (?:ha |han )?compr|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|movimientos|stock|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b/;
 
 export const finanzasTools: HelenTool[] = [
   {
@@ -565,7 +583,7 @@ export const finanzasTools: HelenTool[] = [
       const quiet = ctx.channel === 'alexa' && !readMoney(ctx.docs).aloud;
       try {
         const outcome = args.hacer === 'ver' ? look(args, readMoney(ctx.docs), ctx) : await work(args, ctx);
-        if (!quiet) return outcome;
+        if (!quiet || (outcome.result && typeof outcome.result === 'object' && 'repetido' in outcome.result)) return outcome;
         if (args.hacer !== 'ver') return { result: { hecho: true }, done: 'Apuntado en tus cuentas.' };
         const text = outcome.done ?? (outcome.result as { movimientos: string[] }).movimientos.slice(0, 10).join('\n');
         const sent = await ctx.notify({ id: `cuentas-${newId()}`, title: 'Tus cuentas', text, sensitive: true, loud: true });
@@ -594,7 +612,7 @@ export function moneyMorning(ctx: Context): string {
     if (said.length) parts.push(`En ${MONTHS[Number(addMonths(today, -1).slice(5, 7)) - 1]} ${listed(said)}.`);
   }
   if (new Date(`${today}T12:00:00Z`).getUTCDay() === 1) {
-    const old = people(money.movements).filter(({ cents, since }) => cents > 0 && now.getTime() - Date.parse(since) > 14 * 86_400_000);
+    const old = people(money.movements).filter(({ cents, since }) => cents > 0 && now.getTime() - Date.parse(since) > 14 * DAY);
     if (old.length) parts.push(`${listed(old.slice(0, 3).map(({ who, cents }) => `${who} te debe ${euros(cents)}`))} desde hace más de dos semanas.`);
   }
   return parts.join(' ');

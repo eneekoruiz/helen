@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useNow } from '@/hooks/useNow';
 import type { GiftCards, Money } from '@/lib/contract';
 import { monthName, monthOf, since } from '@/lib/dates';
-import { DECK, euros, people, pots, sameCard, stock, sumUp, type Person } from '@/lib/money';
+import { buyers, DECK, euros, people, pots, sameCard, stock, sumUp, type Person } from '@/lib/money';
 
 import { useAsk } from '../Errands';
 import { useData } from '../HelenProvider';
@@ -146,6 +146,7 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
   const theirs = all.filter(({ cents }) => cents < 0);
   const total = (list: Person[]) => euros(Math.abs(list.reduce((sum, { cents }) => sum + cents, 0)));
   const where = pots(money);
+  const best = buyers(money.movements);
   const start = (kind: Start['kind']) => setOpen({ start: { kind } });
 
   return (
@@ -210,6 +211,19 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
         </section>
       )}
       <Months money={money} now={now} />
+      {best.length > 2 && (
+        <section>
+          <h2>Quién te compra más</h2>
+          <ol className="plain">
+            {best.slice(0, 5).map(({ who, cents }) => (
+              <li key={who}>
+                <span>{who}</span>
+                <span>{euros(cents)}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
       {money.movements.length === 0 && (
         <p className="empty">
           ¿Las llevabas en Excel?{' '}

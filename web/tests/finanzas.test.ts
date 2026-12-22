@@ -172,6 +172,24 @@ test('asking: debts, a month, a person, and nothing invented', async () => {
   assert.equal(money(world).movements.length, 5);
 });
 
+test('a question with more to it gets the details, for the model to answer', async () => {
+  void new World();
+  await note(
+    { tipo: 'venta', quien: 'Ane', tarjetas: [{ valor: 20, cuantas: 2 }], cuando: 'ayer' },
+    { tipo: 'venta', quien: 'Javi', tarjetas: [{ valor: 25 }], pagado: 0 },
+    { tipo: 'venta', quien: 'Ane', tarjetas: [{ valor: 5 }] },
+  );
+  const look = async (said: string, args: object) => {
+    const { result, done } = await runTool('finanzas', { hacer: 'ver', ...args }, await open({ said }));
+    return { done, result: JSON.parse(plain(JSON.stringify(result))) };
+  };
+  const best = await look('quién me compra más', { que: 'ventas' });
+  assert.equal(best.done, undefined);
+  assert.deepEqual([best.result.por_persona, best.result.por_dia, best.result.por_tarjeta], [{ Ane: '45 €', Javi: '25 €' }, { hoy: '30 €', ayer: '40 €' }, ['una de 5 €', 'dos de 20 €', 'una de 25 €']]);
+  assert.deepEqual((await look('desde cuándo me debe dinero la gente', { que: 'deudas' })).result.detalle, ['Javi: 25 €, te debe desde hoy']);
+  assert.ok((await look('cuánto he vendido este mes', { que: 'ventas' })).done, 'the usual question is answered at once');
+});
+
 test('prices, the cap and a better name', async () => {
   const world = new World();
   assert.equal(await run({ hacer: 'precios', lineas: [{ tarjetas: [{ valor: 25, precio: 23, coste: 20 }] }] }), 'Guardado: las de 25 € las vendes a 23 € y te cuestan 20 €.');
@@ -228,7 +246,7 @@ test('the good morning tells how the month went and what has been owed for too l
 test('it is only offered when he is talking about money, and the model knows with whom he has accounts', async () => {
   void new World();
   const offered = async (said: string) => toolDeclarations(await open({ said })).some(({ name }) => name === 'finanzas');
-  for (const said of ['Le he vendido a Ane una de 25', 'iker me ha pagado', 'cuánto me debe javi', 'quién me debía algo', 'he pagado al proveedor', 'cuántas de veinte me quedan', 'he gastado doce en el menú', 'pon 50 de los ahorros'])
+  for (const said of ['Le he vendido a Ane una de 25', 'iker me ha pagado', 'cuánto me debe javi', 'quién me debía algo', 'he pagado al proveedor', 'cuántas de veinte me quedan', 'he gastado doce en el menú', 'pon 50 de los ahorros', 'cómo van las ventas', 'quién me compra más'])
     assert.ok(await offered(said), said);
   for (const said of ['qué tengo mañana', 'pon leche en la compra', 'recuérdame llamar al dentista']) assert.ok(!(await offered(said)), said);
   await note({ tipo: 'me_deben', quien: 'Javi', importe: 20 });
