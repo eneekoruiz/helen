@@ -247,7 +247,7 @@ svg {
 }
 
 .nav__link[data-page='helen'],
-.nav__link[data-page='tasks'],
+.nav__link[data-page='gestiones'],
 .nav__link[data-page='recipes'],
 .nav__link[data-page='control'] {
   grid-row: 1;
@@ -802,6 +802,12 @@ svg {
   font-weight: 600;
 }
 
+.card__more {
+  align-self: start;
+  padding: 6px 0;
+  font-size: 16px;
+}
+
 .sheet {
   border: 1px solid var(--rule);
   border-radius: 4px;
@@ -1227,7 +1233,7 @@ svg {
   animation: spin 1.6s linear infinite;
 }
 
-.job[data-status='waiting'] .job__mark,
+.job[data-status='yours'] .job__mark,
 .job[data-status='blocked'] .job__mark,
 .job[data-status='failed'] .job__mark {
   color: var(--red);
@@ -1320,6 +1326,11 @@ svg {
   font-size: 15px;
 }
 
+.quotas__reset {
+  grid-row: 3;
+  grid-column: 1 / -1;
+}
+
 .quotas [data-low] .quotas__left {
   color: var(--red);
 }
@@ -1344,7 +1355,9 @@ svg {
   letter-spacing: -0.015em;
 }
 
-.page section {
+.page > section,
+.panel > section,
+.today > section {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1842,11 +1855,6 @@ svg {
     overflow: hidden auto;
   }
 
-  .today section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

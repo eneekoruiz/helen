@@ -147,7 +147,7 @@ test('edits a message and sends exactly what is on the screen', async ({ page })
 });
 
 test('ticks a task, and it goes back if the server says no', async ({ page }) => {
-  const server = await open(page, {}, '/tasks');
+  const server = await open(page);
   const rent = page.getByRole('checkbox', { name: 'Pagar el alquiler' });
   await rent.click();
   await expect(rent).toBeChecked();
@@ -179,7 +179,7 @@ test('turns a routine off from Control', async ({ page }) => {
   expect(server.actions[0]).toMatchObject({ action: 'saveAutomation', automation: { id: 'am', on: false, at: '08:30' } });
 });
 
-for (const path of ['/', '/tasks', '/recipes', '/control', '/settings'])
+for (const path of ['/', '/gestiones', '/recipes', '/control', '/settings'])
   test(`nothing sticks out sideways on a small phone: ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await open(page, {}, path);

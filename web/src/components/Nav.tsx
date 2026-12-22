@@ -3,14 +3,16 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { ListChecks, MessageCircle, Settings, SlidersHorizontal, Utensils } from 'lucide-react';
+import { Handshake, MessageCircle, Settings, SlidersHorizontal, Utensils } from 'lucide-react';
+
+import { needsHim } from '@/lib/greeting';
 
 import { useData } from './HelenProvider';
 import MicButton from './MicButton';
 
 const PAGES = [
   { href: '/', label: 'Helen', Icon: MessageCircle },
-  { href: '/tasks', label: 'Tareas', Icon: ListChecks },
+  { href: '/gestiones', label: 'Gestiones', Icon: Handshake },
   { href: '/recipes', label: 'Comida', Icon: Utensils },
   { href: '/control', label: 'Control', Icon: SlidersHorizontal },
   { href: '/settings', label: 'Ajustes', Icon: Settings },
@@ -20,8 +22,7 @@ export default function Nav() {
   const path = usePathname();
   const { state } = useData();
   const badge: Record<string, number> = {
-    '/tasks': state?.overdue.length ?? 0,
-    '/control': state?.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length, 0) ?? 0,
+    '/gestiones': state ? needsHim(state) : 0,
   };
   return (
     <nav className="nav" aria-label="Secciones">

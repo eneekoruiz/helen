@@ -3,7 +3,7 @@
 import { Check, CircleDashed, CirclePause, Laptop, LoaderCircle, Monitor, TriangleAlert, X } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import type { AgentName, AgentTask, PcState } from '@/lib/contract';
+import type { AgentName, AgentSession, AgentTask, PcState } from '@/lib/contract';
 import { ago, when } from '@/lib/dates';
 
 import { useData } from './HelenProvider';
@@ -19,7 +19,7 @@ const STATUS: Record<AgentTask['status'], { label: string; Icon: typeof Check }>
   failed: { label: 'Ha fallado', Icon: X },
 };
 
-function AgentLine({ task }: { task: AgentTask }) {
+export function AgentLine({ task }: { task: AgentTask }) {
   const { act } = useData();
   const now = useNow();
   const { label, Icon } = STATUS[task.status];
@@ -40,6 +40,29 @@ function AgentLine({ task }: { task: AgentTask }) {
           <X aria-hidden="true" />
         </button>
       )}
+    </li>
+  );
+}
+
+const SESSION: Record<AgentSession['state'], { label: string; Icon: typeof Check }> = {
+  working: { label: 'Escribiendo', Icon: LoaderCircle },
+  waiting: { label: 'Te toca a ti', Icon: TriangleAlert },
+  stopped: { label: 'Se quedó a medias', Icon: CirclePause },
+};
+
+export function SessionLine({ session }: { session: AgentSession }) {
+  const now = useNow();
+  const { label, Icon } = SESSION[session.state];
+  return (
+    <li className="job" data-status={session.state === 'waiting' ? 'yours' : session.state}>
+      <Icon className="job__mark" aria-hidden="true" />
+      <div className="job__body">
+        <p className="job__goal">{session.goal}</p>
+        <p className="job__meta">
+          {label}, {AGENTS[session.agent]} en {session.project}, {ago(session.updatedAt, now)}
+        </p>
+        {session.last && <p className="job__said">{session.last}</p>}
+      </div>
     </li>
   );
 }
@@ -67,16 +90,7 @@ export default function DeviceCard({ device, brief = false }: { device: PcState;
             <AgentLine key={task.id} task={task} />
           ))}
           {sessions.map((session) => (
-            <li key={session.id} className="job" data-status={session.state}>
-              {session.state === 'working' ? <LoaderCircle className="job__mark" aria-hidden="true" /> : session.state === 'waiting' ? <TriangleAlert className="job__mark" aria-hidden="true" /> : <CirclePause className="job__mark" aria-hidden="true" />}
-              <div className="job__body">
-                <p className="job__goal">{session.goal}</p>
-                <p className="job__meta">
-                  {session.state === 'working' ? 'Escribiendo' : session.state === 'waiting' ? 'Te toca a ti' : 'Se quedó a medias'}, {AGENTS[session.agent]} en {session.project}, {ago(session.updatedAt, now)}
-                </p>
-                {session.last && <p className="job__said">{session.last}</p>}
-              </div>
-            </li>
+            <SessionLine key={session.id} session={session} />
           ))}
         </ul>
       ) : (

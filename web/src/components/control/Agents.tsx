@@ -44,10 +44,8 @@ function Quotas({ quotas }: { quotas: AgentQuota[] }) {
               {AGENTS[quota.agent]} <small>{quota.window}</small>
             </span>
             <meter min={0} max={100} low={20} value={left ?? 0} aria-label={`Cuota libre de ${AGENTS[quota.agent]}, ${quota.window}`} />
-            <span className="quotas__left">
-              {left === null ? 'sin datos' : `queda el ${Math.round(left)} %`}
-              {quota.resetsAt && `, se renueva ${when(quota.resetsAt, false, now)}`}
-            </span>
+            <span className="quotas__left">{left === null ? 'sin datos' : `queda el ${Math.round(left)} %`}</span>
+            {quota.resetsAt && <small className="quotas__reset">Se renueva {when(quota.resetsAt, false, now)}</small>}
           </li>
         );
       })}

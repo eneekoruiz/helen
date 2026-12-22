@@ -4,6 +4,8 @@
  */
 
 export const ASSISTANT_NAME = 'Helen';
+/** His own app for tasks. Helen works on that data; she does not try to be that app. */
+export const RECORDATORIOS_APP = 'https://recordatorios-delta.vercel.app';
 
 export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'siri' | 'cli' | 'cron';
 

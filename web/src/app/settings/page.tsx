@@ -295,26 +295,6 @@ export default function SettingsPage() {
         </section>
       )}
       <section>
-        <h2>Contactos</h2>
-        {state && state.contacts.length > 0 ? (
-          <ul className="plain">
-            {state.contacts.map((contact) => (
-              <li key={contact.id}>
-                <span>
-                  {contact.name} {contact.role && <small>{contact.role}</small>}
-                </span>
-                <span className="plain__side">{contact.phone ?? contact.email}</span>
-                <button type="button" className="icon" aria-label={`Olvidar a ${contact.name}`} onClick={() => void act({ action: 'forgetContact', id: contact.id })}>
-                  <Trash aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="empty">Dile, por ejemplo: «mi peluquero es Javi, su número es el 600 11 22 33». Lo usará para pedirte cita.</p>
-        )}
-      </section>
-      <section>
         <h2>Cuenta</h2>
         <p>{session.demo ? 'Modo de prueba, sin cuenta.' : session.email}</p>
         <div className="chips">
