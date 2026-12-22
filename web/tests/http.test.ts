@@ -202,6 +202,22 @@ test('launching a routine by hand', async () => {
   assert.equal(world.pushed.length, 1, 'the demo reaches nobody');
 });
 
+test('a question that waits for him is still there when he opens the web', async () => {
+  const world = new World();
+  world.add('Uno');
+  world.add('Dos');
+  const headers = await enter();
+  const ask = async () => ((await json(state(request('/api/state', undefined, headers), undefined))) as HelenState).ask;
+  assert.equal(await ask(), undefined);
+  world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
+  await (await chat(request('/api/chat', { text: 'borra uno y dos', timeZone: 'Europe/Madrid' }, headers), undefined)).text();
+  const open = (await ask())!;
+  assert.ok(open.question && open.confirm && open.cancel && open.id);
+  assert.ok(!('run' in open), 'what it would do stays in the server');
+  await (await chat(request('/api/chat', { confirm: { id: open.id, ok: false }, timeZone: 'Europe/Madrid' }, headers), undefined)).text();
+  assert.equal(await ask(), undefined);
+});
+
 test('the demo needs no key at all to be looked at', async () => {
   void new World();
   delete process.env.GEMINI_API_KEY;

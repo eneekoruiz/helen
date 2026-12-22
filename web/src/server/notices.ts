@@ -85,10 +85,10 @@ export async function wakeUp(ctx: Context): Promise<void> {
 
 /** Points the bot here the first time there is a token and a public address. Only production: a preview would steal his messages. */
 export async function ensureWebhook(ctx: Context): Promise<void> {
-  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  if (!env.production || !host || !env.telegramToken || !env.telegramOwner || !env.channels) return;
+  const { address } = env;
+  if (!env.production || !address || !env.telegramToken || !env.telegramOwner || !env.channels) return;
   // The mark changes with the token, so a new bot is registered too.
-  const mark = `https://${host}/api/telegram ${webhookSecret().slice(0, 8)}`;
+  const mark = `${address}/api/telegram ${webhookSecret().slice(0, 8)}`;
   if (ctx.docs.read('nudges', NO_NUDGES).webhook === mark) return;
   await telegram('setWebhook', { url: mark.split(' ')[0], secret_token: webhookSecret(), allowed_updates: ['message', 'callback_query'] });
   await ctx.docs.update('nudges', NO_NUDGES, (doc) => ({ ...doc, webhook: mark }));
