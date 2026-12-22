@@ -5,7 +5,7 @@
 
 export const ASSISTANT_NAME = 'Helen';
 
-export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'cli' | 'cron';
+export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'siri' | 'cli' | 'cron';
 
 // ---------------------------------------------------------------- tasks and reminders (Recordatorios)
 
@@ -110,7 +110,12 @@ export interface PcState {
   sessions: AgentSession[];
   quotas: AgentQuota[];
   projects: string[];
+  /** What this PC lets Helen do on it. */
+  can: PcAction[];
 }
+
+/** Closed list: free text never becomes a command. sleep and shutdown always ask first. */
+export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown';
 
 /** PC -> cloud, POST /api/pc (Authorization: Bearer <Recordatorios session token>). */
 export interface PcReport {
@@ -120,12 +125,15 @@ export interface PcReport {
   sessions?: AgentSession[];
   quotas?: AgentQuota[];
   projects?: string[];
+  can?: PcAction[];
   results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
 }
 
 export type PcJob =
   | { id: string; kind: 'queue'; agent: 'claude' | 'codex'; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
-  | { id: string; kind: 'cancel'; taskId: string };
+  | { id: string; kind: 'cancel'; taskId: string }
+  /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
+  | { id: string; kind: 'do'; action: PcAction; arg?: string };
 
 export interface PcReply {
   ok: true;
