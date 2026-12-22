@@ -105,6 +105,8 @@ export function understandWhen(text: string, { now, timeZone, from, past = false
     return match;
   };
   const today = dayOf(now, timeZone);
+  // At two in the morning the day is not over for whoever is still awake: "mañana" is what comes after sleeping.
+  const awake = !past && wall(now, timeZone).hh < 5 ? addDays(today, -1) : today;
   const base = from ? dayOf(from, timeZone) : null;
   const clock = wall(from ?? now, timeZone);
 
@@ -183,11 +185,11 @@ export function understandWhen(text: string, { now, timeZone, from, past = false
     return make(thisYear + direction) ?? make(thisYear + direction * 2) ?? make(thisYear + direction * 3) ?? make(thisYear + direction * 4);
   };
 
-  if (take(/\bpasado manana\b/)) setDay(addDays(today, 2));
+  if (take(/\bpasado manana\b/)) setDay(addDays(awake, 2));
   if (take(/\b(?:anteayer|antes de ayer)\b/)) setDay(addDays(today, -2));
   if (take(/\bayer\b/)) setDay(addDays(today, -1));
   if (take(/\bhoy\b/)) setDay(today);
-  if (take(/(?<!\b(?:la|cada) )\bmanana\b/)) setDay(addDays(today, 1));
+  if (take(/(?<!\b(?:la|cada) )\bmanana\b/)) setDay(addDays(awake, 1));
 
   for (const [pattern, month, d] of HOLIDAYS) if (!day && take(pattern)) setDay(inYear(month, d)!);
 
@@ -231,13 +233,13 @@ export function understandWhen(text: string, { now, timeZone, from, past = false
     const target = WEEKDAYS.indexOf(weekday[1]!);
     if (nextWeek) setDay(addDays(addDays(mondayOf(today), 7), (target + 6) % 7));
     else {
-      const ahead = (target - weekdayOf(today) + 7) % 7;
+      const ahead = (target - weekdayOf(awake) + 7) % 7;
       const back = past || weekday[0].includes('pasado');
       // "este martes" said on a Tuesday is today; "el martes" is the next one.
-      setDay(addDays(today, back ? ahead - 7 : ahead || (weekday[0].includes('este ') ? 0 : 7)));
+      setDay(addDays(awake, back ? ahead - 7 : ahead || (weekday[0].includes('este ') ? 0 : 7)));
     }
   } else if (nextWeek) setDay(addDays(mondayOf(today), 7));
-  if (take(/(?<!\b(?:mes|semana|ano|dia) )\bpasado\b/)) setDay(addDays(today, 2));
+  if (take(/(?<!\b(?:mes|semana|ano|dia) )\bpasado\b/)) setDay(addDays(awake, 2));
   if (nextYear) setDay(`${Number(today.slice(0, 4)) + 1}-01-01`);
 
   const bare = day && !nextMonth ? null : take(/\b(?:el |los )?dias? (\d{1,2})\b|\bel (\d{1,2})\b/);

@@ -1,6 +1,7 @@
 /** Every tool Helen has. The chat, the channels and the live voice only use what this file exports. */
 import { z } from 'zod';
 import { gestionesTools } from '../gestiones/index.ts';
+import { ApiError } from '../http.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { comidaTools } from './comida.ts';
 import { iaTools } from './ia.ts';
@@ -28,7 +29,7 @@ export function toolDeclarations(ctx: ToolContext): Array<{ name: string; descri
     .map(({ name, description, parameters }) => ({ name, description, parameters }));
 }
 
-/** Runs a tool the model asked for. It never throws: what goes wrong is told to the model as a result. */
+/** Runs a tool the model asked for. What goes wrong is told to the model as a result; it only throws when his session is over. */
 export async function runTool(name: string, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = byName.get(name);
   if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) return failed(`No existe la herramienta ${name}.`);
@@ -53,6 +54,9 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promis
     return await tool.run(parsed.data, ctx);
   } catch (error) {
     if (error instanceof ToolError) return failed(error.message);
+    // Without a session nothing else is going to work: he has to sign in again.
+    if (error instanceof ApiError && error.code === 'signed_out') throw error;
+    if (error instanceof ApiError) return failed(error.message);
     console.error(`[helen] ${tool.name}:`, error instanceof Error ? error.message : 'unknown error');
     return failed('Ha fallado y no se ha hecho nada seguro. Díselo y que lo pruebe otra vez.');
   }

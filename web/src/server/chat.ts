@@ -63,9 +63,12 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   else if (answered) yield* approved(answered.pending, reply, ctx, signal);
   else yield* think({ said, files: request.files, doc, reply, ctx, signal });
 
+  // What needs his yes always ends in its question, with the details when he cannot see them.
+  const { asked } = reply;
+  if (asked && !signal?.aborted && !/\?\s*$/.test(reply.text)) yield* say(reply, channel === 'web' || !asked.detail ? asked.question : `${asked.detail}${/[.!?…»]$/.test(asked.detail) ? '' : '.'} ${asked.question}`);
   turn.text = reply.text;
   if (reply.cards.length) turn.cards = reply.cards;
-  const pending = reply.asked && propose(reply.asked, turn.id, ctx);
+  const pending = asked && propose(asked, turn.id, ctx);
   // Nothing was done and nobody is there any more: as if it had not been said.
   if (signal?.aborted && !reply.text && !reply.cards.length) return;
   await remember(ctx, { user, turn, pending, answered: answered?.pending.id, tokens: reply.tokens });
@@ -121,12 +124,14 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
   const tools = toolDeclarations(ctx);
   let confirmed = false;
   let corrected = false;
+  /** She did something a moment ago: "ya te lo he apuntado" may be about that. */
+  const recent = doc.turns.slice(-6).some((turn) => turn.cards?.length);
 
   try {
     for (let step = 0; step < MAX_STEPS; step += 1) {
       const words = generate({ system: rules(ctx.channel), contents, tools, light, signal });
       // The first sentence waits until it is known whether it claims something that no tool has done.
-      let held: string | null = confirmed || corrected ? null : '';
+      let held: string | null = confirmed || (corrected && recent) ? null : '';
       let claims = false;
       let answer: Answer;
       let first = true;
@@ -161,11 +166,12 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
       contents.push(answer.content);
 
       if (!answer.calls.length) {
-        if (claims) {
+        if (claims && !corrected) {
           corrected = true;
           contents.push({ role: 'user', parts: [{ text: NOT_DONE }] });
           continue;
         }
+        if (claims) yield* say(reply, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
         if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && !reply.text && step < 2) {
           contents.pop();
           continue;
@@ -194,7 +200,6 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
   }
   if (signal?.aborted) return;
   if (!reply.text && !reply.asked) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
-  if (reply.asked && !/\?\s*$/.test(reply.text)) yield* say(reply, ctx.channel === 'web' || !reply.asked.detail ? reply.asked.question : `${reply.asked.detail} ${reply.asked.question}`);
 }
 
 const failed = ({ result }: ToolOutcome): boolean => Boolean(result && typeof result === 'object' && 'error' in result);
@@ -236,6 +241,7 @@ const NO = /^(?:(?:no|nada|dejal[oa]s?|cancela(?:lo)?|mejor no|olvidal[oa]|ni ha
 /** A yes or a no that leaves no doubt. Anything else ("sí, pero mañana") is for the model to understand. */
 export function yesOrNo(text: string): boolean | null {
   const words = fold(text).trim();
+  if (words.length > 60) return null;
   return YES.test(words) ? true : NO.test(words) ? false : null;
 }
 
