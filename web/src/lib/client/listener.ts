@@ -9,6 +9,12 @@ export interface ListenerEvents {
   onNothing(reason: 'silence' | 'cancelled' | 'denied' | 'unsupported'): void;
 }
 
+/** On the iPhone, an open microphone sends her voice to the earpiece unless the page says it does both. */
+function audioFor(use: 'play-and-record' | 'auto'): void {
+  const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = use;
+}
+
 const MAX_MS = 90_000;
 const FIRST_WORD_MS = 8_000;
 const RECORDER_ONLY = 'helen:recorder';
@@ -113,6 +119,7 @@ export class Listener {
 
   private async record(): Promise<void> {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') return this.on.onNothing('unsupported');
+    audioFor('play-and-record');
     const context = new AudioContext();
     let cancelled = false;
     this.stopNow = () => (cancelled = true);
@@ -121,6 +128,7 @@ export class Listener {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (error) {
       this.stopNow = null;
+      audioFor('auto');
       void context.close();
       return this.on.onNothing(error instanceof DOMException && error.name === 'NotFoundError' ? 'unsupported' : 'denied');
     }
@@ -148,6 +156,7 @@ export class Listener {
       recorder.onstop = () => {
         for (const track of stream.getTracks()) track.stop();
         void context.close();
+        audioFor('auto');
         if (!send) return this.on.onNothing('cancelled');
         if (spokenMs < 250) return this.on.onNothing('silence');
         const blob = new Blob(chunks, { type: recorder.mimeType || mime });

@@ -330,7 +330,7 @@ svg {
 
 .home[data-away] .stage,
 :root[data-keyboard] .stage {
-  height: 116px;
+  height: calc(132px + env(safe-area-inset-top, 0px));
 }
 
 .stage__set {
@@ -375,16 +375,24 @@ svg {
 
 .home[data-away] .stage__helen,
 :root[data-keyboard] .stage__helen {
-  transform: translateY(-4%) scale(0.62);
-  transform-origin: 50% 12%;
+  transform: translateY(env(safe-area-inset-top, 0px)) scale(0.36);
+  transform-origin: 50% 0;
 }
 
+/* One in each corner: the pencil in her bun needs the middle. */
 .stage__tools {
   position: absolute;
   top: calc(10px + env(safe-area-inset-top, 0px));
   right: 12px;
+  left: 12px;
   display: flex;
-  gap: 8px;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.stage__tools > * {
+  pointer-events: auto;
 }
 
 .round {
