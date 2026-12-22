@@ -66,8 +66,14 @@ export interface Cue {
 
 /** Damped spring with a fixed cost, stable for any time step because it is integrated exactly enough in slices. */
 class Spring {
+  value = 0;
   velocity = 0;
-  constructor(public value: number, private readonly speed: number, private readonly damping: number) {}
+  private readonly speed: number;
+  private readonly damping: number;
+  constructor(speed: number, damping: number) {
+    this.speed = speed;
+    this.damping = damping;
+  }
   step(target: number, dt: number): number {
     const slices = Math.ceil(dt * 120);
     for (let i = 0, h = dt / slices; i < slices; i++) {
@@ -96,19 +102,23 @@ export class Performer {
   private whim: Acting | undefined;
   private whimAt = 7;
   private breathPhase = 0;
-  private readonly yaw = new Spring(0, 7, 0.85);
-  private readonly pitch = new Spring(0, 7, 0.85);
-  private readonly roll = new Spring(0, 6, 0.8);
-  private readonly lift = new Spring(0, 11, 0.45);
-  private readonly near = new Spring(0, 6, 0.9);
-  private readonly lean = new Spring(0, 5, 0.9);
-  private readonly gazeX = new Spring(0, 34, 0.9);
-  private readonly gazeY = new Spring(0, 34, 0.9);
-  private readonly bunRoll = new Spring(0, 15, 0.22);
-  private readonly bunPitch = new Spring(0, 15, 0.22);
-  private readonly sway = new Spring(0, 9, 0.25);
+  private readonly yaw = new Spring(7, 0.85);
+  private readonly pitch = new Spring(7, 0.85);
+  private readonly roll = new Spring(6, 0.8);
+  private readonly lift = new Spring(11, 0.45);
+  private readonly near = new Spring(6, 0.9);
+  private readonly lean = new Spring(5, 0.9);
+  private readonly gazeX = new Spring(34, 0.9);
+  private readonly gazeY = new Spring(34, 0.9);
+  private readonly bunRoll = new Spring(15, 0.22);
+  private readonly bunPitch = new Spring(15, 0.22);
+  private readonly sway = new Spring(9, 0.25);
 
-  constructor(private readonly random: () => number = Math.random) {}
+  private readonly random: () => number;
+
+  constructor(random: () => number = Math.random) {
+    this.random = random;
+  }
 
   step(dt: number, cue: Cue): Pose {
     const { calm } = cue;
@@ -203,7 +213,8 @@ export class Performer {
   }
 
   private brow(base: Vec3, talking: number): Vec3 {
-    const accent = talking * this.voice * 0.022 - (this.blinkClock < 0.2 ? 0.008 : 0);
+    // brows go up with every stressed word, hers or the one she is listening to
+    const accent = this.voice * (talking ? 0.022 : 0.014) - (this.blinkClock < 0.2 ? 0.008 : 0);
     return [base[0] + accent, base[1] + accent, base[2] + accent * 0.7];
   }
 }

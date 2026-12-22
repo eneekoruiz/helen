@@ -1,6 +1,6 @@
 /** Raw WebGL2 stage for Helen: decodes the sculpted mesh and draws one frame from a pose. */
-import { fragment, LAMP, SHADOW_FRAGMENT, VERTEX, type Material } from './shaders';
-import { lightsAt } from './light';
+import { fragment, LAMP, SHADOW_FRAGMENT, VERTEX, type Material } from './shaders.ts';
+import { lightsAt } from './light.ts';
 import type { Pose } from './performer';
 
 type Vec3 = readonly [number, number, number];
@@ -91,7 +91,7 @@ export function parseMesh(file: ArrayBuffer): { header: MeshHeader; body: Uint8A
   return { header, body };
 }
 /** Indices are stored as distance to the next unseen vertex, seven bits per byte. */
-function unpackIndices(body: Uint8Array, offset: number, count: number, vertices: number): Uint16Array {
+export function unpackIndices(body: Uint8Array, offset: number, count: number, vertices: number): Uint16Array {
   const out = new Uint16Array(count);
   let next = 0, at = offset;
   for (let i = 0; i < count; i++) {
@@ -117,8 +117,10 @@ export class Stage {
   private readonly pencil: MeshHeader['pencil'];
   private readonly shadowTexture: WebGLTexture;
   private readonly shadowTarget: WebGLFramebuffer;
+  private readonly canvas: HTMLCanvasElement;
 
-  constructor(private readonly canvas: HTMLCanvasElement, file: ArrayBuffer) {
+  constructor(canvas: HTMLCanvasElement, file: ArrayBuffer) {
+    this.canvas = canvas;
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
@@ -145,6 +147,7 @@ export class Stage {
     this.shadowTarget = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.shadowTexture, 0);
+    gl.drawBuffers([gl.NONE]);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
