@@ -37,6 +37,10 @@ export function unseal<T>(purpose: string, sealed: string | undefined): T | null
 export const sign = (purpose: string, text: string): string =>
   createHmac('sha256', key(purpose)).update(text).digest('base64url');
 
+/** The same text for the same value: the database gives objects back with their keys in another order. */
+export const canonical = (value: unknown): string =>
+  JSON.stringify(value, (_, item) => (item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item));
+
 /** Comparison that takes the same time wherever the difference is. */
 export function same(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;

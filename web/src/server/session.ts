@@ -1,9 +1,12 @@
 /** Who is asking: his Recordatorios session in a sealed cookie, or the demo that travels in the browser. */
 import type { SessionInfo } from '../lib/contract.ts';
 import { seal, unseal } from './crypto.ts';
+import { StoreDocs } from './docs.ts';
 import { DemoStore } from './demo.ts';
 import { env } from './env.ts';
 import { mainModel } from './gemini.ts';
+import { callsEnabled } from './gestiones/index.ts';
+import { NO_GOOGLE } from './google/auth.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, RemoteStore, type Store } from './recordatorios.ts';
 import { safeTimeZone } from './time.ts';
@@ -20,6 +23,19 @@ function cookieToken(req: Request): string | null {
 export function sessionCookie(req: Request, token: string | null): string {
   const secure = origin(req).startsWith('https:') ? '; Secure' : '';
   return `${COOKIE}=${token ? seal('session', { token }, MONTH_SECONDS) : ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? MONTH_SECONDS : 0}${secure}`;
+}
+
+/** `sessionInfo`, looking in his data to see whether Google is connected. */
+export async function sessionStatus(req: Request): Promise<SessionInfo> {
+  const info = sessionInfo(req);
+  if (!info.signedIn || info.features.google === 'off') return info;
+  try {
+    const { store } = await open(req);
+    if (new StoreDocs(store).read('google', NO_GOOGLE).refresh) info.features.google = 'connected';
+  } catch {
+    // Who he is does not depend on his data loading.
+  }
+  return info;
 }
 
 /** When the server is set up for one account, nobody else gets in, even with a valid one of their own. */
@@ -64,8 +80,8 @@ export function sessionInfo(req: Request, signedInWith: string | null = cookieTo
       alexa: env.alexaSkills.length > 0,
       google: env.googleClient ? 'ready' : 'off',
       cron: Boolean(env.cronSecret),
-      calls: false,
-      live: false,
+      calls: callsEnabled(),
+      live: Boolean(env.geminiKey),
     },
   };
 }

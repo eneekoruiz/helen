@@ -1,0 +1,78 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "asistente helen",
+      "intents": [
+        {"name": "AMAZON.CancelIntent", "samples": []},
+        {"name": "AMAZON.HelpIntent", "samples": []},
+        {"name": "AMAZON.StopIntent", "samples": ["ya está", "nada más", "hasta luego", "adiós", "eso es todo"]},
+        {"name": "AMAZON.NavigateHomeIntent", "samples": []},
+        {"name": "AMAZON.FallbackIntent", "samples": []},
+        {"name": "AMAZON.YesIntent", "samples": ["hazlo", "dale", "venga"]},
+        {"name": "AMAZON.NoIntent", "samples": ["déjalo", "mejor no"]},
+        {"name": "HablarIntent", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery", "samples": ["{texto}"]}], "samples": ["oye {texto}", "escucha {texto}", "a ver {texto}", "por favor {texto}"]},
+        {"name": "Di_a_la_compra", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["añade {texto} a la compra", "añade {texto} a la lista de la compra", "mete {texto} en la compra", "apunta {texto} en la compra", "pon {texto} en la lista de la compra", "que añada {texto} a la compra", "que añada {texto} a la lista de la compra"]},
+        {"name": "Di_que", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["qué {texto}", "que qué {texto}"]},
+        {"name": "Di_cual", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["cuál {texto}", "cuáles {texto}", "que cuál {texto}"]},
+        {"name": "Di_cuando", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["cuándo {texto}", "que cuándo {texto}"]},
+        {"name": "Di_cuanto", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["cuánto {texto}", "cuánta {texto}", "cuántos {texto}", "cuántas {texto}", "que cuánto {texto}"]},
+        {"name": "Di_como", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["cómo {texto}", "que cómo {texto}"]},
+        {"name": "Di_donde", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["dónde {texto}", "que dónde {texto}"]},
+        {"name": "Di_quien", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["quién {texto}", "a quién {texto}"]},
+        {"name": "Di_por_que", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["por qué {texto}"]},
+        {"name": "Di_a_que", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["a qué {texto}"]},
+        {"name": "Di_tengo", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["tengo {texto}", "que tengo {texto}"]},
+        {"name": "Di_hay", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["hay {texto}", "si hay {texto}"]},
+        {"name": "Di_hoy", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["hoy {texto}"]},
+        {"name": "Di_manana", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["mañana {texto}"]},
+        {"name": "Di_ya", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["ya {texto}", "que ya {texto}"]},
+        {"name": "Di_he", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["he {texto}", "que he {texto}"]},
+        {"name": "Di_me", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["me {texto}", "que me {texto}"]},
+        {"name": "Di_no", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["no {texto}", "que no {texto}"]},
+        {"name": "Di_estoy", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["estoy {texto}", "que estoy {texto}"]},
+        {"name": "Di_quiero", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["quiero {texto}", "que quiero {texto}"]},
+        {"name": "Di_necesito", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["necesito {texto}", "que necesito {texto}"]},
+        {"name": "Di_dime", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["dime {texto}", "cuéntame {texto}", "que me diga {texto}", "que me cuente {texto}"]},
+        {"name": "Di_busca", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["busca {texto}", "búscame {texto}", "que busque {texto}", "que me busque {texto}"]},
+        {"name": "Di_mira", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["mira {texto}", "comprueba {texto}", "revisa {texto}", "que mire {texto}", "que revise {texto}"]},
+        {"name": "Di_leeme", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["léeme {texto}", "lee {texto}", "que me lea {texto}"]},
+        {"name": "Di_ayudame", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["ayúdame {texto}", "que me ayude {texto}"]},
+        {"name": "Di_recuerdame", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["recuérdame {texto}", "que me recuerde {texto}", "que me recuerdes {texto}", "me recuerde {texto}"]},
+        {"name": "Di_avisame", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["avísame {texto}", "que me avise {texto}", "que me avises {texto}", "me avise {texto}"]},
+        {"name": "Di_recuerda_que", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["recuerda que {texto}", "que recuerde que {texto}", "acuérdate de que {texto}"]},
+        {"name": "Di_apunta", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["apunta {texto}", "apúntame {texto}", "anota {texto}", "que apunte {texto}", "que anote {texto}"]},
+        {"name": "Di_anade", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["añade {texto}", "que añada {texto}"]},
+        {"name": "Di_pon", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["pon {texto}", "ponme {texto}", "que ponga {texto}", "que me ponga {texto}"]},
+        {"name": "Di_pide", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["pide {texto}", "pídeme {texto}", "que pida {texto}", "que me pida {texto}"]},
+        {"name": "Di_llama", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["llama {texto}", "que llame {texto}"]},
+        {"name": "Di_escribe", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["escribe {texto}", "escríbele {texto}", "que escriba {texto}", "que le escriba {texto}"]},
+        {"name": "Di_manda", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["manda {texto}", "mándame {texto}", "mándale {texto}", "envía {texto}", "que mande {texto}", "que me mande {texto}", "que envíe {texto}"]},
+        {"name": "Di_encarga", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["encarga {texto}", "encárgale {texto}", "que encargue {texto}", "que le encargue {texto}"]},
+        {"name": "Di_abre", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["abre {texto}", "que abra {texto}"]},
+        {"name": "Di_sube", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["sube {texto}", "que suba {texto}"]},
+        {"name": "Di_baja", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["baja {texto}", "que baje {texto}"]},
+        {"name": "Di_apaga", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["apaga {texto}", "que apague {texto}"]},
+        {"name": "Di_enciende", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["enciende {texto}", "que encienda {texto}"]},
+        {"name": "Di_cambia", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["cambia {texto}", "que cambie {texto}"]},
+        {"name": "Di_mueve", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["mueve {texto}", "pasa {texto}", "aplaza {texto}", "que mueva {texto}", "que pase {texto}", "que aplace {texto}"]},
+        {"name": "Di_borra", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["borra {texto}", "bórrame {texto}", "quita {texto}", "elimina {texto}", "que borre {texto}", "que quite {texto}"]},
+        {"name": "Di_cancela", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["cancela {texto}", "que cancele {texto}"]},
+        {"name": "Di_deshaz", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["deshaz {texto}", "que deshaga {texto}"]},
+        {"name": "Di_olvida", "slots": [{"name": "texto", "type": "AMAZON.SearchQuery"}], "samples": ["olvida {texto}", "olvídate de {texto}", "que olvide {texto}"]}
+      ],
+      "types": []
+    },
+    "dialog": {
+      "intents": [
+        {
+          "name": "HablarIntent",
+          "confirmationRequired": false,
+          "prompts": {},
+          "slots": [{"name": "texto", "type": "AMAZON.SearchQuery", "confirmationRequired": false, "elicitationRequired": true, "prompts": {"elicitation": "Elicit.Slot.texto"}}]
+        }
+      ],
+      "delegationStrategy": "SKILL_RESPONSE"
+    },
+    "prompts": [{"id": "Elicit.Slot.texto", "variations": [{"type": "PlainText", "value": "Dime."}]}]
+  }
+}

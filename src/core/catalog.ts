@@ -79,6 +79,46 @@ export function getCatalogItem(id: string, root?: string): CatalogItem {
   return item;
 }
 
+// Words that say nothing about what the user wants to do.
+const FILLER = new Set(
+  "a al and como con de del el en es for hacer la las los me mi para por que quiero the to un una with".split(
+    " ",
+  ),
+);
+
+const plainWords = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** Entries matching what the user wants to do, best first; rare words weigh more than common ones. */
+export function searchCatalog(query: string, root?: string): CatalogItem[] {
+  // Dropping the last letter lets "revisar" find "revisa" and "tests" find "test".
+  const stems = plainWords(query)
+    .filter((word) => !FILLER.has(word))
+    .map((word) => (word.length > 4 ? word.slice(0, -1) : word));
+  const docs = readCatalog(root).map((item) => ({
+    item,
+    words: plainWords(
+      `${item.id} ${item.name} ${item.category} ${item.summary}`,
+    ),
+  }));
+  const scores = new Map<CatalogItem, number>();
+  for (const stem of stems) {
+    const hits = docs.filter((doc) =>
+      doc.words.some((word) => word.startsWith(stem)),
+    );
+    for (const { item } of hits)
+      scores.set(item, (scores.get(item) ?? 0) + 1 + 1 / hits.length);
+  }
+  return [...scores.keys()]
+    .filter((item) => item.status !== "discontinued")
+    .sort((a, b) => scores.get(b)! - scores.get(a)!);
+}
+
 export const STALE_AFTER_DAYS = 180;
 const KINDS: CatalogKind[] = [
   "skill",

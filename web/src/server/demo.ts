@@ -2,9 +2,10 @@
  * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
  * Nothing leaves the server and no computer or person is ever contacted.
  */
-import type { AgentQuota, Meal, PcReport, RepoState } from '../lib/contract.ts';
+import type { AgentQuota, Meal, PcReport, RepoState, Watch } from '../lib/contract.ts';
 import { seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
+import type { ExpensesDoc } from './extras/expenses.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { addDays, addMonths, DAY, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -178,6 +179,16 @@ function invent(now: Date, timeZone: string): DemoState {
           { id: 'demo-contacto-2', name: 'Clínica del centro', role: 'dentista', phone: '+34943000111' },
         ],
       }),
+      doc('expenses', {
+        expenses: [
+          { id: 'demo-gasto-1', at: ago(3 * DAY), amount: 38.9, what: 'La compra de la semana', category: 'compra' },
+          { id: 'demo-gasto-2', at: time(-1, 14, 40), amount: 12.5, what: 'Menú del día', category: 'comida' },
+        ],
+        cap: 300,
+      } satisfies ExpensesDoc),
+      doc('watches', {
+        watches: [{ id: 'demo-web-1', what: 'que salgan las notas de Redes', url: 'https://ejemplo.es/notas', every: 'hour', checkedAt: ago(40 * MINUTE), last: 'Todavía no están publicadas', status: 'watching' }],
+      } satisfies { watches: Watch[] }),
       doc('pc', { devices: { 'demo-casa': { report: home, at: now.toISOString() }, 'demo-portatil': { report: laptop, at: ago(5 * HOUR) } }, jobs: [] } satisfies PcDoc),
     ],
     preferences: { timeZone },

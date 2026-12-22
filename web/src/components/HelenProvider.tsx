@@ -8,6 +8,7 @@ import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Speaker } from '@/lib/client/speaker';
 import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import { LiveSession } from '@/lib/live/session';
 import type { Viseme } from '@/lib/speech';
 
 /** The answer being written right now. */
@@ -34,6 +35,11 @@ export interface Problem {
   retry?: Outgoing;
 }
 
+/** What a button did. queued: it is on its way, a computer has to do it. */
+export interface Done {
+  queued?: boolean;
+}
+
 interface Data {
   /** Null while it is being checked. */
   session: SessionInfo | null;
@@ -43,7 +49,7 @@ interface Data {
   signIn(email: string, password: string, code?: string): Promise<'ok' | 'code'>;
   signOut(): Promise<void>;
   /** Changes something from a button. The screen changes at once and goes back if the server says no. */
-  act(request: ActionRequest, preview?: (state: HelenState) => HelenState): Promise<boolean>;
+  act(request: ActionRequest, preview?: (state: HelenState) => HelenState): Promise<Done | null>;
   complete(task: TaskItem): void;
 }
 
@@ -56,7 +62,10 @@ interface Talk {
   pleased: boolean;
   /** What the dictation understands while he talks. */
   hearing: string;
-  voice: { on: boolean; name: string | null; rate: number };
+  /** A spoken conversation is open: she hears him all the time and can be interrupted. */
+  open: boolean;
+  /** natural: talk with the live voice of the model. Otherwise dictate, and answer with the voice of the device. */
+  voice: { on: boolean; name: string | null; rate: number; natural: boolean };
   setVoice(change: Partial<Talk['voice']>): void;
   level: RefObject<number>;
   viseme: RefObject<Viseme>;
@@ -131,11 +140,13 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [pleased, setPleased] = useState(false);
   const [hearing, setHearing] = useState('');
-  const [voice, setVoiceState] = useState<Talk['voice']>({ on: true, name: null, rate: 1.05 });
+  const [open, setOpen] = useState(false);
+  const [voice, setVoiceState] = useState<Talk['voice']>({ on: true, name: null, rate: 1.05, natural: true });
 
   const demo = useRef<unknown>(undefined);
   const running = useRef<AbortController | null>(null);
-  const latest = useRef({ state, voice });
+  const latest = useRef({ state, voice, live: false });
+  const spoken = useRef<LiveSession | null>(null);
   const level = useRef(0);
   const viseme = useRef<Viseme>('sil');
   const speaker = useRef<Speaker | null>(null);
@@ -144,11 +155,13 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const byVoice = useRef(false);
 
   useEffect(() => {
-    latest.current = { state, voice };
+    latest.current = { state, voice, live: Boolean(session?.features.live) };
   });
 
   const show = useCallback((next: HelenState) => {
     setState(next);
+    // The question may have been asked, or answered, from another device.
+    if (!running.current && !spoken.current) setAsk(next.ask ?? null);
     store(STATE_KEY, next);
   }, []);
 
@@ -210,6 +223,13 @@ export function HelenProvider({ children }: { children: ReactNode }) {
 
   const send = useCallback(
     async (message: Outgoing, quiet = false): Promise<Turn | null> => {
+      const conversation = spoken.current;
+      if (conversation && !message.files && !message.audio) {
+        if (message.confirm) await conversation.confirm(message.confirm.id, message.confirm.ok);
+        else if (message.text) conversation.send(message.text);
+        return null;
+      }
+      conversation?.close();
       running.current?.abort();
       const control = new AbortController();
       running.current = control;
@@ -270,15 +290,71 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     [lost, refresh],
   );
 
+  /** The conversation in real time. It shows on screen like any other, and is kept like any other. */
+  const converse = useCallback(() => {
+    const conversation = new LiveSession({ timeZone: timeZone(), demo: demo.current });
+    spoken.current = conversation;
+    let heardHer = false;
+    let failed = false;
+    let his: Turn | null = null;
+    let now: Live | null = null;
+    const show = (change: Partial<Live>) => {
+      now = { said: '', status: '', text: '', cards: [], ...now, ...change };
+      setLive(now);
+    };
+    const keep = (turns: Turn[]) => setState((before) => before && { ...before, turns: [...before.turns, ...turns] });
+
+    conversation.on('state', (state) => {
+      if (state !== 'closed') return setPhase(state === 'connecting' ? 'thinking' : state);
+      if (spoken.current === conversation) spoken.current = null;
+      if (his) keep([his]);
+      setOpen(false);
+      setLive(null);
+      setPhase('idle');
+      if (heardHer) void refresh();
+      // The live voice is not available here: from now on, the way that always works.
+      else if (failed) latest.current.live = false;
+    });
+    conversation.on('heard', (text) => show({ said: text }));
+    conversation.on('said', (text) => {
+      heardHer = true;
+      show({ text, status: '' });
+    });
+    conversation.on('card', (card) => show({ cards: [...(now?.cards ?? []), card] }));
+    conversation.on('turn', (turn) => {
+      if (turn.role === 'user') return void (his = turn);
+      keep([...(his ? [his] : []), { ...turn, ...(now?.cards.length ? { cards: now.cards } : {}) }]);
+      if (now?.cards.length) {
+        setPleased(true);
+        setTimeout(() => setPleased(false), 2600);
+        void refresh();
+      }
+      his = now = null;
+      setLive(null);
+    });
+    conversation.on('ask', setAsk);
+    conversation.on('answered', (id) => setAsk((current) => (current?.id === id ? null : current)));
+    conversation.on('demo', (state) => {
+      demo.current = state;
+    });
+    conversation.on('error', ({ message, code }) => {
+      failed = code !== 'mic';
+      setProblem({ message: failed && !heardHer ? `${message} Vuelve a tocar el micrófono y te escucho de la otra forma.` : message });
+    });
+    setOpen(true);
+    void conversation.start();
+  }, [refresh]);
+
   const listen = useCallback(() => {
     speaker.current?.unlock();
     speaker.current?.stop();
     setProblem(null);
     setHearing('');
+    if (latest.current.live && latest.current.voice.natural && LiveSession.supported) return converse();
     setPhase('listening');
     byVoice.current = true;
     listener.current?.start();
-  }, []);
+  }, [converse]);
 
   // The voice lives outside React: it is created once and talks back through these.
   const sendRef = useRef(send);
@@ -316,19 +392,27 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     listener.current = voiceIn;
     // One loop feeds the avatar with whichever is sounding, without rendering React.
     let frame = requestAnimationFrame(function follow() {
-      level.current = voiceIn.active ? voiceIn.level.current : voiceOut.level.current;
-      viseme.current = voiceOut.viseme.current;
+      const conversation = spoken.current;
+      if (conversation) {
+        level.current = conversation.state === 'speaking' ? conversation.level.current : conversation.hearing.current;
+        viseme.current = conversation.viseme.current;
+      } else {
+        level.current = voiceIn.active ? voiceIn.level.current : voiceOut.level.current;
+        viseme.current = voiceOut.viseme.current;
+      }
       frame = requestAnimationFrame(follow);
     });
     return () => {
       cancelAnimationFrame(frame);
       voiceIn.cancel();
       voiceOut.stop();
+      spoken.current?.close();
     };
   }, []);
 
   const stop = useCallback(() => {
     byVoice.current = false;
+    spoken.current?.close();
     running.current?.abort();
     running.current = null;
     speaker.current?.stop();
@@ -336,7 +420,10 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     setPhase('idle');
   }, []);
   const listenDone = useCallback(() => listener.current?.finish(), []);
-  const listenCancel = useCallback(() => listener.current?.cancel(), []);
+  const listenCancel = useCallback(() => {
+    spoken.current?.close();
+    listener.current?.cancel();
+  }, []);
 
   const setVoice = useCallback((change: Partial<Talk['voice']>) => {
     if (change.on === false) speaker.current?.stop();
@@ -357,15 +444,15 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       const before = latest.current.state;
       if (preview && before) setState(preview(before));
       try {
-        const reply = await api<{ ok: boolean; message?: string; demo?: unknown }>('/api/actions', demo.current === undefined ? request : { ...request, demo: demo.current });
+        const reply = await api<Done & { ok: boolean; message?: string; demo?: unknown }>('/api/actions', demo.current === undefined ? request : { ...request, demo: demo.current });
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
         void refresh();
-        return true;
+        return { queued: reply.queued };
       } catch (error) {
         if (preview && before) setState(before);
         toast.error(lost(error));
-        return false;
+        return null;
       }
     },
     [lost, refresh],
@@ -407,8 +494,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     [session, state, offline, refresh, signIn, signOut, act, complete],
   );
   const talk = useMemo<Talk>(
-    () => ({ live, ask, problem, phase, pleased, hearing, voice, setVoice, level, viseme, send, stop, listen, listenDone, listenCancel }),
-    [live, ask, problem, phase, pleased, hearing, voice, setVoice, send, stop, listen, listenDone, listenCancel],
+    () => ({ live, ask, problem, phase, pleased, hearing, open, voice, setVoice, level, viseme, send, stop, listen, listenDone, listenCancel }),
+    [live, ask, problem, phase, pleased, hearing, open, voice, setVoice, send, stop, listen, listenDone, listenCancel],
   );
   return (
     <DataContext.Provider value={data}>

@@ -1,57 +1,94 @@
-# HELEN · CLI de Flujos de Ingeniería y Optimización de Contexto
+<p align="center">
+  <img src="web/public/og-image.png" alt="Helen, una asistente con un lápiz amarillo en el moño" width="760">
+</p>
 
-Herramienta de línea de comandos en Node.js y TypeScript diseñada para la gestión estructurada de flujos de trabajo de ingeniería, definición de dossiers técnicos y optimización de contexto de código para agentes de IA y desarrolladores.
+# Helen
 
-- **Documentación de arquitectura:** [DeepWiki - helen](https://deepwiki.com/eneekoruiz/helen)
+Mi asistente personal. Le hablo como me sale, desde el móvil, el Echo, Telegram, la terminal o el ordenador, y siempre es la misma: los mismos datos y la misma conversación.
 
-## Propósito y Valor Técnico
+**[Abrir Helen](https://mi-coach-nutricional.vercel.app)** · [Guía de la web](docs/WEB.md) · [Guía de la CLI](docs/GUIA.md) · [Conectar un ordenador](docs/ASSISTANT-CLOUD.md)
 
-HELEN proporciona una metodología rigurosa para estructurar el trabajo técnico, minimizando la ambigüedad en implementaciones de software complejas y optimizando el consumo de tokens al alimentar modelos de lenguaje con contexto de código estrictamente acotado.
+![Helen en el móvil: el saludo del día, una cita por confirmar, las gestiones en marcha y el control de los ordenadores](docs/images/helen-movil.webp)
 
-- **Dossiers Técnicos Estructurados (`helen work`):** Creación y seguimiento de expedientes técnicos en archivos Markdown locales, definiendo de forma obligatoria requisitos explícitos, exclusiones deliberadas y criterios de aceptación medibles antes de picar código.
-- **Extracción Acotada de Contexto (`helen context`):** Algoritmos de filtrado e inspección de árbol sintáctico (AST) que extraen únicamente los fragmentos y dependencias de código relevantes para una tarea, reduciendo drásticamente el coste y la saturación de tokens en flujos agentic.
-- **Catálogo de Conocimiento y ADRs (`helen knowledge`):** Registro e indexación de decisiones arquitectónicas (Architectural Decision Records), patrones de diseño documentados y guías de buenas prácticas reutilizables.
-- **Ejecutor de Evaluaciones de Habilidades:** Suite automatizada para evaluar la precisión y coherencia de prompts y habilidades técnicas frente a casos de prueba definidos, con generadores de informes en formato JSON.
+## Qué hace
 
-## Stack Técnico
+- **Entiende lo que quieres decir, no lo que pone.** «Apúntame llamar al dentista mañana, bueno no, mejor el jueves, y leche» son dos cosas, y hace las dos.
+- **Hace gestiones por ti.** Busca un hueco en tu agenda y pide la cita por WhatsApp o por teléfono, redacta correos que retocas y envías con un toque, llena el carro de la compra y vigila webs.
+- **Reparte el trabajo.** Conoce tus ordenadores y tus IA (Claude, Codex y Antigravity), cuánta cuota le queda a cada una y qué repositorios necesitan arreglos, y manda cada encargo a quien mejor le viene.
+- **Está encima.** Te cuenta el día por la mañana, te avisa a la hora y, si llevas semanas sin limpiar, te propone al menos el plan de emergencia.
+- **Trae una CLI para desarrollar con IA.** Prompts por fases, skills, un catálogo de herramientas revisadas y una [checklist de proyecto terminado](docs/checklist/README.md).
 
-- **Runtime & Lenguaje:** Node.js 18+, TypeScript
-- **Framework CLI & Prompts:** Commander.js, `@clack/prompts`, Picocolors, Ora, `cli-progress`
-- **Validación & Plantillas:** Zod (validación de esquemas en tiempo de ejecución), Handlebars
-- **Integraciones:** `@anthropic-ai/sdk`
-- **Testing & Tooling:** Vitest (ejecutor de pruebas unitarias y cobertura), ESLint, Prettier
+![Helen en el ordenador: el avatar a un lado, la conversación en el centro y lo que lleva entre manos a la derecha](docs/images/helen-escritorio.webp)
 
-## Puesta en Marcha Local
+## Lo que no hace sin ti
 
-### Prerrequisitos
+- Nada sale hacia otra persona, se borra en bloque ni se ejecuta en un ordenador sin un sí tuyo a ese texto o a esa acción concreta.
+- Nunca paga. En el navegador que ella maneja, los botones de comprar y pagar no funcionan.
+- Cuando escribe o llama a alguien, dice que es una asistente virtual.
+- Lo que lee en correos, webs o mensajes de otros es información, nunca una orden.
 
-- Node.js 18+
+## Cómo está hecha
 
-### Instalación y Compilación
-
-```bash
-git clone https://github.com/eneekoruiz/helen.git
-cd helen
-npm install
-
-# Compilar TypeScript a JavaScript ejecutable
-npm run build
+```mermaid
+flowchart LR
+  subgraph Tú
+    movil[Web y móvil]
+    echo[Echo y Siri]
+    chat[Telegram y WhatsApp]
+    term[Terminal]
+  end
+  subgraph Nube[Web en Vercel]
+    cerebro[Cerebro: Gemini y herramientas]
+  end
+  datos[(Recordatorios)]
+  subgraph Casa[Tus ordenadores]
+    pc1[PC de casa]
+    pc2[Portátil]
+  end
+  movil & echo & chat & term --> cerebro
+  cerebro <--> datos
+  pc1 & pc2 -- informan y recogen encargos --> cerebro
+  pc1 & pc2 --> ia[Claude, Codex, Antigravity]
 ```
 
-### Uso de la CLI
+| Carpeta | Qué hay |
+|---|---|
+| `web/` | La asistente: interfaz en Next.js, avatar 3D en WebGL y el servidor con sus herramientas |
+| `src/assistant/` | La parte que vive en cada ordenador: conexión con la nube, cola de IA, navegador, «Oye Helen» |
+| `src/commands/`, `src/core/` | La CLI de desarrollo |
+| `docs/prompts/`, `skills/` | Prompts y skills que usan las IA |
+
+## Ponerla en marcha
+
+**La web.** Despliega `web/` en Vercel con una clave de Gemini en `GEMINI_API_KEY` y entra con tu cuenta de [Recordatorios](https://github.com/eneekoruiz/recordatorios). El resto de conexiones (Telegram, Echo, Google, llamadas) son opcionales y están en [docs/WEB.md](docs/WEB.md).
+
+**Cada ordenador.** Una vez, y contesta a lo que te pregunte:
 
 ```bash
-# Ejecución directa desde el binario compilado
-node dist/index.js --help
-
-# Enlazar comando globalmente en el entorno local
-npm link
-helen --help
+git clone https://github.com/eneekoruiz/helen.git && cd helen
+npm ci && npm run build && npm link
+helen conectar
 ```
 
-### Verificación de Calidad
+**La CLI.** `helen --help` enseña todo; para empezar:
 
 ```bash
-# Comprobación de tipos, linter, formateo y tests unitarios
-npm run validate
+helen next                 # qué toca ahora en este proyecto
+helen prompts              # prompts por fases, con búsqueda
+helen checklist            # qué le falta a un proyecto para estar terminado
+helen skills search tests  # skills públicas revisadas
 ```
+
+## Desarrollo
+
+```bash
+npm run validate              # CLI: tipos, lint, formato, documentación y tests
+cd web && npm test            # servidor, voz, fechas y avatar
+cd web && npm run test:e2e    # lo que se ve y se toca
+```
+
+Las normas para contribuir están en [CONTRIBUTING.md](CONTRIBUTING.md) y lo que hemos aprendido de otros proyectos, en [docs/CREDITOS.md](docs/CREDITOS.md).
+
+## Licencia
+
+[MIT](LICENSE)

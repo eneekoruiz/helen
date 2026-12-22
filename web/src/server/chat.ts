@@ -1,11 +1,13 @@
 /** One turn of conversation, whatever it comes through: listen, do, tell, remember. */
 import type { Card, Channel, ChatEvent, ChatRequest, Proposal, Turn } from '../lib/contract.ts';
 import { createContext, type Context } from './context.ts';
-import { newId, same, sign } from './crypto.ts';
+import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending } from './docs.ts';
 import { env } from './env.ts';
+import { arrivedAt, intentsFor } from './extras/index.ts';
+import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, generate, transcribe, type Answer, type Content, type Part } from './gemini.ts';
-import { ApiError } from './http.ts';
+import { ApiError, toApiError } from './http.ts';
 import { rules, situation } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
 import { dayOf, MINUTE, sayWhen } from './time.ts';
@@ -50,18 +52,28 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   if (!said && !request.files?.length && !request.confirm) throw new ApiError(400, 'internal', 'No me has dicho nada.', { retry: false });
 
   const ctx = createContext(store, { timeZone, channel, now, said });
+  await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
   const answered = findPending(doc, request.confirm, said, ctx);
   const at = now.toISOString();
   const label = answered && (answered.ok ? answered.pending.confirm : answered.pending.cancel);
-  const user: Turn = { id: newId(), at, channel, role: 'user', text: said || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
+  const user: Turn = { id: newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : said || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
   const turn: Turn = { id: newId(), at: new Date(now.getTime() + 1).toISOString(), channel, role: 'helen', text: '' };
   const reply: Reply = { text: '', cards: [], tokens: spent, asked: null };
 
   if (request.confirm && !answered) yield* say(reply, 'Eso ya no estaba pendiente. Si lo sigues queriendo, pídemelo otra vez.');
   else if (answered && !answered.ok) yield* say(reply, 'Vale, lo dejo.');
   else if (answered) yield* approved(answered.pending, reply, ctx, signal);
-  else yield* think({ said, files: request.files, doc, reply, ctx, signal });
+  else {
+    const his = channel === 'cron' ? '' : said;
+    const arrived = await arrivedAt(his, ctx);
+    if (arrived) yield* say(reply, arrived);
+    else {
+      const due = await intentsFor(his, ctx);
+      if (due.length) yield* say(reply, `Antes de que se me pase, me pediste que te recordara esto: ${due.join('; ').replace(/[.\s]+$/, '')}.`);
+      yield* think({ said, files: request.files, doc, reply, ctx, signal });
+    }
+  }
 
   // What needs his yes always ends in its question, with the details when he cannot see them.
   const { asked } = reply;
@@ -126,6 +138,8 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
   let corrected = false;
   /** She did something a moment ago: "ya te lo he apuntado" may be about that. */
   const recent = doc.turns.slice(-6).some((turn) => turn.cards?.length);
+  /** A reminder that came up with this: he cannot lose it because the model fails. */
+  const reminded = reply.text;
 
   try {
     for (let step = 0; step < MAX_STEPS; step += 1) {
@@ -172,7 +186,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
           continue;
         }
         if (claims) yield* say(reply, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
-        if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && !reply.text && step < 2) {
+        if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && reply.text === reminded && step < 2) {
           contents.pop();
           continue;
         }
@@ -183,7 +197,8 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
         const tool = findTool(call.name);
         if (tool?.status) yield { type: 'status', label: tool.status };
         const outcome = await runTool(call.name, call.args ?? {}, ctx);
-        if (!failed(outcome) && !tool?.readOnly && !outcome.ask) confirmed = true;
+        // The ones that both look and change things say which with `hacer`.
+        if (!failed(outcome) && !tool?.readOnly && call.args?.hacer !== 'ver' && !outcome.ask) confirmed = true;
         yield* show(reply, outcome.cards);
         let result = outcome.result;
         if (outcome.ask && reply.asked) result = { error: 'Ya hay otra pregunta en este turno. Haz solo esa y esto se lo propones después.' };
@@ -192,14 +207,15 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
       }
       contents.push({ role: 'user', parts: results });
       // The question is already written: no need to pay for the model to say it again.
-      if (reply.asked && answer.calls.length === 1 && !confirmed && !reply.text) break;
+      if (reply.asked && answer.calls.length === 1 && !confirmed && reply.text === reminded) break;
     }
   } catch (error) {
+    if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) return yield* say(reply, toApiError(error).message);
     // Words failed after doing things: he has to know what was done.
     if (!(signal?.aborted || (error instanceof ApiError && (reply.cards.length || confirmed || reply.asked)))) throw error;
   }
   if (signal?.aborted) return;
-  if (!reply.text && !reply.asked) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
+  if (reply.text === reminded && !reply.asked) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
 }
 
 const failed = ({ result }: ToolOutcome): boolean => Boolean(result && typeof result === 'object' && 'error' in result);
@@ -245,9 +261,6 @@ export function yesOrNo(text: string): boolean | null {
   return YES.test(words) ? true : NO.test(words) ? false : null;
 }
 
-/** The database gives objects back with their keys in another order. */
-const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_, item) => (item && typeof item === 'object' && !Array.isArray(item) ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1))) : item));
 const signature = ({ id, turn, until, run }: Omit<Pending, 'sign'>, account: string): string => sign('proposal', canonical([account, id, turn, until, run]));
 
 export function propose(ask: Ask, turn: string, ctx: Context): Pending {
@@ -257,15 +270,19 @@ export function propose(ask: Ask, turn: string, ctx: Context): Pending {
 
 export const view = ({ id, question, detail, confirm, cancel }: Pending): Proposal => ({ id, question, ...(detail ? { detail } : {}), confirm, cancel });
 
+/** Proposals he can still say yes to: in time and as they were made. */
+export const alive = (doc: ChatDoc, ctx: Context): Pending[] =>
+  (doc.pending ?? []).filter((item) => item.until > ctx.now.toISOString() && same(item.sign, signature(item, ctx.store.accountId)));
+
 /** The proposal he is answering to and what he says to it. The button works on any of them; his voice, on the one just asked. */
 function findPending(doc: ChatDoc, confirm: ChatRequest['confirm'], said: string, ctx: Context): { pending: Pending; ok: boolean } | null {
-  const alive = (doc.pending ?? []).filter((item) => item.until > ctx.now.toISOString() && same(item.sign, signature(item, ctx.store.accountId)));
+  const open = alive(doc, ctx);
   if (confirm) {
-    const pending = alive.find((item) => item.id === confirm.id);
+    const pending = open.find((item) => item.id === confirm.id);
     return pending ? { pending, ok: confirm.ok } : null;
   }
   const last = doc.turns.at(-1);
-  const pending = alive.findLast((item) => item.turn === last?.id);
+  const pending = open.findLast((item) => item.turn === last?.id);
   const ok = pending ? yesOrNo(said) : null;
   return pending && ok !== null ? { pending, ok } : null;
 }

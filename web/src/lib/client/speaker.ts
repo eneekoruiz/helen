@@ -9,6 +9,7 @@ export class Speaker {
   private open = false;
   private frame = 0;
   private now = { text: '', char: 0, at: 0, pace: 15 };
+  private patience: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly options: () => { voice: string | null; rate: number },
@@ -75,6 +76,13 @@ export class Speaker {
     };
     this.pending += 1;
     window.speechSynthesis.speak(utterance);
+    this.wait(text.length, rate);
+  }
+
+  /** Some browsers never say that a phrase has ended, or never start it: she cannot stay talking forever. */
+  private wait(letters: number, rate: number): void {
+    clearTimeout(this.patience);
+    this.patience = setTimeout(() => this.stop(), 8_000 + (letters / (8 * rate)) * 1000 * Math.max(1, this.pending));
   }
 
   private readonly move = () => {
@@ -88,6 +96,7 @@ export class Speaker {
   };
 
   private settle(): void {
+    clearTimeout(this.patience);
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.viseme.current = 'sil';

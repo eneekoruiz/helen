@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { AlarmClock, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary } from '@/lib/contract';
+import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary, type TaskItem } from '@/lib/contract';
 import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
 
@@ -45,17 +45,18 @@ function outside({ via, to, subject, body }: Draft): string {
 function DraftCard({ draft }: { draft: Draft }) {
   const { act } = useData();
   const [message, setMessage] = useState(draft);
-  const [state, setState] = useState<'draft' | 'sending' | 'sent'>(draft.status);
+  const [state, setState] = useState<'draft' | 'sending' | 'queued' | 'sent'>(draft.status);
   const mail = draft.via === 'gmail';
   const who = draft.toName ? `${draft.toName}, ${draft.to}` : draft.to;
   const send = async () => {
     setState('sending');
-    setState((await act({ action: 'send', draft: message })) ? 'sent' : 'draft');
+    const done = await act({ action: 'send', draft: message });
+    setState(!done ? 'draft' : done.queued ? 'queued' : 'sent');
   };
-  if (state === 'sent')
+  if (state === 'sent' || state === 'queued')
     return (
       <div className="letter letter--sent">
-        <Send aria-hidden="true" /> <p>Enviado a {draft.toName ?? draft.to}.</p>
+        <Send aria-hidden="true" /> <p>{state === 'sent' ? `Enviado a ${draft.toName ?? draft.to}.` : `Lo está enviando tu ordenador a ${draft.toName ?? draft.to}. Si falla, te aviso.`}</p>
       </div>
     );
   return (
@@ -194,6 +195,28 @@ export function RecipeCard({ recipe, open = true }: { recipe: RecipeSummary; ope
   );
 }
 
+/** What she has just deleted, with the way back. */
+function Gone({ tasks }: { tasks: TaskItem[] }) {
+  const { act } = useData();
+  const [back, setBack] = useState<string[]>([]);
+  return (
+    <ul className="plain">
+      {tasks.map((task) => (
+        <li key={task.id}>
+          <span>{back.includes(task.id) ? task.title : <s>{task.title}</s>}</span>
+          {back.includes(task.id) ? (
+            <span className="plain__side">recuperada</span>
+          ) : (
+            <button type="button" className="chip" onClick={() => void act({ action: 'restore', id: task.id }).then((ok) => ok && setBack((ids) => [...ids, task.id]))}>
+              Recuperar
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const SKY = { sol: Sun, nubes: CloudSun, lluvia: CloudRain, tormenta: CloudLightning, nieve: Snowflake, niebla: CloudFog } as const;
 
 export default function CardView({ card }: { card: Card }) {
@@ -202,8 +225,8 @@ export default function CardView({ card }: { card: Card }) {
     case 'tasks':
       return (
         <section className="card" data-did={card.action} aria-label={card.title}>
-          <h3 className="card__title">{DID[card.action] ? `${DID[card.action]}${card.title ? `: ${card.title.toLowerCase()}` : ''}` : card.title}</h3>
-          <TaskSheet tasks={card.items} />
+          <h3 className="card__title">{[DID[card.action], card.title].filter(Boolean).join(' ')}</h3>
+          {card.action === 'deleted' ? <Gone tasks={card.items} /> : <TaskSheet tasks={card.items} />}
           {card.action === 'found' && (
             <a className="card__more" href={RECORDATORIOS_APP} target="_blank" rel="noreferrer">
               Ver todo en Recordatorios

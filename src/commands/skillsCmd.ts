@@ -17,6 +17,7 @@ import {
   getCatalogItem,
   compareCatalogItems,
   checkCatalogHealth,
+  searchCatalog,
 } from "../core/catalog.js";
 import { runProjectOperationSync } from "../core/operations.js";
 
@@ -219,7 +220,7 @@ export function registerSkillsCommands(program: Command) {
     )
     .option(
       "--category <category>",
-      "Filter: design, quality, copy, seo, motion, components, verify, deploy, workflow, docs, data",
+      "Filter: design, quality, copy, seo, motion, components, verify, deploy, workflow, docs, data, robotics, security, productivity",
     )
     .option(
       "--kind <kind>",
@@ -266,6 +267,36 @@ export function registerSkillsCommands(program: Command) {
           `${item.id.padEnd(22)} ${item.category.padEnd(11)} ${item.kind.padEnd(10)} ${item.status.padEnd(12)} ${item.summary}`,
         );
       }
+    });
+
+  skills
+    .command("search <words...>")
+    .description(
+      "Find catalog skills and tools by what you want to do, with license and install command",
+    )
+    .action((words: string[]) => {
+      const query = words.join(" ");
+      const items = searchCatalog(query).slice(0, 8);
+      if (isJsonMode()) {
+        printJsonAndExit("skills:search", {
+          query,
+          count: items.length,
+          items,
+        });
+        return;
+      }
+      if (items.length === 0) {
+        logger.warn(
+          "Nothing matches. Try other words or: helen skills catalog",
+        );
+        return;
+      }
+      for (const item of items) {
+        const caution = item.status === "caution" ? ", caution" : "";
+        console.log(`${item.id} [${item.license}${caution}] ${item.summary}`);
+        for (const command of item.install) console.log(`    ${command}`);
+      }
+      console.log("\nDetails and notes: helen skills external <id>");
     });
 
   skills

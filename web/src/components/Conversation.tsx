@@ -109,7 +109,7 @@ const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand']);
 
 export default function Conversation({ onAway }: { onAway(away: boolean): void }) {
   const { session, state } = useData();
-  const { live, ask, problem, phase, hearing, send } = useTalk();
+  const { live, ask, problem, phase, hearing, open, send } = useTalk();
   const now = useNow();
   const scroller = useRef<HTMLDivElement>(null);
   const present = useRef<HTMLElement>(null);
@@ -118,7 +118,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
   const lastAt = turns.at(-1)?.at;
   const talking = live !== null || (lastAt !== undefined && now.getTime() - Date.parse(lastAt) < FRESH_MS);
   const greeting = useMemo(() => (state && !talking ? greet(state, session?.name ?? '', now) : null), [state, talking, session?.name, now]);
-  const listening = phase === 'listening';
+  const listening = phase === 'listening' && !open;
   const past = useMemo(() => exchanges(turns), [turns]);
   const current: Exchange | undefined = live ? { id: 'live', at: '', channel: 'web', ...live } : talking ? past.at(-1) : undefined;
   const history = current && !live ? past.slice(0, -1) : past;
@@ -186,6 +186,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
                 )}
               </div>
             )}
+            {open && !live && phase !== 'thinking' && <p className="empty">Te oigo. Puedes cortarla cuando quieras.</p>}
             {phase === 'idle' && !live && !ask && !problem && state && (
               <div className="chips chips--scroll" role="group" aria-label="Ideas">
                 {suggestions(state, now).map((text) => (

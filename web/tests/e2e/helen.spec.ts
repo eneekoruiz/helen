@@ -76,6 +76,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/chat') {
       server.asked.push(body);
       const events = server.answers.shift() ?? [];
+      server.state.ask = events.flatMap((event) => (event.type === 'ask' ? [event.ask] : []))[0];
       for (const event of events) if (event.type === 'done') server.state.turns.push({ id: `u${server.asked.length}`, at: event.turn.at, channel: 'web', role: 'user', text: String(body.text ?? '') }, event.turn);
       return route.fulfill({ contentType: 'text/event-stream', body: events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('') });
     }

@@ -10,10 +10,10 @@ import { nextRun } from '../src/server/settings.ts';
 import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { NOW, token, World } from './fakes.ts';
 
-async function open(now = NOW): Promise<Context> {
+async function open(now = NOW, said = ''): Promise<Context> {
   const store = new RemoteStore(token());
   await store.load();
-  return createContext(store, { now, timeZone: 'Europe/Madrid' });
+  return createContext(store, { now, said, timeZone: 'Europe/Madrid' });
 }
 /** One tool, as the model calls it. */
 async function run(name: string, args: object = {}, ctx?: Context): Promise<any> {
@@ -183,7 +183,7 @@ test('temporizador and rutinas', async () => {
   assert.equal((await run('rutinas', { hacer: 'apagar', nombre: 'cierre del día' })).queda.encendida, false);
   assert.match((await run('rutinas', { hacer: 'borrar', nombre: 'cierre del día' })).error, /viene de serie/);
   await run('rutinas', { hacer: 'borrar', nombre: 'dime la semana' });
-  assert.equal((await run('rutinas', { hacer: 'ver' })).rutinas.length, 4);
+  assert.equal((await run('rutinas', { hacer: 'ver' })).rutinas.length, 5);
 });
 
 test('when a routine is due', () => {
@@ -217,7 +217,8 @@ test('his agents: how they are, and work for them only with his yes', async () =
 
   const asked = await run('encargar_ia', { encargo: 'Arregla los tests', proyecto: 'gestor de notas' });
   assert.equal(asked.ask.question, '¿Le encargo esto a Claude en gestor-notas?');
-  assert.match(asked.ask.detail, /«Arregla los tests». Empieza ya; le queda un 19 % de cuota\./);
+  assert.equal(asked.ask.detail, '«Arregla los tests». Empieza cuando vuelva la cuota. Elijo Claude: ninguno llega al 20 % de cuota libre; vuelve hoy a las 17:00.');
+  assert.match((await run('encargar_ia', { encargo: 'Arregla los tests', agente: 'claude' })).ask.detail, /Empieza ya. Le queda un 19 % de cuota\.$/, 'if he says who, it is him');
   assert.equal(world.doc('pc').jobs.length, 0, 'nothing is sent before his yes');
   assert.match((await run('encargar_ia_ok', asked.ask.run.args)).error, /No existe la herramienta/, 'the model cannot say yes for him');
 
@@ -244,12 +245,22 @@ test('letting her act alone on his repositories takes a yes of its own', async (
   assert.deepEqual(world.doc('settings').policy, { maintenance: 'antigravity', reserve: 20, repos: 'solo' });
 });
 
+test('the live voice gets every tool, because it cannot ask for them later', async () => {
+  void new World();
+  const store = new RemoteStore(token());
+  await store.load();
+  const names = (live: boolean) => toolDeclarations(createContext(store, { now: NOW, live, said: 'hola' })).map(({ name }) => name);
+  const extra = ['gastos', 'vigilar_web', 'plan_estudio', 'el_tiempo', 'cumpleanos', 'cuando_pase', 'al_llegar'];
+  assert.deepEqual(extra.filter((name) => names(true).includes(name)), extra);
+  assert.deepEqual(extra.filter((name) => names(false).includes(name)), []);
+});
+
 test('what the model reads every time stays small', async () => {
   const world = new World();
   computer(world);
   world.list('limpieza', 'Limpieza');
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
-  const tools = JSON.stringify(toolDeclarations(await open()));
+  const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
   assert.ok(tools.length < 14_000, `tools: ${tools.length} characters`);
   assert.ok(rules('web').length < 5_500, `rules: ${rules('web').length}`);
   assert.ok(situation(await open()).length < 600);

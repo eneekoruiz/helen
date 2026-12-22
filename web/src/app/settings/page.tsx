@@ -65,7 +65,7 @@ const spanishVoices = () =>
         .join('\n')
     : '';
 
-function VoiceSettings() {
+function VoiceSettings({ live }: { live: boolean }) {
   const { voice, setVoice } = useTalk();
   const names = useSyncExternalStore(voicesChanged, spanishVoices, () => '').split('\n').filter(Boolean);
   const [rate, setRate] = useState(voice.rate);
@@ -85,9 +85,18 @@ function VoiceSettings() {
         Que hable en voz alta
         <input type="checkbox" role="switch" checked={voice.on} onChange={(event) => setVoice({ on: event.target.checked })} />
       </label>
+      {live && (
+        <label className="switch">
+          <span className="auto__name">
+            Conversación natural
+            <small>Voz de Gemini en directo: contesta al momento y puedes cortarla. Tiene un tope de minutos al día.</small>
+          </span>
+          <input type="checkbox" role="switch" checked={voice.natural} onChange={(event) => setVoice({ natural: event.target.checked })} />
+        </label>
+      )}
       {names.length > 0 && (
         <label className="field">
-          Voz
+          Voz del dispositivo
           <select value={voice.name ?? ''} onChange={(event) => setVoice({ name: event.target.value || null })}>
             <option value="">La mejor de este dispositivo</option>
             {names.map((name) => (
@@ -227,9 +236,19 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
             En Vercel, añade <Var>GOOGLE_CLIENT_ID</Var> y <Var>GOOGLE_CLIENT_SECRET</Var>.
           </p>
         ) : (
-          <a className="button" href="/api/google/connect">
-            {features.google === 'connected' ? 'Volver a conectar' : 'Conectar Google'}
-          </a>
+          <>
+            <p>{features.google === 'connected' ? 'Lee tu correo y tu calendario cuando se lo pides, y envía los correos que tú apruebas.' : 'Para mirar tu calendario, contarte el correo que importa y enviar los que tú apruebes.'}</p>
+            <div className="chips">
+              <a className="button" href="/api/google/connect">
+                {features.google === 'connected' ? 'Volver a conectar' : 'Conectar Google'}
+              </a>
+              {features.google === 'connected' && (
+                <button type="button" className="button button--danger" onClick={() => void api('/api/google', undefined, 'DELETE').then(() => window.location.reload(), () => toast.error('No se ha podido desconectar.'))}>
+                  Desconectar
+                </button>
+              )}
+            </div>
+          </>
         )}
       </Connection>
       <Connection name="Llamadas de teléfono" on={features.calls}>
@@ -276,7 +295,7 @@ export default function SettingsPage() {
   return (
     <div className="page">
       <h1>Ajustes</h1>
-      <VoiceSettings />
+      <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
       {state && state.devices.length > 0 && (
         <section>
