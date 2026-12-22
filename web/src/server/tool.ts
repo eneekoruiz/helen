@@ -144,6 +144,8 @@ export type DocName =
   | 'watches'
   | 'expenses'
   | 'places'
+  | 'intents'
+  | 'study'
   | 'settings';
 
 export interface Docs {

@@ -214,6 +214,8 @@ export interface Contact {
   phone?: string;
   whatsapp?: boolean;
   email?: string;
+  /** "MM-DD", or "YYYY-MM-DD" when the year is known. */
+  birthday?: string;
   notes?: string;
 }
 

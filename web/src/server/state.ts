@@ -2,8 +2,9 @@
 import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { alive, view } from './chat.ts';
-import { NO_CHAT, NO_CONTACTS, NO_MEALS, NO_WATCHES } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS, NO_MEALS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
@@ -59,7 +60,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
-    watches: docs.read('watches', NO_WATCHES).watches,
+    watches: publicWatches(docs),
     devices,
     automations,
     timers,

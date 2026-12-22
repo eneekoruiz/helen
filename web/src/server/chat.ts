@@ -4,9 +4,10 @@ import { createContext, type Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending } from './docs.ts';
 import { env } from './env.ts';
+import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, generate, transcribe, type Answer, type Content, type Part } from './gemini.ts';
-import { ApiError } from './http.ts';
+import { ApiError, toApiError } from './http.ts';
 import { rules, situation } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
 import { dayOf, MINUTE, sayWhen } from './time.ts';
@@ -63,7 +64,16 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   if (request.confirm && !answered) yield* say(reply, 'Eso ya no estaba pendiente. Si lo sigues queriendo, pídemelo otra vez.');
   else if (answered && !answered.ok) yield* say(reply, 'Vale, lo dejo.');
   else if (answered) yield* approved(answered.pending, reply, ctx, signal);
-  else yield* think({ said, files: request.files, doc, reply, ctx, signal });
+  else {
+    const his = channel === 'cron' ? '' : said;
+    const arrived = await arrivedAt(his, ctx);
+    if (arrived) yield* say(reply, arrived);
+    else {
+      const due = await intentsFor(his, ctx);
+      if (due.length) yield* say(reply, `Antes de que se me pase, me pediste que te recordara esto: ${due.join('; ').replace(/[.\s]+$/, '')}.`);
+      yield* think({ said, files: request.files, doc, reply, ctx, signal });
+    }
+  }
 
   // What needs his yes always ends in its question, with the details when he cannot see them.
   const { asked } = reply;
@@ -128,6 +138,8 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
   let corrected = false;
   /** She did something a moment ago: "ya te lo he apuntado" may be about that. */
   const recent = doc.turns.slice(-6).some((turn) => turn.cards?.length);
+  /** A reminder that came up with this: he cannot lose it because the model fails. */
+  const reminded = reply.text;
 
   try {
     for (let step = 0; step < MAX_STEPS; step += 1) {
@@ -174,7 +186,7 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
           continue;
         }
         if (claims) yield* say(reply, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
-        if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && !reply.text && step < 2) {
+        if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && reply.text === reminded && step < 2) {
           contents.pop();
           continue;
         }
@@ -195,14 +207,15 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
       }
       contents.push({ role: 'user', parts: results });
       // The question is already written: no need to pay for the model to say it again.
-      if (reply.asked && answer.calls.length === 1 && !confirmed && !reply.text) break;
+      if (reply.asked && answer.calls.length === 1 && !confirmed && reply.text === reminded) break;
     }
   } catch (error) {
+    if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) return yield* say(reply, toApiError(error).message);
     // Words failed after doing things: he has to know what was done.
     if (!(signal?.aborted || (error instanceof ApiError && (reply.cards.length || confirmed || reply.asked)))) throw error;
   }
   if (signal?.aborted) return;
-  if (!reply.text && !reply.asked) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
+  if (reply.text === reminded && !reply.asked) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
 }
 
 const failed = ({ result }: ToolOutcome): boolean => Boolean(result && typeof result === 'object' && 'error' in result);

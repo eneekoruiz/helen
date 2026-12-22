@@ -5,6 +5,7 @@ import { createContext, type Context } from './context.ts';
 import { canonical } from './crypto.ts';
 import { AGENTS, chooseDevice, share } from './devices.ts';
 import { NO_CHAT, NO_PC, type PcDoc, type StoredJob } from './docs.ts';
+import { intentNumbers, noticeIntents } from './extras/index.ts';
 import { handleErrandReply, handleErrandResult, watchedNumbers } from './gestiones/index.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
@@ -69,6 +70,7 @@ export async function receive({ results = [], messages = [], ...report }: PcRepo
   let unsure: StoredJob[] = [];
   let late: StoredJob[] = [];
   let finished: AgentTask[] = [];
+  let over: Array<Pick<AgentTask, 'agent' | 'project' | 'goal'>> = [];
   let send: StoredJob[] = [];
 
   await ctx.docs.update('pc', NO_PC, (doc) => {
@@ -89,6 +91,10 @@ export async function receive({ results = [], messages = [], ...report }: PcRepo
     finished = (report.tasks ?? []).filter((task) => asked.has(task.id) && (FINAL.has(task.status) || task.status === 'blocked'));
     for (const task of finished) if (FINAL.has(task.status)) asked.delete(task.id);
 
+    // What has ended since the last report, whoever asked for it: he may be waiting for that.
+    const ended = <T extends { id: string }>(now: T[] = [], then: T[] = [], over: (item: T) => boolean) => now.filter((item) => over(item) && then.some((old) => old.id === item.id && !over(old)));
+    over = [...ended(report.tasks, before?.report.tasks, ({ status }) => FINAL.has(status)), ...ended(report.sessions, before?.report.sessions, ({ state }) => state !== 'working')];
+
     const devices: PcDoc['devices'] = { ...doc.devices, [id]: { ...before, report, at } };
     // Seen through the same eyes as the screens, with this report already in.
     const states = ctx.pc.state({ ...doc, devices });
@@ -105,8 +111,12 @@ export async function receive({ results = [], messages = [], ...report }: PcRepo
   const cut = unsure.filter((job) => job.kind === 'whatsapp' || job.kind === 'browse');
   await handleErrandResult([...errands, ...cut.map((job) => ({ job: job.id, ok: false, message: 'El ordenador se apagó a medias y no sé si llegó a hacerlo.' }))], ctx);
   await handleErrandReply(messages, ctx);
+  for (const { from, text } of messages) await noticeIntents({ type: 'message', from, text }, ctx);
+  for (const { agent, project, goal } of over) await noticeIntents({ type: 'agent_done', agent: AGENTS[agent], project, goal }, ctx);
   await tell(ctx, { closed, unsure, late, finished });
-  return { ok: true, jobs: send.slice(0, 50).map(bare), next: pace(ctx), watch: watchedNumbers(ctx).slice(0, 50), peers: peers(ctx, id) };
+  // One odd number and the computer would refuse the whole answer.
+  const watch = [...new Set([...watchedNumbers(ctx), ...intentNumbers(ctx)])].filter((number) => /^\+\d{6,15}$/.test(number)).slice(0, 50);
+  return { ok: true, jobs: send.slice(0, 50).map(bare), next: pace(ctx), watch, peers: peers(ctx, id) };
 }
 
 const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell: _5, ...job }: StoredJob): PcJob => job as PcJob;

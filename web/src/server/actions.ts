@@ -3,8 +3,9 @@ import { z } from 'zod';
 import type { ActionRequest, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { NO_CHAT, NO_CONTACTS, NO_WATCHES } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { sendDraft } from './google/send.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
@@ -49,7 +50,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('saveContact'),
-    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500) }),
+    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500), birthday: z.string().regex(/^(?:\d{4}-)?\d{2}-\d{2}$/).optional() }),
   }),
   z.object({
     action: z.literal('send'),
@@ -96,7 +97,7 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'cancelErrand':
       return void (await cancelErrand(ctx, request.id));
     case 'unwatch':
-      return void (await docs.update('watches', NO_WATCHES, (doc) => ({ watches: doc.watches.filter((watch) => watch.id !== request.id) })));
+      return removeWatch(docs, request.id);
     case 'setDevice':
       return pc.set(request.id, { ...(request.name ? { name: request.name } : {}), ...(request.always === undefined ? {} : { always: request.always }) });
     case 'forgetDevice':
@@ -118,7 +119,9 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'saveContact': {
       const contact = Object.fromEntries(Object.entries(request.contact).filter(([, value]) => value !== '')) as typeof request.contact;
       return void (await docs.update('contacts', NO_CONTACTS, ({ contacts }) => {
-        const saved = { ...contact, id: contact.id ?? newId() };
+        // The form does not know about birthdays: saving it must not lose one.
+        const { birthday } = contacts.find((item) => item.id === contact.id) ?? {};
+        const saved = { ...(birthday ? { birthday } : {}), ...contact, id: contact.id ?? newId() };
         if (!contact.id && contacts.length >= 200) throw new ToolError('Ya hay 200 contactos.');
         return { contacts: contacts.some((item) => item.id === saved.id) ? contacts.map((item) => (item.id === saved.id ? saved : item)) : [...contacts, saved] };
       }));
