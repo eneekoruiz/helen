@@ -90,14 +90,19 @@ async function main() {
     { default: pino },
     { askHelen },
     { helenHome, readConfig, writePrivate },
+    { adapterRunning, keepReply, pumpOutbox },
   ] = await Promise.all([
     import("@whiskeysockets/baileys"),
     import("qrcode"),
     import("pino"),
     import("../dist/assistant/cloudLink.js"),
     import("../dist/assistant/home.js"),
+    import("../dist/assistant/whatsappOut.js"),
   ]);
   const home = helenHome();
+  const pairOnly = process.argv.includes("--pair-only");
+  // Two adapters on one session would break it, and could send twice.
+  if (adapterRunning(home)) throw new Error("Already running");
   if (!readConfig(home).privacy.showSensitiveOn.includes("whatsapp"))
     throw new Error(
       "Enable the private WhatsApp channel locally before connecting",
@@ -110,6 +115,19 @@ async function main() {
     throw new Error("Unsafe credential directory");
   fs.mkdirSync(authDir, { recursive: true, mode: 0o700 });
   const makeWASocket = makeWASocketPkg.default || makeWASocketPkg;
+  let online = false;
+  let pumping = false;
+  const writeStatus = () =>
+    writePrivate(
+      path.join(home, "whatsapp-status.json"),
+      JSON.stringify({
+        status: online ? "SOCKET_CONNECTED" : "DISCONNECTED",
+        delivery: "not-verified",
+        pid: process.pid,
+        seen: new Date().toISOString(),
+      }),
+    );
+  let heartbeat, outboxTimer;
   let retries = 0,
     stopped = false,
     socket,
@@ -119,13 +137,16 @@ async function main() {
     stopped = true;
     clearTimeout(retryTimer);
     clearTimeout(pairingTimer);
+    clearInterval(heartbeat);
+    clearInterval(outboxTimer);
     socket?.end(new Error("Stopped locally"));
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
   async function start() {
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
-    if (!state.creds.registered && !allowPairing)
+    // A QR pairing leaves `registered` false; the linked identity is what says it is paired.
+    if (!state.creds.registered && !state.creds.me && !allowPairing)
       throw new Error("Initial pairing is not enabled");
     let timer;
     const metadata = await Promise.race([
@@ -211,27 +232,23 @@ async function main() {
             return;
           }
           retries = 0;
-          writePrivate(
-            path.join(home, "whatsapp-status.json"),
-            JSON.stringify({
-              status: "SOCKET_CONNECTED",
-              delivery: "not-verified",
-              connectedAt: new Date().toISOString(),
-            }),
-          );
+          online = true;
+          writeStatus();
+          if (pairOnly) {
+            // Leave a moment for the keys to be saved before closing.
+            console.log("Emparejado.");
+            setTimeout(() => {
+              stop();
+              setTimeout(() => process.exit(0), 1000);
+            }, 8000);
+          }
           console.log(
             "Owner socket connected; remote delivery is not independently verified.",
           );
         } else if (connection === "close") {
           clearTimeout(pairingTimer);
-          writePrivate(
-            path.join(home, "whatsapp-status.json"),
-            JSON.stringify({
-              status: "DISCONNECTED",
-              delivery: "not-verified",
-              updatedAt: new Date().toISOString(),
-            }),
-          );
+          online = false;
+          writeStatus();
           if (
             stopped ||
             lastDisconnect?.error?.output?.statusCode ===
@@ -266,6 +283,39 @@ async function main() {
         log: (message) => console.log(message),
       }),
     );
+    // Replies of the numbers with an errand open; nothing else is read or kept.
+    socket.ev.on("messages.upsert", ({ messages, type }) => {
+      if (type !== "notify" || pairOnly) return;
+      for (const msg of messages ?? [])
+        try {
+          keepReply(home, msg);
+        } catch {
+          console.error("Could not keep a watched reply.");
+        }
+    });
+  }
+  if (!pairOnly) {
+    writeStatus();
+    heartbeat = setInterval(writeStatus, 30000);
+    outboxTimer = setInterval(async () => {
+      if (!online || pumping) return;
+      pumping = true;
+      try {
+        await pumpOutbox(home, {
+          resolve: async (phone) => {
+            const [found] = await socket.onWhatsApp(phone.slice(1));
+            return found?.exists ? found.jid : undefined;
+          },
+          send: async (jid, text, messageId) => {
+            await socket.sendMessage(jid, { text }, { messageId });
+          },
+        });
+      } catch {
+        console.error("Outbox pass failed; nothing is retried blindly.");
+      } finally {
+        pumping = false;
+      }
+    }, 3000);
   }
   await start();
 }
