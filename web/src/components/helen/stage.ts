@@ -1,5 +1,5 @@
 /** Raw WebGL2 stage for Helen: decodes the sculpted mesh and draws one frame from a pose. */
-import { fragment, SHADOW_FRAGMENT, VERTEX, type Material } from './shaders';
+import { fragment, LAMP, SHADOW_FRAGMENT, VERTEX, type Material } from './shaders';
 import { lightsAt } from './light';
 import type { Pose } from './performer';
 
@@ -28,7 +28,7 @@ interface Part extends PartInfo {
 
 const MAGIC = 0x314e4c48; // "HLN1"
 const STRIDE = 12;
-const SHADOW_SIZE = 1024;
+const SHADOW_SIZE = 320;
 const EYE: Vec3 = [0, 0.02, 9.6];
 /** World units that must always fit: height in wide boxes, width in tall ones. The top never moves. */
 export const FRAME = { height: 3.86, width: 2.72, top: 2.02 } as const;
@@ -224,7 +224,7 @@ export class Stage {
 
     // Orthographic camera on the key light, tight around the bust.
     const kz = normal(light.keyDir), kx = normal(cross([0, 1, 0], kz)), ky = cross(kz, kx);
-    const c: Vec3 = [0, -0.35, 0], span = 2.35, deep = 4;
+    const c: Vec3 = [0, -0.35, 0], { span, deep } = LAMP;
     const dot = (a: Vec3) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
     const sun = new Float32Array([kx[0] / span, ky[0] / span, -kz[0] / deep, 0, kx[1] / span, ky[1] / span, -kz[1] / deep, 0, kx[2] / span, ky[2] / span, -kz[2] / deep, 0, -dot(kx) / span, -dot(ky) / span, dot(kz) / deep, 1]);
 
@@ -235,13 +235,10 @@ export class Stage {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowTarget);
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1.5, 2);
     gl.disable(gl.CULL_FACE); // the sides nobody sees are not in the mesh, so both faces have to stop the light
     gl.useProgram(this.shadowProgram.handle);
     gl.uniformMatrix4fv(this.shadowProgram.at('uProj'), false, sun);
     for (const part of this.parts) this.drawPart(this.shadowProgram, part, groups, pose);
-    gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.enable(gl.CULL_FACE);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

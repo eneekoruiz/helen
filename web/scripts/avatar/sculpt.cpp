@@ -100,8 +100,8 @@ static float lockD(const Lock& l, V p, V* dir = nullptr) {
   int i = std::min((int)at, Lock::N - 1); float f = at - i, t = at / Lock::N;
   V c = l.p[i] + (l.p[i + 1] - l.p[i]) * f, tan = norm(l.t[i] + (l.t[i + 1] - l.t[i]) * f), n = norm(l.n[i] + (l.n[i + 1] - l.n[i]) * f), side = cross(tan, n), q = p - c;
   if (dir) *dir = tan * -1.f;
-  float swell = t < l.peak ? mixf(l.start, 1, smooth(0, l.peak, t)) : std::pow(std::max(0.f, 1 - std::pow((t - l.peak) / (1 - l.peak), 2.1f)), .85f);
-  float w = std::max(l.w * swell, .013f), h = std::max(l.h * (t < l.peak ? mixf(.8f, 1, smooth(0, l.peak, t)) : mixf(.22f, 1, std::pow(swell, .7f))), .012f), r = std::min(w, h);
+  float swell = t < l.peak ? mixf(l.start, 1, smooth(0, l.peak, t)) : std::pow(std::max(0.f, 1 - std::pow((t - l.peak) / (1 - l.peak), 1.8f)), .95f);
+  float w = std::max(l.w * swell, .015f), h = std::max(l.h * (t < l.peak ? mixf(.8f, 1, smooth(0, l.peak, t)) : mixf(.30f, 1, std::pow(swell, .7f))), .015f), r = std::min(w, h);
   float s = dot(q, side), u = dot(q, n), e = dot(q, tan);
   V k = {s / w, u / h, e / r}; float A = len(k), B = len(V{s / (w * w), u / (h * h), e / (r * r)});
   float d = B < 1e-5f ? -r : A * (A - 1) / B;
@@ -191,7 +191,7 @@ static float collarD(V p) {
   float r = std::sqrt(q.x * q.x + q.z * q.z * 1.02f), a = std::atan2(q.x, q.z);
   float y = p.y - .016f * std::cos(a * 2 + .4f) + .045f * std::cos(a);
   auto wall = [&](float r0, float y0, float r1, float y1, float t0, float t1) { V k = {r - r0, y - y0, 0}, e = {r1 - r0, y1 - y0, 0}; float h = clampf(dot(k, e) / dot(e, e), 0, 1); return len(k - e * h) - mixf(t0, t1, h); };
-  float d = smin(wall(.455f, -1.40f, .440f, -.985f, .060f, .070f), wall(.455f, -.975f, .560f, -1.235f, .078f, .092f), .05f);
+  float d = smin(wall(.47f, -1.42f, .450f, -.915f, .060f, .070f), wall(.465f, -.900f, .545f, -1.235f, .080f, .094f), .05f);
   float rib = std::pow(.5f + .5f * std::cos(a * 34), .8f);
   return d + .020f * (1 - rib) * smooth(.40f, .50f, r);
 }
@@ -243,6 +243,25 @@ static Mesh surfaceNets(const Field& f, V lo, V hi, float cell) {
   }
   return m;
 }
+/** The pencil is turned on a lathe: exact edges for a tenth of the triangles. */
+static Mesh turnPencil() {
+  const float T = PENCIL_HALF, R = PENCIL_R, C = .23f; const int S = 36;
+  // along the pencil, radius, and how hexagonal it is there
+  const float ring[][3] = {{-T - .012f, 0, 0}, {-T - .010f, R * .55f, 0}, {-T + .004f, R * .90f, 0}, {-T + .026f, R * 1.02f, 0}, {-T + .078f, R * 1.02f, 0}, {-T + .080f, R * 1.07f, 0}, {-T + .092f, R * 1.09f, 0}, {-T + .104f, R * 1.04f, 0}, {-T + .116f, R * 1.09f, 0}, {-T + .140f, R * 1.09f, 0}, {-T + .152f, R * 1.04f, 0}, {-T + .164f, R * 1.09f, 0}, {-T + .178f, R * 1.07f, 0}, {-T + .180f, R, 1}, {-T + .5f, R, 1}, {0, R, 1}, {T - .5f, R, 1}, {T - C - .012f, R, 1}, {T - C + .015f, R * .93f, .25f}, {T - C + .035f, R * .85f, 0}, {T - .062f, R * .285f, 0}, {T - .012f, R * .085f, 0}, {T, 0, 0}};
+  const int N = sizeof ring / sizeof *ring; Mesh m;
+  for (int i = 0; i < N; i++) for (int j = 0; j < S; j++) {
+    float a = 2 * PI * j / S, sector = PI / 3, k = a - sector * std::floor(a / sector + .5f), hex = .93f / std::cos(k), round = std::min(hex, 1.035f);
+    float r = ring[i][1] * mixf(1, round, ring[i][2]); m.v.push_back(PENCIL_C + PENCIL_DIR * ring[i][0] + PU * (r * std::cos(a)) + PW * (r * std::sin(a)));
+  }
+  for (int i = 0; i + 1 < N; i++) for (int j = 0; j < S; j++) { uint32_t a = i * S + j, b = i * S + (j + 1) % S, c = a + S, d = b + S; if (i) { uint32_t t[3] = {a, b, c}; m.f.insert(m.f.end(), t, t + 3); } if (i + 2 < N) { uint32_t t[3] = {b, d, c}; m.f.insert(m.f.end(), t, t + 3); } }
+  // face normals gathered per vertex; hard edges come from the close rings
+  m.n.assign(m.v.size(), V{0, 0, 0}); for (size_t i = 0; i < m.f.size(); i += 3) { V n = cross(m.v[m.f[i + 1]] - m.v[m.f[i]], m.v[m.f[i + 2]] - m.v[m.f[i]]); for (int k = 0; k < 3; k++) m.n[m.f[i + k]] = m.n[m.f[i + k]] + n; }
+  float turn = 0; for (size_t i = 0; i < m.v.size(); i++) turn += dot(m.n[i], m.v[i] - PENCIL_C - PENCIL_DIR * dot(m.v[i] - PENCIL_C, PENCIL_DIR));
+  if (turn < 0) { for (size_t i = 0; i < m.f.size(); i += 3) std::swap(m.f[i + 1], m.f[i + 2]); for (V& n : m.n) n = n * -1.f; }
+  for (int i = 0; i < N; i += N - 1) for (int j = 0; j < S; j++) m.n[i * S + j] = PENCIL_DIR * (i ? 1.f : -1.f);
+  for (V& n : m.n) n = norm(n);
+  return m;
+}
 static V gradient(const Field& f, V p, float e) {
   // tetrahedron differences
   V k[4] = {{1, -1, -1}, {-1, -1, 1}, {-1, 1, -1}, {1, 1, 1}}, g = {0, 0, 0};
@@ -261,11 +280,11 @@ static void normals(Mesh& m, const Field& f, float e) {
 
 // Quadric edge collapse with a priority queue.
 struct Q { double a[10] = {0}; void add(V n, double d, double w) { double x = n.x, y = n.y, z = n.z; a[0] += w * x * x; a[1] += w * x * y; a[2] += w * x * z; a[3] += w * x * d; a[4] += w * y * y; a[5] += w * y * z; a[6] += w * y * d; a[7] += w * z * z; a[8] += w * z * d; a[9] += w * d * d; } void add(const Q& o) { for (int i = 0; i < 10; i++) a[i] += o.a[i]; } double err(V p) const { double x = p.x, y = p.y, z = p.z; return a[0] * x * x + 2 * a[1] * x * y + 2 * a[2] * x * z + 2 * a[3] * x + a[4] * y * y + 2 * a[5] * y * z + 2 * a[6] * y + a[7] * z * z + 2 * a[8] * z + a[9]; } bool best(V& p) const { double A = a[0], B = a[1], C = a[2], D = a[4], E = a[5], F = a[7]; double det = A * (D * F - E * E) - B * (B * F - E * C) + C * (B * E - D * C); if (std::fabs(det) < 1e-10) return false; double x = -a[3], y = -a[6], z = -a[8]; p.x = (float)((x * (D * F - E * E) - B * (y * F - E * z) + C * (y * E - D * z)) / det); p.y = (float)((A * (y * F - E * z) - x * (B * F - E * C) + C * (B * z - y * C)) / det); p.z = (float)((A * (D * z - y * E) - B * (B * z - y * C) + x * (B * E - D * C)) / det); return true; } };
-static void simplify(Mesh& m, size_t target) {
+static void simplify(Mesh& m, size_t target, const Field& weight) {
   size_t nv = m.v.size(), nf = m.f.size() / 3;
   vector<Q> q(nv); vector<vector<uint32_t>> vf(nv); vector<char> dead(nf, 0), gone(nv, 0); vector<uint32_t> stamp(nv, 0);
   for (size_t i = 0; i < nf; i++) {
-    V a = m.v[m.f[i * 3]], b = m.v[m.f[i * 3 + 1]], c = m.v[m.f[i * 3 + 2]]; V n = cross(b - a, c - a); double w = len(n); if (w < 1e-14) w = 1e-14; n = n * (float)(1 / w); double d = -dot(n, a);
+    V a = m.v[m.f[i * 3]], b = m.v[m.f[i * 3 + 1]], c = m.v[m.f[i * 3 + 2]]; V n = cross(b - a, c - a); double w = len(n); if (w < 1e-14) w = 1e-14; n = n * (float)(1 / w); double d = -dot(n, a); w *= weight((a + b + c) * (1.f / 3));
     for (int k = 0; k < 3; k++) { q[m.f[i * 3 + k]].add(n, d, w); vf[m.f[i * 3 + k]].push_back((uint32_t)i); }
   }
   // the rim of a cut stays where it is: a stiff plane across every open edge
@@ -331,7 +350,7 @@ static void reorder(Mesh& m) {
     uint32_t t = front.front(); front.pop(); for (int k = 0; k < 3; k++) out.push_back(m.f[t * 3 + k]);
     for (int k = 0; k < 3; k++) for (uint32_t o : vf[m.f[t * 3 + k]]) if (!done[o]) { int shared = 0; for (int a = 0; a < 3; a++) for (int b = 0; b < 3; b++) shared += m.f[t * 3 + a] == m.f[o * 3 + b]; if (shared >= 2) { done[o] = 1; front.push(o); } }
   }
-  vector<int> map(m.v.size(), -1); Mesh r; for (uint32_t& i : out) { if (map[i] < 0) { map[i] = (int)r.v.size(); r.v.push_back(m.v[i]); } i = map[i]; }
+  vector<int> map(m.v.size(), -1); Mesh r; for (uint32_t& i : out) { if (map[i] < 0) { map[i] = (int)r.v.size(); r.v.push_back(m.v[i]); if (!m.n.empty()) r.n.push_back(m.n[i]); } i = map[i]; }
   r.f = out; m = r;
 }
 
@@ -360,9 +379,10 @@ static void bakeThin(Mesh& m, const Field& f) {
 static void bakeStrands(Mesh& m) {
   m.extra.resize(m.v.size()); m.t.resize(m.v.size());
   for (size_t i = 0; i < m.v.size(); i++) {
-    V p = m.v[i], dir = BUN_C - p; float best = capD(p), tone = .5f;
-    for (const Lock& l : LOCKS) { V t; float d = lockD(l, p, &t); if (d < best) { best = d; tone = l.tone; dir = t; } }
-    m.t[i] = norm(dir - m.n[i] * dot(dir, m.n[i])); m.extra[i] = (uint8_t)std::lround(tone * 255);
+    V p = m.v[i], cap = norm(BUN_C - p); vector<std::pair<float, std::pair<V, float>>> near = {{capD(p), {cap, .5f}}}; float best = near[0].first;
+    for (const Lock& l : LOCKS) { V t; float d = lockD(l, p, &t); if (d < .1f) near.push_back({d, {t, l.tone}}); best = std::min(best, d); }
+    V dir = {0, 0, 0}; float tone = 0, sum = 0; for (auto& k : near) { float w = std::exp(-(k.first - best) / .010f); dir = dir + k.second.first * (dot(k.second.first, cap) < 0 ? -w : w); tone += k.second.second * w; sum += w; }
+    m.t[i] = norm(dir - m.n[i] * dot(dir, m.n[i])); m.extra[i] = (uint8_t)std::lround(tone / sum * 255);
   }
 }
 
@@ -379,20 +399,22 @@ int main(int argc, char** argv) {
   combHair();
 
   typedef std::function<bool(V, V)> Hidden;
-  auto run = [&](const char* name, const Field& f, V lo, V hi, float cell, size_t tris, float e, const Hidden& hidden) {
+  auto run = [&](const char* name, const Field& f, V lo, V hi, float cell, size_t tris, float e, const Hidden& hidden, const Field& weight = [](V) { return 1.f; }) {
     Part p; p.name = name; p.m = surfaceNets(f, lo, hi, cell * q); biggestIslands(p.m, .02f); project(p.m, f, 2, cell * q);
     normals(p.m, f, e); size_t raw = p.m.f.size() / 3; cull(p.m, hidden); size_t seen = p.m.f.size() / 3;
-    simplify(p.m, std::min(seen, tris)); project(p.m, f, 2, cell * q * .5f); reorder(p.m); normals(p.m, f, e);
+    simplify(p.m, std::min(seen, tris), weight); project(p.m, f, 2, cell * q * .5f); reorder(p.m); normals(p.m, f, e);
     fprintf(stderr, "%-8s %7zu, %3zu%% seen -> %6zu tris, %6zu verts\n", name, raw, seen * 100 / raw, p.m.f.size() / 3, p.m.v.size()); return p;
   };
   // the head turns less than 45 degrees, the body hardly at all
   const float HEAD_BACK = -.76f, BODY_BACK = -.35f;
   vector<Part> parts;
   parts.push_back(run("head", headSkin, {-1.2f, -1.2f, -1.2f}, {1.2f, 1.2f, 1.2f}, .020f, 7000, .006f, [&](V p, V n) { return n.z < HEAD_BACK || hairD(p) < -.03f; }));
-  parts.push_back(run("hair", hairD, {-1.35f, -1.25f, -1.4f}, {1.35f, 1.55f, 1.35f}, .016f, 19000, .005f, [&](V p, V n) { return n.z < HEAD_BACK || headSkin(p) < -.02f || bunD(p) < -.05f; }));
+  // the tips are tiny, so without a push the simplifier would square them off
+  auto tips = [](V p) { float w = 1; for (const Lock& l : LOCKS) { V d = p - l.p[Lock::N]; w += 60 * std::exp(-dot(d, d) / .012f); } return w; };
+  parts.push_back(run("hair", hairD, {-1.35f, -1.25f, -1.4f}, {1.35f, 1.55f, 1.35f}, .014f, 19500, .005f, [&](V p, V n) { return n.z < HEAD_BACK || headSkin(p) < -.02f || bunD(p) < -.05f; }, tips));
   parts.push_back(run("bun", bunD, {-.65f, .85f, -.95f}, {.70f, 1.95f, .35f}, .013f, 7000, .006f, [&](V p, V n) { return n.z < HEAD_BACK || hairD(p) < -.05f; }));
-  parts.push_back(run("pencil", pencilD, {-1.10f, .70f, -.60f}, {1.15f, 1.90f, .05f}, .010f, 900, .003f, [&](V p, V n) { return n.z < HEAD_BACK || bunD(p) < -.05f; }));
-  parts.push_back(run("studs", earringD, {-1.1f, -.52f, -.1f}, {1.1f, -.33f, .12f}, .012f, 240, .004f, [&](V, V n) { return n.z < HEAD_BACK; }));
+  parts.push_back({"pencil", turnPencil()}); reorder(parts.back().m);
+  parts.push_back(run("studs", earringD, {-1.1f, -.52f, -.1f}, {1.1f, -.33f, .12f}, .010f, 420, .004f, [&](V, V n) { return n.z < HEAD_BACK; }));
   parts.push_back(run("neck", neckD, {-.6f, -1.5f, -.75f}, {.6f, -.10f, .45f}, .04f, 300, .01f, [&](V p, V n) { return n.z < BODY_BACK || headSkin(p) < -.08f; }));
   parts.push_back(run("collar", collarD, {-.85f, -1.62f, -1.0f}, {.85f, -.65f, .75f}, .013f, 8000, .006f, [&](V p, V n) { return n.z < BODY_BACK || p.z < -.42f; }));
   parts.push_back(run("body", bodyD, {-1.5f, -4.2f, -1.2f}, {1.5f, -1.05f, 1.1f}, .032f, 2800, .012f, [&](V p, V n) { return n.z < BODY_BACK || neckD(p) < .02f; }));

@@ -51,6 +51,9 @@ export const SHADOW_FRAGMENT = `#version 300 es
 precision mediump float;
 void main() {}`;
 
+/** Half width and half depth of what the lamp sees when it draws the shadow map. */
+export const LAMP = { span: 2.35, deep: 4 } as const;
+
 const COMMON = `
 precision highp float;
 precision highp sampler2DShadow;
@@ -64,6 +67,7 @@ uniform sampler2DShadow uShadowTex;
 uniform float uExposure;
 
 const float PI = 3.14159265;
+const float SLOPE = ${(LAMP.span / LAMP.deep) ** 2};
 float sat(float x) { return clamp(x, 0., 1.); }
 vec3 sat3(vec3 x) { return clamp(x, 0., 1.); }
 
@@ -73,14 +77,22 @@ vec3 ambient(vec3 n) {
   float back = sat(.5 - n.z * .5);
   return mix(uGround, uSky, up * up * (3. - 2. * up)) + uBack * (back * back * 1.6 + .12);
 }
+/**
+ * Soft shadow of a big lamp: sixteen bilinear taps that add up to a smooth 7x7 tent over a small map (Castano's weights),
+ * so the edge has no steps. Each tap follows the plane of the surface, which keeps curved skin from shading itself.
+ */
 float shadow(vec3 n) {
-  vec3 c = (uShadowMat * vec4(vPos + n * .028, 1.)).xyz * .5 + .5;
-  float s = 0., z = c.z - .0022;
-  for (int i = 0; i < 20; i++) {
-    float r = sqrt((float(i) + .5) / 20.) * .0135, a = float(i) * 2.39996;
-    s += texture(uShadowTex, vec3(c.xy + vec2(cos(a), sin(a)) * r, z));
+  float size = float(textureSize(uShadowTex, 0).x);
+  vec3 c = (uShadowMat * vec4(vPos + n * .030, 1.)).xyz * .5 + .5, m = mat3(uShadowMat) * n;
+  vec2 lean = clamp(-SLOPE * m.xy / min(m.z, -.05), -2.5, 2.5), uv = c.xy * size, base = floor(uv + .5), f = uv + .5 - base;
+  vec4 wu = vec4(6. - 5. * f.x, 28. - 11. * f.x, 17. + 11. * f.x, 1. + 5. * f.x), wv = vec4(6. - 5. * f.y, 28. - 11. * f.y, 17. + 11. * f.y, 1. + 5. * f.y);
+  vec4 ou = vec4(5. - 4. * f.x, 16. - 4. * f.x, 5. + 7. * f.x, f.x) / wu + vec4(-3., -1., 1., 3.), ov = vec4(5. - 4. * f.y, 16. - 4. * f.y, 5. + 7. * f.y, f.y) / wv + vec4(-3., -1., 1., 3.);
+  float s = 0.;
+  for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) {
+    vec2 at = (base - .5 + vec2(ou[i], ov[j])) / size;
+    s += wu[i] * wv[j] * texture(uShadowTex, vec3(at, c.z - .0016 + dot(at - c.xy, lean)));
   }
-  return s / 20.;
+  return s / 2704.;
 }
 /** The key light is a big softbox, so glossy things show a rounded window instead of a dot. */
 float softbox(vec3 r, float blur, vec2 size) {
@@ -152,6 +164,8 @@ uniform float uBlush;
 const vec3 EYE_C = vec3(.368, -.120, .80);
 const float EYE_YAW = .30;
 const float MOUTH_Y = -.505;
+/** Place and radius. The left cheek repeats them a little shifted, so they do not look stamped. */
+const vec3 FRECKLE[5] = vec3[5](vec3(.150, -.300, .0085), vec3(.212, -.338, .0105), vec3(.278, -.322, .0080), vec3(.338, -.352, .0100), vec3(.262, -.378, .0070));
 
 struct Paint { vec3 alb; float relief, gloss, cavity, glint; vec4 eye; };
 float px; // size of a screen pixel on the face
@@ -198,10 +212,10 @@ void paintEye(vec3 p, float side, vec3 vl, inout Paint o) {
 
   // lash line: thick above and towards the temple, a breath below
   float upper = smoothstep(-.30, .70, (t.y + .02) / .2), outer = smoothstep(-1., 1., t.x / R.x);
-  float thick = mix(mix(.0015, .020 + .012 * outer, upper), .013 + .005 * outer, closed);
-  float cornerY = mix(.052, mix(-.090 + 1.5 * R.x * R.x, .030 - 2.9 * R.x * R.x, arc), closed);
-  vec2 wa = vec2(R.x * .96, cornerY), wb = wa + mix(vec2(.052, .046), mix(vec2(.050, .012), vec2(.040, -.030), arc), closed);
-  float lash = min(d - thick, taper(t, wa, wb, .0165, .003));
+  float thick = mix(mix(.0015 + .0045 * smoothstep(.1, .3, low), .020 + .012 * outer, upper), .013 + .005 * outer, closed);
+  float cornerY = mix(.074, mix(-.090 + 1.5 * R.x * R.x, .030 - 2.9 * R.x * R.x, arc), closed);
+  vec2 wa = vec2(R.x * mix(.93, .97, closed), cornerY), wb = wa + mix(vec2(.070, .034), mix(vec2(.050, .012), vec2(.040, -.030), arc), closed);
+  float lash = min(d - thick, taper(t, wa, wb, mix(.026, .0165, closed), .003));
   o.alb *= 1. - vec3(.10, .17, .17) * smoothstep(.05, 0., lash) * upper;
   float lashA = cover(lash);
   o.alb = mix(o.alb, vec3(.018, .010, .012), lashA);
@@ -241,39 +255,42 @@ void paintEye(vec3 p, float side, vec3 vl, inout Paint o) {
   float bd = length(vec2(e.x + .180 - .375 * k, e.y - by)) - bw, browA = 1. - smoothstep(-.004 - px, .003 + px, bd);
   o.alb = mix(o.alb, vec3(.036, .019, .016), browA * .94);
   o.gloss = mix(o.gloss, .45, browA);
-  o.relief += .011 * (1. - smoothstep(-bw, .006, bd));
+  o.relief += .011 * (1. - smoothstep(-bw, .006, bd)) * smoothstep(1., .7, k);
 }
 
 void paintMouth(vec3 p, inout Paint o) {
   vec2 m = vec2(p.x - uTeeth.w, p.y - MOUTH_Y);
   if (abs(m.x) > .36 || abs(m.y) > .34) return;
-  float w = uLips.z, x = min(abs(m.x) / w, 1.), end = max(abs(m.x) - w, 0.);
-  // both edges hang from the same smile curve and meet at the corners
-  float bend = uLips.w * (x * x - .45), slope = 2. * uLips.w * x / w, full = pow(max(1. - pow(x, 2.4), 0.), .55);
-  float hu = uLips.x + .0035, hl = uLips.y + .0035, yU = bend + hu * full, yL = bend - hl * full;
-  float d = max(max(m.y - yU, yL - m.y) / sqrt(1. + slope * slope), 0.);
-  float inside = min(yU - m.y, m.y - yL);
-  d = d > 0. || end > 0. ? length(vec2(end, d)) : -inside;
+  float w = uLips.z, x = min(abs(m.x) / w, 1.), end = max(abs(m.x) - w, 0.), wide = smoothstep(.06, .14, w);
+  // both edges hang from the same smile curve and meet at the corners; round mouths do not smile
+  float lift = uLips.w * mix(.15, 1., wide), bend = lift * (x * x - .45), k = mix(2., 2.6, wide);
+  float full = sqrt(max(1. - pow(x, k), 0.)), hu = uLips.x + .0035, hl = uLips.y + .0035, yU = bend + hu * full, yL = bend - hl * full;
+  float y = m.y - bend, h2 = y > 0. ? hu * hu : hl * hl, inside = min(yU - m.y, m.y - yL);
+  float X = x + end / w;
+  vec2 g = vec2(k * pow(X, k - 1.) / w - 4. * y / h2 * lift * x / w, 2. * y / h2);
+  float d = (y * y / h2 + pow(X, k) - 1.) / max(length(g), 1e-3);
+  if (end > 0.) d = max(d, end);
   float open = smoothstep(.008, .035, uLips.x + uLips.y);
 
-  // lips: a tint that fades into the skin, fuller below
-  float below = smoothstep(.012, -.012, m.y - bend);
+  // lips: a line of colour when closed, a soft rim when open, always fuller below
+  float below = smoothstep(.012, -.012, y);
   float reach = mix(.021, .036, below) * (1. - .40 * uTeeth.z) * mix(.45, 1., full);
-  float lip = exp(-max(d, 0.) * max(d, 0.) / (reach * reach)) * smoothstep(.03, 0., end);
-  o.alb = mix(o.alb, vec3(.70, .185, .150), lip * .55);
-  o.gloss = mix(o.gloss, 2.2, lip * below * .8);
-  o.relief += .017 * lip * full;
+  float lip = exp(-max(d, 0.) * max(d, 0.) / (reach * reach)) * smoothstep(.03, 0., end) * mix(full, 1., open);
+  float rim = smoothstep(mix(.026, .034, below), mix(.008, .014, below), d) * open;
+  o.alb = mix(o.alb, vec3(.70, .185, .150), max(lip * .55, rim * .62));
+  o.gloss = mix(o.gloss, 2.2, max(lip * below, rim * below) * .8);
+  o.relief += .017 * full * max(lip, rim * .8);
   // shade under the lower lip and a dimple at each corner
   o.alb *= 1. - vec3(.07, .14, .14) * exp(-pow((m.y - yL + .064) / .028, 2.)) * smoothstep(1., .2, x);
-  vec2 dm = vec2(abs(m.x) - w - .014, m.y - uLips.w * .56);
-  o.alb *= 1. - vec3(.16, .32, .34) * exp(-dot(dm, dm) * 3200.) * (.30 + 9. * max(uLips.w, 0.));
+  vec2 dm = vec2(end - .016, m.y - lift * .56);
+  o.alb *= 1. - vec3(.16, .32, .34) * exp(-dot(dm, dm) * 3200.) * step(1., x) * (.25 + 9. * max(lift, 0.));
 
   float a = cover(d - .0028 * (1. - open));
   if (a > 0.) {
     vec3 c = mix(vec3(.30, .060, .050), mix(vec3(.170, .022, .024), vec3(.050, .007, .009), smoothstep(yL, yU, m.y)), open);
     float td = ellipseD(vec2(m.x, m.y - yL - .006), vec2(w * .70, max(hl * .62, .012)));
     c = mix(c, vec3(.72, .175, .160) * mix(.62, 1., smoothstep(0., -.03, td)), cover(td) * uTeeth.y * open);
-    float bite = (yU - m.y) - .034 * uTeeth.x * smoothstep(1., .55, x);
+    float bite = (yU - m.y) - min(.034, hu + hl * .55) * uTeeth.x * smoothstep(1.05, .55, x);
     c = mix(c, vec3(.90, .86, .82), cover(bite) * step(.02, uTeeth.x) * open);
     c *= mix(1., .58, smoothstep(.018, 0., inside) * open);
     o.alb = mix(o.alb, c, a);
@@ -287,6 +304,7 @@ void main() {
   vec3 p = vObj, n = normalize(vNor), v = normalize(uEye - vPos), geo = n;
   float ao = vBake.x, thin = vBake.y;
   px = max(max(fwidth(p.x), fwidth(p.y)), 1e-4);
+  float nose = 0.;
   Paint o = Paint(vec3(.845, .530, .375), 0., 1., 0., 0., vec4(0.));
   if (uFace > .5) {
     // warmer where blood shows through: cheeks, nose, ears and chin
@@ -294,8 +312,13 @@ void main() {
     float cheek = exp(-dot(ck, ck) * 20.) * smoothstep(.2, .5, p.z);
     o.alb = mix(o.alb, vec3(.86, .270, .205), cheek * uBlush);
     vec3 nq = p - vec3(0., -.262, .93);
-    o.alb = mix(o.alb, vec3(.86, .34, .26), exp(-dot(nq, nq) * 95.) * .42);
+    nose = exp(-dot(nq, nq) * 95.);
+    o.alb = mix(o.alb, vec3(.86, .34, .26), nose * .42);
     o.alb = mix(o.alb, vec3(.84, .34, .25), smoothstep(.82, 1., abs(p.x)) * smoothstep(.15, -.05, p.y) * .45);
+    vec2 fq = vec2(abs(p.x), p.y) + (p.x < 0. ? vec2(-.012, .010) : vec2(0.));
+    float freckle = 0.;
+    for (int i = 0; i < 5; i++) freckle = max(freckle, 1. - smoothstep(-.35, .45, length(fq - FRECKLE[i].xy) / FRECKLE[i].z - 1.));
+    o.alb = mix(o.alb, vec3(.50, .235, .130), freckle * .42 * step(.3, p.z));
     if (p.z > .2) {
       paintMouth(p, o);
       paintEye(p, p.x < 0. ? -1. : 1., uHeadInv * v, o);
@@ -320,7 +343,7 @@ void main() {
   vec3 r = reflect(-v, n);
   float f = .035 + .965 * pow(1. - nv, 5.), occ = sat(ao * 1.25 - .12);
   c += o.gloss * (uKeyCol * (softbox(r, .62, vec2(.40)) * .030 + specular(n, v, uKeyDir, .36) * .030) * s + ambient(r) * f * occ * .55);
-  float rim = pow(1. - nv, 2.6) * sat(dot(n, uRimDir) * .75 + .42);
+  float rim = pow(1. - nv, 2.6) * sat(dot(n, uRimDir) * .75 + .42) * (1. - .85 * sat(nose * 2.));
   c += uRimCol * rim * occ * (alb * .85 + .05);
   c = mix(c, alb * (uKeyCol * .55 * mix(s, 1., .5) + ambient(vec3(0., 0., 1.)) * ao), o.cavity);
 
