@@ -166,7 +166,7 @@ it("uses the existing hidden Observer with literal arguments, configured paths a
   expect(args[1]).not.toContain("-RunDue");
   expect(args[2]).toMatchObject({
     windowsHide: true,
-    timeout: 15000,
+    timeout: 40_000,
     env: { ORCA_QUEUE_PATH: queueFile },
   });
 });
