@@ -462,7 +462,7 @@ export interface HelenState {
 }
 
 /**
- * POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}.
+ * POST /api/actions: what the buttons on the cards do. Answers {ok, items?, queued?} or {ok:false, message}.
  * In demo mode the body also carries `demo` and the answer brings the new one.
  */
 export type ActionRequest =

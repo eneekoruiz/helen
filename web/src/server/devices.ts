@@ -98,8 +98,8 @@ export function chooseDevice(job: StoredJob, devices: PcState[]): PcState | null
 
 /** Something that reaches other people or the outside is never done twice by mistake. */
 const ONCE = new Set<StoredJob['kind']>(['whatsapp', 'browse', 'do']);
-/** "Sube el volumen" makes no sense ten minutes later. */
-const DO_LASTS = 5 * MINUTE;
+/** "Sube el volumen" makes no sense ten minutes later, nor "llego en diez minutos" tomorrow. */
+const lasts = (job: StoredJob): number => (job.kind === 'do' ? 5 * MINUTE : job.kind === 'whatsapp' && job.tell ? HOUR : Infinity);
 
 export interface Shared {
   jobs: StoredJob[];
@@ -116,7 +116,7 @@ export function share(jobs: StoredJob[], devices: PcState[], now: Date): Shared 
     const { sentAt: _, device: before, ...fresh } = job;
     if (devices.some(({ id, online }) => id === before && online)) out.jobs.push(job);
     else if (job.sentAt && ONCE.has(job.kind)) out.unsure.push(job);
-    else if (job.kind === 'do' && now.getTime() - Date.parse(job.createdAt) > DO_LASTS) out.late.push(job);
+    else if (now.getTime() - Date.parse(job.createdAt) > lasts(job)) out.late.push(job);
     else {
       const device = job.fixed ? before : chooseDevice(job, devices)?.id;
       out.jobs.push({ ...fresh, ...(device ? { device } : {}) } as StoredJob);

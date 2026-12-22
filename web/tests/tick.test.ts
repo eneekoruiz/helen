@@ -89,15 +89,16 @@ test('good morning: once, at its hour, and never at noon', async () => {
   const w = world([{ kind: 'manana', name: 'Buenos días' }]);
   w.add('Llamar al banco', { dueDate: '2026-12-22T10:00:00.000Z' });
   w.add('Factura', { dueDate: '2026-12-19T23:00:00.000Z' });
+  w.list(docId('contacts'), '', { helen: { contacts: [{ id: 'c', name: 'Ane', birthday: '1999-12-22' }] } });
   await beat(at('2026-12-22T07:29:00Z'));
   assert.equal(w.messages.length, 0);
   await beat(at('2026-12-22T07:31:00Z'));
   await beat(at('2026-12-22T07:32:00Z'));
   assert.equal(w.messages.length, 1);
-  assert.match(w.messages[0]!.text, /^Buenos días\nBuenos días\. Para hoy: llamar al banco a las 11:00\. Se te ha pasado factura\./i);
+  assert.match(w.messages[0]!.text, /^Buenos días\nBuenos días\. Para hoy: llamar al banco a las 11:00\. Se te ha pasado factura\. Hoy cumple años Ane\.$/i);
   assert.equal(w.messages[0]!.buttons[0].text, 'Ayúdame con lo atrasado');
   const [saved] = w.doc('settings').automations;
-  assert.deepEqual([saved.lastAt, saved.last], ['2026-12-22T07:31:00.000Z', 'Buenos días. Para hoy: llamar al banco a las 11:00. Se te ha pasado Factura.']);
+  assert.deepEqual([saved.lastAt, saved.last], ['2026-12-22T07:31:00.000Z', 'Buenos días. Para hoy: llamar al banco a las 11:00. Se te ha pasado Factura. Hoy cumple años Ane.']);
   assert.equal(w.doc('chat').turns.at(-1).channel, 'cron', 'it stays in the conversation, to answer it');
   await beat(at('2026-12-23T11:00:00Z'));
   assert.equal(w.messages.length, 1, 'three hours late is no good morning');

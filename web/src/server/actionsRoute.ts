@@ -22,6 +22,6 @@ export const actionsRoute = (later: (job: () => Promise<void>) => void) =>
         return json({ ok: true }, { headers });
       }
     }
-    const items = await act(request, ctx);
-    return json({ ok: true, ...(items ? { items } : {}), ...(store instanceof DemoStore ? { demo: store.seal() } : {}) }, { headers });
+    const done = await act(request, ctx);
+    return json({ ok: true, ...done, ...(store instanceof DemoStore ? { demo: store.seal() } : {}) }, { headers });
   });

@@ -73,12 +73,21 @@ export async function sendDraft(draft: Draft, context: ToolContext): Promise<voi
   }
 
   // So the card stays "sent" when he comes back to the conversation.
-  await ctx.docs.update('chat', NO_CHAT, (doc) => ({
+  await onCard(ctx, draft.id, { ...draft, status: 'sent' });
+}
+
+const onCard = (ctx: Context, id: string, change: Partial<Draft>) =>
+  ctx.docs.update('chat', NO_CHAT, (doc) => ({
     ...doc,
     turns: doc.turns.map((turn) =>
-      turn.cards?.some((card) => card.kind === 'draft' && card.draft.id === draft.id)
-        ? { ...turn, cards: turn.cards.map((card) => (card.kind === 'draft' && card.draft.id === draft.id ? { kind: 'draft' as const, draft: { ...draft, status: 'sent' as const } } : card)) }
+      turn.cards?.some((card) => card.kind === 'draft' && card.draft.id === id)
+        ? { ...turn, cards: turn.cards.map((card) => (card.kind === 'draft' && card.draft.id === id ? { kind: 'draft' as const, draft: { ...card.draft, ...change } } : card)) }
         : turn,
     ),
   }));
+
+/** The computer that had to send it says it did not: it is a draft again, to try once more. */
+export async function unsent(ctx: Context, id: string): Promise<void> {
+  await ctx.docs.update('google', NO_GOOGLE, (doc) => ({ ...doc, sent: doc.sent?.filter((nonce) => nonce !== id.split('.')[0]) }));
+  await onCard(ctx, id, { status: 'draft' });
 }

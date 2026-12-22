@@ -75,19 +75,25 @@ export type Action = z.infer<typeof actionSchema>;
 const _same: (request: ActionRequest) => z.input<typeof actionSchema> = (request) => request;
 void _same;
 
-export async function act(request: Action, ctx: Context): Promise<TaskItem[] | void> {
+export interface Done {
+  items?: TaskItem[];
+  /** On its way, but a computer still has to do it. */
+  queued?: true;
+}
+
+export async function act(request: Action, ctx: Context): Promise<Done | void> {
   const { tasks, docs, pc, now, timeZone } = ctx;
   switch (request.action) {
     case 'complete':
     case 'reopen':
-      return tasks.setDone([request.id], request.action === 'complete');
+      return { items: await tasks.setDone([request.id], request.action === 'complete') };
     case 'delete':
-      return tasks.remove([request.id]);
+      return { items: await tasks.remove([request.id]) };
     case 'restore':
-      return tasks.restore([request.id]);
+      return { items: await tasks.restore([request.id]) };
     case 'move': {
       const at = request.due ? wall(new Date(request.due), timeZone) : null;
-      return [await tasks.change(request.id, { due: request.due, allDay: at?.hh === 0 && at.mm === 0 })];
+      return { items: [await tasks.change(request.id, { due: request.due, allDay: at?.hh === 0 && at.mm === 0 })] };
     }
     case 'emergency':
       if (!(await setEmergency(ctx.store, request.listId, request.active, now, timeZone))) throw new ToolError('Esa lista ya no existe.');
@@ -129,7 +135,8 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':
-      return sendDraft(request.draft, ctx);
+      await sendDraft(request.draft, ctx);
+      return request.draft.via === 'whatsapp' ? { queued: true } : {};
     case 'forgetChat':
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }

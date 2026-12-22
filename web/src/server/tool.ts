@@ -73,6 +73,8 @@ export interface ToolContext {
   readonly channel: Channel;
   /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */
   readonly said: string;
+  /** The real-time voice: its tools are declared once, before he has said anything, so all of them have to be there. */
+  readonly live?: boolean;
   /** Demo mode: the data lives in the browser and nothing leaves the server. */
   readonly demo: boolean;
   readonly google: 'off' | 'ready' | 'connected';
@@ -169,7 +171,7 @@ export interface Notice {
   id: string;
   title: string;
   text: string;
-  /** Buttons under the Telegram message: something he would say, his answer to a proposal, a button of the web, or a link. */
+  /** Buttons under the Telegram message: something he would say, his answer to a proposal, a button of the web, a link or, with none of them, leaving it. */
   buttons?: Array<{ label: string; say?: string; confirm?: { id: string; ok: boolean }; act?: ActionRequest; url?: string }>;
   /** Private: push only says there is something to read. */
   sensitive?: boolean;

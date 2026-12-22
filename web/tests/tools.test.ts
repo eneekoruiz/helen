@@ -245,6 +245,16 @@ test('letting her act alone on his repositories takes a yes of its own', async (
   assert.deepEqual(world.doc('settings').policy, { maintenance: 'antigravity', reserve: 20, repos: 'solo' });
 });
 
+test('the live voice gets every tool, because it cannot ask for them later', async () => {
+  void new World();
+  const store = new RemoteStore(token());
+  await store.load();
+  const names = (live: boolean) => toolDeclarations(createContext(store, { now: NOW, live, said: 'hola' })).map(({ name }) => name);
+  const extra = ['gastos', 'vigilar_web', 'plan_estudio', 'el_tiempo', 'cumpleanos', 'cuando_pase', 'al_llegar'];
+  assert.deepEqual(extra.filter((name) => names(true).includes(name)), extra);
+  assert.deepEqual(extra.filter((name) => names(false).includes(name)), []);
+});
+
 test('what the model reads every time stays small', async () => {
   const world = new World();
   computer(world);

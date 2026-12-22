@@ -89,7 +89,7 @@ async function show({ text, ask, cards = [] }: Heard, ctx: Context): Promise<voi
   ];
   await sendWith(ctx, [text, ask?.detail && !text.includes(ask.detail) ? ask.detail : ''].filter(Boolean).join('\n'), buttons);
   for (const draft of drafts)
-    await sendWith(ctx, `Para ${draft.toName ?? draft.to}${draft.subject ? `\nAsunto: ${draft.subject}` : ''}\n\n${draft.body}`, draft.direct ? [{ label: 'Enviar', act: { action: 'send', draft } }, { label: 'Cancelar', say: 'Deja ese borrador, no lo mandes' }] : /^https?:/.test(draft.link) ? [{ label: 'Abrir y enviar', url: draft.link }] : []);
+    await sendWith(ctx, `Para ${draft.toName ?? draft.to}${draft.subject ? `\nAsunto: ${draft.subject}` : ''}\n\n${draft.body}`, draft.direct ? [{ label: 'Enviar', act: { action: 'send', draft } }, { label: 'Cancelar' }] : /^https?:/.test(draft.link) ? [{ label: 'Abrir y enviar', url: draft.link }] : []);
 }
 
 const link = (card: Card): NonNullable<Notice['buttons']> => {
@@ -126,8 +126,10 @@ async function tapped({ id, data = '', message }: NonNullable<Update['callback_q
   });
   if (!mine) return;
   if (tap.act) {
-    const items = await act(tap.act, ctx);
+    const { items = [], queued } = (await act(tap.act, ctx)) ?? {};
     const did = tap.act.action === 'complete' ? 'completed' : 'updated';
-    await send(tap.act.action === 'send' ? 'Enviado.' : items?.length ? plain([{ kind: 'tasks', title: '', action: did, items }], ctx) : 'Hecho.');
-  } else await say({ text: tap.label, ...(tap.confirm ? { confirm: tap.confirm } : { text: tap.say ?? tap.label }) }, later);
+    const sent = queued ? 'Se lo he pasado al ordenador, que lo manda ahora.' : 'Enviado.';
+    await send(tap.act.action === 'send' ? sent : items.length ? plain([{ kind: 'tasks', title: '', action: did, items }], ctx) : 'Hecho.');
+  } else if (tap.confirm || tap.say) await say({ text: tap.say ?? tap.label, confirm: tap.confirm }, later);
+  else await send('Vale, lo dejo.');
 }

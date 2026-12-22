@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
 import { claimsDone, talk, yesOrNo } from '../src/server/chat.ts';
+import { docId } from '../src/server/docs.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { all, call, NOW, read, say, token, World } from './fakes.ts';
 
@@ -258,4 +259,22 @@ test('when he leaves half way, what was done is kept', async () => {
   for await (const event of talk({ request: { text: 'pan' }, store, channel: 'web', timeZone: 'Europe/Madrid', now: NOW, signal: gone.signal })) if (event.type === 'card') gone.abort();
   assert.ok(world.titled('Pan'));
   assert.equal(world.doc('chat').turns.at(-1).cards[0].items[0].title, 'Pan');
+});
+
+test('arriving somewhere needs no model, and what he wanted to hear about comes first', async () => {
+  const world = new World();
+  world.list(docId('places'), '', { helen: { items: [{ id: 'p', place: 'casa', what: 'poner la lavadora' }] } });
+  assert.equal((await turn({ text: 'He llegado a casa' })).text, 'Has llegado a casa. Recuerda: poner la lavadora.');
+  assert.equal(world.asked.length, 0);
+
+  const remind = (id: string) => ({ id, on: 'tema', about: 'TFG', remind: 'mandar el índice a la tutora.', createdAt: NOW.toISOString(), times: 1, fired: 0 });
+  world.list(docId('intents'), '', { helen: { intents: [remind('a')], told: [] } });
+  world.replies = [say('Vamos a ello.')];
+  assert.equal((await turn({ text: 'hablemos del TFG' })).text, 'Antes de que se me pase, me pediste que te recordara esto: mandar el índice a la tutora. Vamos a ello.');
+
+  world.list(docId('intents'), '', { version: 99, helen: { intents: [remind('b')], told: [] } });
+  world.replies = Array.from({ length: 9 }, () => ({ status: 503 }));
+  const { text } = await turn({ text: 'el TFG otra vez' });
+  assert.match(text, /mandar el índice a la tutora\. Ahora mismo no consigo pensar/, 'even when the model is down');
+  assert.equal(world.doc('chat').turns.at(-1).text, text);
 });

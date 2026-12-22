@@ -8,6 +8,7 @@ import { fold } from '../when.ts';
  * his (a photo alone, a scheduled run) it is not.
  */
 export function mentions(ctx: ToolContext, words: RegExp): boolean {
+  if (ctx.live) return true;
   if (!ctx.said) return false;
   const before = ctx.docs.read('chat', NO_CHAT).turns.filter((turn) => turn.role === 'user').slice(-2);
   return words.test(fold([...before.map((turn) => turn.text), ctx.said].join(' ')));

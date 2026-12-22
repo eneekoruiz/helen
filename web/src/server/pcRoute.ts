@@ -7,6 +7,7 @@ import { AGENTS, chooseDevice, share } from './devices.ts';
 import { NO_CHAT, NO_PC, type PcDoc, type StoredJob } from './docs.ts';
 import { intentNumbers, noticeIntents } from './extras/index.ts';
 import { handleErrandReply, handleErrandResult, watchedNumbers } from './gestiones/index.ts';
+import { unsent } from './google/send.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
 import { RemoteStore } from './recordatorios.ts';
@@ -139,17 +140,31 @@ function pace(ctx: Context): number {
   return timer === null ? calm : Math.min(calm, Math.max(3, Math.ceil((timer - ctx.now.getTime()) / 1000)));
 }
 
+async function notSent(ctx: Context, job: StoredJob, why = 'El ordenador no ha podido.'): Promise<void> {
+  if (job.kind === 'whatsapp' && job.errand) await unsent(ctx, job.errand);
+  await ctx.notify({ id: `job-${job.id}`, title: 'Tu WhatsApp no ha salido', text: `${why} Lo tienes en la conversación, por si quieres probar otra vez.`, sensitive: true });
+}
+
 /** He hears about what he was waiting for, and about nothing else. */
 async function tell(ctx: Context, news: { closed: Array<{ job: StoredJob; ok: boolean; message?: string }>; unsure: StoredJob[]; late: StoredJob[]; finished: AgentTask[] }): Promise<void> {
   const name = (id?: string) => ctx.pc.state().find((state) => state.id === id)?.name ?? 'El ordenador';
+  // A draft of his is only news when it does not go out. The rest of the messages and the browser belong to Gestiones, which tells him.
+  const mine = (job: StoredJob) => job.kind === 'whatsapp' && job.tell;
   for (const { job, ok, message } of news.closed) {
-    if (job.kind === 'whatsapp' || job.kind === 'browse' || (ok && !(job.tell && message))) continue;
+    if (job.kind === 'whatsapp' || job.kind === 'browse') {
+      if (!ok && mine(job)) await notSent(ctx, job, message);
+      continue;
+    }
+    if (ok && !(job.tell && message)) continue;
     const title = job.kind === 'queue' ? `Encargo a ${AGENTS[job.agent]}` : name(job.device);
     await ctx.notify({ id: `job-${job.id}`, title, text: message ?? 'No ha podido hacerlo.', sensitive: true });
   }
   for (const job of news.unsure)
-    if (job.kind === 'do') await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'Se ha apagado justo cuando le pedía algo y no sé si llegó a hacerlo.' });
-  for (const job of news.late) if (job.tell) await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'No se ha encendido a tiempo, así que lo he dejado.' });
+    if (mine(job)) await ctx.notify({ id: `job-${job.id}`, title: 'Tu WhatsApp', text: 'El ordenador se ha apagado justo cuando lo mandaba y no sé si salió. Míralo en el móvil.', sensitive: true });
+    else if (job.kind === 'do') await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'Se ha apagado justo cuando le pedía algo y no sé si llegó a hacerlo.' });
+  for (const job of news.late)
+    if (mine(job)) await notSent(ctx, job, 'Ningún ordenador lo ha recogido a tiempo.');
+    else if (job.tell) await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'No se ha encendido a tiempo, así que lo he dejado.' });
   for (const task of news.finished) {
     const said = { done: 'ha terminado', failed: 'no ha podido', blocked: 'te necesita' }[task.status as 'done' | 'failed' | 'blocked'];
     await ctx.notify({ id: `task-${task.id}-${task.status}`, title: `${AGENTS[task.agent]} ${said}`, text: `${task.goal}${task.answer || task.reason ? `\n${task.answer ?? task.reason}` : ''}`.slice(0, 900), sensitive: true });
