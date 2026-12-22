@@ -124,9 +124,9 @@ export function play(canvas: HTMLCanvasElement, direct: () => Direction, onLive:
   inView.observe(canvas);
   document.addEventListener('visibilitychange', awake, on);
   quiet.addEventListener('change', () => (stale = true), on);
-  for (const type of ['pointermove', 'pointerdown'] as const) {
-    addEventListener(type, (event) => (pointer = { x: event.clientX, y: event.clientY, until: performance.now() + (event.pointerType === 'mouse' ? 5000 : 2200) }), { ...on, passive: true });
-  }
+  const look = (event: PointerEvent) => (pointer = { x: event.clientX, y: event.clientY, until: performance.now() + (event.pointerType === 'mouse' ? 5000 : 2200) });
+  addEventListener('pointermove', look, { ...on, passive: true });
+  addEventListener('pointerdown', look, { ...on, passive: true });
   // iOS takes the context away from pages it puts to sleep.
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();

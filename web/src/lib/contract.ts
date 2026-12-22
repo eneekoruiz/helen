@@ -5,7 +5,7 @@
 
 export const ASSISTANT_NAME = 'Helen';
 
-export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'cli' | 'cron';
+export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'siri' | 'cli' | 'cron';
 
 // ---------------------------------------------------------------- tasks and reminders (Recordatorios)
 
@@ -78,6 +78,8 @@ export interface AgentTask {
   /** Beginning of what the agent answered. */
   answer?: string;
   finishedAt?: string;
+  /** Device doing it. Empty while it waits for one that is on and can. */
+  device?: string;
 }
 
 export interface AgentSession {
@@ -101,37 +103,227 @@ export interface AgentQuota {
   resetsAt: string | null;
 }
 
-export interface PcState {
-  /** Last time the PC reported, or null when it never has. */
+/** Who a computer is. The id is created once on the device and never changes. */
+export interface Device {
+  id: string;
+  /** "Portátil", "PC de casa"… */
+  name: string;
+  kind: 'sobremesa' | 'portatil';
+  /** Eneko leaves it on all day: first choice for anything long. */
+  always?: boolean;
+}
+
+export interface DeviceLoad {
+  /** 0-100. */
+  cpu: number;
+  memory: number;
+  battery?: { percent: number; charging: boolean };
+}
+
+/** One of his repositories, seen from a device where `gh` is signed in. */
+export interface RepoState {
+  name: string;
+  url: string;
+  ci: 'ok' | 'failing' | 'running' | 'none';
+  /** Since when it fails. */
+  since?: string;
+  prs: number;
+  /** Security alerts open. */
+  alerts?: number;
+  /** Local folder, when it is cloned on that device. */
+  project?: string;
+}
+
+/** One computer. Helen sees all of them and gives each job to one. */
+export interface PcState extends Device {
+  /** Last time it reported. */
   at: string | null;
-  device?: string;
   online: boolean;
+  load?: DeviceLoad;
+  repos: RepoState[];
   tasks: AgentTask[];
   sessions: AgentSession[];
   quotas: AgentQuota[];
   projects: string[];
+  /** What this PC lets Helen do on it. */
+  can: PcAction[];
+  /** whatsapp: his linked account is ready to send. browse: an agent can drive its browser. */
+  tools: PcTool[];
 }
+
+export type PcTool = 'whatsapp' | 'browse';
+
+/** Closed list: free text never becomes a command. sleep and shutdown always ask first. wake turns on another device of the same network. */
+export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake';
 
 /** PC -> cloud, POST /api/pc (Authorization: Bearer <Recordatorios session token>). */
 export interface PcReport {
-  device: string;
+  device: Device;
   version: string;
+  load?: DeviceLoad;
+  repos?: RepoState[];
+  /** Id of its shared folder (Syncthing), so the others can add it. */
+  share?: string;
+  /** To be woken up by another device of the same network. */
+  lan?: { mac: string; broadcast: string };
   tasks?: AgentTask[];
   sessions?: AgentSession[];
   quotas?: AgentQuota[];
   projects?: string[];
-  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
+  can?: PcAction[];
+  tools?: PcTool[];
+  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string; basket?: Basket }>;
+  /** WhatsApp replies, only from the numbers in PcReply.watch. No other chat ever leaves the PC. */
+  messages?: Array<{ id: string; from: string; text: string; at: string }>;
 }
 
 export type PcJob =
-  | { id: string; kind: 'queue'; agent: 'claude' | 'codex'; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
-  | { id: string; kind: 'cancel'; taskId: string };
+  | { id: string; kind: 'queue'; agent: AgentName; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
+  | { id: string; kind: 'cancel'; taskId: string }
+  /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
+  | { id: string; kind: 'do'; action: PcAction; arg?: string }
+  /** From Eneko's own number, with a text he approved. `to` is E.164. */
+  | { id: string; kind: 'whatsapp'; to: string; text: string; errand: string }
+  /** Done in the PC's browser by an agent that only has Playwright. It never pays, sends, publishes or deletes. */
+  | { id: string; kind: 'browse'; errand: string; goal: string; url?: string; recipe?: 'mercadona'; items?: string[] }
+  /** Finds a file by what he calls it and sends it to his phone (Telegram) or leaves it in the shared folder. */
+  | { id: string; kind: 'file'; query: string; to: 'telegram' | 'shared' };
 
 export interface PcReply {
   ok: true;
   jobs: PcJob[];
   /** Seconds until the next report. */
   next: number;
+  /** Numbers (E.164) with an errand open: report what they answer. */
+  watch?: string[];
+  /** His other computers, to share the folder with. */
+  peers?: Array<{ name: string; share: string }>;
+}
+
+// ---------------------------------------------------------------- people and errands
+
+/** Someone Helen can write to or call for Eneko. */
+export interface Contact {
+  id: string;
+  name: string;
+  /** What they are for him: "peluquero", "dentista"… */
+  role?: string;
+  /** E.164, e.g. +34600111222. */
+  phone?: string;
+  whatsapp?: boolean;
+  email?: string;
+  notes?: string;
+}
+
+/** A stretch of time, both ISO instants. */
+export interface Slot {
+  start: string;
+  end: string;
+}
+
+export interface Basket {
+  added: Array<{ name: string; product: string; price?: number }>;
+  missing: string[];
+  total?: number;
+}
+
+/** Something Helen sorts out for him with someone else: an appointment, the groceries, a website. */
+export interface Errand {
+  id: string;
+  kind: 'cita' | 'compra' | 'web' | 'mensaje';
+  title: string;
+  via: 'whatsapp' | 'llamada' | 'navegador';
+  contact?: Contact;
+  /** active: she is on it. waiting: for the other side. needs_you: the decision is Eneko's. */
+  status: 'active' | 'waiting' | 'needs_you' | 'done' | 'failed' | 'cancelled';
+  /** Where it stands, in one plain sentence. */
+  detail: string;
+  /** What he approved: she closes anything inside these, nothing outside. */
+  slots?: Slot[];
+  /** Appointment agreed. */
+  at?: string;
+  basket?: Basket;
+  link?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A message he can retouch and send with one tap. What he sees is exactly what is sent. */
+export interface Draft {
+  id: string;
+  via: 'gmail' | 'whatsapp';
+  /** E-mail address or E.164 number. */
+  to: string;
+  toName?: string;
+  subject?: string;
+  body: string;
+  /** Answer inside this Gmail thread. */
+  thread?: string;
+  /** Helen can send it herself. Otherwise the button opens `link`, with everything written. */
+  direct: boolean;
+  link: string;
+  status: 'draft' | 'sent';
+}
+
+/** "Avísame cuando…": a page she looks at from time to time. */
+export interface Watch {
+  id: string;
+  /** What he is waiting for, in his words. */
+  what: string;
+  url: string;
+  every: 'hour' | 'day';
+  checkedAt: string | null;
+  /** What it said last time, in one line. */
+  last?: string;
+  status: 'watching' | 'changed' | 'failing';
+}
+
+export interface Expense {
+  id: string;
+  at: string;
+  amount: number;
+  what: string;
+  category: string;
+}
+
+// ---------------------------------------------------------------- what she does by herself, and its controls
+
+/** Something Helen does at a time without being asked. */
+export interface Automation {
+  id: string;
+  /** Built in ones have code behind; "orden" sends `what` to Helen as if he had said it, and tells him the answer. */
+  kind: 'manana' | 'noche' | 'repos' | 'insistir' | 'orden';
+  name: string;
+  /** What she does, in his words. */
+  what: string;
+  on: boolean;
+  /** Local time, "08:00". */
+  at: string;
+  /** 1 Monday to 7 Sunday. Empty: every day. */
+  days: number[];
+  /** Day of the month instead of days of the week. */
+  monthDay?: number;
+  nextAt: string | null;
+  lastAt: string | null;
+  /** How it went last time, in one line. */
+  last?: string;
+}
+
+export interface Timer {
+  id: string;
+  label: string;
+  minutes: number;
+  endsAt: string;
+}
+
+/** Who gets the work and how far Helen can go without asking. */
+export interface AgentPolicy {
+  /** Who does the maintenance of the repositories. auto: whoever has more quota to spare, Claude last. */
+  maintenance: AgentName | 'auto';
+  /** Below this free quota (%) she asks before using an agent. */
+  reserve: number;
+  /** preguntar: proposes and waits. solo: sends it to the queue by herself. no: only when he asks. */
+  repos: 'preguntar' | 'solo' | 'no';
 }
 
 // ---------------------------------------------------------------- insistence (cleaning, emergency plan)
@@ -155,8 +347,15 @@ export type Card =
   | { kind: 'events'; title: string; action: 'created' | 'found'; items: CalendarItem[] }
   | { kind: 'recipe'; recipe: RecipeSummary }
   | { kind: 'meals'; title: string; items: Meal[] }
-  | { kind: 'agents'; pc: PcState }
+  | { kind: 'agents'; devices: PcState[] }
   | { kind: 'emergency'; plan: EmergencyPlan }
+  | { kind: 'errand'; errand: Errand }
+  | { kind: 'draft'; draft: Draft }
+  | { kind: 'watch'; watch: Watch }
+  | { kind: 'timer'; timer: Timer }
+  | { kind: 'automation'; automation: Automation }
+  | { kind: 'expenses'; title: string; items: Expense[]; total: number }
+  | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -176,6 +375,8 @@ export interface Turn {
   role: 'user' | 'helen';
   text: string;
   cards?: Card[];
+  /** Names of what he attached. The content is not kept. */
+  files?: string[];
 }
 
 // ---------------------------------------------------------------- HTTP
@@ -185,6 +386,8 @@ export interface ChatRequest {
   text?: string;
   /** Base64 without the data: prefix. Transcribed before answering. */
   audio?: { data: string; mime: string };
+  /** Photos (JPEG, already shrunk by the browser) or PDF. Base64, 3 MB altogether. */
+  files?: Array<{ name: string; mime: string; data: string }>;
   /** Answer to a Proposal. */
   confirm?: { id: string; ok: boolean };
   timeZone: string;
@@ -220,28 +423,87 @@ export interface SessionInfo {
     alexa: boolean;
     google: 'off' | 'ready' | 'connected';
     cron: boolean;
+    /** She can phone someone. */
+    calls: boolean;
+    /** Real-time conversation with her natural voice. */
+    live: boolean;
   };
 }
 
-/** GET /api/state: everything the panels need, in one request. */
+/** GET /api/state: everything the panels need, in one request. In demo mode, POST {demo} answers the view of that state. */
 export interface HelenState {
   turns: Turn[];
   overdue: TaskItem[];
   today: TaskItem[];
   upcoming: TaskItem[];
+  /** Pending without a date, the most relevant first. */
+  undated: TaskItem[];
   shopping: TaskItem[];
   doneToday: number;
   events: CalendarItem[];
   meals: Meal[];
   emergency: EmergencyPlan | null;
-  pc: PcState;
+  /** Open ones and those finished in the last days, newest first. */
+  errands: Errand[];
+  contacts: Contact[];
+  watches: Watch[];
+  automations: Automation[];
+  timers: Timer[];
+  policy: AgentPolicy;
+  /** His computers, the ones that are on first. */
+  devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
 }
 
-/** POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}. */
+/**
+ * POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}.
+ * In demo mode the body also carries `demo` and the answer brings the new one.
+ */
 export type ActionRequest =
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
   | { action: 'emergency'; listId: string; active: boolean }
   | { action: 'cancelAgent'; id: string }
+  | { action: 'cancelErrand'; id: string }
+  /** The tap on the button is the permission. */
+  | { action: 'send'; draft: Draft }
+  | { action: 'unwatch'; id: string }
+  | { action: 'forgetDevice'; id: string }
+  | { action: 'setDevice'; id: string; name?: string; always?: boolean }
+  /** One of the things that device lets her do. The button is the permission; the interface asks twice for sleep and shutdown. */
+  | { action: 'device'; id: string; do: PcAction; arg?: string }
+  | { action: 'saveAutomation'; automation: Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'days' | 'monthDay'> & { id?: string } }
+  | { action: 'deleteAutomation' | 'runAutomation'; id: string }
+  | { action: 'startTimer'; minutes: number; label: string }
+  | { action: 'stopTimer'; id: string }
+  | { action: 'setPolicy'; policy: AgentPolicy }
+  | { action: 'saveContact'; contact: Omit<Contact, 'id'> & { id?: string } }
+  | { action: 'forgetContact'; id: string }
   | { action: 'forgetChat' };
+
+// ---------------------------------------------------------------- real-time voice
+
+/** POST /api/live: what the browser needs to talk to the model directly, without ever seeing the key. */
+export interface LiveTicket {
+  /** Full WebSocket URL with the single-use token in it. */
+  url: string;
+  /** First message to send. */
+  setup: unknown;
+  expiresAt: string;
+}
+
+/** POST /api/live/tool: runs one tool the model asked for, with the same rules as the chat. */
+export interface LiveToolRequest {
+  name: string;
+  args: unknown;
+  timeZone: string;
+  demo?: unknown;
+}
+
+export interface LiveToolReply {
+  result: unknown;
+  cards?: Card[];
+  ask?: Proposal;
+  demo?: unknown;
+}
+// POST /api/live/turns {turns: Turn[]} keeps what was said in the shared conversation.
