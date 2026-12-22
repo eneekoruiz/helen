@@ -151,7 +151,7 @@ export const liveTicket = route(async (req) => {
   limit(`live ${store.demo ? clientIp(req) : store.accountId}`, 20, 600);
   // The demo spends his key and its data can be rolled back, so it also counts by address.
   if (store.demo) limit(`demo live ${clientIp(req)}`, 5, 3600);
-  const ctx = createContext(store, { timeZone });
+  const ctx = createContext(store, { timeZone, live: true });
   const name = await model();
 
   const id = newId();
@@ -201,7 +201,7 @@ export const liveTool = route(async (req) => {
   const { name, args, timeZone, demo, said = '', confirm } = await readJson(req, toolBody, 4_500_000);
   const { store, headers } = await open(req, demo, timeZone);
   limit(`live tool ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
-  const ctx = createContext(store, { timeZone, said });
+  const ctx = createContext(store, { timeZone, said, live: true });
   const reply = name === ANSWER.name ? await decide(ctx, store, said, confirm) : await use(ctx, name, args);
   return answer(store, reply, headers);
 });

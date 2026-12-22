@@ -1,7 +1,8 @@
 /** His computers as the cloud knows them: their last report and the work that waits for one of them. */
 import type { AgentTask, PcAction, PcState } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
-import { NO_PC, type StoredJob } from './docs.ts';
+import { NO_PC, type PcDoc, type StoredJob } from './docs.ts';
+import { likeness } from './tasks.ts';
 import { MINUTE } from './time.ts';
 import { ToolError, type Docs, type NewPcJob, type Pc } from './tool.ts';
 
@@ -16,8 +17,7 @@ export class StorePc implements Pc {
     this.now = now;
   }
 
-  state(): PcState[] {
-    const { devices, jobs } = this.docs.read('pc', NO_PC);
+  state({ devices, jobs }: Pick<PcDoc, 'devices' | 'jobs'> = this.docs.read('pc', NO_PC)): PcState[] {
     const states = Object.entries(devices).map(([id, { report, at, name, always }]): PcState => ({
       id,
       name: name ?? report.device.name,
@@ -43,14 +43,22 @@ export class StorePc implements Pc {
     return states;
   }
 
-  async enqueue(job: NewPcJob, device?: string): Promise<string> {
+  async enqueue(job: NewPcJob, { device, tell }: { device?: string; tell?: boolean } = {}): Promise<string> {
     const id = newId();
     await this.docs.update('pc', NO_PC, (doc) => {
       if (doc.jobs.length >= 50) throw new ToolError('Hay demasiados encargos esperando a un ordenador. Cancela alguno antes.');
-      const stored = { ...job, id, createdAt: this.now.toISOString(), ...(device ? { device } : {}) } as StoredJob;
+      const stored = { ...job, id, createdAt: this.now.toISOString(), ...(device ? { device, fixed: true } : {}), ...(tell ? { tell } : {}) } as StoredJob;
       return { ...doc, jobs: [...doc.jobs, stored] };
     });
     return id;
+  }
+
+  /** The computer he calls by its name. */
+  named(words: string): PcState {
+    const states = this.state();
+    const [best] = states.map((state) => ({ state, score: state.id === words ? 3 : likeness(state.name, words) })).sort((a, b) => b.score - a.score);
+    if (!best || best.score < 0.6) throw new ToolError(states.length ? `¿Qué ordenador? Tiene: ${states.map(({ name }) => name).join(', ')}.` : 'Todavía no hay ningún ordenador conectado.');
+    return best.state;
   }
 
   /** One of the things a computer lets her do with it. Another one of the same network turns it on. */
@@ -62,7 +70,9 @@ export class StorePc implements Pc {
     if (action === 'wake' && target.online) throw new ToolError(`${target.name} ya está encendido.`);
     if (!by?.online) throw new ToolError(action === 'wake' ? `Para encender ${target.name} hace falta otro ordenador encendido en la misma red.` : `${target.name} está apagado o sin conexión.`);
     if (!by.can.includes(action)) throw new ToolError(`${by.name} no me deja hacer eso. Se permite en la configuración de Helen en ese ordenador.`);
-    await this.enqueue({ kind: 'do', action, ...(action === 'wake' ? { arg: id } : arg ? { arg } : {}) }, by.id);
+    const lan = this.docs.read('pc', NO_PC).devices[id]?.report.lan;
+    if (action === 'wake' && !lan) throw new ToolError(`No sé la dirección de red de ${target.name}: tiene que haberse conectado alguna vez con el programa al día.`);
+    await this.enqueue({ kind: 'do', action, ...(action === 'wake' ? { arg: `${lan!.mac} ${lan!.broadcast}` } : arg ? { arg } : {}) }, { device: by.id });
   }
 
   /** Takes back a job nobody has started, or asks the computer that is doing it to stop. */
@@ -73,7 +83,7 @@ export class StorePc implements Pc {
     }
     const where = this.state().find((state) => state.tasks.some((task) => task.id === id));
     if (!where) throw new ToolError('Ese encargo ya no está en ningún ordenador.');
-    await this.enqueue({ kind: 'cancel', taskId: id }, where.id);
+    await this.enqueue({ kind: 'cancel', taskId: id }, { device: where.id });
     return 'asked';
   }
 

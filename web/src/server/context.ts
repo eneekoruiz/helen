@@ -3,6 +3,8 @@ import type { Channel } from '../lib/contract.ts';
 import { StoreCalendar } from './calendar.ts';
 import { StoreDocs } from './docs.ts';
 import { env } from './env.ts';
+import { NO_GOOGLE } from './google/auth.ts';
+import { notify } from './notices.ts';
 import { StorePc } from './pc.ts';
 import type { Store } from './recordatorios.ts';
 import { StoreTasks } from './tasks.ts';
@@ -16,25 +18,27 @@ export interface Context extends ToolContext {
   readonly pc: StorePc;
 }
 
-export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; now?: Date } = {}): Context {
+export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; live?: boolean; now?: Date } = {}): Context {
   const now = options.now ?? new Date();
   const timeZone = safeTimeZone(options.timeZone ?? store.data.preferences.timeZone);
   const tasks = new StoreTasks(store, now, timeZone);
   const docs = new StoreDocs(store);
-  return {
+  const ctx: Context = {
     now,
     timeZone,
     channel: options.channel ?? 'web',
     said: options.said ?? '',
+    ...(options.live ? { live: true } : {}),
     demo: store.demo,
-    google: !env.googleClient ? 'off' : Object.keys(docs.read('google', {})).length > 0 ? 'connected' : 'ready',
+    google: !env.googleClient ? 'off' : docs.read('google', NO_GOOGLE).refresh ? 'connected' : 'ready',
     store,
     tasks,
-    calendar: new StoreCalendar(tasks),
+    calendar: new StoreCalendar(tasks, store.demo ? undefined : { docs, timeZone }),
     docs,
     pc: new StorePc(docs, now),
-    notify: ({ id, title, text, sensitive = false }) => store.push({ id, title, text, sensitive, kind: 'reminder' }),
+    notify: (notice) => notify(ctx, notice),
   };
+  return ctx;
 }
 
 /** The tools of this server are only ever given a `Context`; the interface they share with others says less. */

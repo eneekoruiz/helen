@@ -3,9 +3,13 @@ import { z } from 'zod';
 import type { ActionRequest, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_WATCHES } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { removeWatch } from './extras/index.ts';
+import { cancelErrand } from './gestiones/index.ts';
+import { sendDraft } from './google/send.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
 
@@ -46,7 +50,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('saveContact'),
-    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500) }),
+    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500), birthday: z.string().regex(/^(?:\d{4}-)?\d{2}-\d{2}$/).optional() }),
   }),
   z.object({
     action: z.literal('send'),
@@ -71,19 +75,25 @@ export type Action = z.infer<typeof actionSchema>;
 const _same: (request: ActionRequest) => z.input<typeof actionSchema> = (request) => request;
 void _same;
 
-export async function act(request: Action, ctx: Context): Promise<TaskItem[] | void> {
+export interface Done {
+  items?: TaskItem[];
+  /** On its way, but a computer still has to do it. */
+  queued?: true;
+}
+
+export async function act(request: Action, ctx: Context): Promise<Done | void> {
   const { tasks, docs, pc, now, timeZone } = ctx;
   switch (request.action) {
     case 'complete':
     case 'reopen':
-      return tasks.setDone([request.id], request.action === 'complete');
+      return { items: await tasks.setDone([request.id], request.action === 'complete') };
     case 'delete':
-      return tasks.remove([request.id]);
+      return { items: await tasks.remove([request.id]) };
     case 'restore':
-      return tasks.restore([request.id]);
+      return { items: await tasks.restore([request.id]) };
     case 'move': {
       const at = request.due ? wall(new Date(request.due), timeZone) : null;
-      return [await tasks.change(request.id, { due: request.due, allDay: at?.hh === 0 && at.mm === 0 })];
+      return { items: [await tasks.change(request.id, { due: request.due, allDay: at?.hh === 0 && at.mm === 0 })] };
     }
     case 'emergency':
       if (!(await setEmergency(ctx.store, request.listId, request.active, now, timeZone))) throw new ToolError('Esa lista ya no existe.');
@@ -91,11 +101,9 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'cancelAgent':
       return void (await pc.cancel(request.id));
     case 'cancelErrand':
-      return void (await docs.update('errands', NO_ERRANDS, (doc) => ({
-        errands: doc.errands.map((errand) => (errand.id === request.id ? { ...errand, status: 'cancelled' as const, detail: 'Lo has cancelado tú.', updatedAt: now.toISOString() } : errand)),
-      })));
+      return void (await cancelErrand(ctx, request.id));
     case 'unwatch':
-      return void (await docs.update('watches', NO_WATCHES, (doc) => ({ watches: doc.watches.filter((watch) => watch.id !== request.id) })));
+      return removeWatch(docs, request.id);
     case 'setDevice':
       return pc.set(request.id, { ...(request.name ? { name: request.name } : {}), ...(request.always === undefined ? {} : { always: request.always }) });
     case 'forgetDevice':
@@ -107,7 +115,7 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'deleteAutomation':
       return deleteAutomation(docs, request.id);
     case 'runAutomation':
-      throw new ToolError('Todavía no puedo lanzarla a mano. Pídemelo hablando y lo hago ahora.');
+      return launchById(ctx, request.id);
     case 'startTimer':
       return void (await startTimer(docs, request.minutes, request.label, now));
     case 'stopTimer':
@@ -117,7 +125,9 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'saveContact': {
       const contact = Object.fromEntries(Object.entries(request.contact).filter(([, value]) => value !== '')) as typeof request.contact;
       return void (await docs.update('contacts', NO_CONTACTS, ({ contacts }) => {
-        const saved = { ...contact, id: contact.id ?? newId() };
+        // The form does not know about birthdays: saving it must not lose one.
+        const { birthday } = contacts.find((item) => item.id === contact.id) ?? {};
+        const saved = { ...(birthday ? { birthday } : {}), ...contact, id: contact.id ?? newId() };
         if (!contact.id && contacts.length >= 200) throw new ToolError('Ya hay 200 contactos.');
         return { contacts: contacts.some((item) => item.id === saved.id) ? contacts.map((item) => (item.id === saved.id ? saved : item)) : [...contacts, saved] };
       }));
@@ -125,7 +135,8 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':
-      throw new ToolError('Todavía no puedo enviarlo yo. Ábrelo en el correo o en WhatsApp, que ya va escrito.');
+      await sendDraft(request.draft, ctx);
+      return request.draft.via === 'whatsapp' ? { queued: true } : {};
     case 'forgetChat':
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }

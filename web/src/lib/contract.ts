@@ -214,6 +214,8 @@ export interface Contact {
   phone?: string;
   whatsapp?: boolean;
   email?: string;
+  /** "MM-DD", or "YYYY-MM-DD" when the year is known. */
+  birthday?: string;
   notes?: string;
 }
 
@@ -455,10 +457,12 @@ export interface HelenState {
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  /** What she has just asked and he has not answered, to show it again after a reload. */
+  ask?: Proposal;
 }
 
 /**
- * POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}.
+ * POST /api/actions: what the buttons on the cards do. Answers {ok, items?, queued?} or {ok:false, message}.
  * In demo mode the body also carries `demo` and the answer brings the new one.
  */
 export type ActionRequest =
