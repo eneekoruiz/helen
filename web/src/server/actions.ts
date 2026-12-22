@@ -5,6 +5,7 @@ import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_WATCHES } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { sendDraft } from './google/draft.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -125,7 +126,7 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':
-      throw new ToolError('Todavía no puedo enviarlo yo. Ábrelo en el correo o en WhatsApp, que ya va escrito.');
+      return sendDraft(request.draft, ctx);
     case 'forgetChat':
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }
