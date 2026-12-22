@@ -36,8 +36,8 @@ export default function Helen3D({ mood, level, viseme, hour, className, label = 
   useEffect(() => play(canvas.current!, () => direction.current, setLive), []);
 
   return (
-    <div role="img" aria-label={label} className={className} style={{ position: 'relative', overflow: 'hidden', containerType: 'size' }}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- a fixed local file that must line up with the canvas */}
+    // Containment makes this the frame of its children without choosing a position: that belongs to className, like the size.
+    <div role="img" aria-label={label} className={className} style={{ contain: 'layout paint', containerType: 'size' }}>
       <img
         src="/helen/poster.webp"
         alt=""
@@ -54,7 +54,11 @@ export default function Helen3D({ mood, level, viseme, hour, className, label = 
           transition: 'opacity 240ms linear 120ms',
         }}
       />
-      <canvas ref={canvas} aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: live ? 1 : 0, transition: 'opacity 240ms linear' }} />
+      <canvas
+        ref={canvas}
+        aria-hidden
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: live ? 1 : 0, transition: 'opacity 240ms linear' }}
+      />
     </div>
   );
 }

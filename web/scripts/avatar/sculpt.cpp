@@ -78,13 +78,13 @@ static V over(V aeh) {
   return SKULL_C + d * (skullR(d) + aeh.z);
 }
 /** A clump of hair: a path with a flattened section that swells and then tapers to a point. */
-struct Lock { static const int N = 28; V p[N + 1], n[N + 1], t[N + 1], lo, hi; float w, h, start, peak, groove, tone; };
+struct Lock { static const int N = 28; V p[N + 1], n[N + 1], t[N + 1], lo, hi; float w, h, start, peak, groove, tone, melt; };
 static vector<Lock> LOCKS;
 static V bezier(const V* c, float t) { float s = 1 - t; return c[0] * (s * s * s) + c[1] * (3 * s * s * t) + c[2] * (3 * s * t * t) + c[3] * (t * t * t); }
 struct Look { float w, h, start = .55f, peak = .38f, groove = .016f, tone = .5f; };
 /** Control points are (azimuth, elevation, height) on the scalp, or plain space when free is set. */
 static void lock(V a, V b, V c, V d, Look k, bool free = false) {
-  Lock l; V q[4] = {a, b, c, d}; l.w = k.w; l.h = k.h; l.start = k.start; l.peak = k.peak; l.groove = k.groove; l.tone = k.tone; l.lo = {9, 9, 9}; l.hi = {-9, -9, -9};
+  Lock l; V q[4] = {a, b, c, d}; l.w = k.w; l.h = k.h; l.start = k.start; l.peak = k.peak; l.groove = k.groove; l.tone = k.tone; l.melt = free ? .05f : .022f; l.lo = {9, 9, 9}; l.hi = {-9, -9, -9};
   for (int i = 0; i <= Lock::N; i++) { V v = bezier(q, i / (float)Lock::N); l.p[i] = free ? v : over(v); }
   for (int i = 0; i <= Lock::N; i++) {
     l.t[i] = norm(l.p[std::min(i + 1, Lock::N)] - l.p[std::max(i - 1, 0)]); V o = l.p[i] - (free ? V{0, l.p[i].y, -.1f} : SKULL_C); l.n[i] = norm(o - l.t[i] * dot(o, l.t[i]));
@@ -132,7 +132,7 @@ static float capD(V p) {
 }
 static float hairD(V p) {
   float d = capD(p);
-  for (const Lock& l : LOCKS) d = smin(d, lockD(l, p), .022f);
+  for (const Lock& l : LOCKS) d = smin(d, lockD(l, p), l.melt);
   return d;
 }
 static void combHair() {
@@ -158,7 +158,7 @@ static float bunD(V p) {
   float lift = std::atan2(h, r), phase = 3.f * ang + 4.2f * lift + .40f * std::sin(ang * 2 + 1), edge = 1 - smooth(1.05f, 1.45f, std::fabs(lift));
   d += (.074f * std::pow(.5f + .5f * std::cos(phase), 4.f) + .013f * std::pow(.5f + .5f * std::cos(phase * 3 + 1.2f), 3.f)) * edge - .018f;
   V k = {(r - .325f) / .115f, (h + .285f) / .085f, 0}; float across = std::atan2(k.y, k.x) + .5f * std::sin(ang * 2);
-  float wrap = (len(k) - 1) * .085f + .012f * std::pow(.5f + .5f * std::cos(across * 5 + 1), 5.f);
+  float wrap = (len(k) - 1) * .085f + .012f * std::pow(.5f + .5f * std::cos(across * 3 + 1), 3.f);
   return smin(d, wrap, .03f) * .85f;
 }
 static const V PENCIL_DIR = norm(V{.90f, .37f, .10f});

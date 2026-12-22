@@ -71,7 +71,13 @@ window.glyph = (size) => {
   return o.toDataURL('image/png');
 };`;
 
-const bundle = esbuild.buildSync({ stdin: { contents: script, resolveDir: path.join(web, 'src/components/helen'), loader: 'ts' }, bundle: true, write: false, format: 'esm', target: 'es2022' }).outputFiles[0].text;
+const bundle = esbuild.buildSync({
+  stdin: { contents: script, resolveDir: path.join(web, 'src/components/helen'), loader: 'ts' },
+  bundle: true,
+  write: false,
+  format: 'esm',
+  target: 'es2022',
+}).outputFiles[0].text;
 const social = `<!doctype html><meta charset="utf-8"><style>
 @font-face { font-family: Park; src: url(/font.woff2); font-weight: 400 700 }
 * { margin: 0; box-sizing: border-box }
@@ -84,7 +90,13 @@ p { font-size: 45px; line-height: 1.18; font-weight: 500; letter-spacing: -.01em
 #her { position: absolute; right: 8px; bottom: 0 }
 </style><i></i><main><h1>Helen</h1><svg width="412" height="22" fill="none"><path d="M5 14C78 5 190 4 262 8s108 8 144 3" stroke="#ffc83d" stroke-width="9" stroke-linecap="round"/></svg><p>Mi asistente,<br>desde donde esté</p></main><script type="module" src="/js"></script>`;
 
-const files = { '/helen.mesh': () => readFileSync(out('helen/helen.mesh')), '/font.woff2': () => readFileSync(font), '/social': () => social, '/js': () => bundle, '/': () => '<!doctype html><script type="module" src="/js"></script>' };
+const files = {
+  '/helen.mesh': () => readFileSync(out('helen/helen.mesh')),
+  '/font.woff2': () => readFileSync(font),
+  '/social': () => social,
+  '/js': () => bundle,
+  '/': () => '<!doctype html><script type="module" src="/js"></script>',
+};
 const types = { '/js': 'text/javascript', '/social': 'text/html', '/': 'text/html' };
 const server = createServer((request, response) => {
   const file = files[request.url];
@@ -93,7 +105,10 @@ const server = createServer((request, response) => {
 });
 await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROME,
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+});
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 page.on('pageerror', (error) => console.error(error));
 await page.goto(`${base}/`);
@@ -103,7 +118,11 @@ const bytes = (dataUrl) => Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 
 const save = (name, data) => {
   // 256 colours are plenty for these and weigh a third; without ImageMagick they just stay heavier
   if (name.endsWith('.png')) {
-    const small = spawnSync('convert', ['png:-', '-dither', 'FloydSteinberg', '-colors', '256', '-define', 'png:compression-level=9', '-strip', 'PNG8:-'], { input: data, maxBuffer: 1 << 26 });
+    const small = spawnSync(
+      'convert',
+      ['png:-', '-dither', 'FloydSteinberg', '-colors', '256', '-define', 'png:compression-level=9', '-strip', 'PNG8:-'],
+      { input: data, maxBuffer: 1 << 26 },
+    );
     if (small.status === 0 && small.stdout.length && small.stdout.length < data.length) data = small.stdout;
   }
   writeFileSync(out(name), data);
@@ -125,7 +144,8 @@ if (doing('icons')) {
   head.writeUInt16LE(1, 2);
   head.writeUInt16LE(small.length, 4);
   small.reduce((offset, png, i) => {
-    const entry = 6 + 16 * i, side = png.readUInt32BE(16);
+    const entry = 6 + 16 * i,
+      side = png.readUInt32BE(16);
     head.writeUInt8(side, entry);
     head.writeUInt8(side, entry + 1);
     head.writeUInt16LE(1, entry + 4);
@@ -140,14 +160,17 @@ if (doing('social')) {
   if (!existsSync(font)) throw new Error(`Font not found: ${font}`);
   await page.goto(`${base}/social`);
   await page.waitForFunction('window.pose');
-  await page.evaluate(async (shot) => {
-    const her = await window.pose({ ...shot, unit: 340 });
-    // twice the size on the page, so the edges stay clean
-    Object.assign(her.style, { width: `${her.width / 2}px`, height: `${her.height / 2}px` });
-    her.id = 'her';
-    document.body.append(her);
-    await document.fonts.load('700 40px Park');
-  }, { ...HAPPY, target: [-0.26, 0.05] });
+  await page.evaluate(
+    async (shot) => {
+      const her = await window.pose({ ...shot, unit: 340 });
+      // twice the size on the page, so the edges stay clean
+      Object.assign(her.style, { width: `${her.width / 2}px`, height: `${her.height / 2}px` });
+      her.id = 'her';
+      document.body.append(her);
+      await document.fonts.load('700 40px Park');
+    },
+    { ...HAPPY, target: [-0.26, 0.05] },
+  );
   save('og-image.png', await page.screenshot({ type: 'png' }));
 }
 await browser.close();

@@ -43,7 +43,10 @@ test('no mood, voice or finger makes the pose break', () => {
   for (const mood of ['idle', 'listening', 'thinking', 'speaking', 'happy', 'concerned', 'sleeping'] as HelenMood[]) {
     assert.ok(numbers(play(performer, 3, { mood, level: Number.NaN, viseme: 'a', target: [40, -40] })).every(Number.isFinite), mood);
   }
-  assert.ok(numbers(performer.step(900, REST)).every((n) => Number.isFinite(n) && Math.abs(n) < 3), 'after a long sleep of the tab');
+  assert.ok(
+    numbers(performer.step(900, REST)).every((n) => Number.isFinite(n) && Math.abs(n) < 3),
+    'after a long sleep of the tab',
+  );
 });
 
 test('the mouth follows the voice and shuts when she stops', () => {
@@ -63,17 +66,29 @@ test('each mood reads at a glance', () => {
 });
 
 test('she looks at the finger, and only the expression changes with reduced motion', () => {
-  const performer = new Performer(() => 0.4), right = play(performer, 1, { target: [1.5, 1] });
+  const performer = new Performer(() => 0.4),
+    right = play(performer, 1, { target: [1.5, 1] });
   assert.ok(right.yaw > 0.1 && right.pitch < 0);
   assert.ok(play(performer, 1, { target: [-1.5, -1] }).yaw < -0.1);
-  const calm = new Performer(), still: Cue = { ...REST, mood: 'thinking', calm: true };
-  const first = numbers(calm.step(0.016, still)), later = numbers(calm.step(0.016, still)), pose = calm.step(0.016, still);
-  assert.ok(first.every((n, i) => Math.abs(n - later[i]!) < 1e-6), 'one step is enough and then she keeps still');
+  const calm = new Performer(),
+    still: Cue = { ...REST, mood: 'thinking', calm: true };
+  const first = numbers(calm.step(0.016, still)),
+    later = numbers(calm.step(0.016, still)),
+    pose = calm.step(0.016, still);
+  assert.ok(
+    first.every((n, i) => Math.abs(n - later[i]!) < 1e-6),
+    'one step is enough and then she keeps still',
+  );
   for (const move of ['yaw', 'pitch', 'roll', 'breath', 'lift', 'sway'] as const) assert.equal(Math.abs(pose[move]), 0, move);
   assert.ok(pose.lookY > 0.6);
 });
 
 test('the face is found in wide and in tall boxes', () => {
   assert.deepEqual(faceAt(390, 300).x, 195);
-  for (const [width, height] of [[390, 300], [700, 900], [390, 844]] as const) assert.ok(faceAt(width, height).y > height * 0.2 && faceAt(width, height).y < height * 0.6);
+  for (const [width, height] of [
+    [390, 300],
+    [700, 900],
+    [390, 844],
+  ] as const)
+    assert.ok(faceAt(width, height).y > height * 0.2 && faceAt(width, height).y < height * 0.6);
 });

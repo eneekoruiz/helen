@@ -36,15 +36,24 @@ export function play(canvas: HTMLCanvasElement, direct: () => Direction, onLive:
   const quiet = matchMedia('(prefers-reduced-motion: reduce)');
   const listeners = new AbortController();
   const on = { signal: listeners.signal };
-  let stage: Stage | undefined, frame = 0, last = 0, drawn = 0, visible = true, stale = true;
-  let density = MAX_DENSITY, pace = 16, paced = 0, settled = false;
+  let stage: Stage | undefined,
+    frame = 0,
+    last = 0,
+    drawn = 0,
+    visible = true,
+    stale = true;
+  let density = MAX_DENSITY,
+    pace = 16,
+    paced = 0,
+    settled = false;
   let trial: { from: number; pace: number } | undefined;
   let pointer = { x: 0, y: 0, until: 0 };
   let seen = '';
 
   const target = (now: number): [number, number] | null => {
     if (now > pointer.until) return null;
-    const box = canvas.getBoundingClientRect(), face = faceAt(box.width, box.height);
+    const box = canvas.getBoundingClientRect(),
+      face = faceAt(box.width, box.height);
     return [(pointer.x - box.left - face.x) / (face.unit * 1.7), (box.top + face.y - pointer.y) / (face.unit * 1.7)];
   };
 
@@ -86,7 +95,13 @@ export function play(canvas: HTMLCanvasElement, direct: () => Direction, onLive:
       stage.resize(width, height, Math.min(devicePixelRatio || 1, density, Math.sqrt(MAX_PIXELS / (width * height))));
       stale = false;
     }
-    const pose = performer.step((now - drawn) / 1000, { mood, level: level?.current ?? 0, viseme: viseme?.current, target: calm ? null : target(now), calm });
+    const pose = performer.step((now - drawn) / 1000, {
+      mood,
+      level: level?.current ?? 0,
+      viseme: viseme?.current,
+      target: calm ? null : target(now),
+      calm,
+    });
     drawn = now;
     stage.draw(pose, hour);
   };
@@ -124,16 +139,21 @@ export function play(canvas: HTMLCanvasElement, direct: () => Direction, onLive:
   inView.observe(canvas);
   document.addEventListener('visibilitychange', awake, on);
   quiet.addEventListener('change', () => (stale = true), on);
-  const look = (event: PointerEvent) => (pointer = { x: event.clientX, y: event.clientY, until: performance.now() + (event.pointerType === 'mouse' ? 5000 : 2200) });
+  const look = (event: PointerEvent) =>
+    (pointer = { x: event.clientX, y: event.clientY, until: performance.now() + (event.pointerType === 'mouse' ? 5000 : 2200) });
   addEventListener('pointermove', look, { ...on, passive: true });
   addEventListener('pointerdown', look, { ...on, passive: true });
   // iOS takes the context away from pages it puts to sleep.
-  canvas.addEventListener('webglcontextlost', (event) => {
-    event.preventDefault();
-    stage = undefined;
-    onLive(false);
-    awake();
-  }, on);
+  canvas.addEventListener(
+    'webglcontextlost',
+    (event) => {
+      event.preventDefault();
+      stage = undefined;
+      onLive(false);
+      awake();
+    },
+    on,
+  );
   canvas.addEventListener('webglcontextrestored', () => void raise(), on);
   void raise();
 
