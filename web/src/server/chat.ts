@@ -337,7 +337,7 @@ async function* approved(pending: Pending, reply: Reply, ctx: Context, signal?: 
 
 /** Cards are drawn again with today's data, so the heavy ones only keep what they are about. */
 function slim(cards: Card[]): Card[] {
-  return cards.slice(0, 6).map((card) => (card.kind === 'agents' ? { ...card, devices: [] } : card.kind === 'tasks' ? { ...card, items: card.items.slice(0, 20) } : card));
+  return cards.slice(0, 6).map((card) => (card.kind === 'agents' ? { ...card, devices: [] } : card.kind === 'tasks' ? { ...card, items: card.items.slice(0, 20) } : card.kind === 'money' && card.movements ? { ...card, movements: card.movements.slice(0, 12) } : card));
 }
 
 interface Said {

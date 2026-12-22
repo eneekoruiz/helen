@@ -99,8 +99,8 @@ function accountOf(name: string | undefined, money: Money, create = false): stri
 /** The day he says it was. Midday, so it is still that day in any time zone he looks from. */
 function dayThen(words: string, { now, timeZone }: Context): string {
   const when = understandWhen(words, { now, timeZone, past: true });
-  if (!when || when.at > now) throw new ToolError(`No entiendo «${words}» como un día que ya ha pasado.`);
-  const day = dayOf(when.at, timeZone);
+  const day = when && dayOf(when.at, timeZone);
+  if (!when || !day || day > dayOf(now, timeZone)) throw new ToolError(`No entiendo «${words}» como un día que ya ha pasado.`);
   if (day === dayOf(now, timeZone)) return now.toISOString();
   return (when.allDay ? instant(day, 12, 0, timeZone) : when.at).toISOString();
 }
@@ -192,7 +192,8 @@ function build(said: Said, money: Money, ctx: Context): Line[] {
     }
     case 'gasto': {
       const total = needed(amount, 'cuánto ha sido');
-      const others = (said.entre ?? []).map((name) => person(name, money)!).filter(Boolean);
+      // "A medias entre Iker, Jon y yo": his part is already counted.
+      const others = (said.entre ?? []).filter((name) => !/^(?:yo|mi|conmigo|eneko)$/.test(fold(name.trim()))).flatMap((name) => person(name, money) ?? []);
       const share = Math.floor(total / (others.length + 1));
       return [
         { ...base, kind, account, category: said.categoria, total: total - share * others.length },
@@ -226,6 +227,7 @@ function find({ cual, quien, lineas = [] }: Args, money: Money, ctx: Context): M
 function mend(old: Movement, said: Said, money: Money, ctx: Context): Line {
   const kind = (said.tipo && KINDS[said.tipo]) || old.kind;
   if (old.kind === 'ajuste') {
+    if (old.cards) throw new ToolError('Eso fue contar las tarjetas. Apunta con tipo saldo las que le quedan ahora.');
     // What he says is what there is, not the difference.
     const now = old.who ? balanceOf(old.who, money.movements) : (pots(money).find(({ name }) => name === old.account)?.cents ?? 0);
     const there = needed(said.importe === undefined ? undefined : cents(said.importe), 'cuánto es');

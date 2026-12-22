@@ -112,8 +112,8 @@ test('lending, moving money and paying for everyone', async () => {
   assert.equal(await note({ tipo: 'gasto', importe: 60, concepto: 'la cena', categoria: 'ocio', entre: ['Iker', 'Jon'] }), 'Apuntado: 20 € de la cena. Le has dejado 20 € a Iker. Le has dejado 20 € a Jon.');
   assert.deepEqual([balance(world, 'Iker'), balance(world, 'Jon'), balance(world, 'Madre')], [2000, 2000, -5000]);
   assert.equal(pots(money(world)).find(({ name }) => name === 'Efectivo')!.cents, -2000 + 5000 - 1000 - 6000);
-  // Ten euros between three do not lose a cent.
-  await note({ tipo: 'gasto', importe: 10, entre: ['Iker', 'Jon'] });
+  // Ten euros between three do not lose a cent, and he is not one of the others.
+  await note({ tipo: 'gasto', importe: 10, entre: ['Iker', 'Jon', 'yo'], cuando: 'esta noche' });
   assert.deepEqual(money(world).movements.slice(-3).map(({ total }) => total), [334, 333, 333]);
 });
 
