@@ -28,6 +28,8 @@ export class World {
   replies: Reply[] = [];
   /** What the model was asked. */
   asked: Array<{ model: string; body: any }> = [];
+  /** Milliseconds the model takes. */
+  thinks = 0;
   calls: string[] = [];
   down = false;
   /** What has reached his phone: through the app and through Telegram. */
@@ -72,7 +74,10 @@ export class World {
   private fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
-    if (url.hostname === 'generativelanguage.googleapis.com') return this.gemini(url, body, init.signal ?? undefined);
+    if (url.hostname === 'generativelanguage.googleapis.com') {
+      if (this.thinks) await new Promise((resolve) => setTimeout(resolve, this.thinks));
+      return this.gemini(url, body, init.signal ?? undefined);
+    }
     if (url.hostname === 'api.telegram.org') {
       const method = url.pathname.split('/').at(-1)!;
       if (url.pathname.startsWith('/file/')) return new Response(this.pages[method] as string);
