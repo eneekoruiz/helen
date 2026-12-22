@@ -55,6 +55,32 @@ jobs:
       - run: node scripts/check-pack.mjs
       - run: npm audit --audit-level=high
 
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          lfs: false
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          TZ: Europe/Madrid
+      # The build checks the types first (prebuild).
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+
   portability:
     name: Portability (${{ matrix.os }}, Node ${{ matrix.node }})
     runs-on: ${{ matrix.os }}
