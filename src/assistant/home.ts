@@ -97,6 +97,13 @@ const ChannelsSchema = z
           .optional(),
       })
       .optional(),
+    /** The owner's own linked account, paired by hand first (docs/ASSISTANT-WHATSAPP.md). */
+    whatsapp: z
+      .object({
+        ownerJid: z.string().regex(/^\d{5,20}@(?:s\.whatsapp\.net|lid)$/),
+      })
+      .strict()
+      .optional(),
   })
   .prefault({});
 
@@ -157,6 +164,19 @@ export const CHANNEL_NAMES = [
   "mcp",
 ] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
+
+/** Closed list of what the cloud may ask this computer to do: free text never becomes a command. */
+export const PC_ACTIONS = [
+  "open",
+  "volume",
+  "media",
+  "lock",
+  "screenshot",
+  "notify",
+  "sleep",
+  "shutdown",
+] as const;
+export type PcAction = (typeof PC_ACTIONS)[number];
 
 export const GoogleCalendarConfigSchema = z
   .object({
@@ -352,9 +372,26 @@ export const AssistantConfigSchema = z.object({
   automation: z
     .object({
       ecosystemDir: z.string().min(1).max(260),
-      /** Project that queued tasks run in. Without it HELEN reports but never queues. */
+      /** Project that queued tasks run in when the owner names none. */
       projectPath: z.string().min(1).max(260).optional(),
+      /** Names the owner uses for his projects: {"tfg": "C:/work/thesis"}. */
+      projects: z
+        .record(z.string().min(1).max(60), z.string().min(1).max(260))
+        .default({}),
+      /** Folder whose direct subfolders are projects too, called by their folder name. */
+      projectsRoot: z.string().min(1).max(260).optional(),
     })
+    .optional(),
+  /** Helen on the web, which this computer reports to and takes work from. Off until connected. */
+  cloud: z
+    .object({
+      url: z.lazy(() => RecordatoriosConfigSchema.shape.url),
+      /** Let her queue and cancel AI tasks here, only inside the known projects. */
+      runAgentTasks: z.boolean().default(false),
+      /** What else she may do on this computer. Empty: nothing. */
+      control: z.array(z.enum(PC_ACTIONS)).default([]),
+    })
+    .strict()
     .optional(),
   /** Expose all memory to MCP clients, not just items shared with agents. Off by default. */
   shareAllMemoryWithAgents: z.boolean().default(false),
