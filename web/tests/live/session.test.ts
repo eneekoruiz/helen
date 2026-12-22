@@ -45,7 +45,7 @@ async function start(options: { silenceMs?: number } = {}) {
   const { audio, port } = fakeAudio();
   const session = new LiveSession({ timeZone: 'Europe/Madrid', audio: () => port, fetch: live.browser, socket: () => new WebSocket(google.url), ...options });
   const seen: Record<string, any[]> = {};
-  for (const name of ['state', 'heard', 'said', 'card', 'ask', 'turn', 'error'] as const) {
+  for (const name of ['state', 'heard', 'said', 'card', 'ask', 'answered', 'turn', 'error'] as const) {
     seen[name] = [];
     session.on(name, (value: unknown) => seen[name]!.push(value));
   }
@@ -119,6 +119,7 @@ test('a spoken yes, heard after the question, does it once; anything earlier doe
   await until(() => it.responses().length === 3, 'confirmed');
   assert.equal(it.responses()[2].response.hecho, 'Borradas.');
   assert.equal(alive(), 0);
+  assert.equal(it.seen.answered!.length, 1);
   it.content({ outputTranscription: { text: 'Hecho, borradas.' } });
   it.content({ turnComplete: true });
   it.content({ inputTranscription: { text: 'gracias' } });

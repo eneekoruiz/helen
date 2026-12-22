@@ -19,6 +19,8 @@ export interface LiveEvents {
   card: Card;
   /** Waits for his yes: show the buttons and call `confirm`. */
   ask: Proposal;
+  /** That question has its answer, by voice or by button: take its buttons away. The id of the `ask`. */
+  answered: string;
   /** One side of an exchange is complete. */
   turn: Turn;
   /** Demo mode: the data to keep and send back. */
@@ -100,7 +102,7 @@ export class LiveSession {
   private busy = 0;
   private cancelled = new Set<string>();
   /** A question of hers without an answer. His "sí" is only taken from what is heard once she has asked it. */
-  private question: { armed: boolean; answer: string; at: number } | null = null;
+  private question: { id: string; armed: boolean; answer: string; at: number } | null = null;
   /** The server already saved this exchange. */
   private saved = false;
   private moving: ReturnType<typeof setTimeout> | undefined;
@@ -166,6 +168,7 @@ export class LiveSession {
       const reply = await this.tool({ name: ANSWER, args: {}, confirm: { id, ok } });
       this.question = null;
       const done = (reply.result as { hecho?: string }).hecho;
+      this.emit('answered', id);
       this.show(reply);
       if (done && this.ready) {
         this.saved = true;
@@ -352,7 +355,7 @@ export class LiveSession {
   }
 
   private arm(): void {
-    if (this.question && !this.question.armed) this.question = { armed: true, answer: '', at: 0 };
+    if (this.question && !this.question.armed) this.question = { ...this.question, armed: true, answer: '', at: 0 };
   }
 
   private quiet(): boolean {
@@ -366,7 +369,7 @@ export class LiveSession {
   private show({ cards, ask }: LiveToolReply): void {
     for (const card of cards ?? []) this.emit('card', card);
     if (ask) {
-      this.question = { armed: false, answer: '', at: 0 };
+      this.question = { id: ask.id, armed: false, answer: '', at: 0 };
       this.emit('ask', ask);
     }
   }
@@ -392,8 +395,10 @@ export class LiveSession {
         if (name === ANSWER) {
           // Done: the server has saved both sides. Not clear: leaving it unsaved keeps her question the last thing said.
           this.saved = true;
-          if ((reply.result as { hecho?: string }).hecho) this.question = null;
-          else this.question = { armed: false, answer: '', at: 0 };
+          if ((reply.result as { hecho?: string }).hecho) {
+            this.emit('answered', this.question!.id);
+            this.question = null;
+          } else this.question = { ...this.question!, armed: false, answer: '', at: 0 };
         }
         this.show(reply);
       }
