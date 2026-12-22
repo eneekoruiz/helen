@@ -25,7 +25,7 @@ Harden security, robustness and technical quality before the code is packaged an
 4. [audit-adversarial-qa-and-edge-cases](../qa/AUDIT-adversarial-qa-and-edge-cases.md); fix what blocks release.
 5. [apply-basic-performance-pass](../../03-finish-features/performance/APPLY-basic-performance-pass.md) and [apply-basic-accessibility-pass](../../03-finish-features/performance/APPLY-basic-accessibility-pass.md).
 6. [apply-empty-states-errors-and-microcopy](../../03-finish-features/ux/APPLY-empty-states-errors-and-microcopy.md).
-7. [audit-quality-gates-checkpoint](../../02-building/checkpoint/AUDIT-quality-gates-checkpoint.md).
+7. [audit-quality-gates-checkpoint](../../02-building/checkpoint/AUDIT-quality-gates-checkpoint.md), then `helen checklist --area seguridad` and `--area calidad`: nothing obligatory left open there.
 
 ## Stop when
 

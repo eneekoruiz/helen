@@ -21,11 +21,12 @@ Run the closing technical audits in the right order, with explicit gates, so the
 
 ## Steps
 
-1. **Blind spots:** [audit-project-risk-and-architecture](../../01-start-project/audit/AUDIT-project-risk-and-architecture.md) (deep), [audit-product-ux](../../03-finish-features/ux/AUDIT-product-ux.md), and [plan-quality-operating-system](../../08-maintenance/meta/PLAN-quality-operating-system.md) for methodology gaps.
-2. **Technical truth:** [audit-code-quality](../code/AUDIT-code-quality.md) and [audit-i18n](../code/AUDIT-i18n.md) if multilingual. Gate: a `FAIL` stops the flow.
-3. **Honest repository:** [audit-documentation](AUDIT-documentation.md).
-4. **Public exposure:** [audit-public-presentation](../presentation/AUDIT-public-presentation.md).
-5. **Release gate:** [audit-release-readiness-checkpoint](../../06-release/flow/AUDIT-release-readiness-checkpoint.md).
+1. **Baseline:** `helen checklist` lists what is missing and what nobody has looked at; do not re-audit by hand what it already proves.
+2. **Blind spots:** [audit-project-risk-and-architecture](../../01-start-project/audit/AUDIT-project-risk-and-architecture.md) (deep), [audit-product-ux](../../03-finish-features/ux/AUDIT-product-ux.md), and [plan-quality-operating-system](../../08-maintenance/meta/PLAN-quality-operating-system.md) for methodology gaps.
+3. **Technical truth:** [audit-code-quality](../code/AUDIT-code-quality.md) and [audit-i18n](../code/AUDIT-i18n.md) if multilingual. Gate: a `FAIL` stops the flow.
+4. **Honest repository:** [audit-documentation](AUDIT-documentation.md).
+5. **Public exposure:** [audit-public-presentation](../presentation/AUDIT-public-presentation.md).
+6. **Release gate:** [audit-release-readiness-checkpoint](../../06-release/flow/AUDIT-release-readiness-checkpoint.md).
 
 ## Stop when
 

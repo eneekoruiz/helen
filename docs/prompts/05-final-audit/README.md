@@ -36,6 +36,7 @@ Before moving on to 06-release:
 | [audit-final-audit-flow](operations/AUDIT-final-audit-flow.md) | AUDIT flow | Flow: the final audit sequence with gates: blind spots, technical truth, honest repository, public exposure decision, release gate. |
 | [audit-anti-ai-slop-bespoke](presentation/AUDIT-anti-ai-slop-bespoke.md) | AUDIT | Forensic audit for AI aesthetic slop and robotic copy: detects generic template clichés and specifies bespoke art direction and human personality refactors. |
 | [audit-public-presentation](presentation/AUDIT-public-presentation.md) | AUDIT | Decide whether the project deserves public exposure and whether README, screenshots, GitHub metadata and Open Graph match reality. |
+| [audit-academic-submission](quality/AUDIT-academic-submission.md) | AUDIT | Before handing in coursework: the brief point by point, citations, figures, compiled output, notebooks and honest results. |
 | [audit-holistic-improvements-scanner](quality/AUDIT-holistic-improvements-scanner.md) | AUDIT | Discover evidence-backed workflow, design, architecture, performance, verification and developer-experience improvements. |
 | [audit-technical-debt-backlog](quality/AUDIT-technical-debt-backlog.md) | AUDIT | Audit codebase for technical debt, legacy patterns, and prioritize a structured mitigation backlog. |
 | [enhance-simplify-document](quality/ENHANCE-simplify-document.md) | ENHANCE | Surgical document simplification pass — same content, lighter language. Applies KISS and DRY without altering structure or meaning. |

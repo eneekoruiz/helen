@@ -21,7 +21,7 @@ Run the last layer of review before a demo, publication or delivery, and prepare
 
 ## Steps
 
-1. [audit-quality-gates-checkpoint](../../02-building/checkpoint/AUDIT-quality-gates-checkpoint.md).
+1. `helen checklist --encargo` (add `--url` if published), then [audit-quality-gates-checkpoint](../../02-building/checkpoint/AUDIT-quality-gates-checkpoint.md).
 2. [audit-content-copy-brand-and-claims](../marketing/AUDIT-content-copy-brand-and-claims.md); fix blocking copy with [enhance-copy-and-conversion](../../03-finish-features/visual/ENHANCE-copy-and-conversion.md).
 3. If the client edits content: [apply-cms-editable-content-conversion-flow](../../02-building/cms/APPLY-cms-editable-content-conversion-flow.md).
 4. [audit-links-forms-ctas-and-conversion-paths](../marketing/AUDIT-links-forms-ctas-and-conversion-paths.md): manual smoke test of forms and primary links.

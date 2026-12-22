@@ -19,18 +19,13 @@ Decide, as the accountable release owner, whether the project can honestly be ma
 
 ## Requirements
 
-Confirm every applicable item, then apply senior judgment beyond the list:
+1. Run `helen checklist` (add `--url <address>` for a published site). Every obligatory point must be done, with evidence, or the release does not pass.
+2. Close each obligatory "Compruébalo tú" point yourself and record it with `--marcar`; if you cannot, it stays a blocker.
+3. Run `helen check` on the exact code being released, from a reasonably clean setup.
+4. Exercise the main user flow after the last meaningful change.
+5. Apply senior judgment to what no list catches: demo-only behavior and mocks are labeled, earlier audit findings are resolved or accepted with a written reason, owner decisions are taken, release or handoff notes exist when someone else needs them.
 
-1. Works from a reasonably clean setup, not only on the original machine; build, lint, types and tests pass (`helen check`).
-2. The main user flow was exercised manually after the last meaningful change.
-3. README and docs match real commands, setup and limits; `.env.example` exists when configuration is required.
-4. Screenshots real and current; social preview, About box, description and topics accurate when the project is public; page-level Open Graph on live sites.
-5. No secrets, tokens, private URLs, machine-specific paths, generated junk or personal artifacts committed.
-6. No feature, performance, security, accessibility, scale, SEO or production-ready claim that cannot be demonstrated; demo-only behavior and mocks labeled.
-7. Earlier audit findings resolved or accepted with explicit rationale; required owner decisions taken.
-8. Release or handoff notes exist when needed.
-
-**Blocks release:** any core verification fails; misleading README or setup; public presentation that overstates the product; an unresolved critical issue; a missing owner decision. You may also block for an unlisted reason that materially affects quality, trust, security or presentation.
+**Blocks release:** `helen checklist --exigir` fails; an obligatory point nobody checked; misleading README or setup; presentation or claims that overstate the product; an unresolved critical issue; a missing owner decision. You may also block for an unlisted reason that materially affects quality, trust, security or presentation.
 
 ## Limits
 
@@ -38,6 +33,6 @@ Confirm every applicable item, then apply senior judgment beyond the list:
 
 ## Output
 
-1. Verdict first: `PASS`, `PASS WITH CAVEATS` or `FAIL`.
+1. Verdict first: `PASS`, `PASS WITH CAVEATS` or `FAIL`, followed by the first two lines of `helen checklist`.
 2. Unresolved blockers as **Critical**, **Important**, **Optional**, and accepted caveats.
 3. The smallest next action, and whether you would personally sign off today.
