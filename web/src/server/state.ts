@@ -1,0 +1,61 @@
+/** Everything the screens show, in one go. */
+import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
+import type { Context } from './context.ts';
+import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_MEALS, NO_WATCHES } from './docs.ts';
+import { emergencyPlan, modeOf } from './emergency.ts';
+import { readSettings } from './settings.ts';
+import { addDays, DAY, dayOf, startOfDay } from './time.ts';
+
+const URGENCY = { high: 0, normal: 1, low: 2 };
+const RHYTHM = { day: 1, week: 2, month: 3, year: 4 };
+
+export async function buildState(ctx: Context): Promise<HelenState> {
+  const { store, tasks, docs, now, timeZone } = ctx;
+  const today = dayOf(now, timeZone);
+  const from = startOfDay(today, timeZone);
+  const tomorrow = startOfDay(addDays(today, 1), timeZone);
+  const emergency = emergencyPlan(store, tasks, now, timeZone);
+  const devices = ctx.pc.state();
+
+  const open = tasks.all().filter((task) => !task.done);
+  const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
+  const byDate = (a: TaskItem, b: TaskItem) => a.due!.localeCompare(b.due!) || URGENCY[a.priority] - URGENCY[b.priority];
+  const dated = toDo.filter((task) => task.due).sort(byDate);
+  const undated = toDo
+    // Goals of the year and the steps of something bigger are not a loose thing to do.
+    .filter((task) => !task.due && tasks.kind(task.listId) !== 'goals' && !tasks.raw(task.id)?.parentId)
+    .sort((a, b) => URGENCY[a.priority] - URGENCY[b.priority] || (a.repeats ? RHYTHM[a.repeats] : 0) - (b.repeats ? RHYTHM[b.repeats] : 0));
+
+  const errands = docs.read('errands', NO_ERRANDS).errands.filter((errand) => !['done', 'failed', 'cancelled'].includes(errand.status) || now.getTime() - Date.parse(errand.updatedAt) < 7 * DAY);
+  const { automations, timers, policy } = readSettings(docs, now, timeZone);
+  const current = new Map(tasks.all().map((task) => [task.id, task]));
+  /** Cards from before, with today's data: what he ticked since then is ticked. */
+  const refresh = (card: Card): Card => {
+    if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };
+    if (card.kind === 'agents') return { ...card, devices };
+    if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
+    if (card.kind === 'errand') return { ...card, errand: errands.find(({ id }) => id === card.errand.id) ?? card.errand };
+    return card;
+  };
+
+  return {
+    turns: docs.read('chat', NO_CHAT).turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(refresh) } : turn)),
+    overdue: dated.filter((task) => new Date(task.due!) < from),
+    today: dated.filter((task) => new Date(task.due!) >= from && new Date(task.due!) < tomorrow),
+    upcoming: dated.filter((task) => new Date(task.due!) >= tomorrow).slice(0, 100),
+    undated: undated.slice(0, 60),
+    shopping: open.filter((task) => tasks.kind(task.listId) === 'shopping'),
+    doneToday: tasks.finished(from, tomorrow).length,
+    events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
+    meals: docs.read('meals', NO_MEALS).meals.filter((meal) => now.getTime() - Date.parse(meal.at) < 7 * DAY),
+    emergency,
+    errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    contacts: docs.read('contacts', NO_CONTACTS).contacts,
+    watches: docs.read('watches', NO_WATCHES).watches,
+    devices,
+    automations,
+    timers,
+    policy,
+    mode: modeOf(store, now),
+  };
+}

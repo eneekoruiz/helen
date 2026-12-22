@@ -19,6 +19,7 @@ export interface Snapshot {
   tasks: Map<string, Raw>;
   lists: Map<string, Raw>;
   sections: Map<string, Raw>;
+  cycles: Map<string, Raw>;
   preferences: Record<string, any>;
   serverTime: number;
 }
@@ -43,8 +44,8 @@ export interface Store {
   /** The copy taken by `load`, with our own writes in it. */
   readonly data: Snapshot;
   load(): Promise<Snapshot>;
-  /** Whole items with what changed. Version and date are set here. `build` runs again on fresh data if it lost. */
-  write(build: (data: Snapshot) => Change): Promise<void>;
+  /** Whole items with what changed. Version and date are set here. `build` runs again on fresh data for what it lost. */
+  write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void>;
   /** Tools the app already offers through its MCP server. */
   mcp(name: AppTool, args: Record<string, unknown>): Promise<any>;
   push(notice: AppNotice): Promise<boolean>;
@@ -123,7 +124,7 @@ function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {
   return next;
 }
 
-export const emptySnapshot = (): Snapshot => ({ tasks: new Map(), lists: new Map(), sections: new Map(), preferences: {}, serverTime: 0 });
+export const emptySnapshot = (): Snapshot => ({ tasks: new Map(), lists: new Map(), sections: new Map(), cycles: new Map(), preferences: {}, serverTime: 0 });
 
 export class RemoteStore implements Store {
   readonly demo = false;
@@ -169,8 +170,10 @@ export class RemoteStore implements Store {
       ['tasks', 'activeTaskIds', data.tasks],
       ['lists', 'activeListIds', data.lists],
       ['listSections', 'activeSectionIds', data.sections],
+      ['cycles', '', data.cycles],
     ] as const) {
-      for (const item of (body[kind] ?? []) as Raw[]) into.set(item.id, item);
+      // An answer that left before one of our own writes must not undo it here.
+      for (const item of (body[kind] ?? []) as Raw[]) if (Number(item.version ?? 0) >= Number(into.get(item.id)?.version ?? 0)) into.set(item.id, item);
       // Rows erased for good do not come back among the changes: they just stop being active.
       if (Array.isArray(body[active])) {
         const alive = new Set<string>(body[active]);
@@ -185,13 +188,13 @@ export class RemoteStore implements Store {
     return (this.loaded = data);
   }
 
-  write(build: (data: Snapshot) => Change): Promise<void> {
+  write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void> {
     return inTurn(this.accountId, async () => {
       // A turn can take a while; another channel may have written meanwhile.
       if (Date.now() - this.loadedAt > 2_000) await this.load();
       let lost: Set<string> | null = null;
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        const change = build(this.data);
+        const change = build(this.data, lost ?? new Set());
         const sent = { tasks: this.stamp('tasks', change.tasks, lost), lists: this.stamp('lists', change.lists, lost) };
         if (!sent.tasks.length && !sent.lists.length) return;
         const { ok, body } = await this.call('/api/sync/push', sent);

@@ -1,0 +1,41 @@
+/** Everything a tool can reach, built once per request from one copy of his data. */
+import type { Channel } from '../lib/contract.ts';
+import { StoreCalendar } from './calendar.ts';
+import { StoreDocs } from './docs.ts';
+import { env } from './env.ts';
+import { StorePc } from './pc.ts';
+import type { Store } from './recordatorios.ts';
+import { StoreTasks } from './tasks.ts';
+import { safeTimeZone } from './time.ts';
+import type { ToolContext } from './tool.ts';
+
+/** What the server's own tools and routes get. Other modules only count on `ToolContext`. */
+export interface Context extends ToolContext {
+  readonly store: Store;
+  readonly tasks: StoreTasks;
+  readonly pc: StorePc;
+}
+
+export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; now?: Date } = {}): Context {
+  const now = options.now ?? new Date();
+  const timeZone = safeTimeZone(options.timeZone ?? store.data.preferences.timeZone);
+  const tasks = new StoreTasks(store, now, timeZone);
+  const docs = new StoreDocs(store);
+  return {
+    now,
+    timeZone,
+    channel: options.channel ?? 'web',
+    said: options.said ?? '',
+    demo: store.demo,
+    google: !env.googleClient ? 'off' : Object.keys(docs.read('google', {})).length > 0 ? 'connected' : 'ready',
+    store,
+    tasks,
+    calendar: new StoreCalendar(tasks),
+    docs,
+    pc: new StorePc(docs, now),
+    notify: ({ id, title, text, sensitive = false }) => store.push({ id, title, text, sensitive, kind: 'reminder' }),
+  };
+}
+
+/** The tools of this server are only ever given a `Context`; the interface they share with others says less. */
+export const own = (ctx: ToolContext): Context => ctx as Context;

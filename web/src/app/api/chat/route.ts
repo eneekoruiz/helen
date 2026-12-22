@@ -1,96 +1,44 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { generateText } from 'ai';
-import { ELLEN_SYSTEM_PROMPT } from '@/lib/ellen-prompt';
+import { after } from 'next/server';
+import { z } from 'zod';
+import type { ChatEvent } from '../../../lib/contract.ts';
+import { talk } from '../../../server/chat.ts';
+import { DemoStore } from '../../../server/demo.ts';
+import { clientIp, eventStream, limit, readJson, requireSameOrigin, route, toApiError } from '../../../server/http.ts';
+import { open } from '../../../server/session.ts';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-export async function POST(req: NextRequest) {
+const base64 = z.string().max(4_300_000).regex(/^[A-Za-z0-9+/]+={0,2}$/);
+const body = z.object({
+  text: z.string().max(8000).optional(),
+  audio: z.object({ data: base64, mime: z.string().regex(/^audio\/[\w.+-]+/) }).optional(),
+  files: z.array(z.object({ name: z.string().max(300), mime: z.enum(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']), data: base64 })).max(4).optional(),
+  confirm: z.object({ id: z.string().max(100), ok: z.boolean() }).optional(),
+  timeZone: z.string().max(60).optional(),
+  demo: z.unknown(),
+});
+
+/** One turn of the conversation. The answer is an event stream of `ChatEvent`. */
+export const POST = route(async (req) => {
+  requireSameOrigin(req);
+  // Vercel takes 4.5 MB at most.
+  const { demo, timeZone, ...request } = await readJson(req, body, 4_500_000);
+  const { store, headers } = await open(req, demo, timeZone);
+  limit(`chat ${store.demo ? clientIp(req) : store.accountId}`, 20, 60);
+  if (store.demo) limit(`demo chat ${clientIp(req)}`, 60, 3600);
+  const gone = new AbortController();
+  const events = talk({ request, store, channel: 'web', timeZone, signal: gone.signal, later: after });
+  return eventStream(store instanceof DemoStore ? withState(events, store) : events, { headers, gone: () => gone.abort() });
+});
+
+/** In the demo what has changed goes back to the browser, also when something fails half way. */
+async function* withState(events: AsyncIterable<ChatEvent>, store: DemoStore): AsyncGenerator<ChatEvent> {
   try {
-    const body = await req.json();
-    const { messages, apiKey: clientApiKey } = body;
-
-    const apiKey =
-      clientApiKey ||
-      process.env.GEMINI_API_KEY ||
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-
-    if (!apiKey) {
-      return NextResponse.json(
-        {
-          role: 'assistant',
-          content:
-            '¡Hola! Para que pueda responderte en tiempo real, añade tu `GEMINI_API_KEY` en Ajustes o en las variables de entorno de Vercel.',
-        },
-        { status: 200 }
-      );
-    }
-
-    const google = createGoogleGenerativeAI({
-      apiKey,
-    });
-
-    // Format chat history into text format
-    const formattedMessages = (messages || []).map(
-      (m: { role: string; content: string }) => ({
-        role: m.role === 'assistant' ? ('assistant' as const) : ('user' as const),
-        content: m.content,
-      })
-    );
-
-    const modelCandidates = [
-      process.env.GEMINI_MODEL,
-      'gemini-3.8-flash',
-      'gemini-2.5-flash',
-      'gemini-1.5-flash',
-    ].filter(Boolean) as string[];
-
-    let text = '';
-    let lastError: any = null;
-
-    for (const modelId of modelCandidates) {
-      try {
-        const result = await generateText({
-          model: google(modelId),
-          system: ELLEN_SYSTEM_PROMPT,
-          messages: formattedMessages,
-        });
-        text = result.text;
-        lastError = null;
-        break;
-      } catch (err: any) {
-        lastError = err;
-        const msg = String(err?.message || '');
-        if (
-          msg.includes('not found') ||
-          msg.includes('no longer available') ||
-          msg.includes('404') ||
-          msg.includes('deprecated')
-        ) {
-          continue;
-        }
-        throw err;
-      }
-    }
-
-    if (lastError && !text) {
-      throw lastError;
-    }
-
-    return NextResponse.json({
-      role: 'assistant',
-      content: text,
-    });
-  } catch (error: any) {
-    console.error('Error in /api/chat:', error);
-    return NextResponse.json(
-      {
-        role: 'assistant',
-        content: `He tenido un problema procesando tu mensaje: ${
-          error?.message || 'Error desconocido'
-        }. Revisa la conexión o tu clave de API.`,
-      },
-      { status: 500 }
-    );
+    yield* events;
+  } catch (error) {
+    const { code, message, retry } = toApiError(error);
+    yield { type: 'error', code, message, retry };
   }
+  yield { type: 'demo', state: store.seal() };
 }

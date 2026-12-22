@@ -1,0 +1,162 @@
+/** His AI agents: how they are doing on each computer, and new work for them. */
+import type { AgentName, AgentPolicy, PcState } from '../../lib/contract.ts';
+import { own, type Context } from '../context.ts';
+import { readSettings, setPolicy } from '../settings.ts';
+import { likeness } from '../tasks.ts';
+import { sayWhen } from '../time.ts';
+import { ToolError, type HelenTool } from '../tool.ts';
+import { understandWhen } from '../when.ts';
+
+export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
+const AGENTE = { type: 'string', enum: Object.keys(AGENTS), description: 'Solo si lo nombra. ChatGPT es codex' };
+const STATUS = { requested: 'pedida, sin empezar', waiting: 'esperando su hora', blocked: 'parada, le necesita', running: 'en marcha', done: 'terminada', failed: 'ha fallado' };
+const SESSION = { working: 'trabajando', waiting: 'esperando su respuesta', stopped: 'cortada a medias' };
+
+/** Free quota of an agent, by its tightest window on any computer. Null when nobody has reported it. */
+export function freeQuota(devices: PcState[], agent: AgentName): number | null {
+  const used = devices.flatMap(({ quotas }) => quotas).filter((quota) => quota.agent === agent && quota.usedPercent !== null).map((quota) => quota.usedPercent!);
+  return used.length ? Math.max(0, 100 - Math.max(...used)) : null;
+}
+
+const describe = (device: PcState, ctx: Context) => {
+  const when = (iso: string | null) => (iso ? sayWhen(iso, false, ctx.now, ctx.timeZone) : undefined);
+  return {
+    equipo: device.name,
+    encendido: device.online,
+    ...(device.online ? {} : { visto: when(device.at) }),
+    encargos: device.tasks.slice(0, 8).map((task) => ({ ia: AGENTS[task.agent], que: task.goal.slice(0, 160), proyecto: task.project, estado: STATUS[task.status], ...(task.answer ? { respuesta: task.answer.slice(0, 300) } : {}), ...(task.reason ? { motivo: task.reason } : {}) })),
+    sesiones: device.sessions.slice(0, 6).map((session) => ({ ia: AGENTS[session.agent], proyecto: session.project, que: session.goal.slice(0, 160), estado: SESSION[session.state], ultimo: session.last.slice(0, 300) })),
+    cuota_usada: device.quotas.map((quota) => `${AGENTS[quota.agent]}, ${quota.window}: ${quota.usedPercent ?? '?'} %${quota.resetsAt ? `, vuelve ${when(quota.resetsAt)}` : ''}`),
+    repos_con_algo: device.repos.filter((repo) => repo.ci === 'failing' || repo.prs > 0 || (repo.alerts ?? 0) > 0).map((repo) => ({ repo: repo.name, ...(repo.ci === 'failing' ? { ci_en_rojo_desde: when(repo.since ?? null) ?? 'hace poco' } : {}), pr_abiertas: repo.prs, alertas: repo.alerts ?? 0 })),
+  };
+};
+
+const hasDevices = (ctx: { pc: { state(): PcState[] } }): boolean => ctx.pc.state().length > 0;
+
+interface Job {
+  encargo: string;
+  proyecto?: string;
+  agente?: AgentName;
+  cuando?: string;
+  sesion?: string;
+}
+
+export const iaTools: HelenTool[] = [
+  {
+    name: 'estado_ia',
+    description: 'Cómo van sus IA (Claude, Codex, Antigravity) y sus ordenadores: encargos, sesiones que esperan respuesta, cuota y repositorios.',
+    status: 'Preguntando a tus ordenadores',
+    readOnly: true,
+    when: hasDevices,
+    parameters: { type: 'object', properties: {} },
+    async run(_args, context) {
+      const ctx = own(context);
+      const devices = ctx.pc.state();
+      return { result: { equipos: devices.map((device) => describe(device, ctx)) }, cards: [{ kind: 'agents', devices }] };
+    },
+  },
+  {
+    name: 'encargar_ia',
+    description: 'Prepara un trabajo de programación o de ordenador para una de sus IA. Se le pregunta antes de mandarlo.',
+    status: 'Preparando el encargo',
+    when: hasDevices,
+    parameters: {
+      type: 'object',
+      properties: {
+        encargo: { type: 'string', description: 'Lo que hay que hacer, completo y claro para alguien que no ha oído la conversación, sin añadir nada que no haya pedido' },
+        proyecto: { type: 'string' },
+        agente: AGENTE,
+        cuando: { type: 'string', description: 'Sus palabras: «esta noche», o «cuando vuelva la cuota». Sin él, ya' },
+        sesion: { type: 'string', description: 'Si es para seguir una sesión que ya existe: de qué iba' },
+      },
+      required: ['encargo'],
+    },
+    async run({ encargo, proyecto, agente, cuando, sesion }: Job, context) {
+      const ctx = own(context);
+      const devices = ctx.pc.state();
+      const projects = [...new Set(devices.flatMap((device) => device.projects))];
+      const best = <T>(items: T[], text: (item: T) => string, words: string) => items.map((item) => ({ item, score: likeness(text(item), words) })).filter(({ score }) => score >= 0.6).sort((a, b) => b.score - a.score)[0]?.item;
+      const session = sesion ? best(devices.flatMap((device) => device.sessions), (item) => `${item.project} ${item.goal}`, sesion) : undefined;
+      if (sesion && !session) throw new ToolError(`No hay ninguna sesión parecida a «${sesion}». Mira estado_ia o encárgalo como algo nuevo.`);
+      const project = session?.project ?? (proyecto ? (projects.find((name) => name.toLowerCase() === proyecto.toLowerCase()) ?? best(projects, (name) => name.replace(/[-_]/g, ' '), proyecto.replace(/[-_]/g, ' '))) : undefined);
+      if (proyecto && !project) throw new ToolError(`Ningún ordenador tiene el proyecto «${proyecto}». Tienen: ${projects.join(', ') || 'ninguno'}.`);
+      const agent = session?.agent ?? agente ?? 'claude';
+      const quota = cuando !== undefined && /cuota|l[ií]mite/i.test(cuando);
+      const when = cuando && !quota ? understandWhen(cuando, ctx) : null;
+      if (cuando && !quota && !when) throw new ToolError(`No se entiende cuándo: «${cuando}».`);
+      const runAt = quota ? 'quota' : (when && when.at > ctx.now ? when.at : ctx.now).toISOString();
+      const free = freeQuota(devices, agent);
+      const start = quota ? 'Empieza cuando vuelva la cuota' : when && when.at > ctx.now ? `Empieza ${sayWhen(when.at, when.allDay, ctx.now, ctx.timeZone)}` : devices.some((device) => device.online) ? 'Empieza ya' : 'Empieza cuando se encienda un ordenador';
+      return {
+        result: { falta_su_si: `encargárselo a ${AGENTS[agent]}`, cuota_libre: free === null ? 'no se sabe' : `${free} %` },
+        ask: {
+          question: `¿Le encargo esto a ${AGENTS[agent]}${project ? ` en ${project}` : ''}?`,
+          detail: `«${encargo}». ${start}${free === null ? '' : `; le queda un ${free} % de cuota`}.`,
+          confirm: 'Sí, encárgalo',
+          cancel: 'No',
+          run: { tool: 'encargar_ia_ok', args: { agente: agent, encargo, proyecto: project, cuando: runAt, sesion: session?.id } },
+        },
+      };
+    },
+  },
+  {
+    name: 'encargar_ia_ok',
+    description: 'Manda el encargo que él ha confirmado.',
+    approvedOnly: true,
+    parameters: { type: 'object', properties: { agente: AGENTE, encargo: { type: 'string' }, proyecto: { type: 'string' }, cuando: { type: 'string' }, sesion: { type: 'string' } }, required: ['agente', 'encargo', 'cuando'] },
+    async run({ agente = 'claude', encargo, proyecto, cuando, sesion }: Job, context) {
+      const ctx = own(context);
+      const id = await ctx.pc.enqueue({ kind: 'queue', agent: agente, goal: encargo, project: proyecto, runAt: cuando!, resume: sesion });
+      const devices = ctx.pc.state();
+      const on = devices.filter((device) => device.online);
+      return {
+        result: { encargado_a: AGENTS[agente], estado: on.length ? `lo recoge ${on[0]!.name} en unos segundos` : 'esperando a que se encienda un ordenador' },
+        cards: [{ kind: 'agents', devices: devices.filter((device) => device.tasks.some((task) => task.id === id)) }],
+      };
+    },
+  },
+  {
+    name: 'cancelar_ia',
+    description: 'Cancela un encargo a sus IA, esté esperando o en marcha.',
+    status: 'Cancelándolo',
+    when: (ctx) => ctx.pc.state().some((device) => device.tasks.some((task) => ['requested', 'waiting', 'blocked', 'running'].includes(task.status))),
+    parameters: { type: 'object', properties: { cual: { type: 'string', description: 'De qué iba' } }, required: ['cual'] },
+    async run({ cual }: { cual: string }, context) {
+      const { pc } = own(context);
+      const open = pc.state().flatMap((device) => device.tasks).filter((task) => task.status !== 'done' && task.status !== 'failed');
+      const task = open.length === 1 ? open[0]! : open.map((item) => ({ item, score: likeness(`${item.goal} ${item.project} ${item.agent}`, cual) })).filter(({ score }) => score >= 0.6).sort((a, b) => b.score - a.score)[0]?.item;
+      if (!task) throw new ToolError(`¿Cuál? Hay: ${open.map(({ goal }) => `«${goal.slice(0, 80)}»`).join(', ')}.`);
+      const how = await pc.cancel(task.id);
+      return { result: { cancelado: task.goal.slice(0, 160), ...(how === 'asked' ? { nota: 'se ha pedido al ordenador que lo pare' } : {}) } };
+    },
+  },
+  {
+    name: 'preferencias_ia',
+    description: 'Cómo repartes el trabajo entre sus IA: quién lleva el mantenimiento de los repositorios, con cuánta cuota libre se pregunta antes y si los arreglos se proponen o se mandan solos.',
+    status: 'Guardándolo',
+    when: hasDevices,
+    parameters: { type: 'object', properties: { mantenimiento: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserva: { type: 'integer', minimum: 0, maximum: 90, description: '% de cuota libre' }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] } } },
+    async run({ mantenimiento, reserva, repos }: { mantenimiento?: AgentPolicy['maintenance']; reserva?: number; repos?: AgentPolicy['repos'] }, ctx) {
+      const { policy } = readSettings(ctx.docs, ctx.now, ctx.timeZone);
+      const next: AgentPolicy = { maintenance: mantenimiento ?? policy.maintenance, reserve: reserva ?? policy.reserve, repos: repos ?? policy.repos };
+      // From then on she would run things on his computers without asking: that takes a yes of its own.
+      if (next.repos === 'solo' && policy.repos !== 'solo')
+        return {
+          result: { falta_su_si: 'mandar arreglos sin preguntar' },
+          ask: { question: '¿Mando yo sola los arreglos de tus repositorios?', detail: 'Cada arreglo irá en su propia rama, sin fusionar ni publicar nada. Puedes cambiarlo en Control.', confirm: 'Sí, hazlo sola', cancel: 'No, pregúntame', run: { tool: 'preferencias_ia_ok', args: next } },
+        };
+      await setPolicy(ctx.docs, next);
+      return { result: { queda: next } };
+    },
+  },
+  {
+    name: 'preferencias_ia_ok',
+    description: 'Guarda el reparto que él ha confirmado.',
+    approvedOnly: true,
+    parameters: { type: 'object', properties: { maintenance: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserve: { type: 'integer', minimum: 0, maximum: 90 }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] } }, required: ['maintenance', 'reserve', 'repos'] },
+    async run(policy: AgentPolicy, ctx) {
+      await setPolicy(ctx.docs, policy);
+      return { result: { queda: policy } };
+    },
+  },
+];

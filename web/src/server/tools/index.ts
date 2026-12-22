@@ -2,11 +2,15 @@
 import { z } from 'zod';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
+import { comidaTools } from './comida.ts';
+import { iaTools } from './ia.ts';
+import { tareasTools } from './tareas.ts';
+import { vidaTools } from './vida.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [gestionesTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, vidaTools, iaTools, gestionesTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import type { ChatEvent } from '../lib/contract.ts';
 import { redact } from './env.ts';
+import { ToolError } from './tool.ts';
 
 export type ErrorCode = Extract<ChatEvent, { type: 'error' }>['code'];
 
@@ -28,6 +29,7 @@ export function json(body: unknown, init: { status?: number; headers?: HeadersIn
 /** What to tell him about any error. Unexpected ones are logged without secrets and stay vague outside. */
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) return error;
+  if (error instanceof ToolError) return new ApiError(409, 'internal', error.message, { retry: false });
   const { name, message } = error instanceof Error ? error : { name: 'Error', message: 'unknown' };
   console.error('[helen]', name, redact(message));
   return new ApiError(500, 'internal', 'Algo ha fallado en el servidor. Prueba otra vez.');
@@ -36,6 +38,33 @@ export function toApiError(error: unknown): ApiError {
 export function errorResponse(error: unknown): Response {
   const e = toApiError(error);
   return json({ ok: false, code: e.code, message: e.message, retry: e.retry, ...e.extra }, { status: e.status });
+}
+
+/** Sends what a conversation gives as it comes. When he leaves, `gone` runs and the rest is still finished, unheard. */
+export function eventStream(events: AsyncIterable<ChatEvent>, options: { headers?: HeadersInit; gone?: () => void } = {}): Response {
+  const encoder = new TextEncoder();
+  let open = true;
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: ChatEvent) => open && controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+      try {
+        for await (const event of events) send(event);
+      } catch (error) {
+        const { code, message, retry } = toApiError(error);
+        send({ type: 'error', code, message, retry });
+      }
+      if (open) controller.close();
+    },
+    cancel() {
+      open = false;
+      options.gone?.();
+    },
+  });
+  const headers = new Headers(options.headers);
+  headers.set('content-type', 'text/event-stream; charset=utf-8');
+  headers.set('cache-control', 'no-store, no-transform');
+  headers.set('x-accel-buffering', 'no');
+  return new Response(body, { headers });
 }
 
 type Handler<C> = (req: Request, context: C) => Promise<Response> | Response;

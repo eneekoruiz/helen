@@ -13,6 +13,10 @@ export const env = {
   get secret() {
     return read('HELEN_SECRET') ?? this.geminiKey;
   },
+  /** What she calls him. */
+  get name() {
+    return read('HELEN_USER_NAME') ?? 'Eneko';
+  },
   /** Input-equivalent tokens a day before she moves to the cheap model. */
   get dailyTokens() {
     const value = Number(read('HELEN_DAILY_TOKENS'));
@@ -34,8 +38,9 @@ export const env = {
   get telegramToken() {
     return read('TELEGRAM_BOT_TOKEN');
   },
-  get telegramChat() {
-    return read('TELEGRAM_CHAT_ID');
+  /** His own chat: the only one the bot listens to. */
+  get telegramOwner() {
+    return read('TELEGRAM_OWNER_ID');
   },
   get alexaSkills() {
     return (read('ALEXA_SKILL_ID') ?? '').split(/[\s,]+/).filter(Boolean);

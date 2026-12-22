@@ -4,8 +4,10 @@ import { ApiError } from './http.ts';
 
 /** One key per purpose, so a value made for one thing is useless for another. */
 function key(purpose: string): Buffer {
-  if (!env.secret) throw new ApiError(503, 'internal', 'Falta HELEN_SECRET en el servidor.');
-  return Buffer.from(hkdfSync('sha256', env.secret, 'helen-web', purpose, 32));
+  // The demo has nothing to protect: it has to work in a preview without a single variable.
+  const secret = env.secret ?? (purpose === 'demo' ? 'demo' : undefined);
+  if (!secret) throw new ApiError(503, 'internal', 'Falta HELEN_SECRET en el servidor.', { retry: false });
+  return Buffer.from(hkdfSync('sha256', secret, 'helen-web', purpose, 32));
 }
 
 /** Encrypts and authenticates a value (AES-256-GCM). */

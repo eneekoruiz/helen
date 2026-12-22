@@ -87,8 +87,9 @@ export const weekdayOf = (day: string): number => new Date(`${day}T12:00:00Z`).g
 /** Monday of that week. */
 export const mondayOf = (day: string): string => addDays(day, -((weekdayOf(day) + 6) % 7));
 
-export const step = (day: string, every: Repeats): string =>
-  every === 'day' ? addDays(day, 1) : every === 'week' ? addDays(day, 7) : addMonths(day, every === 'month' ? 1 : 12);
+/** That day some periods later, or earlier when `times` is negative. */
+export const step = (day: string, every: Repeats, times = 1): string =>
+  every === 'day' ? addDays(day, times) : every === 'week' ? addDays(day, 7 * times) : addMonths(day, (every === 'month' ? 1 : 12) * times);
 
 /**
  * A date written by the model: "2026-12-23", "2026-12-23T09:00" (his local time) or a full ISO instant.
@@ -138,23 +139,4 @@ export function sayWhen(at: string | Date, allDay: boolean | undefined, now: Dat
   const day = sayDay(w.day, dayOf(now, timeZone));
   if (allDay) return day;
   return `${day} a la${w.hh === 1 ? '' : 's'} ${clock(date, timeZone)}`;
-}
-
-/**
- * The calendar the model reads instead of doing sums: the next two weeks day by day, and the jumps people name.
- */
-export function anchors(now: Date, timeZone: string): string {
-  const today = dayOf(now, timeZone);
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i + 1));
-  const jumps: Array<[string, string]> = [
-    ['en 3 semanas', addDays(today, 21)],
-    ['en un mes', addMonths(today, 1)],
-    ['fin de mes', addDays(addMonths(`${today.slice(0, 7)}-01`, 1), -1)],
-    ['primero del mes que viene', addMonths(`${today.slice(0, 7)}-01`, 1)],
-    ['en 3 meses', addMonths(today, 3)],
-    ['en 6 meses', addMonths(today, 6)],
-    ['en un año', addMonths(today, 12)],
-  ];
-  const short = (day: string) => `${DAYS[weekdayOf(day)]!.slice(0, 3)} ${day}`;
-  return `${days.map((day, i) => `${i === 0 ? 'mañana ' : i === 1 ? 'pasado ' : ''}${short(day)}`).join(', ')}. ${jumps.map(([name, day]) => `${name}: ${short(day)}`).join(', ')}.`;
 }
