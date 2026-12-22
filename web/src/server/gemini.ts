@@ -72,7 +72,7 @@ function chain(light = false): string[] {
 }
 
 /** Milliseconds he waits for a model before another one is asked too. Tests make it shorter. */
-export const patience = { hurry: 6_000 };
+export const patience = { hurry: 4_000 };
 
 interface Running {
   words: AsyncGenerator<string, Answer>;

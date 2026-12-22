@@ -26,14 +26,21 @@ async function browse(ctx: ToolContext, errand: Gestion, job: { goal: string; ur
   };
 }
 
-const groceryTool: HelenTool<object> = {
+const groceryTool: HelenTool<{ articulos?: string[] }> = {
   name: 'llenar_carro',
-  description: 'Llenar el carro de Mercadona online con lo que tiene pendiente en la compra. No compra ni paga: él revisa y paga.',
+  description: 'Llena el carro de Mercadona online. Revisa y paga él.',
   status: 'Preparando la compra',
-  parameters: { type: 'object', properties: {} },
-  async run(_args, ctx) {
-    const items = shopping(ctx);
-    if (!items.length) throw new ToolError('La lista de la compra está vacía.');
+  parameters: {
+    type: 'object',
+    properties: { articulos: { type: 'array', maxItems: 60, items: { type: 'string' }, description: 'Solo lo que vende un supermercado. Sin esto, te da su lista' } },
+  },
+  async run({ articulos = [] }, ctx) {
+    const items = articulos.map((name) => name.trim().slice(0, 120)).filter(Boolean);
+    if (!items.length) {
+      const list = shopping(ctx);
+      if (!list.length) throw new ToolError('La lista de la compra está vacía.');
+      return { result: { su_lista: list, ahora: 'Vuelve a llamar con lo que de verdad vende un supermercado. Si no hay nada, díselo.' } };
+    }
     if (!canBrowse(ctx)) {
       const card: Card = { kind: 'link', label: 'Abrir Mercadona', href: SHOP, hint: items.join(', ') };
       return { result: { no_puedo_llenarlo: NO_BROWSER, lista: items }, cards: [card] };

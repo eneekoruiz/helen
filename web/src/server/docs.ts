@@ -1,5 +1,6 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
 import type { AgentPolicy, Automation, Contact, Errand, Expense, Meal, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import { canonical, newId } from './crypto.ts';
 import { HIDDEN } from './lists.ts';
 import type { Store } from './recordatorios.ts';
 import type { Undo } from './tasks.ts';
@@ -24,7 +25,7 @@ export interface ChatDoc {
   /** What she proposed and he has not answered. */
   pending?: Pending[];
   /** The last turn that changed something, to take it back. */
-  undo?: Undo[];
+  undo?: Array<Undo | DocUndo>;
 }
 export const NO_CHAT: ChatDoc = { turns: [], usage: { day: '', tokens: 0 } };
 
@@ -76,10 +77,58 @@ export const NO_EXPENSES: { expenses: Expense[] } = { expenses: [] };
 
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
+/** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'expenses', 'contacts', 'watches', 'memory', 'places', 'settings']);
+type Item = { id: string } & Record<string, unknown>;
+const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
+/** What he would call it: a meal, a contact, a timer… */
+const nameOf = ({ text, name, what, label }: Item): string => String(text ?? name ?? what ?? label ?? '');
+
+/** One list as it was before a turn: what appeared in it and what it had. */
+export interface DocUndo {
+  id: string;
+  doc: DocName;
+  field: string;
+  drop: string[];
+  put: Item[];
+}
+
 export class StoreDocs implements Docs {
   private readonly store: Store;
+  private readonly before = new Map<DocName, Record<string, unknown>>();
   constructor(store: Store) {
     this.store = store;
+  }
+
+  /** What this request has changed in his lists. */
+  undo(): DocUndo[] {
+    return [...this.before].flatMap(([doc, before]) => {
+      const after = this.read<Record<string, unknown>>(doc, {});
+      return Object.keys({ ...before, ...after }).flatMap((field) => {
+        const [old, now] = [items(before[field]), items(after[field])];
+        const drop = now.filter(({ id }) => !old.some((item) => item.id === id)).map(({ id }) => id);
+        const put = old.filter((item) => canonical(item) !== canonical(now.find(({ id }) => id === item.id)));
+        return drop.length || put.length ? [{ id: newId(), doc, field, drop, put }] : [];
+      });
+    });
+  }
+
+  /** Puts his lists back as they were and says what has returned and what has gone. */
+  async revert(entries: DocUndo[]): Promise<{ back: string[]; gone: string[] }> {
+    const back: string[] = [];
+    const gone: string[] = [];
+    for (const { doc, field, drop, put } of [...entries].reverse()) {
+      let out: Item[] = [];
+      await this.update<Record<string, unknown>>(doc, {}, (current) => {
+        const list = items(current[field]);
+        out = list.filter(({ id }) => drop.includes(id));
+        const kept = list.filter((item) => !out.includes(item)).map((item) => put.find(({ id }) => id === item.id) ?? item);
+        return { ...current, [field]: [...kept, ...put.filter(({ id }) => !list.some((item) => item.id === id))] };
+      });
+      gone.push(...out.map(nameOf));
+      back.push(...put.map(nameOf));
+    }
+    return { back, gone };
   }
 
   read<T extends object>(name: DocName, empty: T): T {
@@ -89,12 +138,14 @@ export class StoreDocs implements Docs {
 
   async update<T extends object>(name: DocName, empty: T, change: (doc: T) => T): Promise<T> {
     let result = empty;
+    let current = empty;
     await this.store.write((data) => {
-      const current = this.read(name, empty);
+      current = this.read(name, empty);
       result = change(structuredClone(current));
       if (JSON.stringify(result) === JSON.stringify(current)) return {};
       return { lists: [{ ...data.lists.get(docId(name)), id: docId(name), deleted_at: null, helen: result }] };
     });
+    if (HIS.has(name) && !this.before.has(name)) this.before.set(name, current as Record<string, unknown>);
     return result;
   }
 }

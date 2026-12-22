@@ -332,7 +332,7 @@ interface Said {
 
 export async function remember(ctx: Context, { user, turn, pending, answered, tokens }: Said): Promise<void> {
   const day = dayOf(ctx.now, ctx.timeZone);
-  const undo = ctx.tasks.undo();
+  const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
   const stored = turn.cards ? { ...turn, cards: slim(turn.cards) } : turn;
   try {
     await ctx.docs.update('chat', NO_CHAT, (doc) => {

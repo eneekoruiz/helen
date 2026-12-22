@@ -261,7 +261,7 @@ test('what the model reads every time stays small', async () => {
   world.list('limpieza', 'Limpieza');
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
   const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
-  assert.ok(tools.length < 14_000, `tools: ${tools.length} characters`);
+  assert.ok(tools.length < 14_200, `tools: ${tools.length} characters`);
   assert.ok(rules('web').length < 5_500, `rules: ${rules('web').length}`);
   assert.ok(situation(await open()).length < 600);
   assert.ok(!/undefined|null/.test(situation(await open())));

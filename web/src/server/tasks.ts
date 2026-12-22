@@ -216,6 +216,12 @@ export class StoreTasks implements Tasks {
     return { items: this.items(items), skipped };
   }
 
+  /** The last he added goes first: some lists of his have been growing for years. */
+  newest(tasks: TaskItem[]): TaskItem[] {
+    const born = ({ id }: TaskItem) => String(this.raw(id)?.created_at ?? '');
+    return [...tasks].sort((a, b) => born(b).localeCompare(born(a)));
+  }
+
   /** What he finished between two instants. */
   finished(from: Date, to: Date): TaskItem[] {
     const inside = (at: number) => at >= from.getTime() && at < to.getTime();

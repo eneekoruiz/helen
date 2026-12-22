@@ -83,8 +83,11 @@ function TaskRow({ task, showList }: { task: TaskItem; showList: boolean }) {
 }
 
 /** A page of the notebook: ticks in the margin, one thing per line. Appointments go in their place by time. */
-export default function TaskSheet({ tasks, events = [], showList = true, label }: { tasks: TaskItem[]; events?: CalendarItem[]; showList?: boolean; label?: string }) {
+export default function TaskSheet({ tasks: all, events = [], showList = true, label, max = 8 }: { tasks: TaskItem[]; events?: CalendarItem[]; showList?: boolean; label?: string; max?: number }) {
   const now = useNow();
+  const [whole, setWhole] = useState(false);
+  // One or two more are shown: the button would take the same room.
+  const tasks = whole || all.length <= max + 2 ? all : all.slice(0, max);
   const lines = [
     ...events.map((event) => ({ at: event.allDay ? 0 : Date.parse(event.start), event, task: null })),
     ...tasks.map((task) => ({ at: task.due ? (task.allDay && !task.overdue ? Infinity : Date.parse(task.due)) : Infinity, event: null, task })),
@@ -110,6 +113,13 @@ export default function TaskSheet({ tasks, events = [], showList = true, label }
             </span>
           </li>
         ) : null,
+      )}
+      {tasks.length < all.length && (
+        <li className="row row--more">
+          <button type="button" className="row__body" onClick={() => setWhole(true)}>
+            Ver las otras {all.length - tasks.length}
+          </button>
+        </li>
       )}
     </ul>
   );

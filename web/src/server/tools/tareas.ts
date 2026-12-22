@@ -1,7 +1,8 @@
 /** Tasks, reminders and appointments. */
 import type { CalendarItem, Card, Repeats, TaskItem } from '../../lib/contract.ts';
 import { own, type Context } from '../context.ts';
-import { NO_CHAT } from '../docs.ts';
+import { NO_CHAT, type DocUndo } from '../docs.ts';
+import type { Undo } from '../tasks.ts';
 import { addDays, dayOf, instant, MINUTE, sayWhen, startOfDay, wall } from '../time.ts';
 import { ToolError, type HelenTool, type TaskInput } from '../tool.ts';
 import { repeatsIn, understandSpan, understandWhen } from '../when.ts';
@@ -229,18 +230,20 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'deshacer',
-    description: 'Deshace lo último que hiciste con sus tareas o su compra: «deshazlo», «no, recupérala», «déjalo como estaba».',
+    description: 'Deshace lo último que cambiaste, sea lo que sea: «deshazlo», «no, recupérala», «déjalo como estaba».',
     status: 'Deshaciéndolo',
     when: (ctx) => Boolean(ctx.docs.read('chat', NO_CHAT).undo?.length),
     parameters: { type: 'object', properties: {} },
     async run(_args, context) {
       const { tasks, docs } = own(context);
-      const { items, skipped } = await tasks.revert(docs.read('chat', NO_CHAT).undo ?? []);
-      if (!items.length) throw new ToolError('Eso ha cambiado después en otro sitio: ya no se puede deshacer sin pisar lo nuevo.');
+      const last = docs.read('chat', NO_CHAT).undo ?? [];
+      const { items, skipped } = await tasks.revert(last.filter((entry): entry is Undo => !('doc' in entry)));
+      const lists = await docs.revert(last.filter((entry): entry is DocUndo => 'doc' in entry));
+      if (!items.length && !lists.back.length && !lists.gone.length) throw new ToolError('Eso ha cambiado después en otro sitio: ya no se puede deshacer sin pisar lo nuevo.');
       const back = items.filter(({ id }) => !tasks.raw(id)?.deleted_at);
       const gone = items.filter(({ id }) => tasks.raw(id)?.deleted_at);
       return {
-        result: { como_estaba: back.map((task) => tell(task, own(context))), quitado: gone.map(({ title }) => title), ...(skipped ? { sin_tocar: skipped } : {}) },
+        result: { como_estaba: [...back.map((task) => tell(task, own(context))), ...lists.back], quitado: [...gone.map(({ title }) => title), ...lists.gone], ...(skipped ? { sin_tocar: skipped } : {}) },
         cards: [...(back.length ? [card('updated', back)] : []), ...(gone.length ? [card('deleted', gone)] : [])],
       };
     },

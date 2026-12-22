@@ -43,6 +43,8 @@ export const comidaTools: HelenTool[] = [
       if (comprado.length) {
         const all = comprado.some((name) => /^tod[oa]s?$/i.test(name.trim()));
         const bought = all ? list().filter((item) => !item.done) : tasks.find(comprado, { done: false, kind: 'shopping' });
+        // A list that long is not one trip to the shop.
+        if (all && bought.length > 15) throw new ToolError(`Tiene ${bought.length} cosas en la lista. Pregúntale cuáles ha comprado.`);
         if (bought.length) cards.push(card('completed', await tasks.setDone(bought.map(({ id }) => id), true), 'comprado'));
         result.comprado = bought.map((item) => item.title);
       }
@@ -59,9 +61,9 @@ export const comidaTools: HelenTool[] = [
         } else if (once.length) cards.push(card('deleted', await tasks.remove([once[0]!.id]), 'de la compra'));
         result.quitado = [...weekly, ...(once.length === 1 ? once : [])].map((item) => item.title);
       }
-      const left = list().filter((item) => !item.done);
+      const left = tasks.newest(list().filter((item) => !item.done));
       if (!poner.length && !comprado.length && !quitar.length && left.length) cards.push(card('found', left, 'La compra'));
-      return { result: { ...result, en_la_lista: left.slice(0, 40).map((item) => item.title) }, cards, ...(ask ? { ask } : {}) };
+      return { result: { ...result, en_la_lista: left.slice(0, 40).map((item) => item.title), ...(left.length > 40 ? { y_otras: left.length - 40 } : {}) }, cards, ...(ask ? { ask } : {}) };
     },
   },
   {

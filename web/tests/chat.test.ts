@@ -201,6 +201,39 @@ test('takes back the last thing she did', async () => {
   assert.equal(world.tasks.get(id)!.dueDate, '2026-12-23T09:00:00.000Z');
 });
 
+test('takes back everything of the last turn, what is not a task too, and nothing older', async () => {
+  const world = new World();
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Renovar el DNI' }] })], say('Apuntado.')];
+  await turn({ text: 'apunta renovar el dni' });
+  world.replies = [[call('comidas', { apuntar: [{ que: 'lentejas' }] })], say('Apuntadas.')];
+  await turn({ text: 'he comido lentejas' });
+  world.replies = [[call('deshacer')], say('Quitadas.')];
+  await turn({ text: 'deshaz eso' });
+  assert.deepEqual(world.doc('meals').meals, []);
+  assert.ok(!world.titled('Renovar el DNI')!.deleted_at, 'that was before');
+  assert.match(JSON.stringify(world.asked.at(-1)!.body.contents.at(-1)), /lentejas/i, 'she knows what she has taken away');
+
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] }), call('gastos', { hacer: 'apuntar', gastos: [{ importe: 12, concepto: 'cena' }] })], say('Hecho.')];
+  await turn({ text: 'apunta pan y que he gastado 12 en la cena' });
+  assert.equal(world.doc('expenses').expenses.length, 1);
+  world.replies = [[call('deshacer')], say('Quitado.')];
+  await turn({ text: 'deshaz' });
+  assert.ok(world.titled('Pan')!.deleted_at);
+  assert.deepEqual(world.doc('expenses').expenses, []);
+});
+
+test('a shopping list of years is not bought in one go, and the newest goes first', async () => {
+  const world = new World();
+  world.list('compra', 'Compra');
+  for (let i = 0; i < 20; i += 1) world.add(`Cosa ${i}`, { categoryId: 'compra', created_at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString() });
+  world.replies = [[call('compra', { comprado: ['todo'] })], say('¿Cuáles has comprado?')];
+  await turn({ text: 'ya he hecho la compra' });
+  assert.ok([...world.tasks.values()].every(({ status }) => status === 'pending'));
+  world.replies = [[call('compra', {})], say('Veinte cosas.')];
+  const { of } = await turn({ text: 'qué me falta por comprar' });
+  assert.equal((of('card')[0]!.card as any).items[0].title, 'Cosa 19');
+});
+
 test('listens to a recording, and asks again when there is nothing in it', async () => {
   const world = new World();
   world.list('uni', 'Universidad');
