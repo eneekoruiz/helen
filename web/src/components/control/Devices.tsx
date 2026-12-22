@@ -1,0 +1,127 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+
+import { Camera, Lock, Moon, Pencil, Play, Power, SkipBack, SkipForward, Trash, Volume1, Volume2, VolumeX, Zap } from 'lucide-react';
+import { toast } from 'sonner';
+
+import type { HelenState, PcAction, PcState } from '@/lib/contract';
+
+import DeviceCard from '../DeviceCard';
+import { useData } from '../HelenProvider';
+
+const BUTTONS: Array<{ action: PcAction; arg?: string; label: string; Icon: typeof Lock; sure?: string }> = [
+  { action: 'volume', arg: 'baja', label: 'Bajar el volumen', Icon: Volume1 },
+  { action: 'volume', arg: 'sube', label: 'Subir el volumen', Icon: Volume2 },
+  { action: 'volume', arg: 'silencio', label: 'Silenciar', Icon: VolumeX },
+  { action: 'media', arg: 'anterior', label: 'Canción anterior', Icon: SkipBack },
+  { action: 'media', arg: 'play', label: 'Reproducir o pausar', Icon: Play },
+  { action: 'media', arg: 'siguiente', label: 'Canción siguiente', Icon: SkipForward },
+  { action: 'lock', label: 'Bloquear', Icon: Lock },
+  { action: 'screenshot', label: 'Captura a Telegram', Icon: Camera },
+  { action: 'sleep', label: 'Suspender', Icon: Moon, sure: 'Suspender ahora' },
+  { action: 'shutdown', label: 'Apagar', Icon: Power, sure: 'Apagar ahora' },
+];
+
+function Controls({ device, canWake }: { device: PcState; canWake: boolean }) {
+  const { act } = useData();
+  const [sure, setSure] = useState<PcAction | null>(null);
+  const run = async (action: PcAction, label: string, arg?: string) => {
+    setSure(null);
+    if (await act({ action: 'device', id: device.id, do: action, ...(arg ? { arg } : {}) })) toast(`${label}: enviado a ${device.name}`);
+  };
+  if (!device.online)
+    return canWake ? (
+      <button type="button" className="button" onClick={() => void run('wake', 'Despertar')}>
+        <Zap aria-hidden="true" /> Despertarlo
+      </button>
+    ) : null;
+  const allowed = BUTTONS.filter((button) => device.can.includes(button.action));
+  if (allowed.length === 0 && !device.can.includes('open'))
+    return (
+      <p className="empty">
+        Solo mira lo que hacen las IA. Para poder controlarlo, escribe en él <code>helen assistant cloud control todo</code>.
+      </p>
+    );
+  const open = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const field = event.currentTarget.elements.namedItem('what') as HTMLInputElement;
+    if (field.value.trim()) void run('open', `Abrir ${field.value.trim()}`, field.value.trim());
+    field.value = '';
+  };
+  return (
+    <>
+      <div className="keys" role="group" aria-label={`Controles de ${device.name}`}>
+        {allowed.map(({ action, arg, label, Icon, sure: question }) => (
+          <button key={label} type="button" className="key" aria-label={sure === action && question ? question : label} data-sure={sure === action || undefined} onClick={() => (question && sure !== action ? setSure(action) : void run(action, label, arg))}>
+            <Icon aria-hidden="true" />
+            {sure === action && question ? <span>{question}</span> : null}
+          </button>
+        ))}
+      </div>
+      {device.can.includes('open') && (
+        <form className="quick" onSubmit={open}>
+          <input name="what" aria-label={`Abrir algo en ${device.name}`} placeholder="Abrir un programa o una web" enterKeyHint="go" />
+          <button type="submit" className="icon icon--send" aria-label="Abrir">
+            <Play aria-hidden="true" />
+          </button>
+        </form>
+      )}
+    </>
+  );
+}
+
+function Details({ device }: { device: PcState }) {
+  const { act } = useData();
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    void act({ action: 'setDevice', id: device.id, name: String(form.get('name')).trim(), always: form.get('always') === 'on' }).then((ok) => ok && toast('Guardado'));
+  };
+  return (
+    <details className="fold">
+      <summary>
+        <Pencil aria-hidden="true" /> Nombre y uso
+      </summary>
+      <form className="newjob" onSubmit={save}>
+        <label className="field">
+          Cómo se llama
+          <input name="name" defaultValue={device.name} required maxLength={40} />
+        </label>
+        <label className="switch">
+          Lo dejo siempre encendido
+          <input name="always" type="checkbox" role="switch" defaultChecked={device.always} />
+        </label>
+        <div className="chips">
+          <button type="submit" className="button">
+            Guardar
+          </button>
+          <button type="button" className="button button--danger" onClick={() => void act({ action: 'forgetDevice', id: device.id })}>
+            <Trash aria-hidden="true" /> Olvidar
+          </button>
+        </div>
+      </form>
+    </details>
+  );
+}
+
+export default function Devices({ state }: { state: HelenState }) {
+  const { devices } = state;
+  if (devices.length === 0)
+    return (
+      <section className="note">
+        <h3>Conecta un ordenador</h3>
+        <p>En cada ordenador con Helen instalada escribe esto una vez. Se apunta solo y Helen reparte el trabajo entre los que estén encendidos.</p>
+        <p>
+          <code>helen assistant cloud connect {typeof window === 'undefined' ? '' : window.location.origin}</code>
+        </p>
+      </section>
+    );
+  return devices.map((device) => (
+    <section key={device.id}>
+      <DeviceCard device={device} brief />
+      <Controls device={device} canWake={devices.some((other) => other.online && other.id !== device.id && other.can.includes('wake'))} />
+      <Details device={device} />
+    </section>
+  ));
+}

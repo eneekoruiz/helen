@@ -1,66 +1,46 @@
 import type { ReactNode } from 'react';
+
 import type { Metadata, Viewport } from 'next';
+import localFont from 'next/font/local';
+
+import Shell from '@/components/Shell';
 
 import './globals.css';
-import { Toaster } from 'sonner';
-import PWAInstallPrompt from '@/components/PWAInstallPrompt';
-import Sidebar from '@/components/Sidebar';
-import BottomNav from '@/components/BottomNav';
+
+const nationalPark = localFont({ src: '../fonts/NationalPark.woff2', weight: '400 700', variable: '--font', display: 'swap', fallback: ['system-ui', 'sans-serif'] });
+
+const description = 'Mi asistente personal: tareas, comida, citas, ordenadores e IA, hablando como me salga.';
 
 export const metadata: Metadata = {
-  metadataBase: new URL('https://mi-coach-nutricional.vercel.app'),
-  title: 'Ellen | Asistente Personal Inteligente',
-  description: 'Bio-Avatar interactivo conectado a Recordatorios, Helen Prompts y Gestión de Hábitos.',
-  manifest: '/manifest.webmanifest',
-  applicationName: 'EllenAssistant',
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'Ellen',
-  },
-  openGraph: {
-    title: 'Ellen | Asistente Personal Inteligente',
-    description: 'Bio-Avatar interactivo conectado a Recordatorios y Helen Prompts.',
-    url: 'https://mi-coach-nutricional.vercel.app',
-    siteName: 'Ellen Assistant',
-    images: [
-      {
-        url: '/og-image.png',
-        width: 1200,
-        height: 630,
-        alt: 'Ellen Assistant preview',
-      },
-    ],
-    locale: 'es_ES',
-    type: 'website',
-  },
+  metadataBase: new URL(process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : 'http://localhost:3000'),
+  title: { default: 'Helen', template: '%s | Helen' },
+  description,
+  applicationName: 'Helen',
+  icons: { apple: '/apple-touch-icon.png' },
+  appleWebApp: { capable: true, statusBarStyle: 'black-translucent', title: 'Helen' },
+  formatDetection: { telephone: false },
+  openGraph: { title: 'Helen', description, siteName: 'Helen', locale: 'es_ES', type: 'website', images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'Helen, una asistente con un lápiz amarillo en el moño' }] },
+  twitter: { card: 'summary_large_image' },
+  // It is his: search engines have nothing to find here.
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
-  themeColor: '#0ea5e9',
+  interactiveWidget: 'resizes-content',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#2340c7' },
+    { media: '(prefers-color-scheme: dark)', color: '#0c1230' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="es" className="h-full overflow-x-hidden" suppressHydrationWarning>
-      <body className="h-full w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-cyan-500/20">
-        <div className="flex h-full w-full max-w-full overflow-hidden">
-          <Sidebar />
-          <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto pb-20 md:pb-6">
-            <main className="flex-1 flex flex-col min-h-0 w-full max-w-5xl mx-auto px-4 py-4 sm:px-6">
-              {children}
-            </main>
-          </div>
-        </div>
-
-        <BottomNav />
-        <PWAInstallPrompt />
-        <Toaster position="top-right" richColors />
+    <html lang="es" className={nationalPark.variable}>
+      <body>
+        <Shell>{children}</Shell>
       </body>
     </html>
   );
