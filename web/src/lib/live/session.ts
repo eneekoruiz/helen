@@ -33,6 +33,8 @@ export interface LiveOptions {
   demo?: unknown;
   /** How long without anybody talking closes it. */
   silenceMs?: number;
+  /** She says this and leaves: no microphone, and nothing is kept. To hear how she sounds. */
+  only?: string;
   /** Replaced in tests. */
   audio?: () => LiveAudio;
   fetch?: typeof fetch;
@@ -115,6 +117,8 @@ export class LiveSession {
   private clock: ReturnType<typeof setInterval> | undefined;
   private lastSound = 0;
   private thinking = false;
+  /** She has finished an answer. */
+  private over = false;
 
   constructor(options: LiveOptions) {
     this.options = options;
@@ -144,13 +148,15 @@ export class LiveSession {
       this.audio = (this.options.audio ?? browserAudio)();
       this.lastSound = Date.now();
       this.clock = setInterval(() => this.tick(), 33);
-      const mic = this.audio.start((chunk) => {
+      const { only } = this.options;
+      const mic = only ? null : this.audio.start((chunk) => {
         this.hearing.current += (loudness(chunk) - this.hearing.current) * 0.4;
         this.hear(chunk);
       }).catch(() => {
         throw new Failure('No puedo usar el micrófono. Dale permiso en el navegador y vuelve a tocar.', 'mic');
       });
       await Promise.all([mic, this.connect()]);
+      if (only) this.post({ realtimeInput: { text: `[Aplicación] Está probando tu voz. Di solo esto: «${only}»` } });
     } catch (error) {
       this.fail(error);
       this.close();
@@ -356,6 +362,7 @@ export class LiveSession {
       this.emit('said', this.said.trim());
     }
     if (content.turnComplete) {
+      this.over = true;
       this.thinking = false;
       this.arm();
       this.flush(true);
@@ -443,7 +450,7 @@ export class LiveSession {
       // Shown either way; sent only when the server has not saved it itself.
       const at = new Date().toISOString();
       for (const [i, turn] of spoken.entries()) this.emit('turn', { id: `live-${Date.now()}-${i}`, at, channel: 'web', ...turn });
-      if (!this.saved) turns = spoken;
+      if (!this.saved && !this.options.only) turns = spoken;
       // Only her words about it end an exchange that is already saved.
       if (hers) this.saved = false;
     }
@@ -462,6 +469,7 @@ export class LiveSession {
     if (!this.ready) return;
     const playing = this.audio?.playing() ?? false;
     if (playing) this.lastSound = Date.now();
+    else if (this.over && this.options.only) return this.close();
     else if (!this.busy && Date.now() - this.lastSound > (this.options.silenceMs ?? 45_000)) return this.close();
     // "Thinking" from when he stops talking until she starts.
     const pondering = this.busy > 0 || (this.thinking && Date.now() - this.lastSound > 700);

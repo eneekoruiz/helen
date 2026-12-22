@@ -30,7 +30,7 @@ export function linkFor({ via, to, subject, body }: Pick<Draft, 'via' | 'to' | '
 export function makeDraft(ctx: Context, fields: Pick<Draft, 'via' | 'to' | 'toName' | 'subject' | 'body' | 'thread'>): Draft {
   const nonce = newId();
   const until = (ctx.now.getTime() + DAYS_30).toString(36);
-  const direct = !ctx.demo && (fields.via === 'gmail' ? ctx.google === 'connected' : Boolean(pcWithWhatsApp(ctx)));
+  const direct = !ctx.demo && fields.to !== '' && (fields.via === 'gmail' ? ctx.google === 'connected' : Boolean(pcWithWhatsApp(ctx)));
   return { ...fields, id: `${nonce}.${until}.${seal(ctx.store.accountId, nonce, until, fields)}`, direct, link: linkFor(fields), status: 'draft' };
 }
 

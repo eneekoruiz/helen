@@ -71,28 +71,80 @@ function chain(light = false): string[] {
   return [...models.filter((model) => !tired(model)), ...models.filter(tired)];
 }
 
-/** Yields the words as they come and returns the whole turn. Throws an `ApiError` written for him. */
+/** Milliseconds he waits for a model before another one is asked too. Tests make it shorter. */
+export const patience = { hurry: 6_000 };
+
+interface Running {
+  words: AsyncGenerator<string, Answer>;
+  /** Its first sign of life, or what went wrong. It never rejects. */
+  first: Promise<{ model: string; next: IteratorResult<string, Answer> } | { model: string; error: unknown }>;
+  stop: AbortController;
+}
+
+/**
+ * Yields the words as they come and returns the whole turn. When a model takes too long the next one is asked as well,
+ * and he hears the first that says something. Throws an `ApiError` written for him.
+ */
 export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> {
   if (!env.geminiKey) throw new ApiError(503, 'no_model', 'Me falta la clave de Gemini. Añade GEMINI_API_KEY en las variables de Vercel y vuelve a desplegar.', { retry: false });
   const failures: ModelError[] = [];
-  for (const model of chain(prompt.light)) {
-    let started = false;
-    try {
-      const words = attempt(model, prompt);
-      for (let next = await words.next(); ; next = await words.next()) {
-        if (next.done) return next.value;
-        started = true;
-        yield next.value;
+  const waiting = chain(prompt.light);
+  const running = new Map<string, Running>();
+  const start = () => {
+    const model = waiting.shift()!;
+    const stop = new AbortController();
+    const words = attempt(model, { ...prompt, signal: prompt.signal ? AbortSignal.any([prompt.signal, stop.signal]) : stop.signal });
+    running.set(model, { words, stop, first: words.next().then((next) => ({ model, next }), (error: unknown) => ({ model, error })) });
+  };
+  const failed = (model: string, error: unknown) => {
+    const failure = error instanceof ModelError ? error : new ModelError(0, error instanceof Error ? error.message : 'unknown');
+    failures.push(failure);
+    console.warn(`[helen] ${model}: ${failure.status} ${redact(failure.message).slice(0, 200)}`);
+    resting.set(model, Date.now() + (failure.status === 404 ? 60 : failure.status === 429 ? 1 : 0.5) * MINUTE);
+  };
+  try {
+    while (running.size || waiting.length) {
+      if (!running.size) start();
+      let timer: NodeJS.Timeout | undefined;
+      const late = new Promise<null>((resolve) => (timer = waiting.length ? setTimeout(resolve, patience.hurry, null) : undefined));
+      const news = await Promise.race([late, ...[...running.values()].map(({ first }) => first)]);
+      clearTimeout(timer);
+      if (!news) {
+        start();
+        continue;
       }
-    } catch (error) {
-      if (prompt.signal?.aborted) throw error;
-      const failure = error instanceof ModelError ? error : new ModelError(0, error instanceof Error ? error.message : 'unknown');
-      failures.push(failure);
-      console.warn(`[helen] ${model}: ${failure.status} ${redact(failure.message).slice(0, 200)}`);
-      resting.set(model, Date.now() + (failure.status === 404 ? 60 : failure.status === 429 ? 1 : 0.5) * MINUTE);
-      // Half an answer is already on his screen: starting another one would say it twice.
-      if (started) break;
+      const { words } = running.get(news.model)!;
+      running.delete(news.model);
+      if ('error' in news) {
+        if (prompt.signal?.aborted) throw news.error;
+        failed(news.model, news.error);
+        continue;
+      }
+      // The slow ones are left for later, in case this one breaks before saying a word.
+      for (const [model, { stop }] of running) {
+        stop.abort();
+        console.warn(`[helen] ${model}: slow`);
+        resting.set(model, Date.now() + MINUTE);
+        waiting.unshift(model);
+      }
+      running.clear();
+      let started = false;
+      try {
+        for (let { next } = news; ; next = await words.next()) {
+          if (next.done) return next.value;
+          if (!next.value) continue;
+          started = true;
+          yield next.value;
+        }
+      } catch (error) {
+        if (prompt.signal?.aborted) throw error;
+        failed(news.model, error);
+        // Half an answer is already on his screen: starting another one would say it twice.
+        if (started) break;
+      }
     }
+  } finally {
+    for (const { stop } of running.values()) stop.abort();
   }
   if (failures.some(({ status, message }) => status === 403 || /api.key/i.test(message)))
     throw new ApiError(503, 'no_model', 'La clave de Gemini no vale: puede haber caducado o estar restringida. Crea otra en aistudio.google.com y cámbiala en Vercel.', { retry: false });
@@ -101,6 +153,7 @@ export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> 
   throw new ApiError(503, 'busy', 'Ahora mismo no consigo pensar: el modelo de Google no responde. Prueba en un momento.');
 }
 
+/** An empty word is its first sign of life. */
 async function* attempt(model: string, { system, contents, tools, light, signal }: Prompt): AsyncGenerator<string, Answer> {
   const silence = new AbortController();
   const wait = (ms: number) => setTimeout(() => silence.abort(new ModelError(504, 'no answer in time')), ms);
@@ -126,10 +179,13 @@ async function* attempt(model: string, { system, contents, tools, light, signal 
     const calls: FunctionCall[] = [];
     let finish = '';
     let usage: any = {};
+    let alive = false;
     for await (const chunk of chunks(response.body)) {
       clearTimeout(timer);
       timer = wait(20_000);
       if (chunk.error) throw new ModelError(Number(chunk.error.code) || 500, String(chunk.error.message));
+      if (!alive) yield '';
+      alive = true;
       usage = chunk.usageMetadata ?? usage;
       const candidate = chunk.candidates?.[0];
       finish = candidate?.finishReason ?? (chunk.promptFeedback?.blockReason ? 'PROHIBITED_CONTENT' : finish);

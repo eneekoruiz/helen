@@ -28,8 +28,8 @@ export class World {
   replies: Reply[] = [];
   /** What the model was asked. */
   asked: Array<{ model: string; body: any }> = [];
-  /** Milliseconds the model takes. */
-  thinks = 0;
+  /** Milliseconds the model takes, all of them or by their name. */
+  thinks: number | Record<string, number> = 0;
   calls: string[] = [];
   down = false;
   /** What has reached his phone: through the app and through Telegram. */
@@ -75,7 +75,8 @@ export class World {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     if (url.hostname === 'generativelanguage.googleapis.com') {
-      if (this.thinks) await new Promise((resolve) => setTimeout(resolve, this.thinks));
+      const wait = typeof this.thinks === 'number' ? this.thinks : (Object.entries(this.thinks).find(([model]) => url.pathname.includes(model))?.[1] ?? 0);
+      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
       return this.gemini(url, body, init.signal ?? undefined);
     }
     if (url.hostname === 'api.telegram.org') {

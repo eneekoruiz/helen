@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { Check, Copy, Trash } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,6 +10,7 @@ import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import type { SessionInfo } from '@/lib/contract';
 import { ago } from '@/lib/dates';
+import { LiveSession } from '@/lib/live/session';
 
 interface Key {
   id: string;
@@ -65,13 +66,25 @@ const spanishVoices = () =>
         .join('\n')
     : '';
 
+const SAMPLE = 'Hola, soy Helen. Así voy a sonar.';
+
 function VoiceSettings({ live }: { live: boolean }) {
   const { voice, setVoice } = useTalk();
+  const trying = useRef<LiveSession | null>(null);
+  const [sounding, setSounding] = useState(false);
+  useEffect(() => () => trying.current?.close(), []);
   const names = useSyncExternalStore(voicesChanged, spanishVoices, () => '').split('\n').filter(Boolean);
   const [rate, setRate] = useState(voice.rate);
   const test = () => {
+    if (live && voice.natural) {
+      const session = new LiveSession({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone, only: SAMPLE });
+      session.on('state', (state) => setSounding(state !== 'closed'));
+      session.on('error', ({ message }) => toast.error(message));
+      trying.current = session;
+      return void session.start();
+    }
     window.speechSynthesis.cancel();
-    const sample = new SpeechSynthesisUtterance('Hola, soy Helen. Así voy a sonar.');
+    const sample = new SpeechSynthesisUtterance(SAMPLE);
     sample.lang = 'es-ES';
     sample.rate = rate;
     const chosen = window.speechSynthesis.getVoices().find((item) => item.name === voice.name);
@@ -109,8 +122,8 @@ function VoiceSettings({ live }: { live: boolean }) {
         Velocidad
         <input type="range" min={0.8} max={1.5} step={0.05} value={rate} onChange={(event) => setRate(Number(event.target.value))} onPointerUp={() => setVoice({ rate })} onKeyUp={() => setVoice({ rate })} />
       </label>
-      <button type="button" className="button" onClick={test}>
-        Probar la voz
+      <button type="button" className="button" onClick={test} disabled={sounding}>
+        {sounding ? 'Escúchala…' : 'Probar la voz'}
       </button>
     </section>
   );

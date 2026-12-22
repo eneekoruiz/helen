@@ -175,7 +175,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
                 <span />
               </div>
             )}
-            {ask && !live && <Ask ask={ask} />}
+            {ask && !live && <Ask ask={ask} said={current?.text} />}
             {problem && (
               <div className="problem" role="alert">
                 <p>{problem.message}</p>

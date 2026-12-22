@@ -31,6 +31,9 @@ test('contacts are saved once, with the number in full', async () => {
   await run('guardar_contacto', { nombre: 'iker', telefono: '600 11 22 33' });
   assert.deepEqual(world.doc('contacts').contacts.map(({ name, role, phone }: any) => [name, role, phone]), [['iker', 'peluquero', '+34600112233']]);
   assert.match((await run('guardar_contacto', { nombre: 'Ane', telefono: '600' })).error, /teléfono completo/);
+  assert.match((await run('guardar_contacto', { nombre: 'Ane', olvidar: true })).error, /Tiene: iker/);
+  await run('guardar_contacto', { nombre: 'Iker', olvidar: true });
+  assert.deepEqual(world.doc('contacts').contacts, []);
 });
 
 test('the approved_only tools are never offered to the model', async () => {
