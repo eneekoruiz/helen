@@ -6,12 +6,7 @@ import { z } from "zod";
 export type CatalogStatus = "active" | "caution" | "discontinued";
 
 export type CatalogKind =
-  | "skill"
-  | "plugin"
-  | "cli"
-  | "reference"
-  | "service"
-  | "mcp";
+  "skill" | "plugin" | "cli" | "reference" | "service" | "mcp";
 
 export interface CatalogItem {
   id: string;
