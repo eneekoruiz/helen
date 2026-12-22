@@ -2,19 +2,22 @@
 
 import { useState } from 'react';
 
+import Link from 'next/link';
+
 import { AlarmClock, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary, type TaskItem } from '@/lib/contract';
 import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
+import { euros } from '@/lib/money';
 
 import DeviceCard from './DeviceCard';
+import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
 import TaskSheet from './TaskSheet';
 
 const DID = { created: 'Apuntado', completed: 'Hecho', updated: 'Cambiado', deleted: 'Borrado', found: '' } as const;
-const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
 /** The question she will not act on until he answers. It is not written twice when it is all she has said. */
 export function Ask({ ask, said }: { ask: Proposal; said?: string }) {
@@ -128,13 +131,13 @@ export function ErrandCard({ errand }: { errand: Errand }) {
         {errand.basket && (
           <details>
             <summary>
-              {errand.basket.added.length} en el carro{errand.basket.total ? `, ${euros.format(errand.basket.total)}` : ''}
+              {errand.basket.added.length} en el carro{errand.basket.total ? `, ${euros(errand.basket.total * 100)}` : ''}
             </summary>
             <ul>
               {errand.basket.added.map((item) => (
                 <li key={item.product}>
                   {item.product}
-                  {item.price ? `, ${euros.format(item.price)}` : ''}
+                  {item.price ? `, ${euros(item.price * 100)}` : ''}
                 </li>
               ))}
             </ul>
@@ -284,20 +287,25 @@ export default function CardView({ card }: { card: Card }) {
           {card.automation.nextAt ? `: la próxima, ${when(card.automation.nextAt, false, now)}` : ''}. Se cambia en Control.
         </p>
       );
-    case 'expenses':
+    case 'money':
       return (
         <section className="card" aria-label={card.title}>
-          <h3 className="card__title">
-            {card.title}: {euros.format(card.total)}
-          </h3>
-          <ul className="plain">
-            {card.items.map((item) => (
-              <li key={item.id}>
-                <span>{item.what}</span>
-                <span className="plain__side">{euros.format(item.amount)}</span>
-              </li>
-            ))}
-          </ul>
+          <h3 className="card__title">{card.title}</h3>
+          {card.movements && <Lines movements={card.movements} gone={card.gone} />}
+          {card.lines && (
+            <ul className="plain">
+              {card.lines.map(({ name, amount, note }) => (
+                <li key={name}>
+                  <span>{name}</span>
+                  {note && <span className="plain__side">{note}</span>}
+                  {amount !== undefined && <span>{amount < 0 ? `−${euros(-amount)}` : euros(amount)}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          <Link className="card__more" href="/finanzas">
+            Ver en Finanzas
+          </Link>
         </section>
       );
     case 'weather':

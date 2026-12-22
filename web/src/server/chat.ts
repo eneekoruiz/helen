@@ -1,5 +1,6 @@
 /** One turn of conversation, whatever it comes through: listen, do, tell, remember. */
 import type { Card, Channel, ChatEvent, ChatRequest, Proposal, Turn } from '../lib/contract.ts';
+import { people } from '../lib/money.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending } from './docs.ts';
@@ -8,6 +9,7 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, generate, transcribe, type Answer, type Content, type Part } from './gemini.ts';
 import { ApiError, toApiError } from './http.ts';
+import { readMoney } from './money.ts';
 import { rules, situation } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
 import { dayOf, MINUTE, sayWhen } from './time.ts';
@@ -37,7 +39,7 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   let spent = 0;
   if (request.audio) {
     const { tasks, docs } = createContext(store, { timeZone, now });
-    const names = [...docs.read('contacts', NO_CONTACTS).contacts.map(({ name }) => name), ...tasks.lists().map(({ name }) => name)];
+    const names = [...new Set([...docs.read('contacts', NO_CONTACTS).contacts.map(({ name }) => name), ...people(readMoney(docs).movements).map(({ who }) => who), ...tasks.lists().map(({ name }) => name)])];
     const heard = await transcribe(request.audio, names, signal);
     spent += heard.tokens;
     said = heard.text.slice(0, 4000);

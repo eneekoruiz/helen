@@ -15,7 +15,7 @@ import { NOW, say, token, World } from '../fakes.ts';
 
 const sent: Notice[] = [];
 /** Words that bring every extra tool to the table. */
-const SAID = 'avisa del precio, estudiar, gasto, cumple, paraguas, cuando llegue';
+const SAID = 'avisa del precio, estudiar, cumple, paraguas, cuando llegue';
 async function open(now = NOW, extra: object = {}): Promise<Context> {
   const store = new RemoteStore(token());
   await store.load();
@@ -106,20 +106,6 @@ test('plan_estudio asks first, and doing it again does not duplicate', async () 
   assert.equal(count(), 6);
 });
 
-test('gastos: noted, corrected, by category, and the cap warns once', async () => {
-  new World();
-  sent.length = 0;
-  await run('gastos', { hacer: 'tope', tope: 20 });
-  await run('gastos', { hacer: 'apuntar', gastos: [{ importe: '12 con 50', concepto: 'menú', categoria: 'comida' }] });
-  const out = await run('gastos', { hacer: 'apuntar', gastos: [{ importe: 10, concepto: 'bus', categoria: 'transporte' }] });
-  assert.equal(out.total, 22.5);
-  assert.equal(out.pasado_en, 2.5);
-  const fixed = await run('gastos', { hacer: 'corregir', cual: 'menú', gastos: [{ importe: 11 }] });
-  assert.deepEqual(fixed.por_categoria, { comida: 11, transporte: 10 });
-  assert.equal(fixed.cards[0].total, 21);
-  assert.equal(sent.length, 1);
-});
-
 test('birthdays: the eve and the day, each once', async () => {
   const world = new World();
   sent.length = 0;
@@ -180,7 +166,7 @@ test('cuando_pase: by topic, agent and person, once, and expiring', async () => 
 test('the extras only cost tokens when they are about something', async () => {
   new World();
   const names = async (said: string) => toolDeclarations(await open(NOW, { said })).map((t) => t.name);
-  const mine = ['vigilar_web', 'plan_estudio', 'gastos', 'cumpleanos', 'el_tiempo', 'al_llegar', 'cuando_pase'];
+  const mine = ['vigilar_web', 'plan_estudio', 'finanzas', 'cumpleanos', 'el_tiempo', 'al_llegar', 'cuando_pase'];
   assert.deepEqual((await names('apunta leche')).filter((n) => mine.includes(n)), []);
   assert.ok((await names('¿cojo paraguas?')).includes('el_tiempo'));
   assert.ok(!(await names('x')).includes('plan_estudio_ok'));

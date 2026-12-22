@@ -1,5 +1,6 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
-import type { AgentPolicy, Automation, Contact, Errand, Expense, Meal, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import type { AgentPolicy, Automation, Contact, Errand, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import { euros, tell } from '../lib/money.ts';
 import { canonical, newId } from './crypto.ts';
 import { HIDDEN } from './lists.ts';
 import type { Store } from './recordatorios.ts';
@@ -73,16 +74,18 @@ export interface SettingsDoc {
 export const NO_CONTACTS: { contacts: Contact[] } = { contacts: [] };
 export const NO_ERRANDS: { errands: Errand[] } = { errands: [] };
 export const NO_WATCHES: { watches: Watch[] } = { watches: [] };
-export const NO_EXPENSES: { expenses: Expense[] } = { expenses: [] };
 
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
 /** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
-const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'expenses', 'contacts', 'watches', 'memory', 'places', 'settings']);
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'money', 'contacts', 'watches', 'memory', 'places', 'settings']);
 type Item = { id: string } & Record<string, unknown>;
 const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
-/** What he would call it: a meal, a contact, a timer… */
-const nameOf = ({ text, name, what, label }: Item): string => String(text ?? name ?? what ?? label ?? '');
+/** What he would call it: a meal, a contact, a timer, a line of his accounts… */
+function nameOf(item: Item): string {
+  if (typeof item.total === 'number' && item.kind) return `${tell(item as unknown as Movement).title}, ${euros(item.total)}`;
+  return String(item.text ?? item.name ?? item.what ?? item.label ?? '');
+}
 
 /** One list as it was before a turn: what appeared in it and what it had. */
 export interface DocUndo {

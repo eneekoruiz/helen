@@ -1,6 +1,7 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
 import type { ActionRequest, TaskItem } from '../lib/contract.ts';
+import { CATEGORIES } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
@@ -8,6 +9,7 @@ import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { sendDraft } from './google/send.ts';
+import { closeReminders, deleteMovements, renamePerson, saveMovements, setMoney } from './money.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -22,6 +24,9 @@ const phone = z
   .transform((text) => text.replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^(?=[6789]\d{8}$)/, '+34'))
   .refine((text) => text === '' || /^\+[1-9]\d{7,14}$/.test(text), 'teléfono');
 const optional = (max: number) => z.string().trim().max(max).optional();
+/** Cents, up to a hundred thousand euros. */
+const cents = z.int().min(0).max(10_000_000);
+const brand = optional(30);
 
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
@@ -67,6 +72,41 @@ export const actionSchema = z.discriminatedUnion('action', [
       status: z.enum(['draft', 'sent']),
     }),
   }),
+  z.object({
+    action: z.literal('saveMovements'),
+    movements: z
+      .array(
+        z.object({
+          id: id.optional(),
+          at: z.iso.datetime({ offset: true }),
+          kind: z.enum(['venta', 'compra', 'cobro', 'pago', 'me_deben', 'debo', 'presto', 'me_prestan', 'gasto', 'ingreso', 'traspaso', 'ajuste']),
+          total: z.int().min(-10_000_000).max(10_000_000),
+          paid: cents.optional(),
+          cost: cents.optional(),
+          who: optional(60),
+          cards: z.array(z.object({ value: cents.min(1), count: z.int().min(-999).max(999), brand })).max(12).optional(),
+          account: optional(40),
+          to: optional(40),
+          what: optional(120),
+          category: z.enum(CATEGORIES).optional(),
+        }),
+      )
+      .min(1)
+      .max(5000),
+  }),
+  z.object({ action: z.literal('deleteMovements'), ids: z.array(id).min(1).max(5000) }),
+  z.object({
+    action: z.literal('setMoney'),
+    settings: z.object({
+      usual: z.string().trim().min(1).max(40),
+      accounts: z.array(z.string().trim().min(1).max(40)).min(1).max(20),
+      supplier: z.string().trim().min(1).max(60),
+      prices: z.array(z.object({ value: cents.min(1), brand, cost: cents.optional(), price: cents.optional() })).max(60),
+      cap: cents.optional(),
+      aloud: z.boolean().optional(),
+    }),
+  }),
+  z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
 
@@ -132,6 +172,14 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
         return { contacts: contacts.some((item) => item.id === saved.id) ? contacts.map((item) => (item.id === saved.id ? saved : item)) : [...contacts, saved] };
       }));
     }
+    case 'saveMovements':
+      return closeReminders(ctx, await saveMovements(docs, request.movements, now));
+    case 'deleteMovements':
+      return deleteMovements(docs, request.ids);
+    case 'setMoney':
+      return setMoney(docs, request.settings);
+    case 'renamePerson':
+      return void (await renamePerson(docs, request.from, request.to));
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':

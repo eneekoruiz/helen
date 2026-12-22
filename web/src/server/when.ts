@@ -332,6 +332,12 @@ export function understandSpan(text: string, around: Around): Span | null {
     return (count[2] ?? count[4]) === 'dias' ? span(today, n) : (count[2] ?? count[4]) === 'semanas' ? span(today, n * 7) : until(today, addMonths(today, n));
   }
   if (/\bproximos dias\b|\bproximamente\b/.test(words)) return span(today, 7);
+  const last = around.past && /\bultim[oa]s (\d+) (dias|semanas|meses)\b/.exec(words);
+  if (last) {
+    const n = Math.min(3660, Number(last[1]));
+    const tomorrow = addDays(today, 1);
+    return until(last[2] === 'meses' ? addMonths(tomorrow, -n) : addDays(tomorrow, -n * (last[2] === 'semanas' ? 7 : 1)), tomorrow);
+  }
   if (/\bfin de semana\b|\bfinde\b/.test(words)) {
     const first = understandWhen(words, around);
     if (!first) return null;
@@ -351,7 +357,9 @@ export function understandSpan(text: string, around: Around): Span | null {
       const first = understandWhen(words, around);
       if (first) return until(dayOf(first.at, timeZone), addMonths(`${dayOf(first.at, timeZone).slice(0, 7)}-01`, 1));
     }
-    if (/\beste ano\b/.test(words)) return until(today, `${Number(today.slice(0, 4)) + 1}-01-01`);
+    const year = Number(today.slice(0, 4));
+    if (/\bano pasado\b/.test(words)) return until(`${year - 1}-01-01`, `${year}-01-01`);
+    if (/\beste ano\b/.test(words)) return until(around.past ? `${year}-01-01` : today, `${year + 1}-01-01`);
   }
   const single = understandWhen(words, around);
   return single && span(dayOf(single.at, timeZone), 1);

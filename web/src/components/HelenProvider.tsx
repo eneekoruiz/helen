@@ -50,8 +50,8 @@ interface Data {
   wake(): void;
   signIn(email: string, password: string, code?: string): Promise<'ok' | 'code'>;
   signOut(): Promise<void>;
-  /** Changes something from a button. The screen changes at once and goes back if the server says no. */
-  act(request: ActionRequest, preview?: (state: HelenState) => HelenState): Promise<Done | null>;
+  /** Changes something from a button. The screen changes at once and goes back if the server says no: that is told at the top, or where `onError` puts it. */
+  act(request: ActionRequest, preview?: (state: HelenState) => HelenState, onError?: (message: string) => void): Promise<Done | null>;
   complete(task: TaskItem): void;
 }
 
@@ -113,6 +113,12 @@ function store(key: string, value: unknown): void {
   } catch {
     // Private browsing or a full disk: it only means the next visit starts from the server.
   }
+}
+
+/** What was on screen last time, unless it is from a version that knew less. */
+function lastState(): HelenState | null {
+  const last = stored<HelenState>(STATE_KEY);
+  return last?.money ? last : null;
 }
 
 /** Applies a change to a task wherever it is shown. */
@@ -199,8 +205,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         const info = await api<SessionInfo>('/api/session');
         if (gone) return;
         if (info.signedIn || info.demo) {
-          const last = stored<HelenState>(STATE_KEY);
-          if (last && !info.demo && Array.isArray(last.devices)) setState(last);
+          if (!info.demo) setState(lastState());
           setSession(info);
           await refresh();
         } else {
@@ -209,7 +214,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (gone) return;
-        setState(stored<HelenState>(STATE_KEY));
+        setState(lastState());
         setOffline(error instanceof Error ? error.message : 'No hay conexión.');
       }
     })();
@@ -448,7 +453,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const act = useCallback(
-    async (request: ActionRequest, preview?: (state: HelenState) => HelenState) => {
+    async (request: ActionRequest, preview?: (state: HelenState) => HelenState, onError: (message: string) => void = toast.error) => {
       const before = latest.current.state;
       if (preview && before) setState(preview(before));
       try {
@@ -459,7 +464,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         return { queued: reply.queued };
       } catch (error) {
         if (preview && before) setState(before);
-        toast.error(lost(error));
+        onError(lost(error));
         return null;
       }
     },

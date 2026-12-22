@@ -1,5 +1,6 @@
 import type { Card, HelenState, TaskItem } from './contract.ts';
 import { clock, dayName, daysFrom } from './dates.ts';
+import { people } from './money.ts';
 
 /** What she says and shows when the app opens. Built here from his own data: opening the app spends no model credit. */
 export interface Greeting {
@@ -75,6 +76,7 @@ export function suggestions(state: HelenState | null, now: Date): string[] {
     if (state.devices.some((device) => device.repos.some((repo) => repo.ci === 'failing'))) list.push('Arregla la CI que falla');
     if (state.overdue.length > 0) list.push('Ayúdame con lo atrasado');
     if (state.shopping.length > 0) list.push('¿Qué me falta por comprar?');
+    if (people(state.money.movements).some(({ cents }) => cents > 0)) list.push('¿Quién me debe dinero?');
   }
   const hour = now.getHours();
   list.push(hour >= 18 ? '¿Qué ceno hoy?' : hour >= 11 ? '¿Qué como hoy?' : '¿Qué tengo hoy?');

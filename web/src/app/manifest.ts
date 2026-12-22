@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: 'Hablar con Helen', url: '/?escucha=1' },
-      { name: 'Gestiones', url: '/gestiones' },
+      { name: 'Finanzas', url: '/finanzas' },
       { name: 'Control', url: '/control' },
     ],
   };

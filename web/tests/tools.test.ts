@@ -250,7 +250,7 @@ test('the live voice gets every tool, because it cannot ask for them later', asy
   const store = new RemoteStore(token());
   await store.load();
   const names = (live: boolean) => toolDeclarations(createContext(store, { now: NOW, live, said: 'hola' })).map(({ name }) => name);
-  const extra = ['gastos', 'vigilar_web', 'plan_estudio', 'el_tiempo', 'cumpleanos', 'cuando_pase', 'al_llegar'];
+  const extra = ['finanzas', 'vigilar_web', 'plan_estudio', 'el_tiempo', 'cumpleanos', 'cuando_pase', 'al_llegar'];
   assert.deepEqual(extra.filter((name) => names(true).includes(name)), extra);
   assert.deepEqual(extra.filter((name) => names(false).includes(name)), []);
 });

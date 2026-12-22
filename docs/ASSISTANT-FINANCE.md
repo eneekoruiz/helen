@@ -1,5 +1,7 @@
 # Finanzas sin modificar el original
 
+> Para llevar tus cuentas del día a día, usa la sección **Finanzas** de la web: [FINANZAS.md](FINANZAS.md). Con el ordenador conectado a la nube, `helen ask` y `helen chat` hablan con esas mismas cuentas. Lo de abajo es la vía local, que trabaja sobre copias de un libro de Excel.
+
 `helen assistant finance preview "He vendido una camiseta por 20 €; recuérdame mañana enviarla"` devuelve una propuesta sin escribir. Solicita fecha, cuenta/caja, persona si corresponde y si el cobro se ha recibido. No confunde una venta pendiente con dinero disponible.
 
 `helen assistant finance record movimiento.json` requiere Python 3.11+ y este formato explícito:

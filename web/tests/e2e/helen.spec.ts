@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, HelenState, TaskItem } from '../../src/lib/contract';
+import type { ChatEvent, HelenState, Movement, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -20,6 +20,7 @@ const base = (): HelenState => ({
   doneToday: 0,
   events: [],
   meals: [],
+  money: { movements: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] },
   emergency: null,
   errands: [],
   contacts: [],
@@ -180,12 +181,83 @@ test('signs in with the second step', async ({ page }) => {
 
 test('turns a routine off from Control', async ({ page }) => {
   const server = await open(page, {}, '/control');
+  await page.getByRole('tab', { name: 'Rutinas' }).click();
   await page.getByRole('switch', { name: /Buenos días/ }).click();
   await expect(page.getByRole('switch', { name: /Buenos días/ })).not.toBeChecked();
   expect(server.actions[0]).toMatchObject({ action: 'saveAutomation', automation: { id: 'am', on: false, at: '08:30' } });
 });
 
-for (const path of ['/', '/gestiones', '/recipes', '/control', '/settings'])
+const line = (id: string, kind: Movement['kind'], total: number, extra: Partial<Movement> = {}): Movement => ({ id, at: day(-3, 12), kind, total, ...extra });
+
+test('sells a card in a few taps, and nothing is saved without knowing who owes it', async ({ page }) => {
+  const server = await open(page, {}, '/finanzas');
+  await page.getByRole('button', { name: '20 €', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Apuntar' });
+  await form.getByRole('button', { name: 'Añadir una de 20 €' }).click();
+  await expect(form.getByLabel('En total')).toHaveValue('40');
+  await form.getByText('Una parte').click();
+  await form.getByLabel('Cuánto se ha pagado ya').fill('30');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeVisible();
+  expect(server.actions).toHaveLength(0);
+  await form.getByLabel('A quién').fill('Javi');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  expect(server.actions[0]).toMatchObject({ action: 'saveMovements', movements: [{ kind: 'venta', who: 'Javi', total: 4000, paid: 3000, cards: [{ value: 2000, count: 2 }], account: 'Efectivo' }] });
+});
+
+test('says that a debt is paid with one tap, and takes it back', async ({ page }) => {
+  const state = base();
+  state.money.movements = [line('a', 'venta', 2500, { who: 'Ane', paid: 0, cards: [{ value: 2500, count: 1 }] }), line('b', 'debo', 4000, { who: 'Proveedor' })];
+  const server = await open(page, { state }, '/finanzas');
+  await expect(page.getByText('Te deben 25 € y debes 40 €.')).toBeVisible();
+  await page.locator('summary', { hasText: 'Ane' }).click();
+  await page.getByRole('button', { name: 'Me lo ha pagado' }).click();
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => server.actions.length).toBe(2);
+  expect(server.actions[0]).toMatchObject({ action: 'saveMovements', movements: [{ kind: 'cobro', who: 'Ane', total: 2500 }] });
+  const { id } = (server.actions[0] as { movements: Movement[] }).movements[0]!;
+  expect(server.actions[1]).toEqual({ action: 'deleteMovements', ids: [id] });
+});
+
+test('finds something in the history, corrects it, and is told when it cannot be saved', async ({ page }) => {
+  const state = base();
+  state.money.movements = [line('a', 'gasto', 1250, { what: 'Menú del día', category: 'comida', account: 'Efectivo' }), line('b', 'gasto', 900, { what: 'Autobús', category: 'transporte', account: 'Banco' })];
+  const server = await open(page, { state }, '/finanzas');
+  await page.getByRole('tab', { name: 'Historial' }).click();
+  await page.getByRole('searchbox').fill('autobus');
+  await expect(page.getByText('Menú del día')).toHaveCount(0);
+  await page.getByRole('button', { name: /Autobús/ }).click();
+  const form = page.getByRole('dialog', { name: 'Cambiar' });
+  await form.getByLabel('Cuánto').fill('9,5o');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form.getByRole('alert')).toContainText('12,50');
+  await form.getByLabel('Cuánto').fill('9,50');
+  server.actionFails = true;
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form.getByRole('alert')).toContainText('Recordatorios no contesta.');
+  server.actionFails = false;
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'saveMovements', movements: [{ id: 'b', at: day(-3, 12), total: 950, category: 'transporte', account: 'Banco', what: 'Autobús' }] });
+});
+
+test('brings his accounts from a file after showing what it has understood', async ({ page }) => {
+  const server = await open(page, {}, '/finanzas');
+  await page.getByRole('tab', { name: 'Ajustes' }).click();
+  const csv = 'Fecha;Tipo Operación;Persona Asociada;Cuenta/Caja;Importe (€);Impacto Caja;Concepto\n04/11/2026;Venta;Javi;Caja;20,00;0,00;Tarjeta\n05/11/2026;Deuda;Ane;Caja;15,00;0,00;Cena\n';
+  await page.getByLabel('Elegir archivo').setInputFiles({ name: 'cuentas.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const seen = page.getByRole('group', { name: 'Lo que he entendido' });
+  await expect(seen).toContainText('Con ellos te deben 20 €');
+  await seen.getByLabel(/¿Qué es «Deuda»\?/).selectOption('Me deben ese dinero');
+  await expect(seen).toContainText('Con ellos te deben 35 €');
+  expect(server.actions).toHaveLength(0);
+  await seen.getByRole('button', { name: 'Traerlos' }).click();
+  await expect(page.getByText('Traídos 2 movimientos')).toBeVisible();
+  expect(server.actions[0]).toMatchObject({ action: 'saveMovements', movements: [{ kind: 'venta', who: 'Javi', total: 2000, paid: 0 }, { kind: 'me_deben', who: 'Ane', total: 1500 }] });
+});
+
+for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
   test(`nothing sticks out sideways on a small phone: ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await open(page, {}, path);

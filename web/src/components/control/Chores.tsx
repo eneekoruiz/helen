@@ -2,9 +2,10 @@
 
 import { CalendarPlus, Mail, MessageCircle, Search, ShoppingBasket, Trash } from 'lucide-react';
 
-import Errands, { useAsk } from '@/components/Errands';
-import { useData } from '@/components/HelenProvider';
-import type { Contact } from '@/lib/contract';
+import type { Contact, HelenState } from '@/lib/contract';
+
+import Errands, { useAsk } from '../Errands';
+import { useData } from '../HelenProvider';
 
 const STARTERS = [
   { label: 'Pedir una cita', say: 'Quiero que me pidas una cita', Icon: CalendarPlus },
@@ -38,13 +39,11 @@ function People({ contacts }: { contacts: Contact[] }) {
   );
 }
 
-export default function ErrandsPage() {
-  const { state } = useData();
+/** What she sorts out for him with other people, and who they are. */
+export default function Chores({ state }: { state: HelenState }) {
   const ask = useAsk();
-  if (!state) return <div className="page page--wait" aria-busy="true" />;
   return (
-    <div className="page">
-      <h1>Gestiones</h1>
+    <>
       <Errands state={state} />
       <section>
         <h2>Encárgame algo</h2>
@@ -60,6 +59,6 @@ export default function ErrandsPage() {
         <h2>A quién puedo escribir o llamar</h2>
         <People contacts={state.contacts} />
       </section>
-    </div>
+    </>
   );
 }

@@ -4,13 +4,14 @@ import { test } from 'node:test';
 import type { HelenState, TaskItem } from '../../src/lib/contract.ts';
 import { ago, clock, dayAt, dayHeading, dayName, daysFrom, when } from '../../src/lib/dates.ts';
 import { greet, suggestions } from '../../src/lib/greeting.ts';
+import { NO_MONEY } from '../../src/server/money.ts';
 
 const now = new Date(2026, 11, 22, 16, 30);
 const at = (days: number, hours = 0, minutes = 0) => new Date(2026, 11, 22 + days, hours, minutes).toISOString();
 const task = (title: string, due: string | null = null): TaskItem => ({ id: title, title, list: 'Personal', listId: 'p', due, done: false, priority: 'normal' });
 
 const empty: HelenState = {
-  turns: [], overdue: [], today: [], upcoming: [], undated: [], shopping: [], doneToday: 0, events: [], meals: [], emergency: null, errands: [], contacts: [], watches: [],
+  turns: [], overdue: [], today: [], upcoming: [], undated: [], shopping: [], doneToday: 0, events: [], meals: [], money: NO_MONEY, emergency: null, errands: [], contacts: [], watches: [],
   automations: [], timers: [], policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' }, devices: [], mode: { mode: 'normal' },
 };
 

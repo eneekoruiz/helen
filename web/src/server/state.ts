@@ -6,6 +6,7 @@ import { NO_CHAT, NO_CONTACTS, NO_MEALS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
+import { readMoney } from './money.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 
@@ -34,9 +35,12 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     .map((errand) => errandCard(errand).errand);
   const { automations, timers, policy } = readSettings(docs, now, timeZone);
   const current = new Map(tasks.all().map((task) => [task.id, task]));
+  const money = readMoney(docs);
+  const lines = new Map(money.movements.map((m) => [m.id, m]));
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {
     if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };
+    if (card.kind === 'money' && card.movements) return { ...card, movements: card.movements.map((m) => lines.get(m.id) ?? m), gone: card.movements.filter(({ id }) => !lines.has(id)).map(({ id }) => id) };
     if (card.kind === 'agents') return { ...card, devices };
     if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
     if (card.kind === 'errand') return { ...card, errand: errands.find(({ id }) => id === card.errand.id) ?? card.errand };
@@ -57,6 +61,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     doneToday: tasks.finished(from, tomorrow).filter((task) => tasks.kind(task.listId) !== 'gym').length,
     events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
     meals: docs.read('meals', NO_MEALS).meals.filter((meal) => now.getTime() - Date.parse(meal.at) < 7 * DAY),
+    money,
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
