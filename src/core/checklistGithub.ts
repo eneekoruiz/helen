@@ -162,7 +162,9 @@ export function continuousIntegration(
   for (const run of facts.runs)
     if (
       !latest.has(run.name) &&
-      !["skipped", "cancelled", "neutral"].includes(run.conclusion)
+      !["skipped", "cancelled", "neutral"].includes(run.conclusion) &&
+      // Dependabot's own update jobs are not the project's CI.
+      run.event !== "dynamic"
     )
       latest.set(run.name, run);
   if (!latest.size)

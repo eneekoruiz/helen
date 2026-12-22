@@ -468,7 +468,9 @@ export function secrets(ctx: Context): CheckOutcome {
     ),
   );
   const isTest = (file: string) =>
-    /(^|\/)(tests?|__tests__|fixtures)\/|\.(test|spec)\./.test(file);
+    /(^|\/)(tests?|__tests__|fixtures|evals|examples)\/|\.(test|spec)\./.test(
+      file,
+    );
   const real = [...new Set([...env, ...hits.filter((file) => !isTest(file))])];
   if (real.length)
     return missing(
@@ -506,7 +508,7 @@ export function secretsHistory(ctx: Context): CheckOutcome {
 }
 
 const PLATFORM_ENV =
-  /^(NODE_ENV|CI|HOME|PATH|PWD|USER|SHELL|TERM|TMPDIR|TEMP|TMP|LANG|APPDATA|LOCALAPPDATA|USERPROFILE|PROGRAMFILES|COMSPEC|PATHEXT|NO_COLOR|FORCE_COLOR|DEBUG|PORT|MODE|DEV|PROD|SSR|BASE_URL|VERCEL\w*|GITHUB_\w+|NEXT_RUNTIME)$/;
+  /^(NODE_ENV|CI|HOME|PATH|PWD|USER|SHELL|TERM|TMPDIR|TEMP|TMP|LANG|APPDATA|LOCALAPPDATA|USERPROFILE|PROGRAMFILES|COMSPEC|PATHEXT|NO_COLOR|FORCE_COLOR|DEBUG|PORT|MODE|DEV|PROD|SSR|BASE_URL|VERCEL\w*|GITHUB_\w+|NEXT_RUNTIME|LC_\w+|TERM_PROGRAM|WT_SESSION|NODE_OPTIONS|NPM_CONFIG_\w+)$/;
 
 export function envExample(ctx: Context): CheckOutcome {
   const used = new Set<string>();
@@ -555,8 +557,17 @@ export function pushed(ctx: Context): CheckOutcome {
       "Haz commit y súbelo.",
     );
   const ahead = ctx.exec("git", ["rev-list", "--count", "@{u}..HEAD"], ctx.dir);
-  if (!ahead.ok)
-    return missing("La rama no tiene remota", "`git push -u origin <rama>`.");
+  if (!ahead.ok) {
+    const branch = ctx.exec("git", ["branch", "--show-current"], ctx.dir);
+    const tracked = ctx.exec(
+      "git",
+      ["config", "--get", `branch.${branch.stdout.trim()}.merge`],
+      ctx.dir,
+    ).ok;
+    return tracked
+      ? manual("No tengo copia local de la rama remota: `git fetch` y repite.")
+      : missing("La rama no tiene remota", "`git push -u origin <rama>`.");
+  }
   return ahead.stdout.trim() === "0"
     ? done("Sin cambios ni commits pendientes (según la última sincronización)")
     : missing(`${ahead.stdout.trim()} commits sin subir`, "`git push`.");
