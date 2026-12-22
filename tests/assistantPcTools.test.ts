@@ -3,6 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { AssistantConfigSchema } from "../src/assistant/home.js";
+import { listenerArgs, oye } from "../src/assistant/oye.js";
+import { prepareAntigravity } from "../src/assistant/pcAgy.js";
 import {
   magicPacket,
   matchApp,
@@ -153,4 +155,41 @@ it("shares only Helen's folder and adds the other computers to it", async () => 
     "POST config/devices",
     `PATCH config/folders/${SHARE_ID}`,
   ]);
+});
+
+it("listens only on Windows and only for an https web", async () => {
+  await expect(
+    oye("install", { url: "https://helen.example", platform: "linux" }),
+  ).rejects.toThrow("Windows");
+  expect(() => listenerArgs("http://otra.example", 0.6)).toThrow("https");
+  expect(listenerArgs("https://helen.example/x?y=1", 0.6)).toContain(
+    "https://helen.example",
+  );
+  const calls: Array<Record<string, string> | undefined> = [];
+  await oye("install", {
+    url: "https://helen.example",
+    platform: "win32",
+    exec: async (_file, _args, env) => {
+      calls.push(env);
+      return { code: 0, stdout: "" };
+    },
+  });
+  expect(calls[0]!.HELEN_ARG).toContain("-WindowStyle Hidden");
+});
+
+it("leaves an Antigravity request ready instead of pretending to launch it", async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "helen-agy-"));
+  const message = await prepareAntigravity(
+    home,
+    "Revisa las dependencias",
+    "C:\\repo",
+    new Date("2026-11-10T08:00:00Z"),
+    async () => ({ code: 0, stdout: "" }),
+    "win32",
+  );
+  expect(message).toContain("portapapeles");
+  const [file] = fs.readdirSync(path.join(home, "encargos"));
+  expect(fs.readFileSync(path.join(home, "encargos", file!), "utf8")).toContain(
+    "Revisa las dependencias",
+  );
 });

@@ -37,6 +37,7 @@ import {
   type OrcaExec,
   type OrcaTask,
 } from "./orcaBridge.js";
+import { prepareAntigravity } from "./pcAgy.js";
 import { runPcAction, type ControlDeps } from "./pcControl.js";
 import {
   cpuMeter,
@@ -134,7 +135,7 @@ const JobSchema = z.discriminatedUnion("kind", [
   z.object({
     id: JobId,
     kind: z.literal("queue"),
-    agent: z.enum(["claude", "codex"]),
+    agent: z.enum(["claude", "codex", "antigravity"]),
     goal: z.string().min(1).max(2000),
     project: z.string().max(260).optional(),
     runAt: z.string().max(40),
@@ -370,6 +371,17 @@ async function runQueueJob(
       job.project
         ? `No conozco el proyecto «${clip(job.project, 60)}» en este PC.`
         : REASON.project!,
+    );
+  if (job.agent === "antigravity")
+    return refuse(
+      await prepareAntigravity(
+        deps.home,
+        job.goal,
+        project.path,
+        now,
+        options.system?.exec,
+        options.system?.platform,
+      ),
     );
   let due: Date;
   if (job.runAt === "quota")

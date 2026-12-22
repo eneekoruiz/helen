@@ -89,6 +89,7 @@ import {
 import { runDailyKickoff, runDailyShutdown } from "./dailyRitual.js";
 import { summarizeCodexWork, getLastAgentTurn } from "./codexBridge.js";
 import { describeSessions, readAgentActivity } from "./agentSessions.js";
+import { prepareAntigravity } from "./pcAgy.js";
 import {
   automationSettings,
   cancelOrcaTask,
@@ -1979,10 +1980,26 @@ function automationCancel(ctx: Context, input: string): BrainReply {
   );
 }
 
+async function antigravityNote(
+  ctx: Context,
+  intent: Extract<Intent, { name: "automation.queue" }>,
+  settings: AutomationSettings,
+): Promise<BrainReply> {
+  const project = mentionedProject(
+    listProjects(settings),
+    `${intent.when} ${intent.goal}`,
+  );
+  return reply(
+    ctx,
+    "automation.queue",
+    await prepareAntigravity(ctx.home, intent.goal, project?.path, ctx.now),
+  );
+}
+
 function automationQueue(
   ctx: Context,
   intent: Extract<Intent, { name: "automation.queue" }>,
-): BrainReply {
+): BrainReply | Promise<BrainReply> {
   const settings = automation(ctx);
   if (!settings) return automationOff(ctx, "automation.queue");
   if (!ctx.ownerVerified || ctx.speaker || !settings.canQueue)
@@ -1995,6 +2012,9 @@ function automationQueue(
         "I only queue tasks from the owner's verified channel.",
       ),
     );
+  if (intent.agent === "antigravity")
+    return antigravityNote(ctx, intent, settings);
+  const agent = intent.agent;
   // "en tfg mañana a las 9" or "mañana a las 9 en el repo helen": the project is not part of the time.
   const projects = listProjects(settings);
   const named = mentionedProject(projects, intent.when);
@@ -2019,7 +2039,7 @@ function automationQueue(
     const due = quotaDue(
       readOrcaState(settings.dir),
       readAgentActivity({ now: ctx.now }).quotas,
-      intent.agent,
+      agent,
       ctx.now,
     );
     parsed = { due: due ?? soon, hadTime: true, hadDate: true };
@@ -2041,7 +2061,7 @@ function automationQueue(
       ),
     );
   const request = {
-    agent: intent.agent,
+    agent,
     due: parsed.due,
     goal: intent.goal,
     projectPath,

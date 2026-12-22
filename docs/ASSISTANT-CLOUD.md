@@ -26,3 +26,17 @@ Con la nube conectada, `serve` no sondea Telegram: lo lleva la web. `helen ask`,
 ## Carpeta común
 
 `~/Helen/Compartido`, y ninguna otra. Si falta Syncthing: `winget install Syncthing.Syncthing`, ejecuta `syncthing` una vez y repite `cloud share`.
+
+## «Oye Helen» (solo Windows)
+
+```powershell
+helen assistant oye test        # escucha 30 segundos y enseña lo que oye
+helen assistant oye install     # desde que inicias sesión
+helen assistant oye stop | start | uninstall
+```
+
+Reconocimiento sin conexión de Windows con una lista cerrada de frases; el audio no sale del equipo ni se guarda. Al oírte abre la web en una ventana propia de Edge o Chrome ya escuchando. La primera vez hay que permitirle el micrófono a la web. Si salta solo, súbele el umbral: `--umbral 0.7` (al instalar); si no te oye, bájalo.
+
+## Antigravity
+
+La cola de Orca no puede lanzarlo sin ventana. Helen deja el encargo en el portapapeles y en `~/.helen/encargos/` para que lo pegues.

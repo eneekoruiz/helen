@@ -89,6 +89,7 @@ import {
   runCloudLink,
 } from "../assistant/cloudLink.js";
 import { ensureDevice } from "../assistant/pcDevice.js";
+import { oye, type OyeAction } from "../assistant/oye.js";
 import { sharedFolder } from "../assistant/pcFiles.js";
 import {
   findSyncthing,
@@ -1558,6 +1559,45 @@ function registerAssistantAdmin(program: Command): void {
     .action(() => console.log(alexaGuide(config())));
 
   registerCloud(assistant);
+
+  assistant
+    .command("oye <action>")
+    .description(
+      '"Oye Helen" on Windows: install | start | stop | test | uninstall',
+    )
+    .option("--url <url>", "Your Helen web (default: the connected one)")
+    .option("--umbral <n>", "How sure it must be, 0.3 to 0.95 (default 0.6)")
+    .action(async (action: string, opts: { url?: string; umbral?: string }) => {
+      try {
+        const actions: OyeAction[] = [
+          "install",
+          "start",
+          "stop",
+          "test",
+          "uninstall",
+        ];
+        if (!actions.includes(action as OyeAction))
+          throw new Error(`Usa: ${actions.join(", ")}.`);
+        const message = await oye(action as OyeAction, {
+          url: opts.url ?? config().cloud?.url,
+          ...(opts.umbral ? { confidence: Number(opts.umbral) } : {}),
+        });
+        if (isJsonMode()) printJsonAndExit("assistant oye", { message });
+        else console.log(message);
+      } catch (error) {
+        const message = (error as Error).message;
+        if (isJsonMode()) {
+          printJsonAndExit(
+            "assistant oye",
+            {},
+            { ok: false, errors: [message], exitCode: 1 },
+          );
+          return;
+        }
+        logger.error(message);
+        process.exitCode = 1;
+      }
+    });
 
   const telegram = assistant
     .command("telegram")

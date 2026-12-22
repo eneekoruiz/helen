@@ -27,7 +27,7 @@ export type Intent =
   | { name: "agents.sessions"; agent?: string; project?: string }
   | {
       name: "automation.queue";
-      agent: "claude" | "codex";
+      agent: "claude" | "codex" | "antigravity";
       when: string;
       goal: string;
     }
@@ -273,10 +273,10 @@ const RULES: Rule[] = [
   },
   {
     pattern:
-      /^(?:programa|encola|agenda|queue|schedule)\s+(?:en\s+|in\s+|on\s+)?(?<agent>claude|codex)\s+(?<when>.+?)\s*:\s+(?<goal>.+)$/,
+      /^(?:programa|encola|agenda|queue|schedule)\s+(?:en\s+|in\s+|on\s+)?(?<agent>claude|codex|antigravity)\s+(?<when>.+?)\s*:\s+(?<goal>.+)$/,
     build: (g, o) => ({
       name: "automation.queue",
-      agent: g.agent as "claude" | "codex",
+      agent: g.agent as "claude" | "codex" | "antigravity",
       when: (g.when as string).trim(),
       goal: o("goal") ?? (g.goal as string),
     }),
