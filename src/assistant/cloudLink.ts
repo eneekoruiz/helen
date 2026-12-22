@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -38,6 +37,26 @@ import {
   type OrcaExec,
   type OrcaTask,
 } from "./orcaBridge.js";
+import { runPcAction, type ControlDeps } from "./pcControl.js";
+import {
+  cpuMeter,
+  ensureDevice,
+  lanAddress,
+  memoryUsed,
+  readBattery,
+  type Battery,
+  type Device,
+  type DeviceLoad,
+  type Run,
+} from "./pcDevice.js";
+import {
+  copyToShared,
+  findFiles,
+  searchRoots,
+  sendToTelegram,
+} from "./pcFiles.js";
+import { repoWatch, type RepoState } from "./pcRepos.js";
+import { findSyncthing, syncShare } from "./pcShare.js";
 import {
   recordatoriosRawRequest,
   RecordatoriosHttpError,
@@ -94,8 +113,12 @@ interface AgentTask {
   finishedAt?: string;
 }
 export interface PcReport {
-  device: string;
+  device: Device;
   version: string;
+  load?: DeviceLoad;
+  repos?: RepoState[];
+  share?: string;
+  lan?: { mac: string; broadcast: string };
   tasks: AgentTask[];
   sessions: Array<Omit<AgentSession, "cwd">>;
   quotas: AgentQuota[];
@@ -128,6 +151,12 @@ const JobSchema = z.discriminatedUnion("kind", [
     action: z.enum(PC_ACTIONS),
     arg: z.string().max(2000).optional(),
   }),
+  z.object({
+    id: JobId,
+    kind: z.literal("file"),
+    query: z.string().min(2).max(200),
+    to: z.enum(["telegram", "shared"]),
+  }),
 ]);
 type Job = z.infer<typeof JobSchema>;
 const ReplySchema = z.object({
@@ -137,6 +166,10 @@ const ReplySchema = z.object({
     .array(z.string().regex(/^\+\d{6,15}$/))
     .max(50)
     .default([]),
+  peers: z
+    .array(z.object({ name: z.string().max(80), share: z.string().max(80) }))
+    .max(20)
+    .catch([]),
 });
 
 /** What was asked and how it ended, on disk: a restart must never run the same job twice. */
@@ -194,6 +227,13 @@ export interface CloudOptions {
   jobs?: Record<string, ExternalJob>;
   tools?: (deps: JobDeps) => PcTool[] | Promise<PcTool[]>;
   messages?: MessageSource;
+  /** Replaced in tests: processes, files and the network. */
+  system?: Omit<ControlDeps, "config" | "fetcher" | "env"> & {
+    battery?: () => Promise<Battery | undefined>;
+    gh?: Run;
+    roots?: string[];
+    shared?: string;
+  };
 }
 
 // ------------------------------------------------------------------------------------------- the report
@@ -234,6 +274,7 @@ function taskReport(dir: string, task: OrcaTask, now: Date): AgentTask {
 
 export function buildReport(
   config: AssistantConfig,
+  device: Device,
   now: Date,
   sources?: SessionSources,
 ): PcReport {
@@ -246,7 +287,7 @@ export function buildReport(
   };
   const activity = readAgentActivity({ now, sources });
   return {
-    device: os.hostname().slice(0, 60),
+    device,
     version: helenVersion(),
     tasks: settings
       ? readOrcaState(settings.dir)
@@ -385,7 +426,49 @@ async function runJob(
       ? { ok: true, taskId: job.taskId }
       : refuse(REASON[outcome.reason] ?? REASON.failed!);
   }
-  return refuse("Este PC todavía no sabe hacer eso.");
+  if (job.kind === "do")
+    return runPcAction(job.action, job.arg, {
+      ...options.system,
+      config: deps.config,
+      env: options.env,
+      fetcher: options.fetcher,
+    });
+  return runFileJob(job, deps, options);
+}
+
+async function runFileJob(
+  job: Extract<Job, { kind: "file" }>,
+  deps: JobDeps,
+  options: CloudOptions,
+): Promise<JobResult> {
+  if (!deps.config.cloud?.files)
+    return refuse("Este PC no deja buscar archivos desde la nube.");
+  const settings = automationSettings(deps.config, "web");
+  const roots =
+    options.system?.roots ??
+    searchRoots(
+      settings ? listProjects(settings).map((project) => project.path) : [],
+    );
+  const [best, ...others] = findFiles(roots, job.query);
+  if (!best) return refuse(`No encuentro «${clip(job.query, 60)}» en este PC.`);
+  const name = path.basename(best.file);
+  const also = others.length
+    ? ` También hay: ${others.map((item) => path.basename(item.file)).join(", ")}.`
+    : "";
+  if (job.to === "shared") {
+    copyToShared(best.file, options.system?.shared);
+    return {
+      ok: true,
+      message: `«${name}» está en la carpeta compartida.${also}`,
+    };
+  }
+  const problem = await sendToTelegram(deps.config, best.file, name, {
+    env: options.env,
+    fetcher: options.fetcher,
+  });
+  return problem
+    ? refuse(problem)
+    : { ok: true, message: `Te he mandado «${name}» por Telegram.${also}` };
 }
 
 // ---------------------------------------------------------------------------------------------- the loop
@@ -393,6 +476,8 @@ async function runJob(
 /** One connection: `pass` reports once and starts whatever the cloud asks for; it never waits for the work. */
 export function createCloudLink(options: CloudOptions): {
   pass(): Promise<number>;
+  /** Keeps what went wrong where `cloud status` can read it. */
+  fail(reason: string): void;
   /** Resolves when the work in progress is done (tests and shutdown). */
   settled(): Promise<void>;
   /** Called when a result is ready, so the loop reports it at once. */
@@ -407,6 +492,57 @@ export function createCloudLink(options: CloudOptions): {
   const ledger = readLedger(home);
   const running = new Map<string, Promise<void>>();
   let engine: Promise<unknown> = Promise.resolve();
+  const cpu = cpuMeter();
+  const repos = repoWatch(home, options.system?.gh);
+  let battery: { at: number; value?: Battery } | undefined;
+  let share: string | undefined;
+  let peers: Array<{ name: string; share: string }> = [];
+
+  /** Everything about the computer itself; none of it may stop the report. */
+  async function machine(
+    config: AssistantConfig,
+  ): Promise<
+    Pick<PcReport, "load" | "repos" | "lan" | "share"> & { device: Device }
+  > {
+    const identity = ensureDevice(home);
+    const at = clock().getTime();
+    if (!battery || at - battery.at > 120_000)
+      battery = {
+        at,
+        value: await (options.system?.battery ?? readBattery)().catch(
+          () => undefined,
+        ),
+      };
+    const settings = automationSettings(config, "web");
+    const seen = repos(settings ? listProjects(settings) : [], clock());
+    if (config.cloud?.share) {
+      const sync = findSyncthing(options.env);
+      if (sync)
+        share = await syncShare(
+          sync,
+          peers,
+          options.system?.shared,
+          options.fetcher,
+        ).catch(() => share);
+    } else share = undefined;
+    const lan = lanAddress();
+    return {
+      device: {
+        id: identity.id,
+        name: identity.name,
+        kind: battery.value ? "portatil" : "sobremesa",
+        ...(identity.always ? { always: true } : {}),
+      },
+      load: {
+        cpu: cpu(),
+        memory: memoryUsed(),
+        ...(battery.value ? { battery: battery.value } : {}),
+      },
+      ...(seen ? { repos: seen } : {}),
+      ...(lan ? { lan } : {}),
+      ...(share ? { share } : {}),
+    };
+  }
 
   const save = (): void => {
     const ids = Object.keys(ledger.jobs);
@@ -458,6 +594,17 @@ export function createCloudLink(options: CloudOptions): {
       return;
     }
     const external = Object.hasOwn(handlers, kind) ? handlers[kind] : undefined;
+    if (!external && (kind === "whatsapp" || kind === "browse")) {
+      finish(
+        id,
+        refuse(
+          kind === "browse"
+            ? "Este PC todavía no puede manejar el navegador por ti."
+            : "Este PC todavía no puede mandar WhatsApp por ti.",
+        ),
+      );
+      return;
+    }
     const parsed = external ? undefined : JobSchema.safeParse(raw);
     if (parsed && !parsed.success) {
       finish(id, refuse("Este PC no sabe hacer ese tipo de trabajo."));
@@ -466,12 +613,14 @@ export function createCloudLink(options: CloudOptions): {
     // Written down before starting: what ran is never run again after a restart.
     ledger.jobs[id] = { at: clock().toISOString(), reported: false };
     save();
+    const perform = (): Promise<JobResult> =>
+      runJob(parsed!.data!, deps(config), options);
+    // The queue engine takes one change at a time.
     const work = external
       ? external(known.data, deps(config))
-      : // The queue engine takes one change at a time.
-        ((engine = engine.then(() =>
-          runJob(parsed!.data!, deps(config), options),
-        )) as Promise<JobResult>);
+      : kind === "queue" || kind === "cancel"
+        ? ((engine = engine.then(perform, perform)) as Promise<JobResult>)
+        : Promise.resolve().then(perform);
     running.set(
       id,
       Promise.resolve(work)
@@ -498,8 +647,10 @@ export function createCloudLink(options: CloudOptions): {
       const news = (await messages.pending(ledger.watch)).filter((message) =>
         ledger.watch.includes(message.from),
       );
+      const { device, ...about } = await machine(config);
       const report: PcReport = {
-        ...buildReport(config, clock(), options.sources),
+        ...buildReport(config, device, clock(), options.sources),
+        ...about,
         tools: await tools(deps(config)),
         ...(results.length ? { results } : {}),
         ...(news.length ? { messages: news } : {}),
@@ -515,11 +666,16 @@ export function createCloudLink(options: CloudOptions): {
       for (const { job } of results) ledger.jobs[job]!.reported = true;
       if (news.length) await messages.reported(news.map((item) => item.id));
       ledger.watch = reply.watch;
+      peers = reply.peers;
       ledger.lastOk = clock().toISOString();
       delete ledger.problem;
       for (const job of reply.jobs) accept(job, config);
       save();
       return Math.min(300, Math.max(3, reply.next));
+    },
+    fail(reason) {
+      ledger.problem = reason;
+      save();
     },
     async settled() {
       while (running.size) await Promise.allSettled(running.values());
@@ -581,7 +737,10 @@ export async function runCloudLink(options: CloudOptions): Promise<void> {
       failures += 1;
       seconds = Math.min(300, 5 * 2 ** Math.min(failures, 6));
       const reason = cloudProblem(error);
-      if (reason !== problem) log(`Nube: ${reason}`);
+      if (reason !== problem) {
+        log(`Nube: ${reason}`);
+        link.fail(reason);
+      }
       problem = reason;
     }
     // Sleep in short steps: a change in the queue or a finished job is told at once.
@@ -607,7 +766,11 @@ export async function runCloudLink(options: CloudOptions): Promise<void> {
 export async function connectCloud(
   home: string,
   url: string,
-  permissions: { runAgentTasks: boolean; control: PcAction[] },
+  permissions: {
+    runAgentTasks: boolean;
+    control: PcAction[];
+    files?: boolean;
+  },
   options: Omit<CloudOptions, "home"> = {},
 ): Promise<AssistantConfig> {
   const config = readConfig(home);
@@ -615,7 +778,13 @@ export async function connectCloud(
     throw new Error(
       "Conecta primero Recordatorios: es la cuenta con la que este PC se identifica.",
     );
-  const cloud = { url: new URL(url).origin, ...permissions };
+  const cloud = {
+    files: false,
+    share: config.cloud?.share ?? false,
+    ...permissions,
+    url: new URL(url).origin,
+  };
+  const identity = ensureDevice(home);
   const token = recordatoriosToken(home, config.recordatorios, options.env);
   // Nothing is saved until the other side answers with this owner's session.
   try {
@@ -625,7 +794,18 @@ export async function connectCloud(
           cloud.url,
           token,
           "/api/pc",
-          buildReport({ ...config, cloud }, new Date(), options.sources),
+          buildReport(
+            { ...config, cloud },
+            {
+              id: identity.id,
+              name: identity.name,
+              kind: (await (options.system?.battery ?? readBattery)())
+                ? "portatil"
+                : "sobremesa",
+            },
+            new Date(),
+            options.sources,
+          ),
           { fetcher: options.fetcher, signal: options.signal },
         )
       ).result,
@@ -633,7 +813,7 @@ export async function connectCloud(
   } catch (error) {
     throw new Error(cloudProblem(error));
   }
-  return writeConfig({ ...config, cloud }, home);
+  return writeConfig({ ...readConfig(home), cloud }, home);
 }
 
 export function disconnectCloud(home: string): void {
@@ -643,14 +823,25 @@ export function disconnectCloud(home: string): void {
 
 export function cloudStatus(home: string): {
   connected: boolean;
+  device?: AssistantConfig["device"];
+  files?: boolean;
+  share?: boolean;
+  problem?: string;
   url?: string;
   runAgentTasks?: boolean;
   control?: PcAction[];
   lastReport?: string;
 } {
-  const { cloud } = readConfig(home);
-  if (!cloud) return { connected: false };
-  return { connected: true, ...cloud, lastReport: readLedger(home).lastOk };
+  const { cloud, device } = readConfig(home);
+  if (!cloud) return { connected: false, ...(device ? { device } : {}) };
+  const { lastOk, problem } = readLedger(home);
+  return {
+    connected: true,
+    ...cloud,
+    device,
+    lastReport: lastOk,
+    ...(problem ? { problem } : {}),
+  };
 }
 
 // ------------------------------------------------------------------------------------ asking her anything

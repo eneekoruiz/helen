@@ -175,6 +175,7 @@ export const PC_ACTIONS = [
   "notify",
   "sleep",
   "shutdown",
+  "wake",
 ] as const;
 export type PcAction = (typeof PC_ACTIONS)[number];
 
@@ -382,6 +383,16 @@ export const AssistantConfigSchema = z.object({
       projectsRoot: z.string().min(1).max(260).optional(),
     })
     .optional(),
+  /** Which of his computers this is. Created once; it survives disconnecting. */
+  device: z
+    .object({
+      id: z.string().regex(/^[\w-]{8,64}$/),
+      name: z.string().min(1).max(40),
+      /** Left on all day: first choice for long work. */
+      always: z.boolean().default(false),
+    })
+    .strict()
+    .optional(),
   /** Helen on the web, which this computer reports to and takes work from. Off until connected. */
   cloud: z
     .object({
@@ -390,6 +401,10 @@ export const AssistantConfigSchema = z.object({
       runAgentTasks: z.boolean().default(false),
       /** What else she may do on this computer. Empty: nothing. */
       control: z.array(z.enum(PC_ACTIONS)).default([]),
+      /** Let her look for a file and send it to his Telegram or the shared folder. */
+      files: z.boolean().default(false),
+      /** Share ~/Helen/Compartido with his other computers through Syncthing. */
+      share: z.boolean().default(false),
     })
     .strict()
     .optional(),

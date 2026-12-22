@@ -24,12 +24,21 @@ The id in brackets (`[8b230d42]`) is the first 8 hex characters of the task id.
 ## Limits
 
 - Everything needs the verified owner channel. Voice and unverified channels get nothing and change nothing.
-- Goals are shown only on channels allowed to show private text (`privacy.showSensitiveOn`); otherwise you see provider, status and time.
+- Goals and conversations are shown only on channels allowed to show private text (`privacy.showSensitiveOn`); otherwise you see provider, status and time.
 - Cancel works on `PENDING`, `WAITING_*` and `FAILED` tasks. Running or finished tasks are refused by the engine.
-- Queueing: Claude or Codex, less than 24 hours ahead, goal 3 to 500 characters that does not start with `-` or `/`, passed to the engine as a single argument (no shell). It uses the `provider-cli` backend.
-- Resuming a specific CLI conversation (`-ConversationId`) is supported by the engine and validated here, but there is no phrase for it yet.
-- Quota times come from `quota_resets.json`, which the engine writes without a time zone; HELEN reads them in the PC's zone.
+- Queueing: Claude or Codex, up to 7 days ahead, goal 3 to 2000 characters that does not start with `-`, `/` or `@`, passed to the engine as a single argument (no shell). It uses the `provider-cli` backend.
+- Name the project in the sentence (`programa en claude en el tfg mañana a las 9: …`); «cuando vuelva la cuota» is also a time.
+- Quota times come from each agent's own files and, if they say nothing, from `quota_resets.json`.
+
+`cómo van mis IAs` (or `/sesiones`) tells what each Claude Code, Codex and Antigravity conversation on this computer is doing.
 
 ## Requires
 
-An ai-ecosystem checkout with `orca-queue.ps1` that supports `-Cancel` and `-List -Json` (ai-ecosystem PR #2), and Windows PowerShell on the machine running HELEN.
+An ai-ecosystem checkout with `orca-queue.ps1` that supports `-Cancel` and `-List -Json`, and Windows PowerShell on the machine running HELEN.
+
+## Projects
+
+```powershell
+helen assistant config set automation.projects '{\"tfg\":\"C:\\\\trabajos\\\\tfg\"}'
+helen assistant config set automation.projectsRoot "C:\Users\User\proyectos"   # every subfolder is a project
+```

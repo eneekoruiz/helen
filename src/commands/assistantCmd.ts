@@ -40,6 +40,7 @@ import {
   readConfig,
   setConfigValue,
   writeConfig,
+  PC_ACTIONS,
   writePrivate,
   type AssistantConfig,
 } from "../assistant/home.js";
@@ -80,6 +81,20 @@ import {
   removeTask,
 } from "../assistant/tasks.js";
 import { runTelegramBot } from "../assistant/telegram.js";
+import {
+  askHelen,
+  cloudStatus,
+  connectCloud,
+  disconnectCloud,
+  runCloudLink,
+} from "../assistant/cloudLink.js";
+import { ensureDevice } from "../assistant/pcDevice.js";
+import { sharedFolder } from "../assistant/pcFiles.js";
+import {
+  findSyncthing,
+  INSTALL_SYNCTHING,
+  syncShare,
+} from "../assistant/pcShare.js";
 import {
   importSavedLinks,
   listSavedLinks,
@@ -614,11 +629,14 @@ export function registerAssistantCommands(program: Command): void {
     )
     .action(async (text: string[], opts: { speaker: boolean }) => {
       try {
-        const answer = await handleMessage(words(text), {
-          home: home(),
-          channel: "cli",
-          ...(opts.speaker ? { speaker: true } : {}),
-        });
+        // Speaker mode is a local rehearsal of what a smart speaker would say.
+        const answer = opts.speaker
+          ? await handleMessage(words(text), {
+              home: home(),
+              channel: "cli",
+              speaker: true,
+            })
+          : await askHelen(words(text), { home: home(), channel: "cli" });
         if (isJsonMode()) {
           printJsonAndExit("ask", answer);
           return;
@@ -664,7 +682,7 @@ export function registerAssistantCommands(program: Command): void {
           continue;
         }
         try {
-          const answer = await handleMessage(line, {
+          const answer = await askHelen(line, {
             home: home(),
             channel: "cli",
             conversation: "chat",
@@ -1461,7 +1479,12 @@ function registerAssistantAdmin(program: Command): void {
             log(`Reminders: off here. ${(error as Error).message}`);
           }
         }
-        if (opts.telegram && cfg.channels.telegram) {
+        // Does nothing until `helen assistant cloud connect`, which may happen while this runs.
+        tasks.push(runCloudLink({ home: dir, signal: controller.signal, log }));
+        if (cfg.cloud) {
+          // Telegram is answered by the cloud: two computers polling one bot would steal each other's messages.
+          log(`Nube: ${cfg.cloud.url}. Telegram lo lleva ella.`);
+        } else if (opts.telegram && cfg.channels.telegram) {
           tasks.push(
             runTelegramBot({
               home: dir,
@@ -1534,6 +1557,8 @@ function registerAssistantAdmin(program: Command): void {
     )
     .action(() => console.log(alexaGuide(config())));
 
+  registerCloud(assistant);
+
   const telegram = assistant
     .command("telegram")
     .description("Talk to HELEN from Telegram");
@@ -1586,6 +1611,164 @@ function registerAssistantAdmin(program: Command): void {
       "Print how to start the assistant automatically at login (systemd, launchd or Task Scheduler)",
     )
     .action(() => console.log(serviceGuide()));
+}
+
+/** `helen assistant cloud ...`: this computer and Helen on the web. */
+function registerCloud(assistant: Command): void {
+  const cloud = assistant
+    .command("cloud")
+    .description("Connect this computer to Helen on the web");
+  const failed = (name: string, error: unknown): void => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (isJsonMode()) {
+      printJsonAndExit(name, {}, { ok: false, errors: [message], exitCode: 1 });
+      return;
+    }
+    logger.error(message);
+    process.exitCode = 1;
+  };
+  cloud
+    .command("connect <url>")
+    .description(
+      "Report to your Helen web and take work from it. Each permission is off unless you name it",
+    )
+    .option("--tareas", "Queue and cancel AI tasks in your known projects")
+    .option("--archivos", "Find a file and send it to your Telegram")
+    .option(
+      "--control <actions>",
+      `What it may do here, comma separated (${PC_ACTIONS.join(",")}), or "todo"`,
+    )
+    .action(
+      async (
+        url: string,
+        opts: { tareas?: boolean; archivos?: boolean; control?: string },
+      ) => {
+        try {
+          const control =
+            opts.control === "todo"
+              ? [...PC_ACTIONS]
+              : (opts.control ?? "")
+                  .split(",")
+                  .map((item) => item.trim())
+                  .filter(Boolean)
+                  .map((item) => {
+                    const action = PC_ACTIONS.find((known) => known === item);
+                    if (!action) throw new Error(`No conozco «${item}».`);
+                    return action;
+                  });
+          const saved = await connectCloud(home(), url, {
+            runAgentTasks: Boolean(opts.tareas),
+            files: Boolean(opts.archivos),
+            control,
+          });
+          const data = { cloud: saved.cloud, device: saved.device };
+          if (isJsonMode()) {
+            printJsonAndExit("assistant cloud connect", data);
+            return;
+          }
+          console.log(
+            [
+              `Conectado a ${saved.cloud!.url} como «${saved.device!.name}».`,
+              `Tareas de IA: ${saved.cloud!.runAgentTasks ? "sí" : "no"} · Archivos: ${saved.cloud!.files ? "sí" : "no"} · Control: ${control.join(", ") || "nada"}.`,
+              "Arranca (o reinicia) helen assistant serve para que informe.",
+            ].join("\n"),
+          );
+        } catch (error) {
+          failed("assistant cloud connect", error);
+        }
+      },
+    );
+  cloud
+    .command("status")
+    .description("Whether this computer is connected and what it allows")
+    .action(() =>
+      handle(
+        "assistant cloud status",
+        () => cloudStatus(home()),
+        (data: ReturnType<typeof cloudStatus>) => {
+          if (!data.connected) {
+            console.log("Este ordenador no está conectado a la nube.");
+            return;
+          }
+          console.log(
+            [
+              `Conectado a ${data.url} como «${data.device?.name ?? "?"}»${data.device?.always ? " (siempre encendido)" : ""}.`,
+              `Tareas de IA: ${data.runAgentTasks ? "sí" : "no"} · Archivos: ${data.files ? "sí" : "no"} · Carpeta común: ${data.share ? "sí" : "no"} · Control: ${data.control?.join(", ") || "nada"}.`,
+              `Último informe: ${data.lastReport ?? "todavía ninguno"}.`,
+              ...(data.problem ? [`Problema: ${data.problem}`] : []),
+            ].join("\n"),
+          );
+        },
+      ),
+    );
+  cloud
+    .command("disconnect")
+    .description("Stop reporting to the web")
+    .action(() =>
+      handle(
+        "assistant cloud disconnect",
+        () => {
+          disconnectCloud(home());
+          return { connected: false };
+        },
+        () => console.log("Desconectado."),
+      ),
+    );
+  cloud
+    .command("name <name...>")
+    .description('How Helen calls this computer: name "PC de casa" --siempre')
+    .option("--siempre", "It stays on all day: first choice for long work")
+    .option("--no-siempre", "It does not stay on")
+    .action((name: string[], opts: { siempre?: boolean }) =>
+      handle(
+        "assistant cloud name",
+        () => {
+          const device = ensureDevice(home());
+          return writeConfig(
+            {
+              ...config(),
+              device: {
+                ...device,
+                name: words(name).slice(0, 40),
+                always: opts.siempre ?? device.always,
+              },
+            },
+            home(),
+          ).device!;
+        },
+        (device) =>
+          console.log(
+            `Este ordenador es «${device.name}»${device.always ? " y está siempre encendido" : ""}.`,
+          ),
+      ),
+    );
+  cloud
+    .command("share")
+    .description(
+      "Share ~/Helen/Compartido (only that folder) with your other computers",
+    )
+    .action(async () => {
+      try {
+        const cfg = config();
+        if (!cfg.cloud)
+          throw new Error("Primero: helen assistant cloud connect <url>.");
+        const sync = findSyncthing();
+        if (!sync) throw new Error(INSTALL_SYNCTHING);
+        const id = await syncShare(sync).catch(() => {
+          throw new Error("Syncthing no responde. Ábrelo y repite.");
+        });
+        writeConfig({ ...cfg, cloud: { ...cfg.cloud, share: true } }, home());
+        if (isJsonMode()) {
+          printJsonAndExit("assistant cloud share", { id });
+          return;
+        }
+        console.log(
+          `Carpeta común: ${sharedFolder()}. Tus otros ordenadores la reciben cuando ejecuten este mismo comando.`,
+        );
+      } catch (error) {
+        failed("assistant cloud share", error);
+      }
+    });
 }
 
 function alexaGuide(cfg: AssistantConfig): string {
