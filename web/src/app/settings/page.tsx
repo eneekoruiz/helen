@@ -184,8 +184,8 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
     <section>
       <h2>Dónde te escucha</h2>
       <Connection name="Tus ordenadores" on={online.length > 0} state={online.length > 0 ? `${online.map((device) => device.name).join(' y ')} en línea` : state?.devices.length ? 'Apagados' : undefined}>
-        <p>En cada ordenador con Helen instalada, escribe esto una vez. A partir de ahí se reparte el trabajo sola.</p>
-        <CopyLine text={`helen assistant cloud connect ${origin}`} />
+        <p>En cada ordenador con Helen instalada, escribe esto una vez y contesta a lo que te pregunte: cómo se llama, si lo dejas siempre encendido y qué puede hacer en él.</p>
+        <CopyLine text={`helen conectar ${origin}`} />
         <p>Para que se abra al decir «Oye Helen»:</p>
         <CopyLine text="helen assistant oye install" />
       </Connection>
