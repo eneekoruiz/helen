@@ -131,6 +131,9 @@ export const claimsDone = (text: string): boolean =>
 const NOT_DONE =
   '<situacion>Todavía no has usado ninguna herramienta para eso, así que no está hecho. Si lo ha pedido ahora, hazlo con la herramienta. Si hablabas de algo anterior, contesta sin que parezca que lo acabas de hacer.</situacion>';
 
+/** One request and nothing more: "apunta leche", not "apunta leche y dime qué tengo". */
+export const oneThing = (said: string): boolean => said.length > 0 && said.length <= 70 && !/[,;:.?¿]\s*\S|\n|\b(?:y|e|ademas|tambien|luego|despues|pero|que|como|cuanto|cuando|si)\b/.test(fold(said));
+
 async function* think({ said, files, doc, reply, ctx, signal }: { said: string; files: ChatRequest['files']; doc: ChatDoc; reply: Reply; ctx: Context; signal?: AbortSignal }): AsyncGenerator<ChatEvent> {
   const today = dayOf(ctx.now, ctx.timeZone);
   const usedToday = doc.usage.day === today ? doc.usage.tokens : 0;
@@ -224,8 +227,8 @@ async function* think({ said, files, doc, reply, ctx, signal }: { said: string; 
       told = sayings.length === answer.calls.length && reply.text === reminded;
       // The end of line lets the voice start: nothing else may come.
       if (told) yield* say(reply, `${[...new Set(sayings)].join(' ')}\n`);
-      // The Echo and Siri wait for the whole answer, and not for long.
-      if (told && (ctx.channel === 'alexa' || ctx.channel === 'siri')) break;
+      // The Echo and Siri wait for the whole answer, and not for long. And in a short sentence there was nothing else.
+      if (told && (ctx.channel === 'alexa' || ctx.channel === 'siri' || oneThing(said))) break;
     }
   } catch (error) {
     if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) return yield* say(reply, toApiError(error).message);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
-import { claimsDone, talk, yesOrNo } from '../src/server/chat.ts';
+import { claimsDone, oneThing, talk, yesOrNo } from '../src/server/chat.ts';
 import { docId } from '../src/server/docs.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { all, call, NOW, read, say, token, World } from './fakes.ts';
@@ -50,9 +50,15 @@ test('a correction in the next message changes what was made, and knows what is 
   assert.equal(text, 'Cambiado: Llamar al dentista, el viernes a las 9:00.\n');
   assert.equal(world.tasks.size, 1);
   assert.equal(world.titled('Llamar al dentista')!.dueDate, '2026-12-25T08:00:00.000Z', 'the hour he did not mention stays');
-  const { contents } = world.asked[2]!.body;
+  assert.equal(world.asked.length, 2, 'one short sentence, one call to the model');
+  const { contents } = world.asked[1]!.body;
   assert.deepEqual(contents.map(({ role }: any) => role), ['user', 'model', 'user']);
   assert.match(contents.at(-1).parts[0].text, /En pantalla, por orden: Llamar al dentista/);
+});
+
+test('it is known when he has only asked for one thing', () => {
+  for (const said of ['apunta leche', 'Recuérdame llamar al dentista el jueves a las 9.', 'le he vendido a Ane una de 20', 'ya he hecho la colada']) assert.ok(oneThing(said), said);
+  for (const said of ['apunta leche y dime qué tengo', 'pon pan, huevos', 'apunta leche. ¿qué hora es?', 'recuérdame lo del coche pero mañana', 'una de 20 a Ane luego llama a Iker', '']) assert.ok(!oneThing(said), said);
 });
 
 test('she cannot say something is done when no tool did it', async () => {

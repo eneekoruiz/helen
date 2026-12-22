@@ -1,6 +1,6 @@
 /** His accounts, all in one document: reading them, checking what goes in and writing it down. */
 import type { Money, MoneySettings, Movement } from '../lib/contract.ts';
-import { balanceOf, handed, movesCash, movesDebt, onCredit } from '../lib/money.ts';
+import { balanceOf, categoryOf, handed, movesCash, movesDebt, onCredit } from '../lib/money.ts';
 import { newId } from './crypto.ts';
 import { DAY } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -61,7 +61,7 @@ function check(line: Line, names: Names, now: Date): Movement {
     ...(onCredit(line) && cards?.length ? { cards } : {}),
     ...(from ? { account: from } : {}),
     ...(to ? { to } : {}),
-    ...(kind === 'gasto' ? { category: line.category ?? 'otros' } : {}),
+    ...(kind === 'gasto' ? { category: line.category ?? categoryOf(line.what) } : {}),
   };
 }
 

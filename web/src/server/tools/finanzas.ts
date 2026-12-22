@@ -9,7 +9,7 @@ import { parsePrice } from '../extras/watch.ts';
 import { closeReminders, deleteMovements, known, readMoney, reminder, renamePerson, saveMovements, setMoney, type Line } from '../money.ts';
 import { likeness } from '../tasks.ts';
 import { addMonths, DAY, dayOf, instant, MINUTE, sayDay, sayWhen, startOfDay } from '../time.ts';
-import { ToolError, type HelenTool, type ToolOutcome } from '../tool.ts';
+import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { fold, understandSpan, understandWhen } from '../when.ts';
 import { card as taskCard, moment } from './tareas.ts';
 
@@ -123,11 +123,13 @@ function totalOf(kind: MovementKind, said: Said, money: Money): number {
     if (own !== undefined) return cents(own);
     return kind === 'compra' ? costOf(kindOf(card)) : priceOf(kindOf(card), money.prices);
   };
-  const total = said.importe !== undefined ? cents(said.importe) : cards.length ? addUp(cards, unit) : undefined;
+  // "Le he dado 60 y le debo 50": the two together are the price.
+  const both = said.pagado && said.a_deber ? cents(said.pagado) + cents(said.a_deber) : undefined;
+  const total = said.importe !== undefined ? cents(said.importe) : (both ?? (cards.length ? addUp(cards, unit) : undefined));
   if (!total) throw new ToolError(kind === 'compra' ? 'Falta cuánto le ha costado. Pregúntaselo.' : 'Falta qué ha vendido o por cuánto. Pregúntaselo.');
   return Math.round(total);
 }
-const paidOf = ({ pagado, a_deber }: Said, total: number): number | undefined => (pagado !== undefined ? cents(pagado) : a_deber !== undefined ? total - cents(a_deber) : undefined);
+const paidOf = ({ pagado, a_deber }: Said, total: number): number | undefined => (a_deber !== undefined && !pagado ? total - cents(a_deber) : pagado !== undefined ? cents(pagado) : undefined);
 
 function needed<T>(value: T | undefined, missing: string): T {
   if (value === undefined) throw new ToolError(`Falta ${missing}. Pregúntaselo.`);
@@ -202,8 +204,14 @@ function build(said: Said, money: Money, ctx: Context): Line[] {
     }
     case 'traspaso':
       return [{ ...base, kind, account, to: accountOf(said.destino, money) ?? money.usual, total: needed(amount, 'cuánto') }];
-    default:
-      return [{ ...base, kind, account, who: kind === 'ingreso' ? who : needed(who, 'quién es'), total: needed(amount, 'cuánto es') }];
+    default: {
+      const total = needed(amount, 'cuánto es');
+      const name = kind === 'ingreso' ? who : needed(who, 'quién es');
+      // Saying again what is already owed is not another debt.
+      const again = (kind === 'me_deben' || kind === 'debo') && !said.concepto && !said.cuando && !/\b(?:mas|otr[oa]s?)\b/.test(fold(ctx.said));
+      if (again && balanceOf(name!, money.movements) === (kind === 'debo' ? -total : total)) return [];
+      return [{ ...base, kind, account, who: name, total }];
+    }
   }
 }
 
@@ -254,7 +262,7 @@ function mend(old: Movement, said: Said, money: Money, ctx: Context): Line {
 // ---------------------------------------------------------------- telling him
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-const named = (who: string): string => (who === 'Proveedor' ? 'tu proveedor' : who);
+const named = (who: string): string => (/^(?:Proveedor|(?:Ma|Pa)dre|Herman[oa]|Abuel[oa]|T[ií][oa]|Prim[oa]|Novi[oa]|Jef[ea])$/.test(who) ? `tu ${who.toLowerCase()}` : who);
 const IN: Record<string, string> = { Efectivo: 'en efectivo', Banco: 'en el banco', Ahorros: 'en tus ahorros' };
 const OUT: Record<string, string> = { Efectivo: 'en efectivo', Banco: 'del banco', Ahorros: 'de tus ahorros' };
 const TO: Record<string, string> = { Efectivo: 'a efectivo', Banco: 'al banco', Ahorros: 'a tus ahorros' };
@@ -305,7 +313,7 @@ function story(m: Movement, money: Money, ctx: Context, last: boolean): string {
       return `${euros(m.total)} de ${thing || m.category}.${spent === m.total ? '' : ` Este mes llevas ${euros(spent)}.`}${money.cap && spent > money.cap ? ` Te has pasado del tope de ${euros(money.cap)}.` : ''}`;
     }
     case 'ingreso':
-      return `${euros(m.total)}${thing ? ` de ${thing}` : ''} ${into(m.account)}.`;
+      return `${euros(m.total)}${thing ? ` de ${thing}` : ''}, ${into(m.account)}.`;
     case 'traspaso':
       return `${euros(m.total)} ${m.account === 'Efectivo' ? 'de efectivo' : from(m.account)} ${TO[m.to!] ?? `a ${m.to}`}.`;
     case 'ajuste': {
@@ -438,7 +446,7 @@ function totals(lines: Movement[], money: Money) {
   const { sold, cards, earned, blind, spent, categories } = sumUp(lines, money);
   const came = lines.filter(({ kind }) => kind === 'cobro').reduce((sum, m) => sum + m.total, 0);
   return {
-    ...(sold ? { vendido: euros(sold), tarjetas: cards, ganado: blind ? `${euros(earned)}, sin contar ${blind} ventas de coste desconocido` : euros(earned) } : {}),
+    ...(sold ? { vendido: euros(sold), tarjetas: cards, ganado: !blind ? euros(earned) : earned ? `${euros(earned)}, sin contar ${blind} de las ventas: falta lo que le costaron` : 'no se sabe: falta lo que le costaron' } : {}),
     ...(spent ? { gastado: euros(spent), por_categoria: amounts(categories) } : {}),
     ...(came ? { cobrado_de_deudas: euros(came) } : {}),
   };
@@ -509,7 +517,12 @@ async function work(args: Args, ctx: Context): Promise<ToolOutcome & { done: str
     lines.push(...made);
     so = { ...so, movements: [...so.movements, ...made.map((line) => ({ ...line, id: newId(), at: line.at! }))] };
   }
-  if (!lines.length) return { result: { resumen: 'Ya lo tenías así.' }, done: 'Ya lo tenías así.' };
+  if (!lines.length) {
+    const who = person(lineas[0]!.quien, money);
+    const left = who ? balanceOf(who, money.movements) : 0;
+    const done = left ? `Ya lo tenías apuntado: ${left > 0 ? `${named(who!)} te debe ${euros(left)}` : `le debes ${euros(-left)} a ${named(who!)}`}. Si es otra deuda igual, dime «${euros(Math.abs(left))} más».` : 'Ya lo tenías así.';
+    return { result: { resumen: done }, done };
+  }
   const saved = await saveMovements(docs, lines, now);
   await closeReminders(ctx, saved);
   const after = readMoney(docs);
@@ -529,6 +542,12 @@ async function work(args: Args, ctx: Context): Promise<ToolOutcome & { done: str
 
 const SPOKEN = /vend|\bventas?\b|compr[oe]|comprad|compran|me (?:ha |han )?compr|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|movimientos|stock|en paz|pavos|\bpasta\b|(?:me|le) (?:ha |han |he )?(?:dado|dio|di)\b|se (?:ha )?llev|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b/;
 
+/** "Borra lo de Javi": someone of his accounts is enough. */
+function names({ said, docs }: ToolContext): boolean {
+  const words = new Set(fold(said).split(/[^a-z0-9ñ]+/));
+  return readMoney(docs).movements.some(({ who }) => who && words.has(fold(who).split(' ')[0]!));
+}
+
 export const finanzasTools: HelenTool[] = [
   {
     name: 'finanzas',
@@ -536,11 +555,11 @@ export const finanzasTools: HelenTool[] = [
       'Sus cuentas: las tarjetas regalo que vende y compra, quién le debe, a quién debe, préstamos, gastos, ingresos, ahorros y el historial con fechas. También el total de un tique en foto. No es para la lista del súper. Nunca hagas sumas ni inventes importes.',
     status: 'Con tus cuentas',
     // A photo of a receipt comes without words.
-    when: (ctx) => !ctx.said || mentions(ctx, SPOKEN),
+    when: (ctx) => !ctx.said || mentions(ctx, SPOKEN) || names(ctx),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['apuntar', 'ver', 'corregir', 'borrar', 'precios', 'tope', 'renombrar'] },
+        hacer: { type: 'string', enum: ['apuntar', 'ver', 'corregir', 'borrar', 'precios', 'tope', 'renombrar'], description: 'corregir arregla lo ya apuntado: «no, eran 15», «no me ha pagado, me lo debe»' },
         lineas: {
           type: 'array',
           maxItems: 12,
@@ -573,7 +592,7 @@ export const finanzasTools: HelenTool[] = [
             },
           },
         },
-        que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'historial'], description: 'Al ver. ventas es también lo que ha ganado' },
+        que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'historial'], description: 'Al ver. ventas: también lo que ha ganado. cuentas: lo que hay en cada una y lo que ha sacado de sus ahorros' },
         quien: { type: 'string', description: 'Al ver, borrar, corregir o renombrar: de quién' },
         cuando: { type: 'string', description: 'Al ver: «este mes», «noviembre», «este año»' },
         cual: { type: 'string', description: 'Al corregir o borrar: palabras de ese movimiento. Sin él, el último' },

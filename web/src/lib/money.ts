@@ -19,6 +19,17 @@ const WAY: Record<MovementKind, [cash: number, debt: number]> = {
 /** What he sells most. Any other value works the same. */
 export const DECK = [500, 1000, 2000, 2500];
 export const CATEGORIES = ['comida', 'compra', 'transporte', 'ocio', 'casa', 'estudios', 'salud', 'otros'];
+const HINTS: Array<[string, RegExp]> = [
+  ['compra', /s[uú]per|mercadona|eroski|lidl|\bbm\b|aldi|carrefour|\bcompra\b/i],
+  ['comida', /men[uú]|comida|cena|desayun|almuerzo|caf[eé]|bar\b|restaurante|pizza|kebab|burger|bocadillo|pintxo/i],
+  ['transporte', /\bbus|metro\b|tren\b|taxi|gasolin|gasoil|parking|aparcamiento|peaje|billete|vuelo/i],
+  ['casa', /alquiler|\bluz\b|\bagua\b|\bgas\b|internet|m[oó]vil|muebles?|limpieza/i],
+  ['estudios', /matr[ií]cula|libros?\b|fotocopias|apuntes|curso|universidad/i],
+  ['salud', /farmacia|dentista|m[eé]dico|gafas|gimnasio|peluquer/i],
+  ['ocio', /cine|concierto|fiesta|copas|cerveza|juego|entrada|spotify|netflix|regalo/i],
+];
+/** The category of an expense by what it was, when nobody has said it. */
+export const categoryOf = (what = ''): string => HINTS.find(([, words]) => words.test(what))?.[0] ?? 'otros';
 
 /** The two that can be left to pay later. */
 export const onCredit = ({ kind }: Pick<Movement, 'kind'>): boolean => kind === 'venta' || kind === 'compra';

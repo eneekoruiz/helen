@@ -74,6 +74,16 @@ test('buying: from his savings, on credit, and the cost of last time', async () 
   assert.equal(await run({ hacer: 'ver', que: 'ventas' }), 'En diciembre has vendido 2 tarjetas por 40 € y has ganado 5 €.');
 });
 
+test('what has been given and what is left are the price, and the same debt said twice is one', async () => {
+  const world = new World();
+  assert.equal(await note({ tipo: 'compra_para_vender', tarjetas: [{ valor: 5, cuantas: 10 }, { valor: 20, cuantas: 4 }], pagado: 60, a_deber: 50 }), 'Apuntado: diez de 5 € y cuatro de 20 € por 110 €. Has pagado 60 € y le debes 50 € a tu proveedor.');
+  assert.equal(await note({ tipo: 'venta', quien: 'Javi', tarjetas: [{ valor: 20, cuantas: 2 }], pagado: 0, a_deber: 10 }), 'Apuntado: dos de 20 € a Javi. Te ha dado 30 € y te debe 10 €.');
+  assert.equal(await note({ tipo: 'me_deben', quien: 'Javi', importe: 10 }), 'Ya lo tenías apuntado: Javi te debe 10 €. Si es otra deuda igual, dime «10 € más».');
+  assert.equal(await run({ hacer: 'apuntar', lineas: [{ tipo: 'me_deben', quien: 'Javi', importe: 10 }] }, await open({ said: 'javi me debe 10 euros más' })), 'Apuntado: Javi te debe 10 € más; te debe 20 € en total.');
+  assert.equal(await note({ tipo: 'debo', quien: 'proveedor', importe: 50 }), 'Ya lo tenías apuntado: le debes 50 € a tu proveedor. Si es otra deuda igual, dime «50 € más».');
+  assert.equal(money(world).movements.length, 3);
+});
+
 test('several things at once count on each other', async () => {
   const world = new World();
   await note({ tipo: 'me_deben', quien: 'Javi', importe: 15 });
@@ -106,7 +116,7 @@ test('saying how things are now: an account, a debt, the cards left', async () =
 test('lending, moving money and paying for everyone', async () => {
   const world = new World();
   assert.equal(await note({ tipo: 'presto', quien: 'Ane', importe: 20 }), 'Apuntado: le has dejado 20 € a Ane.');
-  assert.equal(await note({ tipo: 'me_prestan', quien: 'mi madre', importe: 50, cuenta: 'banco' }), 'Apuntado: Madre te ha dejado 50 €.');
+  assert.equal(await note({ tipo: 'me_prestan', quien: 'mi madre', importe: 50, cuenta: 'banco' }), 'Apuntado: tu madre te ha dejado 50 €.');
   assert.equal(await note({ tipo: 'traspaso', cuenta: 'ahorros', importe: 50 }), 'Apuntado: 50 € de tus ahorros a efectivo.');
   assert.equal(await note({ tipo: 'traspaso', destino: 'ahorros', importe: 10 }), 'Apuntado: 10 € de efectivo a tus ahorros.');
   assert.equal(await note({ tipo: 'gasto', importe: 60, concepto: 'la cena', categoria: 'ocio', entre: ['Iker', 'Jon'] }), 'Apuntado: 20 € de la cena. Le has dejado 20 € a Iker. Le has dejado 20 € a Jon.');
@@ -161,7 +171,7 @@ test('asking: debts, a month, a person, and nothing invented', async () => {
     { tipo: 'venta', quien: 'Javi', tarjetas: [{ valor: 20 }], pagado: 0, cuando: 'el 3 de noviembre' },
     { tipo: 'venta', quien: 'Ane', tarjetas: [{ valor: 25 }], pagado: 10 },
     { tipo: 'debo', quien: 'proveedor', importe: 40 },
-    { tipo: 'gasto', importe: 38.9, concepto: 'súper', categoria: 'compra' },
+    { tipo: 'gasto', importe: 38.9, concepto: 'el súper' },
     { tipo: 'gasto', importe: 12.5, concepto: 'menú', categoria: 'comida' },
   );
   assert.equal(await run({ hacer: 'ver', que: 'deudas' }), 'Te deben 35 €: Javi 20 € y Ane 15 €. Tú le debes 40 € a tu proveedor.');
@@ -213,7 +223,7 @@ test('prices, the cap and a better name', async () => {
 test('two people with the same first name are not mixed up', async () => {
   const world = new World();
   await note({ tipo: 'me_deben', quien: 'Javi García', importe: 5 });
-  assert.equal(await note({ tipo: 'me_deben', quien: 'Javi', importe: 5 }), 'Apuntado: Javi García te debe 5 € más; te debe 10 € en total.');
+  assert.equal(await note({ tipo: 'me_deben', quien: 'Javi', importe: 6 }), 'Apuntado: Javi García te debe 6 € más; te debe 11 € en total.');
   await note({ tipo: 'me_deben', quien: 'Javi López', importe: 5 });
   assert.match(await note({ tipo: 'me_deben', quien: 'Javi', importe: 5 }), /¿Cuál de ellos\? Hay: Javi García, Javi López/);
   assert.equal(people(money(world).movements).length, 2);
@@ -254,6 +264,7 @@ test('it is only offered when he is talking about money, and the model knows wit
     assert.ok(await offered(said), said);
   for (const said of ['qué tengo mañana', 'pon leche en la compra', 'recuérdame llamar al dentista']) assert.ok(!(await offered(said)), said);
   await note({ tipo: 'me_deben', quien: 'Javi', importe: 20 });
+  assert.ok(await offered('no, bórrame lo último de javi'), 'someone of his accounts is enough');
   assert.match(situation(await open()), /Cuentas pendientes con: Javi/);
 });
 
