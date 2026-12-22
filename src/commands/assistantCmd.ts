@@ -87,8 +87,16 @@ import {
   connectCloud,
   disconnectCloud,
   runCloudLink,
+  setCloudControl,
 } from "../assistant/cloudLink.js";
-import { ensureDevice } from "../assistant/pcDevice.js";
+import { renameDevice } from "../assistant/pcDevice.js";
+import {
+  DEFAULT_WEB,
+  setupComputer,
+  type SetupFlags,
+  type Ui,
+} from "../assistant/connectSetup.js";
+import * as prompts from "@clack/prompts";
 import { oye, type OyeAction } from "../assistant/oye.js";
 import { sharedFolder } from "../assistant/pcFiles.js";
 import {
@@ -698,7 +706,64 @@ export function registerAssistantCommands(program: Command): void {
       rl.close();
     });
 
+  registerSetup(program);
   registerAssistantAdmin(program);
+}
+
+/** The terminal prompts of `helen conectar`. */
+function terminalUi(): Ui {
+  const value = <T>(answer: T | symbol): T | undefined =>
+    prompts.isCancel(answer) ? undefined : (answer as T);
+  return {
+    // An empty answer may come back as undefined, which is not the same as cancelling.
+    text: async (message, initial) => {
+      const answer = await prompts.text({
+        message,
+        ...(initial === undefined
+          ? {}
+          : { initialValue: initial, defaultValue: initial }),
+      });
+      return prompts.isCancel(answer) ? undefined : String(answer ?? "");
+    },
+    password: async (message) => {
+      const answer = await prompts.password({ message });
+      return prompts.isCancel(answer) ? undefined : String(answer ?? "");
+    },
+    confirm: async (message, initialValue) =>
+      value(await prompts.confirm({ message, initialValue })),
+    select: async (message, options, initialValue) =>
+      value(await prompts.select({ message, options, initialValue })),
+    note: (message) => prompts.log.info(message),
+  };
+}
+
+function registerSetup(program: Command): void {
+  program
+    .command("conectar [url]")
+    .description(
+      `Set this computer up with Helen on the web, in one go (default ${DEFAULT_WEB})`,
+    )
+    .option("--todo", "She may do everything on the list")
+    .option("--solo-mirar", "She only looks")
+    .option("--nombre <name>", "How to call this computer")
+    .option("--siempre", "It stays on all day")
+    .option("--si", "Ask nothing: take the proposals")
+    .action(async (url: string | undefined, flags: SetupFlags) => {
+      try {
+        if (!flags.si && !process.stdin.isTTY)
+          throw new Error(
+            "Ejecútalo en una terminal, o con --si para no preguntar.",
+          );
+        const summary = await setupComputer(url, flags, {
+          home: home(),
+          ui: terminalUi(),
+        });
+        console.log(summary.join("\n"));
+      } catch (error) {
+        logger.error((error as Error).message);
+        process.exitCode = 1;
+      }
+    });
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -1719,6 +1784,21 @@ function registerCloud(assistant: Command): void {
       },
     );
   cloud
+    .command("control <what>")
+    .description(
+      `What Helen may do here: todo, nada or a list (${PC_ACTIONS.join(",")})`,
+    )
+    .action((what: string) =>
+      handle(
+        "assistant cloud control",
+        () => setCloudControl(home(), what),
+        (data) =>
+          console.log(
+            `Tareas de IA: ${data.runAgentTasks ? "sí" : "no"} · Archivos: ${data.files ? "sí" : "no"} · Control: ${data.control.join(", ") || "nada"}.`,
+          ),
+      ),
+    );
+  cloud
     .command("status")
     .description("Whether this computer is connected and what it allows")
     .action(() =>
@@ -1762,20 +1842,7 @@ function registerCloud(assistant: Command): void {
     .action((name: string[], opts: { siempre?: boolean }) =>
       handle(
         "assistant cloud name",
-        () => {
-          const device = ensureDevice(home());
-          return writeConfig(
-            {
-              ...config(),
-              device: {
-                ...device,
-                name: words(name).slice(0, 40),
-                always: opts.siempre ?? device.always,
-              },
-            },
-            home(),
-          ).device!;
-        },
+        () => renameDevice(home(), words(name), opts.siempre),
         (device) =>
           console.log(
             `Este ordenador es «${device.name}»${device.always ? " y está siempre encendido" : ""}.`,

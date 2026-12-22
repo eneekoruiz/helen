@@ -4,6 +4,18 @@ El ordenador llama a tu web (`POST /api/pc`) con la sesión de Recordatorios que
 
 ## En cada ordenador
 
+Instala y escribe una sola cosa:
+
+```powershell
+git pull; npm ci; npm run build; npm link
+helen conectar
+```
+
+Te pide la cuenta de Recordatorios (una vez), el nombre del equipo, si lo dejas siempre encendido y si Helen puede hacer «todo lo de la lista» o «solo mirar». Encuentra `ai-ecosystem` y tus proyectos, deja el arranque automático puesto y en marcha, y ofrece «Oye Helen». Repítelo para cambiar respuestas, o sin preguntas: `helen conectar --todo --nombre "PC de casa" --siempre --si`. Cambiar solo los permisos: `helen assistant cloud control todo` (o `nada`).
+
+## Paso a paso, si prefieres
+
+
 ```powershell
 helen assistant cloud connect https://mi-coach-nutricional.vercel.app --tareas --archivos --control todo
 helen assistant cloud name "PC de casa" --siempre     # --siempre solo en el que no se apaga

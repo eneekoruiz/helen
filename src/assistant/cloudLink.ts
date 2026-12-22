@@ -828,6 +828,35 @@ export async function connectCloud(
   return writeConfig({ ...readConfig(home), cloud }, home);
 }
 
+/** `todo`, `nada` or a comma list of actions. Takes effect on the next report, without restarting. */
+export function setCloudControl(
+  home: string,
+  wanted: string,
+): NonNullable<AssistantConfig["cloud"]> {
+  const config = readConfig(home);
+  if (!config.cloud) throw new Error("Primero: helen conectar.");
+  const word = wanted.trim().toLowerCase();
+  let change: Partial<NonNullable<AssistantConfig["cloud"]>>;
+  if (word === "todo")
+    change = { runAgentTasks: true, files: true, control: [...PC_ACTIONS] };
+  else if (word === "nada")
+    change = { runAgentTasks: false, files: false, control: [] };
+  else
+    change = {
+      control: word
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .map((item) => {
+          const action = PC_ACTIONS.find((known) => known === item);
+          if (!action) throw new Error(`No conozco «${item}».`);
+          return action;
+        }),
+    };
+  return writeConfig({ ...config, cloud: { ...config.cloud, ...change } }, home)
+    .cloud!;
+}
+
 export function disconnectCloud(home: string): void {
   const { cloud: _cloud, ...rest } = readConfig(home);
   writeConfig(rest, home);
