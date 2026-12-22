@@ -33,7 +33,7 @@
     --ink: #9bb0ff;
     --on-ink: #10131c;
     --wash: #1d2540;
-    --pencil-soft: #3b3115;
+    --pencil-soft: #42350d;
     --red: #ff9089;
     --margin: #7b3c40;
   }
@@ -1125,8 +1125,16 @@ svg {
   text-align: right;
 }
 
+.plain .plain__two {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .plain [data-ci='failing'] svg,
-.plain [data-ci='failing'] .plain__side {
+.plain [data-ci='failing'] small {
   color: var(--red);
 }
 
@@ -1762,6 +1770,10 @@ svg {
     transform: none;
   }
 
+  .stage__tools {
+    right: 36px;
+  }
+
   .round--phone {
     display: none;
   }
@@ -1806,6 +1818,11 @@ svg {
 }
 
 @media (min-width: 1360px) {
+  .stage,
+  .home[data-away] .stage {
+    width: 35%;
+  }
+
   .today {
     display: flex;
     flex: none;

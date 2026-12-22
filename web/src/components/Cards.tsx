@@ -7,6 +7,7 @@ import { AlarmClock, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink
 import { useNow } from '@/hooks/useNow';
 import type { Card, Draft, EmergencyPlan, Errand, Proposal, RecipeSummary } from '@/lib/contract';
 import { ago, clock, dayHeading, when } from '@/lib/dates';
+import { undone } from '@/lib/greeting';
 
 import DeviceCard from './DeviceCard';
 import { useData, useTalk } from './HelenProvider';
@@ -90,7 +91,7 @@ export function EmergencyCard({ plan }: { plan: EmergencyPlan }) {
   const { act } = useData();
   return (
     <section className="note" aria-label={`Plan de emergencia: ${plan.list}`}>
-      <h3>{!plan.active && (plan.daysSinceLast ?? 0) > 1 ? `Llevas ${plan.daysSinceLast} días sin tocar ${plan.list.toLowerCase()}` : `Plan de emergencia: ${plan.list.toLowerCase()}`}</h3>
+      <h3>{!plan.active && (plan.daysSinceLast ?? 0) > 1 ? `Llevas ${plan.daysSinceLast} días sin ${undone(plan)}` : `Plan de emergencia: ${plan.list.toLowerCase()}`}</h3>
       <p>
         {plan.active
           ? 'Solo lo imprescindible. Lo demás puede esperar.'

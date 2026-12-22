@@ -40,10 +40,12 @@ export default function Repos({ state }: { state: HelenState }) {
             return (
               <li key={repo.url} data-ci={repo.ci}>
                 <Icon aria-label={label} />
-                <a href={repo.url} target="_blank" rel="noreferrer">
-                  {repo.name}
-                </a>
-                <span className="plain__side">{pending || 'al día'}</span>
+                <span className="plain__two">
+                  <a href={repo.url} target="_blank" rel="noreferrer">
+                    {repo.name}
+                  </a>
+                  <small>{pending || 'al día'}</small>
+                </span>
                 {pending && (
                   <button type="button" className="chip" onClick={() => ask(`Encárgate del mantenimiento de ${repo.name}: ${pending}`)}>
                     Arreglar

@@ -1,5 +1,5 @@
-import type { Card, HelenState, TaskItem } from './contract';
-import { clock, dayName, daysFrom } from './dates';
+import type { Card, HelenState, TaskItem } from './contract.ts';
+import { clock, dayName, daysFrom } from './dates.ts';
 
 /** What she says and shows when the app opens. Built here from his own data: opening the app spends no model credit. */
 export interface Greeting {
@@ -40,7 +40,7 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
 
   if (total + overdue.length > 0) {
     const things = [total > 0 ? plural(total, 'una cosa para hoy', '% cosas para hoy') : '', overdue.length > 0 ? plural(overdue.length, 'una atrasada', '% atrasadas') : ''].filter(Boolean);
-    const cleaning = pressing && days !== null && days > 1 ? `, y llevas ${days} días sin limpiar` : '';
+    const cleaning = pressing && days !== null && days > 1 ? `, y llevas ${days} días sin ${undone(emergency)}` : '';
     const only = total + overdue.length === 1 ? `: ${describe((today[0] ?? overdue[0])!, now)}` : '';
     parts.push(`Tienes ${things.join(' y ')}${only}${cleaning}.`);
     const items = [...overdue, ...today].slice(0, 5);
@@ -56,6 +56,9 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
   }
   return { text: parts.join(' '), cards };
 }
+
+/** "limpiar" for the cleaning list; any other list keeps its name. */
+export const undone = (plan: { list: string }) => (/limpi/i.test(plan.list) ? 'limpiar' : `tocar «${plan.list}»`);
 
 /** Things worth saying right now. Tapping one sends it as if he had said it. */
 export function suggestions(state: HelenState | null, now: Date): string[] {

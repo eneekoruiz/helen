@@ -127,7 +127,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
   useEffect(() => onAway(roomy || scrolledUp), [roomy, scrolledUp, onAway]);
 
   /** Where the present starts, unless there is not that much to scroll. */
-  const home = (box: HTMLElement) => Math.min(box.scrollHeight - box.clientHeight, (present.current?.offsetTop ?? 0) - 8);
+  const home = (box: HTMLElement) => Math.min(box.scrollHeight - box.clientHeight, (present.current?.offsetTop ?? 0) - parseFloat(getComputedStyle(box).paddingTop));
   useEffect(() => {
     const box = scroller.current;
     if (box && !scrolledUp) box.scrollTop = home(box);
