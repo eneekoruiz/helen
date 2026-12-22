@@ -103,7 +103,7 @@ export class Performer {
 
   step(dt: number, cue: Cue): Pose {
     const { calm } = cue;
-    dt = Math.min(Math.max(dt, 0), 0.1);
+    dt = calm ? 1 : Math.min(Math.max(dt, 0), 0.1); // calm goes straight to the final expression
     this.time += dt;
     this.since += dt;
     if (cue.mood !== this.mood) {
@@ -158,8 +158,9 @@ export class Performer {
     const lids = Math.max(a.lids + (lookY < 0 ? -lookY * 0.12 : 0), shut, beam);
 
     // Mouth: the viseme says the shape, the level how far it opens.
-    const shape = talking ? VISEMES[cue.viseme ?? (this.voice > 0.05 ? 'a' : 'sil')] ?? VISEMES.sil : VISEMES.sil;
-    const loud = cue.viseme === undefined ? this.voice : 0.72 + 0.38 * this.voice, m = this.lips, mk = calm ? 1 : ease(24, dt);
+    const viseme = calm ? 'e' : (cue.viseme ?? (this.voice > 0.05 ? 'a' : 'sil'));
+    const shape = talking ? (VISEMES[viseme] ?? VISEMES.sil) : VISEMES.sil;
+    const loud = calm ? 1 : cue.viseme === undefined ? this.voice : 0.72 + 0.38 * this.voice, m = this.lips, mk = calm ? 1 : ease(24, dt);
     m.open += (shape.open * loud - m.open) * mk;
     m.up += (shape.up * loud - m.up) * mk;
     for (const key of ['wide', 'teeth', 'tongue', 'press'] as const) m[key] += (shape[key] - m[key]) * mk;

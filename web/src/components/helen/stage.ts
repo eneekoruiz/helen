@@ -30,8 +30,15 @@ const MAGIC = 0x314e4c48; // "HLN1"
 const STRIDE = 12;
 const SHADOW_SIZE = 1024;
 const EYE: Vec3 = [0, 0.02, 9.6];
-/** World units that must always fit: height in wide boxes, width in tall ones. */
+/** World units that must always fit: height in wide boxes, width in tall ones. The top never moves. */
 export const FRAME = { height: 3.86, width: 2.72, top: 2.02 } as const;
+/** What public/helen/poster.webp covers, from the same top: all of her, for boxes of any shape. */
+export const POSTER = { width: FRAME.width, height: 5.9 } as const;
+/** Where her eyes fall in a box of this size, and how many pixels one world unit takes. */
+export function faceAt(width: number, height: number): { x: number; y: number; unit: number } {
+  const unit = Math.min(height / FRAME.height, width / FRAME.width);
+  return { x: width / 2, y: (FRAME.top + 0.1) * unit, unit };
+}
 
 const MATERIAL: Record<string, Material> = { head: 'SKIN', neck: 'SKIN', hair: 'HAIR', bun: 'HAIR', collar: 'KNIT', body: 'KNIT', pencil: 'PROP', studs: 'PROP' };
 /** Which group moves each part. "bend" follows the body below and the head above. */
