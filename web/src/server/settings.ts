@@ -2,10 +2,12 @@
 import type { AgentPolicy, Automation, Timer } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import type { SettingsDoc } from './docs.ts';
-import { addDays, addMonths, dayOf, instant, MINUTE, weekdayOf } from './time.ts';
+import { addDays, addMonths, DAY, dayOf, instant, MINUTE, weekdayOf } from './time.ts';
 import { ToolError, type Docs } from './tool.ts';
 
 const routine = (kind: Exclude<Automation['kind'], 'orden'>, name: string, what: string, at: string, days: number[] = []) => ({ id: kind, kind, name, what, on: true, at, days, lastAt: null });
+const REVIEW =
+  'Hazme el repaso de la semana: qué he terminado, qué se ha quedado atascado y qué estoy esperando de otras personas. Después propón como mucho tres prioridades para la semana que viene, según las citas y los huecos que tenga.';
 
 export const FACTORY: SettingsDoc = {
   automations: [
@@ -13,6 +15,7 @@ export const FACTORY: SettingsDoc = {
     routine('noche', 'Cierre del día', 'Lo que ha quedado y lo de mañana', '22:00'),
     routine('repos', 'Ronda de repositorios', 'CI en rojo, PR paradas y alertas de seguridad', '10:00', [1]),
     routine('insistir', 'Insistir con la limpieza', 'Te lo recuerda hasta que lo haces, o propone el plan de emergencia', '19:00'),
+    { id: 'semana', kind: 'orden', name: 'Repaso semanal', what: REVIEW, on: false, at: '19:00', days: [7], lastAt: null },
   ],
   timers: [],
   policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' },
@@ -37,16 +40,29 @@ export function nextRun({ on, at, days, monthDay }: Pick<Automation, 'on' | 'at'
   }
 }
 
+/** The last time it should have run, or null when it is off or was too long ago to matter. */
+export function previousRun(item: Pick<Automation, 'on' | 'at' | 'days' | 'monthDay'>, now: Date, timeZone: string): Date | null {
+  // The next one after yesterday at this hour is today's, and only what is recent matters.
+  const next = nextRun(item, new Date(now.getTime() - DAY), timeZone);
+  return next && new Date(next) <= now ? new Date(next) : null;
+}
+
 export interface Settings {
   automations: Automation[];
   timers: Timer[];
   policy: AgentPolicy;
 }
 
+/** A routine added to the factory ones later on reaches those who already had theirs saved. */
+const withFactory = (doc: SettingsDoc): SettingsDoc => {
+  const missing = FACTORY.automations.filter(({ id }) => !doc.automations.some((item) => item.id === id) && !doc.gone?.includes(id));
+  return missing.length ? { ...doc, automations: [...doc.automations, ...missing] } : doc;
+};
+
 export function readSettings(docs: Docs, now: Date, timeZone: string): Settings {
-  const { automations, timers, policy } = docs.read('settings', FACTORY);
+  const { automations, timers, policy } = withFactory(docs.read('settings', FACTORY));
   return {
-    automations: automations.map((item) => ({ ...item, nextAt: nextRun(item, now, timeZone) })),
+    automations: automations.map(({ since: _, ...item }) => ({ ...item, nextAt: nextRun(item, now, timeZone) })),
     timers: timers.filter((timer) => Date.parse(timer.endsAt) > now.getTime()),
     policy,
   };
@@ -56,23 +72,25 @@ export type AutomationInput = Pick<Automation, 'kind' | 'name' | 'what' | 'on' |
 
 export async function saveAutomation(docs: Docs, input: AutomationInput, now: Date, timeZone: string): Promise<Automation> {
   const id = input.id ?? newId();
-  const settings = await docs.update('settings', FACTORY, (doc) => {
+  const settings = await docs.update('settings', FACTORY, (saved) => {
+    const doc = withFactory(saved);
     const old = doc.automations.find((item) => item.id === id);
     if (!old && input.kind !== 'orden') throw new ToolError('Las rutinas de serie se cambian, no se crean otra vez.');
     if (!old && doc.automations.length >= 30) throw new ToolError('Ya hay 30 rutinas. Borra alguna antes de añadir otra.');
     // What a built-in one does is code: only when and whether can change.
-    const next = { ...(old ?? { lastAt: null }), ...input, id, kind: old?.kind ?? input.kind, ...(old && old.kind !== 'orden' ? { what: old.what } : {}) };
+    const next = { ...(old ?? { lastAt: null }), ...input, id, since: now.toISOString(), kind: old?.kind ?? input.kind, ...(old && old.kind !== 'orden' ? { what: old.what } : {}) };
     if (input.monthDay === undefined) delete next.monthDay;
     return { ...doc, automations: old ? doc.automations.map((item) => (item === old ? next : item)) : [...doc.automations, next] };
   });
   const saved = settings.automations.find((item) => item.id === id)!;
-  return { ...saved, nextAt: nextRun(saved, now, timeZone) };
+  const { since: _, ...item } = saved;
+  return { ...item, nextAt: nextRun(saved, now, timeZone) };
 }
 
 export async function deleteAutomation(docs: Docs, id: string): Promise<void> {
   await docs.update('settings', FACTORY, (doc) => {
     if (doc.automations.some((item) => item.id === id && item.kind !== 'orden')) throw new ToolError('Esa viene de serie: se puede apagar, pero no borrar.');
-    return { ...doc, automations: doc.automations.filter((item) => item.id !== id) };
+    return { ...doc, automations: doc.automations.filter((item) => item.id !== id), gone: [...(doc.gone ?? []), id].slice(-20) };
   });
 }
 

@@ -3,10 +3,12 @@ import { z } from 'zod';
 import type { ActionRequest, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_WATCHES } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS, NO_WATCHES } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { cancelErrand } from './gestiones/index.ts';
 import { sendDraft } from './google/send.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
 
@@ -92,9 +94,7 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'cancelAgent':
       return void (await pc.cancel(request.id));
     case 'cancelErrand':
-      return void (await docs.update('errands', NO_ERRANDS, (doc) => ({
-        errands: doc.errands.map((errand) => (errand.id === request.id ? { ...errand, status: 'cancelled' as const, detail: 'Lo has cancelado tú.', updatedAt: now.toISOString() } : errand)),
-      })));
+      return void (await cancelErrand(ctx, request.id));
     case 'unwatch':
       return void (await docs.update('watches', NO_WATCHES, (doc) => ({ watches: doc.watches.filter((watch) => watch.id !== request.id) })));
     case 'setDevice':
@@ -108,7 +108,7 @@ export async function act(request: Action, ctx: Context): Promise<TaskItem[] | v
     case 'deleteAutomation':
       return deleteAutomation(docs, request.id);
     case 'runAutomation':
-      throw new ToolError('Todavía no puedo lanzarla a mano. Pídemelo hablando y lo hago ahora.');
+      return launchById(ctx, request.id);
     case 'startTimer':
       return void (await startTimer(docs, request.minutes, request.label, now));
     case 'stopTimer':

@@ -4,6 +4,7 @@ import { StoreCalendar } from './calendar.ts';
 import { StoreDocs } from './docs.ts';
 import { env } from './env.ts';
 import { NO_GOOGLE } from './google/auth.ts';
+import { notify } from './notices.ts';
 import { StorePc } from './pc.ts';
 import type { Store } from './recordatorios.ts';
 import { StoreTasks } from './tasks.ts';
@@ -22,7 +23,7 @@ export function createContext(store: Store, options: { timeZone?: string; channe
   const timeZone = safeTimeZone(options.timeZone ?? store.data.preferences.timeZone);
   const tasks = new StoreTasks(store, now, timeZone);
   const docs = new StoreDocs(store);
-  return {
+  const ctx: Context = {
     now,
     timeZone,
     channel: options.channel ?? 'web',
@@ -34,8 +35,9 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     calendar: new StoreCalendar(tasks, store.demo ? undefined : { docs, timeZone }),
     docs,
     pc: new StorePc(docs, now),
-    notify: ({ id, title, text, sensitive = false }) => store.push({ id, title, text, sensitive, kind: 'reminder' }),
+    notify: (notice) => notify(ctx, notice),
   };
+  return ctx;
 }
 
 /** The tools of this server are only ever given a `Context`; the interface they share with others says less. */

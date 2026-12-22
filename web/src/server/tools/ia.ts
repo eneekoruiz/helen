@@ -1,22 +1,16 @@
 /** His AI agents: how they are doing on each computer, and new work for them. */
 import type { AgentName, AgentPolicy, PcState } from '../../lib/contract.ts';
 import { own, type Context } from '../context.ts';
+import { AGENTS, chooseAgent, quotaOf, type Purpose } from '../devices.ts';
 import { readSettings, setPolicy } from '../settings.ts';
 import { likeness } from '../tasks.ts';
 import { sayWhen } from '../time.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
 import { understandWhen } from '../when.ts';
 
-export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
 const AGENTE = { type: 'string', enum: Object.keys(AGENTS), description: 'Solo si lo nombra. ChatGPT es codex' };
 const STATUS = { requested: 'pedida, sin empezar', waiting: 'esperando su hora', blocked: 'parada, le necesita', running: 'en marcha', done: 'terminada', failed: 'ha fallado' };
 const SESSION = { working: 'trabajando', waiting: 'esperando su respuesta', stopped: 'cortada a medias' };
-
-/** Free quota of an agent, by its tightest window on any computer. Null when nobody has reported it. */
-export function freeQuota(devices: PcState[], agent: AgentName): number | null {
-  const used = devices.flatMap(({ quotas }) => quotas).filter((quota) => quota.agent === agent && quota.usedPercent !== null).map((quota) => quota.usedPercent!);
-  return used.length ? Math.max(0, 100 - Math.max(...used)) : null;
-}
 
 const describe = (device: PcState, ctx: Context) => {
   const when = (iso: string | null) => (iso ? sayWhen(iso, false, ctx.now, ctx.timeZone) : undefined);
@@ -37,6 +31,8 @@ interface Job {
   encargo: string;
   proyecto?: string;
   agente?: AgentName;
+  tipo?: Purpose;
+  equipo?: string;
   cuando?: string;
   sesion?: string;
 }
@@ -63,38 +59,45 @@ export const iaTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        encargo: { type: 'string', description: 'Lo que hay que hacer, completo y claro para alguien que no ha oído la conversación, sin añadir nada que no haya pedido' },
+        encargo: { type: 'string', maxLength: 1900, description: 'Lo que hay que hacer, completo y claro para alguien que no ha oído la conversación, sin añadir nada que no haya pedido' },
         proyecto: { type: 'string' },
         agente: AGENTE,
+        tipo: { type: 'string', enum: ['mantenimiento', 'desarrollo', 'dificil'], description: 'mantenimiento: dependencias, CI, limpieza. dificil: diseño o un fallo que se resiste' },
+        equipo: { type: 'string', description: 'Solo si dice en qué ordenador' },
         cuando: { type: 'string', description: 'Sus palabras: «esta noche», o «cuando vuelva la cuota». Sin él, ya' },
         sesion: { type: 'string', description: 'Si es para seguir una sesión que ya existe: de qué iba' },
       },
       required: ['encargo'],
     },
-    async run({ encargo, proyecto, agente, cuando, sesion }: Job, context) {
+    async run({ encargo, proyecto, agente, tipo = 'desarrollo', equipo, cuando, sesion }: Job, context) {
       const ctx = own(context);
       const devices = ctx.pc.state();
+      const device = equipo ? ctx.pc.named(equipo) : undefined;
       const projects = [...new Set(devices.flatMap((device) => device.projects))];
       const best = <T>(items: T[], text: (item: T) => string, words: string) => items.map((item) => ({ item, score: likeness(text(item), words) })).filter(({ score }) => score >= 0.6).sort((a, b) => b.score - a.score)[0]?.item;
       const session = sesion ? best(devices.flatMap((device) => device.sessions), (item) => `${item.project} ${item.goal}`, sesion) : undefined;
       if (sesion && !session) throw new ToolError(`No hay ninguna sesión parecida a «${sesion}». Mira estado_ia o encárgalo como algo nuevo.`);
       const project = session?.project ?? (proyecto ? (projects.find((name) => name.toLowerCase() === proyecto.toLowerCase()) ?? best(projects, (name) => name.replace(/[-_]/g, ' '), proyecto.replace(/[-_]/g, ' '))) : undefined);
       if (proyecto && !project) throw new ToolError(`Ningún ordenador tiene el proyecto «${proyecto}». Tienen: ${projects.join(', ') || 'ninguno'}.`);
-      const agent = session?.agent ?? agente ?? 'claude';
-      const quota = cuando !== undefined && /cuota|l[ií]mite/i.test(cuando);
+      const { policy } = readSettings(ctx.docs, ctx.now, ctx.timeZone);
+      const choice = session || agente ? null : chooseAgent(tipo, devices, ctx.now, policy, ctx.timeZone);
+      const agent = session?.agent ?? agente ?? choice!.agent;
+      const quota = cuando ? /cuota|l[ií]mite/i.test(cuando) : choice?.runAt === 'quota';
       const when = cuando && !quota ? understandWhen(cuando, ctx) : null;
       if (cuando && !quota && !when) throw new ToolError(`No se entiende cuándo: «${cuando}».`);
       const runAt = quota ? 'quota' : (when && when.at > ctx.now ? when.at : ctx.now).toISOString();
-      const free = freeQuota(devices, agent);
-      const start = quota ? 'Empieza cuando vuelva la cuota' : when && when.at > ctx.now ? `Empieza ${sayWhen(when.at, when.allDay, ctx.now, ctx.timeZone)}` : devices.some((device) => device.online) ? 'Empieza ya' : 'Empieza cuando se encienda un ordenador';
+      const free = quotaOf(devices, agent, ctx.now)?.free ?? null;
+      const on = (device ? [device] : devices).some(({ online }) => online);
+      const start = quota ? 'Empieza cuando vuelva la cuota' : when && when.at > ctx.now ? `Empieza ${sayWhen(when.at, when.allDay, ctx.now, ctx.timeZone)}` : on ? 'Empieza ya' : `Empieza cuando se encienda ${device?.name ?? 'un ordenador'}`;
+      const reason = choice ? ` Elijo ${AGENTS[agent]}: ${choice.why}.` : free === null ? '' : ` Le queda un ${free} % de cuota.`;
       return {
         result: { falta_su_si: `encargárselo a ${AGENTS[agent]}`, cuota_libre: free === null ? 'no se sabe' : `${free} %` },
         ask: {
           question: `¿Le encargo esto a ${AGENTS[agent]}${project ? ` en ${project}` : ''}?`,
-          detail: `«${encargo}». ${start}${free === null ? '' : `; le queda un ${free} % de cuota`}.`,
+          detail: `«${encargo}». ${start}${device && on ? `, en ${device.name}` : ''}.${reason}`,
           confirm: 'Sí, encárgalo',
           cancel: 'No',
-          run: { tool: 'encargar_ia_ok', args: { agente: agent, encargo, proyecto: project, cuando: runAt, sesion: session?.id } },
+          run: { tool: 'encargar_ia_ok', args: { agente: agent, encargo, proyecto: project, cuando: runAt, sesion: session?.id, equipo: device?.id } },
         },
       };
     },
@@ -103,10 +106,10 @@ export const iaTools: HelenTool[] = [
     name: 'encargar_ia_ok',
     description: 'Manda el encargo que él ha confirmado.',
     approvedOnly: true,
-    parameters: { type: 'object', properties: { agente: AGENTE, encargo: { type: 'string' }, proyecto: { type: 'string' }, cuando: { type: 'string' }, sesion: { type: 'string' } }, required: ['agente', 'encargo', 'cuando'] },
-    async run({ agente = 'claude', encargo, proyecto, cuando, sesion }: Job, context) {
+    parameters: { type: 'object', properties: { agente: AGENTE, encargo: { type: 'string' }, proyecto: { type: 'string' }, cuando: { type: 'string' }, sesion: { type: 'string' }, equipo: { type: 'string' } }, required: ['agente', 'encargo', 'cuando'] },
+    async run({ agente = 'claude', encargo, proyecto, cuando, sesion, equipo }: Job, context) {
       const ctx = own(context);
-      const id = await ctx.pc.enqueue({ kind: 'queue', agent: agente, goal: encargo, project: proyecto, runAt: cuando!, resume: sesion });
+      const id = await ctx.pc.enqueue({ kind: 'queue', agent: agente, goal: encargo, project: proyecto, runAt: cuando!, resume: sesion }, { device: equipo, tell: true });
       const devices = ctx.pc.state();
       const on = devices.filter((device) => device.online);
       return {

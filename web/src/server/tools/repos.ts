@@ -1,54 +1,10 @@
 /** The round of his repositories: what is wrong, and which of his AI agents should fix it. */
-import type { AgentName, AgentPolicy, PcState, RepoState } from '../../lib/contract.ts';
+import type { AgentName, PcState, RepoState } from '../../lib/contract.ts';
 import { own, type Context } from '../context.ts';
+import { AGENTS, chooseAgent } from '../devices.ts';
 import { readSettings } from '../settings.ts';
-import { dayOf, HOUR, sayWhen } from '../time.ts';
+import { dayOf, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
-import { AGENTS } from './ia.ts';
-
-export interface Choice {
-  agent: AgentName;
-  /** Free quota (%), null when nobody has reported it. */
-  free: number | null;
-  /** None reaches the reserve: it waits until the quota returns. */
-  wait: boolean;
-  why: string;
-}
-
-/**
- * Who does maintenance. The one he set; on `auto`, the most free quota (more if it is about to renew, since what is not
- * used is lost) with Claude last, and never one below the reserve without waiting or being asked.
- */
-export function chooseAgent(policy: AgentPolicy, devices: PcState[], now: Date): Choice {
-  const quotas = devices.flatMap((device) => device.quotas);
-  const of = (agent: AgentName) => {
-    const windows = quotas.filter((q) => q.agent === agent && q.usedPercent !== null && !(q.resetsAt && Date.parse(q.resetsAt) <= now.getTime()));
-    if (!windows.length) return { agent, free: null, soon: false };
-    const tight = windows.reduce((a, b) => (b.usedPercent! > a.usedPercent! ? b : a));
-    return { agent, free: Math.max(0, 100 - tight.usedPercent!), soon: Boolean(tight.resetsAt && Date.parse(tight.resetsAt) - now.getTime() < 24 * HOUR) };
-  };
-  const said = (free: number | null) => (free === null ? 'no sé cuánta cuota le queda' : `le queda un ${free} % de cuota`);
-
-  if (policy.maintenance !== 'auto') {
-    const { agent, free } = of(policy.maintenance);
-    const low = free !== null && free < policy.reserve;
-    return { agent, free, wait: false, why: `${AGENTS[agent]}, que es quien tienes puesto para el mantenimiento; ${said(free)}${low ? `, menos que tu reserva del ${policy.reserve} %` : ''}.` };
-  }
-
-  const known = new Set<AgentName>([...quotas.map((q) => q.agent), ...devices.flatMap((d) => d.sessions.map((s) => s.agent))]);
-  const agents = (known.size ? [...known] : (['codex'] as AgentName[])).map(of);
-  const enough = agents.filter((a) => a.free === null || a.free >= policy.reserve);
-  // Known quota before unknown, Claude behind everyone else.
-  const score = (a: (typeof agents)[number]) => (a.agent === 'claude' ? -1000 : 0) + (a.free === null ? -1 : a.free + (a.soon ? 20 : 0));
-  const best = [...(enough.length ? enough : agents)].sort((a, b) => score(b) - score(a))[0]!;
-  const { agent, free, soon } = best;
-  if (!enough.length) return { agent, free, wait: true, why: `Ninguno llega a tu reserva del ${policy.reserve} %, así que ${AGENTS[agent]} empezará cuando vuelva la cuota.` };
-  const why =
-    agent === 'claude'
-      ? `Claude, porque ${agents.length > 1 ? 'los demás no tienen cuota suficiente' : 'es el único que veo'}; ${said(free)}.`
-      : `${AGENTS[agent]}: ${said(free)}${soon ? ' y se renueva pronto' : ''}${known.has('claude') ? ', y así guardas Claude' : ''}.`;
-  return { agent, free, wait: false, why };
-}
 
 interface Found extends RepoState {
   /** A computer that has it cloned. */
@@ -90,7 +46,7 @@ function goal(repo: Found, today: string, ctx: Context): string {
 }
 
 async function send(ctx: Context, agent: AgentName, runAt: string, work: Work[]) {
-  for (const { proyecto, equipo, encargo } of work) await ctx.pc.enqueue({ kind: 'queue', agent, goal: encargo, project: proyecto, runAt }, equipo);
+  for (const { proyecto, equipo, encargo } of work) await ctx.pc.enqueue({ kind: 'queue', agent, goal: encargo, project: proyecto, runAt }, { device: equipo, tell: true });
   return {
     result: { encargados_a: AGENTS[agent], repos: work.map((w) => w.repo), estado: runAt === 'quota' ? 'empiezan cuando vuelva la cuota' : 'en la cola de tus ordenadores' },
   };
@@ -128,19 +84,20 @@ export const reposTools: HelenTool[] = [
 
       const today = dayOf(ctx.now, ctx.timeZone);
       const work: Work[] = fixable.slice(0, 5).map((repo) => ({ repo: repo.name, proyecto: repo.project!, equipo: repo.device!, encargo: goal(repo, today, ctx) }));
-      const choice = chooseAgent(policy, devices, ctx.now);
-      const runAt = choice.wait ? 'quota' : ctx.now.toISOString();
-      // "solo" was switched on with a yes of its own; a choice below the reserve still asks.
-      const low = choice.free !== null && choice.free < policy.reserve;
-      if (policy.repos === 'solo' && (arreglar || unasked) && !low) {
+      const choice = chooseAgent('mantenimiento', devices, ctx.now, policy, ctx.timeZone);
+      // Short of quota it is not started now: it waits for the quota to come back.
+      const runAt = choice.runAt ?? ctx.now.toISOString();
+      const why = `${AGENTS[choice.agent]}: ${choice.why}.`;
+      // "solo" was switched on with a yes of its own.
+      if (policy.repos === 'solo' && (arreglar || unasked)) {
         const sent = await send(ctx, choice.agent, runAt, work);
-        return { result: { ...result, ...sent.result, por_que: choice.why } };
+        return { result: { ...result, ...sent.result, por_que: why } };
       }
       return {
-        result: { ...result, falta_su_si: `encargar los arreglos a ${AGENTS[choice.agent]}`, por_que: choice.why },
+        result: { ...result, falta_su_si: `encargar los arreglos a ${AGENTS[choice.agent]}`, por_que: why },
         ask: {
           question: `¿Le encargo ${work.length === 1 ? `el arreglo de ${work[0]!.repo}` : `los ${work.length} arreglos`} a ${AGENTS[choice.agent]}?`,
-          detail: `${work.map((w) => w.repo).join(', ')}. Cada uno en su rama, sin fusionar ni publicar. ${choice.why}`,
+          detail: `${work.map((w) => w.repo).join(', ')}. Cada uno en su rama, sin fusionar ni publicar. ${why}`,
           confirm: 'Sí, encárgalos',
           cancel: 'Ahora no',
           run: { tool: 'revisar_repos_ok', args: { agente: choice.agent, cuando: runAt, trabajos: work } },

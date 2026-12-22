@@ -455,6 +455,8 @@ export interface HelenState {
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  /** What she has just asked and he has not answered, to show it again after a reload. */
+  ask?: Proposal;
 }
 
 /**

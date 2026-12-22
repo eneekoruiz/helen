@@ -48,8 +48,7 @@ export async function sendDraft(draft: Draft, context: ToolContext): Promise<voi
   if (mail ? !isAddress(draft.to) : !isPhone(draft.to)) throw new ToolError(mail ? 'Esa dirección de correo no es válida.' : 'Ese número no es válido.');
   if (/[\r\n\0]/.test(subject)) throw new ToolError('El asunto no puede tener saltos de línea.');
   if (mail && ctx.google !== 'connected') throw new ToolError('Google no está conectado. Ábrelo en tu correo, que va escrito.');
-  const device = mail ? undefined : pcWithWhatsApp(ctx);
-  if (!mail && !device) throw new ToolError('No hay ningún ordenador encendido con WhatsApp. Ábrelo en WhatsApp, que va escrito.');
+  if (!mail && !pcWithWhatsApp(ctx)) throw new ToolError('No hay ningún ordenador encendido con WhatsApp. Ábrelo en WhatsApp, que va escrito.');
 
   // Claimed before it goes out: a second tap, or another tab, finds it taken.
   let taken = false;
@@ -60,7 +59,7 @@ export async function sendDraft(draft: Draft, context: ToolContext): Promise<voi
   if (taken) throw new ToolError('Ese mensaje ya lo he enviado.');
 
   try {
-    if (device) await ctx.pc.enqueue({ kind: 'whatsapp', to: draft.to, text: body, errand: draft.id }, device.id);
+    if (!mail) await ctx.pc.enqueue({ kind: 'whatsapp', to: draft.to, text: body, errand: draft.id }, { tell: true });
     else {
       const last = draft.thread ? (await thread(ctx.docs, draft.thread, false)).messages.at(-1) : undefined;
       await sendRaw(ctx.docs, mime(draft.to, subject, body, last), draft.thread);

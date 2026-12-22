@@ -38,16 +38,33 @@ export interface MealsDoc {
 }
 export const NO_MEALS: MealsDoc = { meals: [] };
 
-export type StoredJob = PcJob & { createdAt: string; device?: string; assignedAt?: string };
+export type StoredJob = PcJob & {
+  createdAt: string;
+  /** Computer it is for. */
+  device?: string;
+  /** He named that computer: it waits for it. */
+  fixed?: boolean;
+  /** It went out in an answer to that computer. */
+  sentAt?: string;
+  /** Computers that said they cannot do it. */
+  tried?: string[];
+  /** He is waiting to hear how it ends. */
+  tell?: boolean;
+};
 export interface PcDoc {
+  /** `name` and `always` are what he sets from here; the rest, the last report. */
   devices: Record<string, { report: PcReport; at: string; name?: string; always?: boolean }>;
   jobs: StoredJob[];
+  /** Tasks of his agents that were asked from here and have not finished. */
+  asked?: string[];
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 
 export interface SettingsDoc {
-  /** `nextAt` is worked out when it is read. */
-  automations: Array<Omit<Automation, 'nextAt'>>;
+  /** `nextAt` is worked out when it is read. `since`: last time he changed it, so a new one does not run for an hour already gone. */
+  automations: Array<Omit<Automation, 'nextAt'> & { since?: string }>;
+  /** Built in ones he has deleted. */
+  gone?: string[];
   timers: Timer[];
   policy: AgentPolicy;
 }

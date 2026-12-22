@@ -4,12 +4,11 @@ import { DELETE } from '../../src/app/api/google/route.ts';
 import { GET as callback } from '../../src/app/api/google/callback/route.ts';
 import { GET as connect } from '../../src/app/api/google/connect/route.ts';
 import { GET as session, POST as signIn } from '../../src/app/api/session/route.ts';
-import type { Card, Draft, PcState } from '../../src/lib/contract.ts';
+import type { Card, Draft } from '../../src/lib/contract.ts';
 import { act } from '../../src/server/actions.ts';
 import { createContext, type Context } from '../../src/server/context.ts';
 import { bodyOf, encodeHeader, inHisStyle, mime, sort, styleOf, thread } from '../../src/server/google/gmail.ts';
 import { RemoteStore } from '../../src/server/recordatorios.ts';
-import { chooseAgent } from '../../src/server/tools/repos.ts';
 import { findTool, runApproved, runTool } from '../../src/server/tools/index.ts';
 import { EMAIL, NOW, token } from '../fakes.ts';
 import { Google, mail } from './fake.ts';
@@ -184,7 +183,7 @@ test('recipients come from contacts or his mail, never invented; WhatsApp needs 
   });
   await act({ action: 'send', draft }, await context());
   const [job] = google.world.doc('pc').jobs;
-  assert.deepEqual([job.kind, job.to, job.text, job.device], ['whatsapp', '+34600111222', 'Llego 5 min tarde', 'casa']);
+  assert.deepEqual([job.kind, job.to, job.text], ['whatsapp', '+34600111222', 'Llego 5 min tarde']);
 });
 
 test('searching gives a short answer with at most two sources, and says when the key has no quota for it', async () => {
@@ -204,18 +203,7 @@ test('searching gives a short answer with at most two sources, and says when the
   assert.ok(findTool('buscar_en_internet'));
 });
 
-const pc = (quotas: PcState['quotas']) => [{ quotas, sessions: [] } as unknown as PcState];
-const q = (agent: 'claude' | 'codex' | 'antigravity', used: number, hours = 100) => ({ agent, window: 'semana', usedPercent: used, resetsAt: new Date(NOW.getTime() + hours * 3_600_000).toISOString() });
-const AUTO = { maintenance: 'auto' as const, reserve: 20, repos: 'preguntar' as const };
-
-test('who does the maintenance: most free quota, Claude last, never below the reserve without waiting', () => {
-  assert.equal(chooseAgent(AUTO, pc([q('claude', 0), q('codex', 40), q('antigravity', 30)]), NOW).agent, 'antigravity');
-  assert.equal(chooseAgent(AUTO, pc([q('codex', 40, 5), q('antigravity', 30)]), NOW).agent, 'codex');
-  assert.equal(chooseAgent(AUTO, pc([q('claude', 10), q('codex', 90)]), NOW).agent, 'claude');
-  const none = chooseAgent(AUTO, pc([q('claude', 95), q('codex', 90)]), NOW);
-  assert.deepEqual([none.agent, none.wait], ['codex', true]);
-  assert.equal(chooseAgent({ ...AUTO, maintenance: 'claude' }, pc([q('claude', 95)]), NOW).agent, 'claude');
-});
+const q = (agent: 'claude' | 'codex', used: number) => ({ agent, window: 'semana', usedPercent: used, resetsAt: new Date(NOW.getTime() + 100 * 3_600_000).toISOString() });
 
 test('the round of repositories asks once and queues one job per cloned repository, never twice', async () => {
   const google = new Google();

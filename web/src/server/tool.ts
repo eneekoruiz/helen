@@ -5,6 +5,7 @@
  * and the live voice pick it up from there through `runTool`, `toolDeclarations` and `systemPrompt`.
  */
 import type {
+  ActionRequest,
   CalendarItem,
   Card,
   Channel,
@@ -158,7 +159,7 @@ export interface Pc {
   /** His computers, the ones that are on first. */
   state(): PcState[];
   /** One of them picks it up in its next report. Answers the id that will come back in `PcReport.results`. */
-  enqueue(job: NewPcJob): Promise<string>;
+  enqueue(job: NewPcJob, options?: { /** Only that one. */ device?: string; /** He hears how it ends. */ tell?: boolean }): Promise<string>;
 }
 
 export interface Notice {
@@ -166,8 +167,12 @@ export interface Notice {
   id: string;
   title: string;
   text: string;
-  /** Buttons under the Telegram message. `say` is what he would answer; `url` opens a link instead. */
-  buttons?: Array<{ label: string; say?: string; url?: string }>;
+  /** Buttons under the Telegram message: something he would say, his answer to a proposal, a button of the web, or a link. */
+  buttons?: Array<{ label: string; say?: string; confirm?: { id: string; ok: boolean }; act?: ActionRequest; url?: string }>;
   /** Private: push only says there is something to read. */
   sensitive?: boolean;
+  /** Rings at night too: a timer, something with an hour, an emergency. The rest waits until eight. */
+  loud?: boolean;
+  /** False when Recordatorios already rings for it by itself: only Telegram. */
+  app?: boolean;
 }
