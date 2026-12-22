@@ -40,3 +40,5 @@ Reconocimiento sin conexión de Windows con una lista cerrada de frases; el audi
 ## Antigravity
 
 La cola de Orca no puede lanzarlo sin ventana. Helen deja el encargo en el portapapeles y en `~/.helen/encargos/` para que lo pegues.
+
+Para que un equipo pueda mandarte archivos o capturas necesita tu bot en ese equipo: la variable `HELEN_TELEGRAM_TOKEN` y `helen assistant telegram allow <tu chat id>`.
