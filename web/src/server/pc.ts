@@ -1,0 +1,100 @@
+/** His computers as the cloud knows them: their last report and the work that waits for one of them. */
+import type { AgentTask, PcAction, PcState } from '../lib/contract.ts';
+import { newId } from './crypto.ts';
+import { NO_PC, type StoredJob } from './docs.ts';
+import { MINUTE } from './time.ts';
+import { ToolError, type Docs, type NewPcJob, type Pc } from './tool.ts';
+
+/** Without news for this long, a computer is off. */
+export const SILENCE = 3 * MINUTE;
+
+export class StorePc implements Pc {
+  private readonly docs: Docs;
+  private readonly now: Date;
+  constructor(docs: Docs, now: Date) {
+    this.docs = docs;
+    this.now = now;
+  }
+
+  state(): PcState[] {
+    const { devices, jobs } = this.docs.read('pc', NO_PC);
+    const states = Object.entries(devices).map(([id, { report, at, name, always }]): PcState => ({
+      id,
+      name: name ?? report.device.name,
+      kind: report.device.kind,
+      ...((always ?? report.device.always) ? { always: true } : {}),
+      at,
+      online: this.now.getTime() - Date.parse(at) < SILENCE,
+      ...(report.load ? { load: report.load } : {}),
+      repos: report.repos ?? [],
+      tasks: (report.tasks ?? []).map((task) => ({ ...task, device: id })),
+      sessions: report.sessions ?? [],
+      quotas: report.quotas ?? [],
+      projects: report.projects ?? [],
+      can: report.can ?? [],
+      tools: report.tools ?? [],
+    }));
+    states.sort((a, b) => Number(b.online) - Number(a.online) || Number(b.always ?? 0) - Number(a.always ?? 0) || (b.at ?? '').localeCompare(a.at ?? ''));
+    // What nobody has picked up yet is shown too, on the one it is for or on the first.
+    for (const job of jobs) {
+      const where = states.find((state) => state.id === job.device) ?? states[0];
+      if (job.kind === 'queue' && where && !where.tasks.some((task) => task.id === job.id)) where.tasks.push(asked(job));
+    }
+    return states;
+  }
+
+  async enqueue(job: NewPcJob, device?: string): Promise<string> {
+    const id = newId();
+    await this.docs.update('pc', NO_PC, (doc) => {
+      if (doc.jobs.length >= 50) throw new ToolError('Hay demasiados encargos esperando a un ordenador. Cancela alguno antes.');
+      const stored = { ...job, id, createdAt: this.now.toISOString(), ...(device ? { device } : {}) } as StoredJob;
+      return { ...doc, jobs: [...doc.jobs, stored] };
+    });
+    return id;
+  }
+
+  /** One of the things a computer lets her do with it. Another one of the same network turns it on. */
+  async control(id: string, action: PcAction, arg?: string): Promise<void> {
+    const states = this.state();
+    const target = states.find((state) => state.id === id);
+    if (!target) throw new ToolError('Ese ordenador no está en la lista.');
+    const by = action === 'wake' ? states.find((state) => state.online && state.id !== id && state.can.includes('wake')) : target;
+    if (action === 'wake' && target.online) throw new ToolError(`${target.name} ya está encendido.`);
+    if (!by?.online) throw new ToolError(action === 'wake' ? `Para encender ${target.name} hace falta otro ordenador encendido en la misma red.` : `${target.name} está apagado o sin conexión.`);
+    if (!by.can.includes(action)) throw new ToolError(`${by.name} no me deja hacer eso. Se permite en la configuración de Helen en ese ordenador.`);
+    await this.enqueue({ kind: 'do', action, ...(action === 'wake' ? { arg: id } : arg ? { arg } : {}) }, by.id);
+  }
+
+  /** Takes back a job nobody has started, or asks the computer that is doing it to stop. */
+  async cancel(id: string): Promise<'gone' | 'asked'> {
+    if (this.docs.read('pc', NO_PC).jobs.some((job) => job.id === id)) {
+      await this.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => job.id !== id) }));
+      return 'gone';
+    }
+    const where = this.state().find((state) => state.tasks.some((task) => task.id === id));
+    if (!where) throw new ToolError('Ese encargo ya no está en ningún ordenador.');
+    await this.enqueue({ kind: 'cancel', taskId: id }, where.id);
+    return 'asked';
+  }
+
+  /** Name and whether he leaves it on, as he sets them here. Null forgets the computer. */
+  async set(id: string, change: { name?: string; always?: boolean } | null): Promise<void> {
+    await this.docs.update('pc', NO_PC, (doc) => {
+      if (!doc.devices[id]) throw new ToolError('Ese ordenador no está en la lista.');
+      const { [id]: device, ...others } = doc.devices;
+      if (change) return { ...doc, devices: { ...others, [id]: { ...device!, ...change } } };
+      return { devices: others, jobs: doc.jobs.filter((job) => job.device !== id) };
+    });
+  }
+}
+
+const asked = (job: Extract<StoredJob, { kind: 'queue' }>): AgentTask => ({
+  id: job.id,
+  agent: job.agent,
+  goal: job.goal,
+  project: job.project ?? '',
+  status: 'requested',
+  runAt: job.runAt === 'quota' ? null : job.runAt,
+  reason: job.runAt === 'quota' ? 'Empezará cuando vuelva la cuota' : 'Esperando a que un ordenador lo recoja',
+  ...(job.device ? { device: job.device } : {}),
+});

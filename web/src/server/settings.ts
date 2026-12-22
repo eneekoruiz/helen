@@ -1,0 +1,93 @@
+/** What Helen does by herself and how far she can go: routines, timers and who gets the work. */
+import type { AgentPolicy, Automation, Timer } from '../lib/contract.ts';
+import { newId } from './crypto.ts';
+import type { SettingsDoc } from './docs.ts';
+import { addDays, addMonths, dayOf, instant, MINUTE, weekdayOf } from './time.ts';
+import { ToolError, type Docs } from './tool.ts';
+
+const routine = (kind: Exclude<Automation['kind'], 'orden'>, name: string, what: string, at: string, days: number[] = []) => ({ id: kind, kind, name, what, on: true, at, days, lastAt: null });
+
+export const FACTORY: SettingsDoc = {
+  automations: [
+    routine('manana', 'Buenos días', 'Lo que tienes hoy y lo que se te ha pasado', '08:30'),
+    routine('noche', 'Cierre del día', 'Lo que ha quedado y lo de mañana', '22:00'),
+    routine('repos', 'Ronda de repositorios', 'CI en rojo, PR paradas y alertas de seguridad', '10:00', [1]),
+    routine('insistir', 'Insistir con la limpieza', 'Te lo recuerda hasta que lo haces, o propone el plan de emergencia', '19:00'),
+  ],
+  timers: [],
+  policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' },
+};
+
+/** The next time it is due, or null when it is off. */
+export function nextRun({ on, at, days, monthDay }: Pick<Automation, 'on' | 'at' | 'days' | 'monthDay'>, now: Date, timeZone: string): string | null {
+  if (!on) return null;
+  const [hh, mm] = at.split(':').map(Number) as [number, number];
+  const today = dayOf(now, timeZone);
+  if (monthDay) {
+    for (let months = 0; ; months += 1) {
+      const last = addDays(addMonths(`${today.slice(0, 7)}-01`, months + 1), -1);
+      const when = instant(`${last.slice(0, 8)}${String(Math.min(monthDay, Number(last.slice(8)))).padStart(2, '0')}`, hh, mm, timeZone);
+      if (when > now) return when.toISOString();
+    }
+  }
+  for (let ahead = 0; ; ahead += 1) {
+    const day = addDays(today, ahead);
+    const when = instant(day, hh, mm, timeZone);
+    if (when > now && (days.length === 0 || days.includes(weekdayOf(day) || 7))) return when.toISOString();
+  }
+}
+
+export interface Settings {
+  automations: Automation[];
+  timers: Timer[];
+  policy: AgentPolicy;
+}
+
+export function readSettings(docs: Docs, now: Date, timeZone: string): Settings {
+  const { automations, timers, policy } = docs.read('settings', FACTORY);
+  return {
+    automations: automations.map((item) => ({ ...item, nextAt: nextRun(item, now, timeZone) })),
+    timers: timers.filter((timer) => Date.parse(timer.endsAt) > now.getTime()),
+    policy,
+  };
+}
+
+export type AutomationInput = Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'days' | 'monthDay'> & { id?: string };
+
+export async function saveAutomation(docs: Docs, input: AutomationInput, now: Date, timeZone: string): Promise<Automation> {
+  const id = input.id ?? newId();
+  const settings = await docs.update('settings', FACTORY, (doc) => {
+    const old = doc.automations.find((item) => item.id === id);
+    if (!old && input.kind !== 'orden') throw new ToolError('Las rutinas de serie se cambian, no se crean otra vez.');
+    if (!old && doc.automations.length >= 30) throw new ToolError('Ya hay 30 rutinas. Borra alguna antes de añadir otra.');
+    // What a built-in one does is code: only when and whether can change.
+    const next = { ...(old ?? { lastAt: null }), ...input, id, kind: old?.kind ?? input.kind, ...(old && old.kind !== 'orden' ? { what: old.what } : {}) };
+    if (input.monthDay === undefined) delete next.monthDay;
+    return { ...doc, automations: old ? doc.automations.map((item) => (item === old ? next : item)) : [...doc.automations, next] };
+  });
+  const saved = settings.automations.find((item) => item.id === id)!;
+  return { ...saved, nextAt: nextRun(saved, now, timeZone) };
+}
+
+export async function deleteAutomation(docs: Docs, id: string): Promise<void> {
+  await docs.update('settings', FACTORY, (doc) => {
+    if (doc.automations.some((item) => item.id === id && item.kind !== 'orden')) throw new ToolError('Esa viene de serie: se puede apagar, pero no borrar.');
+    return { ...doc, automations: doc.automations.filter((item) => item.id !== id) };
+  });
+}
+
+export async function startTimer(docs: Docs, minutes: number, label: string, now: Date): Promise<Timer> {
+  const timer = { id: newId(), label, minutes, endsAt: new Date(now.getTime() + minutes * MINUTE).toISOString() };
+  await docs.update('settings', FACTORY, (doc) => {
+    // The ones that rang long ago go away; the recent ones may still have to be announced.
+    const timers = doc.timers.filter((old) => Date.parse(old.endsAt) > now.getTime() - 60 * MINUTE);
+    if (timers.length >= 20) throw new ToolError('Ya hay 20 temporizadores en marcha.');
+    return { ...doc, timers: [...timers, timer] };
+  });
+  return timer;
+}
+
+export const stopTimer = async (docs: Docs, id: string): Promise<void> =>
+  void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, timers: doc.timers.filter((timer) => timer.id !== id) })));
+
+export const setPolicy = async (docs: Docs, policy: AgentPolicy): Promise<void> => void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, policy })));

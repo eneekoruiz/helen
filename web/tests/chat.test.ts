@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
+import { claimsDone, talk, yesOrNo } from '../src/server/chat.ts';
+import { RemoteStore } from '../src/server/recordatorios.ts';
+import { all, call, NOW, read, say, token, World } from './fakes.ts';
+
+async function turn(request: Partial<ChatRequest>, options: { now?: Date; channel?: 'web' | 'alexa'; signal?: AbortSignal } = {}) {
+  const store = new RemoteStore(token());
+  await store.load();
+  const events = await all<ChatEvent>(talk({ request, store, channel: options.channel ?? 'web', timeZone: 'Europe/Madrid', now: options.now ?? NOW, signal: options.signal }));
+  return read(events);
+}
+/** What the model got back from its tools. */
+const results = (world: World, step = 1) => world.asked[step]!.body.contents.at(-1).parts.map((part: any) => part.functionResponse);
+
+test('does several things from one messy sentence', async () => {
+  const world = new World();
+  world.list('compras', 'Compras');
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Llamar al dentista', cuando: 'el jueves' }] }), call('compra', { poner: ['leche'] })], say('Hecho: el jueves llamas ', 'al dentista, y la leche está en la compra.')];
+  const { text, of, types } = await turn({ text: 'apúntame que tengo que llamar al dentista mañana bueno no mejor el jueves y leche' });
+  assert.equal(text, 'Hecho: el jueves llamas al dentista, y la leche está en la compra.');
+  assert.equal(types.at(-1), 'done');
+  assert.equal(world.titled('Llamar al dentista')!.dueDate, '2026-12-23T23:00:00.000Z');
+  assert.equal(world.titled('Leche')!.categoryId, 'compras');
+  assert.deepEqual(of('card').map(({ card }: any) => `${card.kind} ${card.action}`), ['tasks created', 'tasks created']);
+
+  const [first, second] = world.asked;
+  assert.equal(first!.model, 'gemini-4-hydrogen');
+  assert.equal(first!.body.generationConfig.thinkingConfig.thinkingLevel, 'low');
+  assert.match(first!.body.contents.at(-1).parts[0].text, /<situacion>\nAhora: martes 22 de diciembre de 2026, 14:20/);
+  const [asked, answered] = second!.body.contents.slice(-2);
+  assert.match(asked.parts[0].thoughtSignature, /^firma-/, 'the parts of the model go back as they came');
+  assert.deepEqual(answered.parts.map((part: any) => part.functionResponse.id), asked.parts.map((part: any) => part.functionCall.id));
+  assert.equal(answered.parts[0].functionResponse.response.apuntado[0].cuando, 'pasado mañana');
+
+  const doc = world.doc('chat');
+  assert.deepEqual(doc.turns.map((item: any) => item.role), ['user', 'helen']);
+  assert.equal(doc.turns[1].cards.length, 2);
+  assert.equal(doc.usage.tokens, 2 * (1000 + 20 * 5));
+});
+
+test('a correction in the next message changes what was made, and knows what is on screen', async () => {
+  const world = new World();
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Llamar al dentista', cuando: 'el jueves a las 9' }] })], say('El jueves a las nueve.')];
+  await turn({ text: 'recuérdame llamar al dentista el jueves a las 9' });
+  world.replies = [[call('cambiar_tareas', { cuales: ['Llamar al dentista'], cuando: 'mejor el viernes' })], say('Vale, el viernes a las nueve.')];
+  const { text } = await turn({ text: 'no mejor el viernes' });
+  assert.equal(text, 'Vale, el viernes a las nueve.');
+  assert.equal(world.tasks.size, 1);
+  assert.equal(world.titled('Llamar al dentista')!.dueDate, '2026-12-25T08:00:00.000Z', 'the hour he did not mention stays');
+  const { contents } = world.asked[2]!.body;
+  assert.deepEqual(contents.map(({ role }: any) => role), ['user', 'model', 'user']);
+  assert.match(contents.at(-1).parts[0].text, /En pantalla, por orden: Llamar al dentista/);
+});
+
+test('she cannot say something is done when no tool did it', async () => {
+  const world = new World();
+  world.replies = [say('¡Hecho! ', 'Te lo he apuntado para mañana.'), [call('apuntar', { cosas: [{ titulo: 'Comprar sellos', cuando: 'mañana' }] })], say('Apuntado para mañana.')];
+  const { text } = await turn({ text: 'mañana sellos' });
+  assert.equal(text, 'Apuntado para mañana.', 'the false claim never reached him');
+  assert.match(world.asked[1]!.body.contents.at(-1).parts[0].text, /no está hecho/);
+  assert.ok(world.titled('Comprar sellos'));
+
+  for (const claim of ['Hecho.', 'Vale, te lo apunto para mañana.', 'Te aviso a las cinco.', 'He borrado las dos.', 'Listo, queda guardado.', 'Apuntada la leche.']) assert.ok(claimsDone(claim), claim);
+  for (const fine of ['Hoy tienes tres cosas.', 'No lo he apuntado porque falta el día.', '¿Te lo apunto para mañana?', 'La práctica se entrega a las doce.', 'Eso ya estaba apuntado.']) assert.ok(!claimsDone(fine), fine);
+});
+
+test('a tool that fails is told to the model, not to him', async () => {
+  const world = new World();
+  world.replies = [[call('completar_tareas', { cuales: ['taller'] })], say('No tenía nada del taller apuntado.')];
+  const { text, of } = await turn({ text: 'ya he llamado al taller' });
+  assert.match(results(world)[0].response.error, /No hay ninguna tarea que se parezca/);
+  assert.equal(text, 'No tenía nada del taller apuntado.');
+  assert.equal(of('card').length, 0);
+});
+
+test('when a model is full or gone the next one answers and he never knows', async () => {
+  const world = new World();
+  world.replies = [{ status: 429 }, [call('ver_tareas', { cuando: 'hoy' })], { status: 404 }, { status: 503 }, say('Hoy no tienes nada.')];
+  // Step one: the first is full, the second calls a tool. Step two: the second is gone, the first still full, the third answers.
+  const { text, types } = await turn({ text: 'qué tengo hoy' });
+  assert.equal(text, 'Hoy no tienes nada.');
+  assert.ok(!types.includes('error'));
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'].slice(0, world.asked.length));
+  const last = world.asked.at(-1)!;
+  const signature = last.body.contents.at(-2).parts[0].thoughtSignature;
+  assert.equal(signature, 'skip_thought_signature_validator', 'another model signed that call');
+});
+
+test('without any model: an error in Spanish, or what was done if something was', async () => {
+  const world = new World();
+  world.replies = [{ status: 429 }, { status: 429 }, { status: 429 }];
+  await assert.rejects(turn({ text: 'hola' }), /límite de Google/);
+  assert.equal(world.doc('chat'), undefined);
+
+  const other = new World();
+  other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan', cuando: 'mañana a las 9' }] })], { status: 503 }, { status: 503 }, { status: 503 }];
+  assert.equal((await turn({ text: 'mañana a las 9 pan' })).text, 'Apuntado: Pan, mañana a las 9:00.');
+
+  const keyless = new World();
+  delete process.env.GEMINI_API_KEY;
+  await assert.rejects(turn({ text: 'hola' }), /Me falta la clave de Gemini/);
+  void keyless;
+});
+
+test('deleting several waits for his yes, given by voice, and only once', async () => {
+  const world = new World();
+  world.add('Uno');
+  world.add('Dos');
+  world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
+  const first = await turn({ text: 'borra uno y dos' });
+  assert.equal(first.text, '¿Borro las dos?');
+  const [{ ask }] = first.of('ask') as any;
+  assert.deepEqual([ask.confirm, ask.detail], ['Sí, bórralas', 'Uno, Dos']);
+  assert.ok(!('run' in ask) && !('sign' in ask), 'the browser only gets the words');
+  assert.ok([...world.tasks.values()].every((task) => !task.deleted_at));
+
+  world.replies = [say('Borradas las dos.')];
+  const second = await turn({ text: 'Sí, bórralas' });
+  assert.equal(second.text, 'Borradas las dos.');
+  assert.ok([...world.tasks.values()].every((task) => task.deleted_at));
+  assert.equal(world.asked.at(-1)!.model, 'gemini-3.5-flash-lite');
+
+  world.replies = [say('¿A qué te refieres?')];
+  assert.equal((await turn({ text: 'sí' })).text, '¿A qué te refieres?', 'a second yes has nothing to approve');
+});
+
+test('only a clear yes to what was just asked counts', async () => {
+  const world = new World();
+  world.add('Uno');
+  world.add('Dos');
+  const ask = async () => {
+    world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
+    return (await turn({ text: 'borra uno y dos' })).of('ask')[0]!.ask;
+  };
+  const alive = () => [...world.tasks.values()].filter((task) => !task.deleted_at).length;
+
+  await ask();
+  world.replies = [say('Entonces solo la primera, ¿no?')];
+  await turn({ text: 'sí pero solo la primera' });
+  assert.match(world.asked.at(-1)!.body.contents.at(-1).parts[0].text, /no ha dicho ni que sí ni que no/);
+  world.replies = [say('¿El qué?')];
+  await turn({ text: 'sí' });
+  assert.equal(alive(), 2, 'something else was said in between');
+
+  await ask();
+  assert.equal((await turn({ text: 'no, déjalo' })).text, 'Vale, lo dejo.');
+  const old = await ask();
+  assert.match((await turn({ text: 'Sí', confirm: { id: old.id, ok: true } }, { now: new Date(NOW.getTime() + 13 * 3_600_000) })).text, /ya no estaba pendiente/);
+  const changed = await ask();
+  world.doc('chat').pending.at(-1).run.args.ids = ['t1'];
+  assert.match((await turn({ text: 'Sí', confirm: { id: changed.id, ok: true } })).text, /ya no estaba pendiente/, 'someone touched what was going to run');
+  assert.equal(alive(), 2);
+
+  const good = await ask();
+  world.replies = [say('Borradas.')];
+  await turn({ text: 'Sí, bórralas', confirm: { id: good.id, ok: true } });
+  assert.equal(alive(), 0);
+  assert.match((await turn({ text: 'Sí, bórralas', confirm: { id: good.id, ok: true } })).text, /ya no estaba pendiente/);
+});
+
+test('yes and no', () => {
+  for (const yes of ['sí', 'Si.', 'vale', 'Sí, hazlo', 'venga dale', 'claro que sí', 'ok perfecto', 'sí por favor', 'Sí, encárgalo', 'adelante Helen', 'mándaselo']) assert.equal(yesOrNo(yes), true, yes);
+  for (const no of ['no', 'No, déjalo', 'mejor no', 'ahora no', 'cancela', 'no gracias', 'No, déjalas']) assert.equal(yesOrNo(no), false, no);
+  for (const other of ['sí pero mañana', 'no sé', 'si llueve cancela', 'vale y apunta leche', 'silencio', 'nota', 'no, mejor el jueves', '']) assert.equal(yesOrNo(other), null, other);
+});
+
+test('takes back the last thing she did', async () => {
+  const world = new World();
+  const id = world.add('Reunión', { dueDate: '2026-12-23T09:00:00.000Z' });
+  world.replies = [[call('cambiar_tareas', { cuales: ['reunión'], cuando: 'el viernes' })], say('Al viernes.')];
+  await turn({ text: 'pasa la reunión al viernes' });
+  world.replies = [say('Sin más.')];
+  await turn({ text: 'gracias' });
+  world.replies = [[call('deshacer')], say('Como estaba, mañana a las diez.')];
+  await turn({ text: 'no, déjala como estaba' });
+  assert.equal(world.tasks.get(id)!.dueDate, '2026-12-23T09:00:00.000Z');
+});
+
+test('listens to a recording, and asks again when there is nothing in it', async () => {
+  const world = new World();
+  world.list('uni', 'Universidad');
+  world.replies = [say('¿Qué tengo hoy?'), [call('ver_tareas', { cuando: 'hoy' })], say('Nada para hoy.')];
+  const { of, text } = await turn({ audio: { data: 'AAAA', mime: 'audio/mp4;codecs=mp4a' } });
+  assert.equal(of('heard')[0]!.text, '¿Qué tengo hoy?');
+  assert.equal(text, 'Nada para hoy.');
+  const [heard] = world.asked;
+  assert.equal(heard!.model, 'gemini-3.5-flash-lite');
+  assert.equal(heard!.body.contents[0].parts[0].inlineData.mimeType, 'audio/m4a');
+  assert.match(heard!.body.systemInstruction.parts[0].text, /Universidad/);
+  assert.equal(world.doc('chat').turns[0].text, '¿Qué tengo hoy?');
+
+  world.replies = [say('<nada>')];
+  assert.match((await turn({ audio: { data: 'AAAA', mime: 'audio/webm' } })).text, /No te he oído bien/);
+  assert.equal(world.doc('chat').turns.length, 2, 'silence is not part of the conversation');
+});
+
+test('photos and PDF go to the model and only their names stay', async () => {
+  const world = new World();
+  world.replies = [say('Es un ticket del súper.')];
+  await turn({ text: 'qué es esto', files: [{ name: 'ticket.jpg', mime: 'image/jpeg', data: 'QUJD' }] });
+  assert.deepEqual(world.asked[0]!.body.contents.at(-1).parts[1], { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } });
+  assert.deepEqual(world.doc('chat').turns[0].files, ['ticket.jpg']);
+  assert.ok(!JSON.stringify(world.doc('chat')).includes('QUJD'));
+});
+
+test('past the daily budget she gets cheaper, and far past it she stops', async () => {
+  const world = new World();
+  process.env.HELEN_DAILY_TOKENS = '1000';
+  world.replies = [say('Uno.'), say('Dos.')];
+  await turn({ text: 'uno' });
+  await turn({ text: 'dos' });
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+  world.doc('chat').usage.tokens = 3001;
+  await assert.rejects(turn({ text: 'tres' }), /mi tope de gasto/);
+  world.replies = [say('Otro día.')];
+  assert.equal((await turn({ text: 'cuatro' }, { now: new Date('2026-12-23T08:00:00Z') })).text, 'Otro día.');
+});
+
+test('a loudspeaker hears the whole question', async () => {
+  const world = new World();
+  world.add('Uno');
+  world.add('Dos');
+  world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
+  assert.equal((await turn({ text: 'borra uno y dos' }, { channel: 'alexa' })).text, 'Uno, Dos ¿Borro las dos?');
+  assert.match(world.asked[0]!.body.systemInstruction.parts[0].text, /altavoz/);
+});
+
+test('when he leaves half way, what was done is kept', async () => {
+  const world = new World();
+  const gone = new AbortController();
+  const store = new RemoteStore(token());
+  await store.load();
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] })]];
+  for await (const event of talk({ request: { text: 'pan' }, store, channel: 'web', timeZone: 'Europe/Madrid', now: NOW, signal: gone.signal })) if (event.type === 'card') gone.abort();
+  assert.ok(world.titled('Pan'));
+  assert.equal(world.doc('chat').turns.at(-1).cards[0].items[0].title, 'Pan');
+});

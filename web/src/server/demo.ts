@@ -1,0 +1,185 @@
+/**
+ * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
+ * Nothing leaves the server and no computer or person is ever contacted.
+ */
+import type { AgentQuota, Meal, PcReport, RepoState } from '../lib/contract.ts';
+import { seal, unseal } from './crypto.ts';
+import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
+import { emptySnapshot, type AppNotice, type AppTool, type Change, type Raw, type Snapshot, type Store } from './recordatorios.ts';
+import { addDays, addMonths, DAY, dayOf, HOUR, instant, MINUTE } from './time.ts';
+import { ToolError } from './tool.ts';
+
+const WEEK_SECONDS = 7 * 86_400;
+
+interface DemoState {
+  tasks: Raw[];
+  lists: Raw[];
+  preferences: Record<string, any>;
+}
+
+export class DemoStore implements Store {
+  readonly accountId = 'demo';
+  readonly demo = true;
+  readonly data: Snapshot;
+
+  /** From what the browser sends back; anything else starts again. */
+  constructor(sealed: unknown, now: Date, timeZone: string) {
+    const { tasks, lists, preferences } = unseal<DemoState>('demo', typeof sealed === 'string' ? sealed : undefined) ?? invent(now, timeZone);
+    this.data = { ...emptySnapshot(), preferences, tasks: new Map(tasks.map((task) => [task.id, task])), lists: new Map(lists.map((list) => [list.id, list])) };
+    // The computer at home is always on in the demo.
+    const pc = this.data.lists.get(docId('pc'))?.helen as PcDoc | undefined;
+    if (pc?.devices['demo-casa']) pc.devices['demo-casa'].at = now.toISOString();
+  }
+
+  seal(): string {
+    return seal('demo', { tasks: [...this.data.tasks.values()], lists: [...this.data.lists.values()], preferences: this.data.preferences } satisfies DemoState, WEEK_SECONDS);
+  }
+
+  async load(): Promise<Snapshot> {
+    return this.data;
+  }
+
+  async write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void> {
+    const change = build(this.data, new Set());
+    for (const kind of ['tasks', 'lists'] as const)
+      for (const item of change[kind] ?? []) this.data[kind].set(item.id, { ...item, version: (this.data[kind].get(item.id)?.version ?? 0) + 1, updated_at: new Date().toISOString() });
+  }
+
+  async mcp(name: AppTool, args: Record<string, unknown>): Promise<unknown> {
+    if (name !== 'manage_app_mode') throw new ToolError('Eso no se puede probar en la demo.');
+    this.data.preferences = { ...this.data.preferences, activeMode: { mode: args.mode, until: args.until } };
+    return { success: true };
+  }
+
+  async push(_notice: AppNotice): Promise<boolean> {
+    return false;
+  }
+}
+
+function invent(now: Date, timeZone: string): DemoState {
+  const today = dayOf(now, timeZone);
+  const day = (days: number) => instant(addDays(today, days), 0, 0, timeZone).toISOString();
+  const time = (days: number, hh: number, mm = 0) => instant(addDays(today, days), hh, mm, timeZone).toISOString();
+  /** Later today, but always today. */
+  const later = (hours: number) => {
+    const at = new Date(Math.ceil((now.getTime() + hours * HOUR) / (30 * MINUTE)) * 30 * MINUTE);
+    return dayOf(at, timeZone) === today ? at.toISOString() : time(0, 23, 45);
+  };
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const lastMonth = Date.parse(`${addMonths(today, -1)}T18:00:00Z`);
+
+  let count = 0;
+  const task = (categoryId: string, title: string, dueDate?: string, extra: Partial<Raw> = {}): Raw => ({
+    id: `demo-${(count += 1)}`,
+    type: 'task',
+    title,
+    categoryId,
+    status: 'pending',
+    priority: 'none',
+    version: 1,
+    created_at: ago((40 - count) * DAY),
+    ...(dueDate ? { dueDate } : {}),
+    ...extra,
+  });
+  const cleaning = (title: string, extra: Partial<Raw> = {}) => task('limpieza', title, undefined, { cycle_id: 'cycle_month', completionHistory: [lastMonth], ...extra });
+
+  const tasks = [
+    task('uni', 'Devolver el libro de Redes a la biblioteca', day(-3)),
+    task('personal', 'Pagar el recibo del seguro', day(-1), { priority: 'high' }),
+    task('personal', 'Llamar al taller por la revisión del coche', later(2)),
+    task('uni', 'Entregar la práctica 3 de Sistemas Operativos', time(0, 23, 55), { priority: 'high' }),
+    task('personal', 'Sacar la basura', later(5), { cycle_id: 'cycle_week', completionHistory: [now.getTime() - 7 * DAY] }),
+    task('uni', 'Preparar la presentación de Ingeniería del Software', time(1, 18)),
+    task('personal', 'Regalo de cumpleaños para Ane', day(4)),
+    task('uni', 'Pedir hora con el tutor del TFG', time(6, 10)),
+    task('personal', 'Renovar el DNI', day(21)),
+    task('uni', 'Matrícula del segundo cuatrimestre', day(40), { priority: 'high' }),
+    task('personal', 'Mirar vuelos a Lisboa'),
+    task('personal', 'Cambiar la bombilla del pasillo'),
+    task('uni', 'Pasar a limpio los apuntes de Bases de Datos', undefined, { priority: 'high' }),
+    task('personal', 'Ordenar las fotos del móvil', undefined, { priority: 'low' }),
+    task('citas', 'Dentista, revisión', time(2, 17, 30), { duration: 45, locationName: 'Clínica del centro' }),
+    task('citas', 'Cena con Jon y Maider', time(3, 21, 30), { duration: 120 }),
+    task('citas', 'Examen de Bases de Datos', time(17, 9), { duration: 180, locationName: 'Aula 1.3' }),
+    task('compras', 'Leche'),
+    task('compras', 'Huevos'),
+    task('compras', 'Café'),
+    task('compras', 'Plátanos'),
+    task('compras', 'Papel de cocina'),
+    task('compras', 'Arroz', undefined, { status: 'completed', completionHistory: [now.getTime() - 2 * DAY] }),
+    cleaning('Lavar las sábanas'),
+    cleaning('Limpiar el baño a fondo'),
+    cleaning('Fregar la cocina'),
+    cleaning('Aspirar toda la casa'),
+    cleaning('Limpiar la nevera'),
+    cleaning('Limpiar los cristales'),
+  ];
+
+  const quota = (agent: AgentQuota['agent'], window: string, usedPercent: number, hours: number): AgentQuota => ({ agent, window, usedPercent, resetsAt: new Date(now.getTime() + hours * HOUR).toISOString() });
+  const repo = (name: string, extra: Partial<RepoState> = {}): RepoState => ({ name, url: `https://github.com/ejemplo/${name}`, ci: 'ok', prs: 0, alerts: 0, project: name, ...extra });
+  const home: PcReport = {
+    device: { id: 'demo-casa', name: 'PC de casa', kind: 'sobremesa', always: true },
+    version: '1.0.0',
+    load: { cpu: 34, memory: 52 },
+    projects: ['tfg-robot', 'gestor-notas', 'practicas-so'],
+    can: ['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake'],
+    tools: ['whatsapp', 'browse'],
+    tasks: [
+      { id: 'demo-ia-1', agent: 'claude', goal: 'Arreglar los tests que fallan en gestor-notas', project: 'gestor-notas', status: 'running', runAt: null },
+      { id: 'demo-ia-2', agent: 'codex', goal: 'Añadir pruebas al analizador de la práctica 2', project: 'practicas-so', status: 'done', runAt: null, answer: 'He añadido 14 pruebas y pasan todas.', finishedAt: ago(3 * HOUR) },
+    ],
+    sessions: [
+      { id: 'demo-sesion-1', agent: 'claude', project: 'tfg-robot', goal: 'Planificador de rutas con obstáculos', state: 'waiting', last: 'El planificador ya evita obstáculos fijos. ¿Sigo con los que se mueven o prefieres probarlo antes?', updatedAt: ago(25 * MINUTE) },
+    ],
+    quotas: [
+      quota('claude', '5 horas', 81, 2), quota('claude', 'semana', 64, 60),
+      quota('codex', '5 horas', 22, 3), quota('codex', 'semana', 35, 80),
+      quota('antigravity', 'semana', 9, 30),
+    ],
+    repos: [repo('gestor-notas', { ci: 'failing', since: ago(26 * HOUR), prs: 2, alerts: 1 }), repo('tfg-robot', { prs: 1 }), repo('practicas-so', { ci: 'none' })],
+  };
+  const laptop: PcReport = {
+    device: { id: 'demo-portatil', name: 'Portátil', kind: 'portatil' },
+    version: '1.0.0',
+    load: { cpu: 6, memory: 41, battery: { percent: 47, charging: false } },
+    projects: ['tfg-robot'],
+    can: ['open', 'volume', 'lock', 'notify'],
+  };
+  const meal = (id: string, at: string, text: string, kcal?: number, protein?: number): Meal => ({ id, at, text, ...(kcal ? { kcal, protein } : {}) });
+  const doc = (name: Parameters<typeof docId>[0], helen: object): Raw => ({ id: docId(name), version: 1, helen });
+  const list = (id: string, name: string, extra: Partial<Raw> = {}): Raw => ({ id, name, version: 1, ...extra });
+
+  return {
+    tasks,
+    lists: [
+      list('compras', 'Compras', { order: 0 }),
+      list('personal', 'Personal', { order: 1 }),
+      list('uni', 'Universidad', { order: 2 }),
+      list('citas', 'Citas', { order: 3, listType: 'events' }),
+      list('limpieza', 'Limpieza', { order: 4 }),
+      doc('chat', {
+        turns: [
+          { id: 'demo-turno-1', at: time(-1, 19, 12), channel: 'alexa', role: 'user', text: 'apunta leche y huevos' },
+          { id: 'demo-turno-2', at: time(-1, 19, 12), channel: 'alexa', role: 'helen', text: 'Leche y huevos, a la compra.' },
+        ],
+        usage: { day: today, tokens: 0 },
+      } satisfies ChatDoc),
+      doc('memory', {
+        facts: [
+          { id: 'demo-dato-1', text: 'Estudia informática y está con el TFG', at: ago(30 * DAY) },
+          { id: 'demo-dato-2', text: 'No le gusta el pescado', at: ago(20 * DAY) },
+          { id: 'demo-dato-3', text: 'Los martes por la tarde tiene prácticas', at: ago(9 * DAY) },
+        ],
+      } satisfies MemoryDoc),
+      doc('meals', { meals: [meal('demo-comida-1', time(-1, 14, 30), 'Lentejas y una manzana'), meal('demo-comida-2', time(-1, 21, 15), 'Tortilla francesa con pan', 420, 24)] } satisfies MealsDoc),
+      doc('contacts', {
+        contacts: [
+          { id: 'demo-contacto-1', name: 'Iker', role: 'peluquero', phone: '+34600111222', whatsapp: true },
+          { id: 'demo-contacto-2', name: 'Clínica del centro', role: 'dentista', phone: '+34943000111' },
+        ],
+      }),
+      doc('pc', { devices: { 'demo-casa': { report: home, at: now.toISOString() }, 'demo-portatil': { report: laptop, at: ago(5 * HOUR) } }, jobs: [] } satisfies PcDoc),
+    ],
+    preferences: { timeZone },
+  };
+}

@@ -1,0 +1,132 @@
+/** What the buttons do. The tap is his permission: nothing here asks again. */
+import { z } from 'zod';
+import type { ActionRequest, TaskItem } from '../lib/contract.ts';
+import type { Context } from './context.ts';
+import { newId } from './crypto.ts';
+import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_WATCHES } from './docs.ts';
+import { setEmergency } from './emergency.ts';
+import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { wall } from './time.ts';
+import { ToolError } from './tool.ts';
+
+const id = z.string().min(1).max(200);
+const name = z.string().trim().min(1).max(80);
+const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']);
+/** "600 11 22 33" is a Spanish number; anything else needs its prefix. */
+const phone = z
+  .string()
+  .transform((text) => text.replace(/[^\d+]/g, '').replace(/^00/, '+').replace(/^(?=[6789]\d{8}$)/, '+34'))
+  .refine((text) => text === '' || /^\+[1-9]\d{7,14}$/.test(text), 'teléfono');
+const optional = (max: number) => z.string().trim().max(max).optional();
+
+export const actionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
+  z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
+  z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
+  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer']), id }),
+  z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
+  z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
+  z.object({
+    action: z.literal('saveAutomation'),
+    automation: z.object({
+      id: id.optional(),
+      kind: z.enum(['manana', 'noche', 'repos', 'insistir', 'orden']),
+      name,
+      what: z.string().trim().min(1).max(500),
+      on: z.boolean(),
+      at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+      days: z.array(z.int().min(1).max(7)).max(7),
+      monthDay: z.int().min(1).max(31).optional(),
+    }),
+  }),
+  z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
+  z.object({
+    action: z.literal('setPolicy'),
+    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']) }),
+  }),
+  z.object({
+    action: z.literal('saveContact'),
+    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500) }),
+  }),
+  z.object({
+    action: z.literal('send'),
+    draft: z.object({
+      id,
+      via: z.enum(['gmail', 'whatsapp']),
+      to: z.string().trim().min(3).max(254),
+      toName: optional(120),
+      subject: optional(300),
+      body: z.string().min(1).max(10_000),
+      thread: optional(200),
+      direct: z.boolean(),
+      link: z.string().max(12_000),
+      status: z.enum(['draft', 'sent']),
+    }),
+  }),
+  z.object({ action: z.literal('forgetChat') }),
+]);
+
+export type Action = z.infer<typeof actionSchema>;
+// The browser and this file have to agree on what an action is.
+const _same: (request: ActionRequest) => z.input<typeof actionSchema> = (request) => request;
+void _same;
+
+export async function act(request: Action, ctx: Context): Promise<TaskItem[] | void> {
+  const { tasks, docs, pc, now, timeZone } = ctx;
+  switch (request.action) {
+    case 'complete':
+    case 'reopen':
+      return tasks.setDone([request.id], request.action === 'complete');
+    case 'delete':
+      return tasks.remove([request.id]);
+    case 'restore':
+      return tasks.restore([request.id]);
+    case 'move': {
+      const at = request.due ? wall(new Date(request.due), timeZone) : null;
+      return [await tasks.change(request.id, { due: request.due, allDay: at?.hh === 0 && at.mm === 0 })];
+    }
+    case 'emergency':
+      if (!(await setEmergency(ctx.store, request.listId, request.active, now, timeZone))) throw new ToolError('Esa lista ya no existe.');
+      return;
+    case 'cancelAgent':
+      return void (await pc.cancel(request.id));
+    case 'cancelErrand':
+      return void (await docs.update('errands', NO_ERRANDS, (doc) => ({
+        errands: doc.errands.map((errand) => (errand.id === request.id ? { ...errand, status: 'cancelled' as const, detail: 'Lo has cancelado tú.', updatedAt: now.toISOString() } : errand)),
+      })));
+    case 'unwatch':
+      return void (await docs.update('watches', NO_WATCHES, (doc) => ({ watches: doc.watches.filter((watch) => watch.id !== request.id) })));
+    case 'setDevice':
+      return pc.set(request.id, { ...(request.name ? { name: request.name } : {}), ...(request.always === undefined ? {} : { always: request.always }) });
+    case 'forgetDevice':
+      return pc.set(request.id, null);
+    case 'device':
+      return pc.control(request.id, request.do, request.arg);
+    case 'saveAutomation':
+      return void (await saveAutomation(docs, request.automation, now, timeZone));
+    case 'deleteAutomation':
+      return deleteAutomation(docs, request.id);
+    case 'runAutomation':
+      throw new ToolError('Todavía no puedo lanzarla a mano. Pídemelo hablando y lo hago ahora.');
+    case 'startTimer':
+      return void (await startTimer(docs, request.minutes, request.label, now));
+    case 'stopTimer':
+      return stopTimer(docs, request.id);
+    case 'setPolicy':
+      return setPolicy(docs, request.policy);
+    case 'saveContact': {
+      const contact = Object.fromEntries(Object.entries(request.contact).filter(([, value]) => value !== '')) as typeof request.contact;
+      return void (await docs.update('contacts', NO_CONTACTS, ({ contacts }) => {
+        const saved = { ...contact, id: contact.id ?? newId() };
+        if (!contact.id && contacts.length >= 200) throw new ToolError('Ya hay 200 contactos.');
+        return { contacts: contacts.some((item) => item.id === saved.id) ? contacts.map((item) => (item.id === saved.id ? saved : item)) : [...contacts, saved] };
+      }));
+    }
+    case 'forgetContact':
+      return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
+    case 'send':
+      throw new ToolError('Todavía no puedo enviarlo yo. Ábrelo en el correo o en WhatsApp, que ya va escrito.');
+    case 'forgetChat':
+      return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
+  }
+}

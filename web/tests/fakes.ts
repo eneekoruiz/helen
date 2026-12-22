@@ -1,0 +1,138 @@
+/** A Recordatorios and a Gemini that live in memory, so the tests go through the same code as in production. */
+import { resetLimits } from '../src/server/http.ts';
+import { wakeModels, type Part } from '../src/server/gemini.ts';
+import { resetCopies, resetService, type Raw } from '../src/server/recordatorios.ts';
+
+export const NOW = new Date('2026-12-22T13:20:00Z'); // Tuesday, 14:20 in Madrid
+export const EMAIL = 'eneko@example.com';
+const PASSWORD = 'una-clave-de-prueba';
+const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+export const token = (email = EMAIL, id = 'cuenta-1') => `${encode({ alg: 'HS256' })}.${encode({ id, email })}.firma`;
+
+/** Postgres gives JSON back with its keys in its own order. */
+const jsonb = (value: any): any =>
+  Array.isArray(value)
+    ? value.map(jsonb)
+    : value && typeof value === 'object'
+      ? Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)).map(([k, v]) => [k, jsonb(v)]))
+      : value;
+
+export type Reply = Part[] | { status: number; message?: string } | { parts: Part[]; finish?: string; usage?: object };
+
+export class World {
+  tasks = new Map<string, Raw>();
+  lists = new Map<string, Raw>();
+  sections = new Map<string, Raw>();
+  preferences: Record<string, any> = {};
+  /** What the model will answer, in order. */
+  replies: Reply[] = [];
+  /** What the model was asked. */
+  asked: Array<{ model: string; body: any }> = [];
+  calls: string[] = [];
+  down = false;
+  /** Runs before each push, to be someone else writing at the same time. */
+  meanwhile?: () => void;
+  needsCode = false;
+
+  constructor() {
+    resetCopies();
+    resetService();
+    resetLimits();
+    wakeModels();
+    for (const name of Object.keys(process.env)) if (/^(HELEN_|GEMINI_|GOOGLE_|RECORDATORIOS_|TELEGRAM_|VERCEL|CRON_|ALEXA_)/.test(name)) delete process.env[name];
+    process.env.GEMINI_API_KEY = 'clave-de-prueba';
+    process.env.HELEN_SECRET = 'secreto-de-prueba';
+    globalThis.fetch = this.fetch as typeof fetch;
+  }
+
+  add(title: string, extra: Partial<Raw> = {}): string {
+    const id = `t${this.tasks.size + 1}`;
+    this.tasks.set(id, { id, type: 'task', title, status: 'pending', categoryId: 'inbox', version: 1, ...extra });
+    return id;
+  }
+  list(id: string, name: string, extra: Partial<Raw> = {}): void {
+    this.lists.set(id, { id, name, version: 1, ...extra });
+  }
+  doc(name: string): any {
+    return this.lists.get(`user_preferences_helen_${name}`)?.helen;
+  }
+  titled(title: string): Raw | undefined {
+    return [...this.tasks.values()].find((task) => task.title === title);
+  }
+
+  private fetch = async (input: string | URL | Request, init: RequestInit = {}): Promise<Response> => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const body = init.body ? JSON.parse(String(init.body)) : undefined;
+    if (url.hostname === 'generativelanguage.googleapis.com') return this.gemini(url, body, init.signal ?? undefined);
+    this.calls.push(`${init.method ?? 'GET'} ${url.pathname}`);
+    if (this.down) throw new TypeError('fetch failed');
+    if (url.pathname === '/api/auth/login') {
+      if (body.email !== EMAIL || body.password !== PASSWORD) return Response.json({ error: 'Email o contraseña incorrectos.' }, { status: 401 });
+      if (this.needsCode && !body.code) return Response.json({ error: 'Introduce el código de verificación de tu app.', twoFactorRequired: true }, { status: 401 });
+      if (this.needsCode && body.code !== '123456') return Response.json({ error: 'El código no es correcto o ha caducado.', twoFactorRequired: true }, { status: 401 });
+      return Response.json({ token: token() });
+    }
+    const bearer = new Headers(init.headers).get('authorization')?.slice(7);
+    if (bearer !== token()) return Response.json({ error: 'No autorizado' }, { status: 401 });
+    const active = (rows: Map<string, Raw>) => [...rows.values()].filter((row) => !row.deleted_at).map(({ id }) => id);
+    if (url.pathname === '/api/sync/pull')
+      return Response.json({
+        tasks: [...this.tasks.values()].map(jsonb), lists: [...this.lists.values()].map(jsonb), listSections: [...this.sections.values()].map(jsonb), cycles: [],
+        activeTaskIds: active(this.tasks), activeListIds: active(this.lists), activeSectionIds: active(this.sections), preferences: this.preferences, serverTime: Date.now() - 5000,
+      });
+    if (url.pathname === '/api/sync/push') {
+      this.meanwhile?.();
+      const stale: Record<string, Raw[]> = {};
+      for (const kind of ['tasks', 'lists'] as const)
+        for (const item of (body[kind] ?? []) as Raw[]) {
+          const old = this[kind].get(item.id);
+          if (old && Number(item.version) <= Number(old.version)) (stale[kind] ??= []).push(jsonb(old));
+          else this[kind].set(item.id, jsonb(item));
+        }
+      return Response.json({ success: true, stale });
+    }
+    if (url.pathname === '/api/mcp') {
+      const { mode, until } = body.params.arguments;
+      this.preferences = { ...this.preferences, activeMode: { mode, until, updatedAt: new Date().toISOString() } };
+      return Response.json({ result: { content: [{ type: 'text', text: '{"success":true}' }] } });
+    }
+    return Response.json({ error: 'no existe' }, { status: 404 });
+  };
+
+  private gemini(url: URL, body: any, signal?: AbortSignal): Response {
+    const model = /models\/([^:]+):/.exec(url.pathname)![1]!;
+    this.asked.push({ model, body });
+    signal?.throwIfAborted();
+    const reply = this.replies.shift();
+    if (!reply) throw new Error(`The model was asked once more than expected: ${JSON.stringify(body.contents.at(-1)).slice(0, 300)}`);
+    if ('status' in reply) return Response.json({ error: { code: reply.status, message: reply.message ?? 'no' } }, { status: reply.status });
+    const { parts, finish = 'STOP', usage = { promptTokenCount: 1000, candidatesTokenCount: 20 } } = Array.isArray(reply) ? { parts: reply } : reply;
+    const chunks = parts.map((part) => ({ candidates: [{ content: { role: 'model', parts: [part] } }] }));
+    const text = [...chunks, { candidates: [{ finishReason: finish }], usageMetadata: usage }].map((chunk) => `data: ${JSON.stringify(chunk)}\r\n\r\n`).join('');
+    // Cut anywhere, as the network does, even inside a character.
+    const bytes = new TextEncoder().encode(text);
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (let i = 0; i < bytes.length; i += 37) controller.enqueue(bytes.slice(i, i + 37));
+          controller.close();
+        },
+      }),
+    );
+  }
+}
+
+export const say = (...pieces: string[]): Part[] => pieces.map((text) => ({ text }));
+let calls = 0;
+export const call = (name: string, args: Record<string, unknown> = {}): Part => ({ functionCall: { id: `llamada-${(calls += 1)}`, name, args }, thoughtSignature: `firma-${calls}` });
+
+/** The text he sees, the cards and everything else of a turn. */
+export function read<T extends { type: string }>(events: T[]) {
+  const of = <K extends T['type']>(type: K) => events.filter((event): event is Extract<T, { type: K }> => event.type === type);
+  return { of, text: (of('text' as T['type']) as any[]).map(({ delta }) => delta).join(''), types: events.map(({ type }) => type) };
+}
+export async function all<T>(events: AsyncIterable<T>): Promise<T[]> {
+  const out: T[] = [];
+  for await (const event of events) out.push(event);
+  return out;
+}

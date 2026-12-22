@@ -1,0 +1,71 @@
+/** Who is asking: his Recordatorios session in a sealed cookie, or the demo that travels in the browser. */
+import type { SessionInfo } from '../lib/contract.ts';
+import { seal, unseal } from './crypto.ts';
+import { DemoStore } from './demo.ts';
+import { env } from './env.ts';
+import { mainModel } from './gemini.ts';
+import { ApiError, clientIp, limit, origin } from './http.ts';
+import { claims, RemoteStore, type Store } from './recordatorios.ts';
+import { safeTimeZone } from './time.ts';
+
+const COOKIE = 'helen';
+const MONTH_SECONDS = 30 * 86_400;
+
+function cookieToken(req: Request): string | null {
+  const raw = req.headers.get('cookie')?.split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+  // Without a secret nobody can have a session, and the demo has to go on.
+  return raw && env.secret ? (unseal<{ token: string }>('session', raw)?.token ?? null) : null;
+}
+
+export function sessionCookie(req: Request, token: string | null): string {
+  const secure = origin(req).startsWith('https:') ? '; Secure' : '';
+  return `${COOKIE}=${token ? seal('session', { token }, MONTH_SECONDS) : ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? MONTH_SECONDS : 0}${secure}`;
+}
+
+/** When the server is set up for one account, nobody else gets in, even with a valid one of their own. */
+export function requireOwner(token: string): void {
+  if (env.email && claims(token)?.email !== env.email) throw new ApiError(403, 'signed_out', 'Esta Helen es de otra cuenta.', { retry: false });
+}
+
+export interface Access {
+  store: Store;
+  /** To add to the answer: a renewed session. */
+  headers: Record<string, string>;
+}
+
+/** His data, freshly loaded. In a preview without a session, the demo in `sealed`. */
+export async function open(req: Request, sealed?: unknown, timeZone?: string): Promise<Access> {
+  const token = cookieToken(req);
+  if (!token) {
+    if (!env.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
+    limit(`demo ${clientIp(req)}`, 120, 600);
+    return { store: new DemoStore(sealed, new Date(), safeTimeZone(timeZone)), headers: {} };
+  }
+  requireOwner(token);
+  const store = new RemoteStore(token);
+  limit(`account ${store.accountId}`, 240, 60);
+  await store.load();
+  return { store, headers: store.renewed ? { 'set-cookie': sessionCookie(req, store.token) } : {} };
+}
+
+export function sessionInfo(req: Request, signedInWith: string | null = cookieToken(req)): SessionInfo {
+  const who = signedInWith ? claims(signedInWith) : null;
+  const signedIn = Boolean(who) && (!env.email || who!.email === env.email);
+  return {
+    signedIn,
+    ...(signedIn ? { email: who!.email } : {}),
+    name: env.name,
+    demo: !signedIn && env.demo,
+    features: {
+      model: mainModel(),
+      recordatorios: true,
+      channels: env.channels,
+      telegram: Boolean(env.telegramToken && env.telegramOwner),
+      alexa: env.alexaSkills.length > 0,
+      google: env.googleClient ? 'ready' : 'off',
+      cron: Boolean(env.cronSecret),
+      calls: false,
+      live: false,
+    },
+  };
+}

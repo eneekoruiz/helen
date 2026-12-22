@@ -13,6 +13,7 @@ import type {
   Repeats,
   TaskItem,
 } from '../lib/contract.ts';
+import type { ListKind } from './lists.ts';
 
 export interface HelenTool<A = any> {
   /** snake_case, in Spanish: "pedir_cita". */
@@ -41,7 +42,7 @@ export interface ToolOutcome {
   result: unknown;
   /** What Eneko sees next to the words. */
   cards?: Card[];
-  /** Nothing has happened yet: it happens when he says yes. `run` is signed, so it cannot change on the way. */
+  /** Nothing has happened yet: it happens when he says yes. `run` is kept signed with his data and used once. */
   ask?: Ask;
 }
 
@@ -58,6 +59,9 @@ export interface Ask {
 
 /** The message goes back to the model, so it can correct itself or tell Eneko the truth. */
 export class ToolError extends Error {}
+
+/** Every date he says goes through these: the model passes his words on and never does the sums. */
+export { understandSpan, understandWhen } from './when.ts';
 
 // ---------------------------------------------------------------- what a tool can reach
 
@@ -95,7 +99,11 @@ export interface TaskInput {
 export interface Tasks {
   /** Everything he sees in the app. `done` is about the current day, week, month or year when it repeats. */
   all(): TaskItem[];
-  lists(): Array<{ id: string; name: string; pending: number }>;
+  lists(): Array<{ id: string; name: string; kind: ListKind; pending: number }>;
+  /** What a list is for. Things to do on a day only live in `plain`, `expiry` and `events`. */
+  kind(listId: string): ListKind;
+  /** The ones he means with a few words of the title each. Throws `ToolError` when it is not clear which. */
+  find(words: string[], options?: { done?: boolean; kind?: ListKind }): TaskItem[];
   add(items: TaskInput[]): Promise<TaskItem[]>;
   change(id: string, patch: Partial<TaskInput>): Promise<TaskItem>;
   setDone(ids: string[], done: boolean): Promise<TaskItem[]>;
@@ -131,7 +139,11 @@ export type DocName =
   | 'devices'
   | 'google'
   | 'contacts'
-  | 'errands';
+  | 'errands'
+  | 'watches'
+  | 'expenses'
+  | 'places'
+  | 'settings';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;
@@ -143,8 +155,9 @@ type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never;
 export type NewPcJob = WithoutId<PcJob>;
 
 export interface Pc {
-  state(): PcState;
-  /** The PC picks it up in its next report. Answers the id that will come back in `PcReport.results`. */
+  /** His computers, the ones that are on first. */
+  state(): PcState[];
+  /** One of them picks it up in its next report. Answers the id that will come back in `PcReport.results`. */
   enqueue(job: NewPcJob): Promise<string>;
 }
 

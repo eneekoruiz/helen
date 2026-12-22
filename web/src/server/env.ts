@@ -1,0 +1,71 @@
+/** Server configuration. Read on every use, so a test or a preview can change it. Values never leave the server. */
+const read = (name: string): string | undefined => process.env[name]?.trim() || undefined;
+
+export const env = {
+  get geminiKey() {
+    return read('GEMINI_API_KEY') ?? read('GOOGLE_GENERATIVE_AI_API_KEY');
+  },
+  /** Replaces the first model of the chain. */
+  get geminiModel() {
+    return read('GEMINI_MODEL');
+  },
+  /** What cookies, device tokens and proposals are signed with. */
+  get secret() {
+    return read('HELEN_SECRET') ?? this.geminiKey;
+  },
+  /** What she calls him. */
+  get name() {
+    return read('HELEN_USER_NAME') ?? 'Eneko';
+  },
+  /** Input-equivalent tokens a day before she moves to the cheap model. */
+  get dailyTokens() {
+    const value = Number(read('HELEN_DAILY_TOKENS'));
+    return value > 0 ? value : 300_000;
+  },
+  get recordatoriosUrl() {
+    return (read('RECORDATORIOS_URL') ?? 'https://recordatorios-delta.vercel.app').replace(/\/+$/, '');
+  },
+  get email() {
+    return read('RECORDATORIOS_EMAIL')?.toLowerCase();
+  },
+  get password() {
+    return read('RECORDATORIOS_PASSWORD');
+  },
+  /** Channels without a browser session can read his data. */
+  get channels() {
+    return Boolean(this.email && this.password);
+  },
+  get telegramToken() {
+    return read('TELEGRAM_BOT_TOKEN');
+  },
+  /** His own chat: the only one the bot listens to. */
+  get telegramOwner() {
+    return read('TELEGRAM_OWNER_ID');
+  },
+  get alexaSkills() {
+    return (read('ALEXA_SKILL_ID') ?? '').split(/[\s,]+/).filter(Boolean);
+  },
+  get googleClient() {
+    const id = read('GOOGLE_CLIENT_ID');
+    const secret = read('GOOGLE_CLIENT_SECRET');
+    return id && secret ? { id, secret } : undefined;
+  },
+  get cronSecret() {
+    return read('CRON_SECRET');
+  },
+  get production() {
+    return read('VERCEL_ENV') === 'production';
+  },
+  /** Talking without an account, with the data in the browser. */
+  get demo() {
+    return !this.production || read('HELEN_DEMO') === '1';
+  },
+};
+
+/** Takes every configured secret out of a text before it reaches a log. */
+export function redact(text: string): string {
+  let out = text.replace(/hln_[\w-]+|Bearer\s+[\w.~+/-]+=*|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[secreto]');
+  for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, env.cronSecret])
+    if (secret && secret.length > 5) out = out.split(secret).join('[secreto]');
+  return out;
+}

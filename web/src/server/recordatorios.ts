@@ -1,0 +1,272 @@
+/**
+ * His account in the Recordatorios app: the shared database of every channel.
+ * The highest `version` wins there, so a write that arrives late comes back in `stale` and is built again.
+ */
+import { env } from './env.ts';
+import { ApiError } from './http.ts';
+import { ToolError } from './tool.ts';
+
+/** A task, list or section exactly as the app stores it. Fields we do not know are kept when writing. */
+export interface Raw {
+  id: string;
+  version?: number;
+  updated_at?: string;
+  deleted_at?: string | null;
+  [field: string]: any;
+}
+
+export interface Snapshot {
+  tasks: Map<string, Raw>;
+  lists: Map<string, Raw>;
+  sections: Map<string, Raw>;
+  cycles: Map<string, Raw>;
+  preferences: Record<string, any>;
+  serverTime: number;
+}
+
+export interface Change {
+  tasks?: Raw[];
+  lists?: Raw[];
+}
+
+export interface AppNotice {
+  id: string;
+  title: string;
+  text: string;
+  sensitive: boolean;
+  kind: 'reminder' | 'briefing';
+}
+
+/** Where his data lives. The demo has its own. */
+export interface Store {
+  readonly accountId: string;
+  readonly demo: boolean;
+  /** The copy taken by `load`, with our own writes in it. */
+  readonly data: Snapshot;
+  load(): Promise<Snapshot>;
+  /** Whole items with what changed. Version and date are set here. `build` runs again on fresh data for what it lost. */
+  write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void>;
+  /** Tools the app already offers through its MCP server. */
+  mcp(name: AppTool, args: Record<string, unknown>): Promise<any>;
+  push(notice: AppNotice): Promise<boolean>;
+}
+
+/** Closed list: `run_system_maintenance`, for one, runs commands on the server and stays out. */
+export type AppTool = 'log_workout' | 'manage_app_mode' | 'manage_routine_status' | 'get_stats';
+
+const AGENT = 'Helen-Web/1.0';
+const signedOut = () => new ApiError(401, 'signed_out', 'Tu sesión ha caducado. Vuelve a entrar.', { retry: false });
+const down = () => new ApiError(503, 'recordatorios', 'Recordatorios no responde ahora mismo. Prueba en un momento.');
+
+async function call(path: string, options: { token?: string; body?: unknown; onToken?: (token: string) => void } = {}) {
+  let response: Response;
+  try {
+    response = await fetch(env.recordatoriosUrl + path, {
+      method: options.body === undefined ? 'GET' : 'POST',
+      headers: {
+        'user-agent': AGENT,
+        accept: 'application/json',
+        ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+      },
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      signal: AbortSignal.timeout(12_000),
+      redirect: 'error',
+    });
+  } catch {
+    throw down();
+  }
+  const renewed = response.headers.get('x-refreshed-token');
+  if (renewed) options.onToken?.(renewed);
+  const body: any = await response.json().catch(() => null);
+  return { status: response.status, ok: response.ok, body };
+}
+
+export interface Claims {
+  id: string;
+  email: string;
+}
+
+/** Who a session token says it is for. Recordatorios checks the signature; nothing is shown until it accepts it. */
+export function claims(token: string): Claims | null {
+  try {
+    const { id, email } = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    return typeof id === 'string' && id && typeof email === 'string' ? { id, email: email.toLowerCase() } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function login(email: string, password: string, code?: string): Promise<string> {
+  const { status, ok, body } = await call('/api/auth/login', { body: { email, password, ...(code ? { code } : {}) } });
+  if (ok && typeof body?.token === 'string') return body.token;
+  if (status === 401)
+    throw new ApiError(401, 'signed_out', body?.error ?? 'Correo o contraseña incorrectos.', {
+      retry: false,
+      extra: body?.twoFactorRequired ? { twoFactorRequired: true } : {},
+    });
+  if (status === 400) throw new ApiError(400, 'signed_out', body?.error ?? 'Revisa el correo y la contraseña.', { retry: false });
+  if (status === 429) throw new ApiError(429, 'busy', body?.error ?? 'Demasiados intentos. Espera unos minutos.');
+  throw down();
+}
+
+// One copy per account and server instance: later requests only ask for what changed since.
+const copies = new Map<string, Snapshot>();
+const queues = new Map<string, Promise<unknown>>();
+
+/** Forgets every copy. Only for tests. */
+export const resetCopies = (): void => copies.clear();
+
+/** One write at a time per account in this instance. */
+function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {
+  const next = (queues.get(id) ?? Promise.resolve()).then(job, job);
+  queues.set(id, next.catch(() => undefined));
+  return next;
+}
+
+export const emptySnapshot = (): Snapshot => ({ tasks: new Map(), lists: new Map(), sections: new Map(), cycles: new Map(), preferences: {}, serverTime: 0 });
+
+export class RemoteStore implements Store {
+  readonly demo = false;
+  readonly accountId: string;
+  token: string;
+  /** The app renewed the session: the new token has to reach the cookie. */
+  renewed = false;
+  private loaded: Snapshot | null = null;
+  private loadedAt = 0;
+
+  constructor(token: string) {
+    const who = claims(token);
+    if (!who) throw signedOut();
+    this.token = token;
+    this.accountId = who.id;
+  }
+
+  get data(): Snapshot {
+    if (!this.loaded) throw new Error('load() has to come first');
+    return this.loaded;
+  }
+
+  private async call(path: string, body?: unknown) {
+    const answer = await call(path, {
+      token: this.token,
+      body,
+      onToken: (token) => {
+        this.token = token;
+        this.renewed = true;
+      },
+    });
+    if (answer.status === 401) throw signedOut();
+    if (answer.status === 429) throw new ApiError(429, 'busy', 'Recordatorios pide que esperemos un momento.');
+    return answer;
+  }
+
+  async load(): Promise<Snapshot> {
+    const copy = copies.get(this.accountId);
+    const { ok, body } = await this.call(`/api/sync/pull?lastToken=${copy?.serverTime ?? 0}`);
+    if (!ok || !Array.isArray(body?.tasks) || !Array.isArray(body?.lists)) throw down();
+    const data = copy ?? emptySnapshot();
+    for (const [kind, active, into] of [
+      ['tasks', 'activeTaskIds', data.tasks],
+      ['lists', 'activeListIds', data.lists],
+      ['listSections', 'activeSectionIds', data.sections],
+      ['cycles', '', data.cycles],
+    ] as const) {
+      // An answer that left before one of our own writes must not undo it here.
+      for (const item of (body[kind] ?? []) as Raw[]) if (Number(item.version ?? 0) >= Number(into.get(item.id)?.version ?? 0)) into.set(item.id, item);
+      // Rows erased for good do not come back among the changes: they just stop being active.
+      if (Array.isArray(body[active])) {
+        const alive = new Set<string>(body[active]);
+        for (const [id, item] of into) if (!item.deleted_at && !alive.has(id)) into.delete(id);
+      }
+    }
+    data.preferences = body.preferences && typeof body.preferences === 'object' ? body.preferences : {};
+    data.serverTime = Number(body.serverTime) || 0;
+    if (copies.size > 8) copies.clear();
+    copies.set(this.accountId, data);
+    this.loadedAt = Date.now();
+    return (this.loaded = data);
+  }
+
+  write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void> {
+    return inTurn(this.accountId, async () => {
+      // A turn can take a while; another channel may have written meanwhile.
+      if (Date.now() - this.loadedAt > 2_000) await this.load();
+      let lost: Set<string> | null = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const change = build(this.data, lost ?? new Set());
+        const sent = { tasks: this.stamp('tasks', change.tasks, lost), lists: this.stamp('lists', change.lists, lost) };
+        if (!sent.tasks.length && !sent.lists.length) return;
+        const { ok, body } = await this.call('/api/sync/push', sent);
+        if (!ok || !body?.success) throw down();
+        lost = new Set();
+        for (const kind of ['tasks', 'lists'] as const) {
+          for (const item of sent[kind]) this.data[kind].set(item.id, item);
+          for (const winner of (body.stale?.[kind] ?? []) as Raw[]) {
+            this.data[kind].set(winner.id, winner);
+            lost.add(winner.id);
+          }
+        }
+        if (lost.size === 0) return;
+      }
+      throw new ApiError(409, 'recordatorios', 'Otro dispositivo estaba cambiando lo mismo. Prueba otra vez.', { retry: true });
+    });
+  }
+
+  private stamp(kind: 'tasks' | 'lists', items: Raw[] = [], only: Set<string> | null): Raw[] {
+    const updated_at = new Date().toISOString();
+    return items
+      .filter((item) => !only || only.has(item.id))
+      .map((item) => ({ ...item, user_id: this.accountId, updated_at, version: (Number(this.data[kind].get(item.id)?.version) || 0) + 1 }));
+  }
+
+  async mcp(name: AppTool, args: Record<string, unknown>): Promise<any> {
+    const { ok, body } = await this.call('/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } });
+    if (body?.error?.code === -32001) throw signedOut();
+    if (body?.error?.message) throw new ToolError(String(body.error.message).slice(0, 300));
+    const text = body?.result?.content?.[0]?.text;
+    if (!ok || typeof text !== 'string') throw down();
+    await this.load();
+    return JSON.parse(text);
+  }
+
+  async push(notice: AppNotice): Promise<boolean> {
+    const { ok, body } = await this.call('/api/push/helen', {
+      ...notice,
+      id: notice.id.slice(0, 128),
+      title: notice.title.slice(0, 100),
+      text: notice.text.slice(0, 500),
+    });
+    return ok && Number(body?.delivered) > 0;
+  }
+}
+
+let service: { key: string; token: Promise<string> } | null = null;
+
+/** His account for the channels that have no browser session: Telegram, the Echo, Siri and the scheduled notices. */
+export async function serviceStore(): Promise<RemoteStore> {
+  const { email, password } = env;
+  if (!email || !password)
+    throw new ApiError(503, 'recordatorios', 'Faltan RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en el servidor.', { retry: false });
+  const key = `${env.recordatoriosUrl} ${email} ${password}`;
+  for (let attempt = 0; ; attempt += 1) {
+    if (service?.key !== key) service = { key, token: login(email, password) };
+    const mine = service;
+    try {
+      const store = new RemoteStore(await mine.token);
+      await store.load();
+      if (store.renewed) mine.token = Promise.resolve(store.token);
+      return store;
+    } catch (error) {
+      if (service === mine) service = null;
+      if (!(error instanceof ApiError) || error.code !== 'signed_out') throw error;
+      if (error.extra.twoFactorRequired)
+        throw new ApiError(503, 'recordatorios', 'La cuenta pide un código de dos pasos y los canales sin navegador no pueden darlo.', { retry: false });
+      // The token kept in memory may be old: one more try, fresh from the password, gives the real answer.
+      if (attempt > 0) throw error;
+    }
+  }
+}
+
+/** Only for tests. */
+export const resetService = (): void => void (service = null);
