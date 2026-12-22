@@ -12,7 +12,7 @@ import Level from './Level';
 import MicButton from './MicButton';
 
 export default function Composer() {
-  const { phase, send, listenCancel } = useTalk();
+  const { phase, open, send, listenCancel } = useTalk();
   const [text, setText] = useState('');
   const [files, setFiles] = useState<NonNullable<ChatRequest['files']>>([]);
   const [refused, setRefused] = useState<string | null>(null);
@@ -44,7 +44,7 @@ export default function Composer() {
     void add(pasted);
   };
 
-  if (phase === 'listening')
+  if (phase === 'listening' && !open)
     return (
       <div className="composer composer--listening">
         <button type="button" className="icon" aria-label="Cancelar" onClick={listenCancel}>
@@ -83,7 +83,7 @@ export default function Composer() {
       <textarea
         className="composer__text"
         aria-label="Escribe a Helen"
-        placeholder="Escríbele lo que sea"
+        placeholder={open ? 'Habla cuando quieras, o escribe' : 'Escríbele lo que sea'}
         rows={1}
         value={text}
         onChange={(event) => setText(event.target.value)}

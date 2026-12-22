@@ -45,17 +45,18 @@ function outside({ via, to, subject, body }: Draft): string {
 function DraftCard({ draft }: { draft: Draft }) {
   const { act } = useData();
   const [message, setMessage] = useState(draft);
-  const [state, setState] = useState<'draft' | 'sending' | 'sent'>(draft.status);
+  const [state, setState] = useState<'draft' | 'sending' | 'queued' | 'sent'>(draft.status);
   const mail = draft.via === 'gmail';
   const who = draft.toName ? `${draft.toName}, ${draft.to}` : draft.to;
   const send = async () => {
     setState('sending');
-    setState((await act({ action: 'send', draft: message })) ? 'sent' : 'draft');
+    const done = await act({ action: 'send', draft: message });
+    setState(!done ? 'draft' : done.queued ? 'queued' : 'sent');
   };
-  if (state === 'sent')
+  if (state === 'sent' || state === 'queued')
     return (
       <div className="letter letter--sent">
-        <Send aria-hidden="true" /> <p>Enviado a {draft.toName ?? draft.to}.</p>
+        <Send aria-hidden="true" /> <p>{state === 'sent' ? `Enviado a ${draft.toName ?? draft.to}.` : `Lo está enviando tu ordenador a ${draft.toName ?? draft.to}. Si falla, te aviso.`}</p>
       </div>
     );
   return (

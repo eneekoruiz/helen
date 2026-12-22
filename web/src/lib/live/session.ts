@@ -66,6 +66,10 @@ const HELD = 75;
 
 const toBase64 = (buffer: ArrayBuffer): string => btoa(String.fromCharCode(...new Uint8Array(buffer)));
 const fromBase64 = (text: string): Uint8Array => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+const loudness = (chunk: ArrayBuffer): number => {
+  const samples = new Int16Array(chunk);
+  return Math.min(1, (Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / Math.max(1, samples.length)) / 32768) * 9);
+};
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Failure extends Error {
@@ -80,6 +84,8 @@ export class LiveSession {
   /** 0..1, loudness of her voice as it sounds. */
   readonly level = { current: 0 };
   readonly viseme: { current: Viseme } = { current: 'sil' };
+  /** 0..1, loudness of the microphone. */
+  readonly hearing = { current: 0 };
   state: LiveState = 'closed';
 
   private readonly options: LiveOptions;
@@ -138,7 +144,10 @@ export class LiveSession {
       this.audio = (this.options.audio ?? browserAudio)();
       this.lastSound = Date.now();
       this.clock = setInterval(() => this.tick(), 33);
-      const mic = this.audio.start((chunk) => this.hear(chunk)).catch(() => {
+      const mic = this.audio.start((chunk) => {
+        this.hearing.current += (loudness(chunk) - this.hearing.current) * 0.4;
+        this.hear(chunk);
+      }).catch(() => {
         throw new Failure('No puedo usar el micrófono. Dale permiso en el navegador y vuelve a tocar.', 'mic');
       });
       await Promise.all([mic, this.connect()]);
@@ -187,7 +196,7 @@ export class LiveSession {
     this.socket = null;
     this.audio?.close();
     this.audio = null;
-    this.level.current = 0;
+    this.level.current = this.hearing.current = 0;
     this.viseme.current = 'sil';
     this.flush(true);
     this.setState('closed');
