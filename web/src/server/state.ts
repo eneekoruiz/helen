@@ -45,7 +45,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     upcoming: dated.filter((task) => new Date(task.due!) >= tomorrow).slice(0, 100),
     undated: undated.slice(0, 60),
     shopping: open.filter((task) => tasks.kind(task.listId) === 'shopping'),
-    doneToday: tasks.finished(from, tomorrow).length,
+    doneToday: tasks.finished(from, tomorrow).filter((task) => tasks.kind(task.listId) !== 'gym').length,
     events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
     meals: docs.read('meals', NO_MEALS).meals.filter((meal) => now.getTime() - Date.parse(meal.at) < 7 * DAY),
     emergency,
