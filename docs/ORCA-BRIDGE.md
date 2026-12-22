@@ -40,5 +40,5 @@ An ai-ecosystem checkout with `orca-queue.ps1` that supports `-Cancel` and `-Lis
 
 ```powershell
 helen assistant config set automation.projects '{\"tfg\":\"C:\\\\trabajos\\\\tfg\"}'
-helen assistant config set automation.projectsRoot "C:\Users\User\proyectos"   # every subfolder is a project
+helen assistant config set automation.projectsRoot "C:\proyectos"   # every subfolder is a project
 ```
