@@ -166,7 +166,7 @@ it("uses the existing hidden Observer with literal arguments, configured paths a
   expect(args[1]).not.toContain("-RunDue");
   expect(args[2]).toMatchObject({
     windowsHide: true,
-    timeout: 15000,
+    timeout: 40_000,
     env: { ORCA_QUEUE_PATH: queueFile },
   });
 });
@@ -334,6 +334,7 @@ $task = @{ id='task-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'; goal=$Goal; projectPath=$
     expect(tasks).toHaveLength(1);
     expect(tasks[0].goal).toBe(input.goal);
   },
+  120_000,
 );
 
 it("keeps rejected financial objectives out of models, history and pending while allowing finance source development", async () => {

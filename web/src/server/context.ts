@@ -15,6 +15,7 @@ import type { ToolContext } from './tool.ts';
 export interface Context extends ToolContext {
   readonly store: Store;
   readonly tasks: StoreTasks;
+  readonly docs: StoreDocs;
   readonly pc: StorePc;
 }
 

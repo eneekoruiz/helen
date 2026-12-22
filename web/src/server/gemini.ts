@@ -5,9 +5,11 @@ import { MINUTE } from './time.ts';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const STREAM = 'alt=sse';
-/** From the one that understands best to the one that never fails. */
-const MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
-const LITE = MODELS[2];
+/** The one that understands best among the quick ones, the quickest of all and the one that is always there. */
+export const MODELS = ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const;
+const LITE = MODELS[1];
+/** The rest answer with an error to `minimal`. */
+const QUICK: ReadonlySet<string> = new Set([MODELS[0], LITE]);
 /** What Google documents for calls signed by another model. */
 const NO_SIGNATURE = 'skip_thought_signature_validator';
 
@@ -39,6 +41,8 @@ export interface Prompt {
   tools?: Array<{ name: string; description: string; parameters: object }>;
   /** Small jobs, and every job once the day's budget is spent. */
   light?: boolean;
+  /** Worth thinking for a moment before answering: something long or with files. */
+  hard?: boolean;
   signal?: AbortSignal;
 }
 
@@ -66,13 +70,13 @@ const resting = new Map<string, number>();
 export const wakeModels = (): void => resting.clear();
 
 function chain(light = false): string[] {
-  const models = [...new Set(light ? [LITE, MODELS[1]] : [env.geminiModel ?? MODELS[0], MODELS[1], LITE])];
+  const models = [...new Set(light ? [LITE, MODELS[2]] : [env.geminiModel ?? MODELS[0], LITE, MODELS[2]])];
   const tired = (model: string) => (resting.get(model) ?? 0) > Date.now();
   return [...models.filter((model) => !tired(model)), ...models.filter(tired)];
 }
 
 /** Milliseconds he waits for a model before another one is asked too. Tests make it shorter. */
-export const patience = { hurry: 6_000 };
+export const patience = { hurry: 3_500 };
 
 interface Running {
   words: AsyncGenerator<string, Answer>;
@@ -154,7 +158,7 @@ export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> 
 }
 
 /** An empty word is its first sign of life. */
-async function* attempt(model: string, { system, contents, tools, light, signal }: Prompt): AsyncGenerator<string, Answer> {
+export async function* attempt(model: string, { system, contents, tools, light, hard, signal }: Prompt): AsyncGenerator<string, Answer> {
   const silence = new AbortController();
   const wait = (ms: number) => setTimeout(() => silence.abort(new ModelError(504, 'no answer in time')), ms);
   let timer = wait(20_000);
@@ -166,7 +170,7 @@ async function* attempt(model: string, { system, contents, tools, light, signal 
         systemInstruction: { parts: [{ text: system }] },
         contents: contents.map(({ role, parts, by }) => ({ role, parts: by && by !== model ? parts.map(unsigned) : parts })),
         ...(tools?.length ? { tools: [{ functionDeclarations: tools.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }] } : {}),
-        generationConfig: { thinkingConfig: { thinkingLevel: light && model === LITE ? 'minimal' : 'low' }, maxOutputTokens: 8192 },
+        generationConfig: { thinkingConfig: { thinkingLevel: QUICK.has(model) && (light || !hard) ? 'minimal' : 'low' }, maxOutputTokens: 8192 },
       }),
       signal: signal ? AbortSignal.any([signal, silence.signal]) : silence.signal,
     });

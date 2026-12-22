@@ -208,7 +208,9 @@ test('the groceries: the cart is filled after his yes and he pays', async () => 
   world.list('compras', 'Compras');
   world.add('Leche', { categoryId: 'compras' });
   world.add('Huevos', { categoryId: 'compras' });
-  const { ask } = await run('llenar_carro');
+  world.add('Zapatillas de correr', { categoryId: 'compras' });
+  assert.deepEqual((await run('llenar_carro')).su_lista.length, 3, 'his list has more than groceries: the model chooses');
+  const { ask } = await run('llenar_carro', { articulos: ['Leche', 'Huevos'] });
   assert.equal(jobs(world).length, 0);
   assert.match(ask.detail, /Leche, Huevos\. No pago nada/);
   await yes(ask);

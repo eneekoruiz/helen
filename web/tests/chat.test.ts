@@ -18,17 +18,17 @@ const results = (world: World, step = 1) => world.asked[step]!.body.contents.at(
 test('does several things from one messy sentence', async () => {
   const world = new World();
   world.list('compras', 'Compras');
-  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Llamar al dentista', cuando: 'el jueves' }] }), call('compra', { poner: ['leche'] })], say('Hecho: el jueves llamas ', 'al dentista, y la leche está en la compra.')];
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Llamar al dentista', cuando: 'el jueves' }] }), call('compra', { poner: ['leche'] })], say('Hecho: el jueves llamas al dentista, y la leche está en la compra.')];
   const { text, of, types } = await turn({ text: 'apúntame que tengo que llamar al dentista mañana bueno no mejor el jueves y leche' });
-  assert.equal(text, 'Hecho: el jueves llamas al dentista, y la leche está en la compra.');
+  assert.equal(text, 'Apuntado: Llamar al dentista, pasado mañana. En la compra: Leche.\n', 'he hears it as soon as it is done, once');
   assert.equal(types.at(-1), 'done');
   assert.equal(world.titled('Llamar al dentista')!.dueDate, '2026-12-23T23:00:00.000Z');
   assert.equal(world.titled('Leche')!.categoryId, 'compras');
   assert.deepEqual(of('card').map(({ card }: any) => `${card.kind} ${card.action}`), ['tasks created', 'tasks created']);
 
   const [first, second] = world.asked;
-  assert.equal(first!.model, 'gemini-4-hydrogen');
-  assert.equal(first!.body.generationConfig.thinkingConfig.thinkingLevel, 'low');
+  assert.equal(first!.model, 'gemini-helium');
+  assert.equal(first!.body.generationConfig.thinkingConfig.thinkingLevel, 'minimal');
   assert.match(first!.body.contents.at(-1).parts[0].text, /<situacion>\nAhora: martes 22 de diciembre de 2026, 14:20/);
   const [asked, answered] = second!.body.contents.slice(-2);
   assert.match(asked.parts[0].thoughtSignature, /^firma-/, 'the parts of the model go back as they came');
@@ -47,7 +47,7 @@ test('a correction in the next message changes what was made, and knows what is 
   await turn({ text: 'recuérdame llamar al dentista el jueves a las 9' });
   world.replies = [[call('cambiar_tareas', { cuales: ['Llamar al dentista'], cuando: 'mejor el viernes' })], say('Vale, el viernes a las nueve.')];
   const { text } = await turn({ text: 'no mejor el viernes' });
-  assert.equal(text, 'Vale, el viernes a las nueve.');
+  assert.equal(text, 'Cambiado: Llamar al dentista, el viernes a las 9:00.\n');
   assert.equal(world.tasks.size, 1);
   assert.equal(world.titled('Llamar al dentista')!.dueDate, '2026-12-25T08:00:00.000Z', 'the hour he did not mention stays');
   const { contents } = world.asked[2]!.body;
@@ -59,7 +59,7 @@ test('she cannot say something is done when no tool did it', async () => {
   const world = new World();
   world.replies = [say('¡Hecho! ', 'Te lo he apuntado para mañana.'), [call('apuntar', { cosas: [{ titulo: 'Comprar sellos', cuando: 'mañana' }] })], say('Apuntado para mañana.')];
   const { text } = await turn({ text: 'mañana sellos' });
-  assert.equal(text, 'Apuntado para mañana.', 'the false claim never reached him');
+  assert.equal(text, 'Apuntado: Comprar sellos, mañana.\n', 'the false claim never reached him');
   assert.match(world.asked[1]!.body.contents.at(-1).parts[0].text, /no está hecho/);
   assert.ok(world.titled('Comprar sellos'));
 
@@ -69,6 +69,18 @@ test('she cannot say something is done when no tool did it', async () => {
 
   for (const claim of ['Hecho.', 'Vale, te lo apunto para mañana.', 'Te aviso a las cinco.', 'He borrado las dos.', 'Listo, queda guardado.', 'Apuntada la leche.']) assert.ok(claimsDone(claim), claim);
   for (const fine of ['Hoy tienes tres cosas.', 'No lo he apuntado porque falta el día.', '¿Te lo apunto para mañana?', 'La práctica se entrega a las doce.', 'Eso ya estaba apuntado.']) assert.ok(!claimsDone(fine), fine);
+});
+
+test('what is left after telling what she did is done and told too', async () => {
+  const world = new World();
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] })], [call('ver_tareas', { cuando: 'mañana' })], say('Mañana no tienes nada.')];
+  const { text, of } = await turn({ text: 'apunta pan y qué tengo mañana' });
+  assert.equal(text, 'Apuntado: Pan.\nMañana no tienes nada.');
+  assert.equal((of('done')[0]!.turn as any).text, 'Apuntado: Pan.\nMañana no tienes nada.');
+
+  const loud = new World();
+  loud.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] })]];
+  assert.equal((await turn({ text: 'apunta pan' }, { channel: 'alexa' })).text, 'Apuntado: Pan.\n', 'a speaker does not wait for the model again');
 });
 
 test('a tool that fails is told to the model, not to him', async () => {
@@ -101,11 +113,11 @@ test('when his data does not answer she says it, and an ended session stops ever
 test('when a model is full or gone the next one answers and he never knows', async () => {
   const world = new World();
   world.replies = [{ status: 429 }, [call('ver_tareas', { cuando: 'hoy' })], { status: 404 }, { status: 503 }, say('Hoy no tienes nada.')];
-  // Step one: the first is full, the second calls a tool. Step two: the second is gone, the first still full, the third answers.
+  // Step one: the first is full, the second calls a tool. Step two: the second is gone, the third too, and the first is back.
   const { text, types } = await turn({ text: 'qué tengo hoy' });
   assert.equal(text, 'Hoy no tienes nada.');
   assert.ok(!types.includes('error'));
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'].slice(0, world.asked.length));
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-helium']);
   const last = world.asked.at(-1)!;
   const signature = last.body.contents.at(-2).parts[0].thoughtSignature;
   assert.equal(signature, 'skip_thought_signature_validator', 'another model signed that call');
@@ -119,7 +131,7 @@ test('without any model: an error in Spanish, or what was done if something was'
 
   const other = new World();
   other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan', cuando: 'mañana a las 9' }] })], { status: 503 }, { status: 503 }, { status: 503 }];
-  assert.equal((await turn({ text: 'mañana a las 9 pan' })).text, 'Apuntado: Pan, mañana a las 9:00.');
+  assert.equal((await turn({ text: 'mañana a las 9 pan' })).text, 'Apuntado: Pan, mañana a las 9:00.\n');
 
   const keyless = new World();
   delete process.env.GEMINI_API_KEY;
@@ -201,6 +213,39 @@ test('takes back the last thing she did', async () => {
   assert.equal(world.tasks.get(id)!.dueDate, '2026-12-23T09:00:00.000Z');
 });
 
+test('takes back everything of the last turn, what is not a task too, and nothing older', async () => {
+  const world = new World();
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Renovar el DNI' }] })], say('Apuntado.')];
+  await turn({ text: 'apunta renovar el dni' });
+  world.replies = [[call('comidas', { apuntar: [{ que: 'lentejas' }] })], say('Apuntadas.')];
+  await turn({ text: 'he comido lentejas' });
+  world.replies = [[call('deshacer')], say('Quitadas.')];
+  await turn({ text: 'deshaz eso' });
+  assert.deepEqual(world.doc('meals').meals, []);
+  assert.ok(!world.titled('Renovar el DNI')!.deleted_at, 'that was before');
+  assert.match(JSON.stringify(world.asked.at(-1)!.body.contents.at(-1)), /lentejas/i, 'she knows what she has taken away');
+
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] }), call('gastos', { hacer: 'apuntar', gastos: [{ importe: 12, concepto: 'cena' }] })], say('Hecho.')];
+  await turn({ text: 'apunta pan y que he gastado 12 en la cena' });
+  assert.equal(world.doc('expenses').expenses.length, 1);
+  world.replies = [[call('deshacer')], say('Quitado.')];
+  await turn({ text: 'deshaz' });
+  assert.ok(world.titled('Pan')!.deleted_at);
+  assert.deepEqual(world.doc('expenses').expenses, []);
+});
+
+test('a shopping list of years is not bought in one go, and the newest goes first', async () => {
+  const world = new World();
+  world.list('compra', 'Compra');
+  for (let i = 0; i < 20; i += 1) world.add(`Cosa ${i}`, { categoryId: 'compra', created_at: new Date(Date.UTC(2026, 0, 1 + i)).toISOString() });
+  world.replies = [[call('compra', { comprado: ['todo'] })], say('¿Cuáles has comprado?')];
+  await turn({ text: 'ya he hecho la compra' });
+  assert.ok([...world.tasks.values()].every(({ status }) => status === 'pending'));
+  world.replies = [[call('compra', {})], say('Veinte cosas.')];
+  const { of } = await turn({ text: 'qué me falta por comprar' });
+  assert.equal((of('card')[0]!.card as any).items[0].title, 'Cosa 19');
+});
+
 test('listens to a recording, and asks again when there is nothing in it', async () => {
   const world = new World();
   world.list('uni', 'Universidad');
@@ -234,7 +279,7 @@ test('past the daily budget she gets cheaper, and far past it she stops', async 
   world.replies = [say('Uno.'), say('Dos.')];
   await turn({ text: 'uno' });
   await turn({ text: 'dos' });
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-4-hydrogen', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-helium', 'gemini-3.5-flash-lite']);
   world.doc('chat').usage.tokens = 3001;
   await assert.rejects(turn({ text: 'tres' }), /mi tope de gasto/);
   world.replies = [say('Otro día.')];

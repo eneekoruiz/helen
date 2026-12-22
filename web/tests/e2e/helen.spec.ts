@@ -142,6 +142,11 @@ test('edits a message and sends exactly what is on the screen', async ({ page })
   await page.getByRole('button', { name: 'Enviar' }).click();
   const letter = page.getByRole('form', { name: 'Correo por enviar' });
   await letter.getByLabel('Mensaje').fill('Hola, Mikel');
+  // Coming back to the page brings the conversation again: what he has written stays.
+  const again = page.waitForResponse('**/api/state');
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await again;
+  await expect(letter.getByLabel('Mensaje')).toHaveValue('Hola, Mikel');
   await letter.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByText('Enviado a tutor@example.com.')).toBeVisible();
   expect(server.actions[0]).toMatchObject({ action: 'send', draft: { to: 'tutor@example.com', subject: 'TFG', body: 'Hola, Mikel' } });

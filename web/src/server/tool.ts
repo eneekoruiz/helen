@@ -43,6 +43,8 @@ export interface ToolOutcome {
   result: unknown;
   /** What Eneko sees next to the words. */
   cards?: Card[];
+  /** The whole story in a sentence, only when there is nothing to add: he hears it at once, without waiting for the model. */
+  done?: string;
   /** Nothing has happened yet: it happens when he says yes. `run` is kept signed with his data and used once. */
   ask?: Ask;
 }

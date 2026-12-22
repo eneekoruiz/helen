@@ -824,6 +824,12 @@ svg {
   border-top: 1px solid var(--rule);
 }
 
+.row--more .row__body {
+  margin-left: 52px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .tick {
   display: grid;
   flex: none;

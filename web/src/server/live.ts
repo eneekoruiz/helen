@@ -208,7 +208,7 @@ export const liveTool = route(async (req) => {
 
 async function use(ctx: Context, name: string, args: unknown): Promise<LiveToolReply> {
   const outcome = await runTool(name, args ?? {}, ctx);
-  const undo = ctx.tasks.undo();
+  const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
   const waiting = (ctx.docs.read('chat', NO_CHAT) as LiveDoc).live?.asked;
   if (outcome.ask && waiting) return { result: { error: 'Ya hay otra pregunta en el aire. Haz solo esa y esto se lo propones después.' } };
   const pending = outcome.ask && propose(outcome.ask, newId(), ctx);

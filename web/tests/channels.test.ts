@@ -42,9 +42,11 @@ const ask = async (body: object, bearer = token()) => {
 };
 
 test('the terminal talks to the same Helen, and a yes with the id does it', async () => {
-  world.replies = [[call('compra', { poner: ['pan'] })], say('**Pan**, a la compra.\n- Mira https://ejemplo.es/x\n', '¿Algo más?')];
-  const first = await ask({ text: 'pan', channel: 'cli', timeZone: 'Europe/Madrid' });
-  assert.deepEqual([first.status, first.speech], [200, 'Pan, a la compra. Mira. ¿Algo más?']);
+  world.add('Pan', { categoryId: 'compra' });
+  world.list('compra', 'Compra');
+  world.replies = [[call('compra', {})], say('Falta **pan**.\n- Mira https://ejemplo.es/x\n', '¿Algo más?')];
+  const first = await ask({ text: 'qué falta', channel: 'cli', timeZone: 'Europe/Madrid' });
+  assert.deepEqual([first.status, first.speech], [200, 'Falta pan. Mira. ¿Algo más?']);
   assert.equal(first.cards[0].items[0].title, 'Pan');
   assert.equal(world.doc('chat').turns.at(-1).channel, 'cli');
 

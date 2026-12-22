@@ -78,12 +78,15 @@ function exchanges(turns: Turn[]): Exchange[] {
   return list;
 }
 
+/** A draft he is retouching stays as he has it while the rest of the conversation is updated. */
+const cardKey = (card: Card, index: number) => (card.kind === 'draft' ? `${card.draft.id} ${card.draft.status}` : index);
+
 function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
   const { said, files, text, status, cards, channel, at } = exchange;
   const from = FROM[channel];
   return (
     <div className="turn">
-      {(said || files?.length) && <Said text={said ?? ''} files={files} />}
+      {(said || files?.length) && <Said key={said} text={said ?? ''} files={files} />}
       {from && (
         <p className="turn__from">
           {from}, {ago(at, now)}
@@ -98,7 +101,7 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
         status !== undefined && <p className="words status">{status || 'Pensando'}</p>
       )}
       {cards.map((card, index) => (
-        <CardView key={index} card={card} />
+        <CardView key={cardKey(card, index)} card={card} />
       ))}
     </div>
   );
@@ -168,7 +171,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
                 ))}
               </div>
             )}
-            {current && <ExchangeView key={current.id} exchange={current} now={now} />}
+            {current && <ExchangeView exchange={current} now={now} />}
             {!state && !live && (
               <div className="words words--wait" aria-hidden="true">
                 <span />

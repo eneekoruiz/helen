@@ -161,12 +161,12 @@ test('the demo: a whole life that travels in the browser and really changes', as
 
   world.replies = [[call('compra', { poner: ['pan'] })], say('El pan, a la compra.')];
   const first = await events(await chat(request('/api/chat', { text: 'pan', timeZone: 'Europe/Madrid' }), undefined));
-  assert.equal(first.text, 'El pan, a la compra.');
+  assert.equal(first.text, 'En la compra: Pan.\n');
   const [{ state: demo }] = first.of('demo') as any;
   assert.equal(typeof demo, 'string');
   const after = (await json(state(request('/api/state', { demo }), undefined))) as HelenState;
   assert.ok(after.shopping.some(({ title }) => title === 'Pan'));
-  assert.equal(after.turns.at(-1)!.text, 'El pan, a la compra.');
+  assert.equal(after.turns.at(-1)!.text, 'En la compra: Pan.');
 
   const ticked = await json(actions(request('/api/actions', { action: 'complete', id: after.shopping.find(({ title }) => title === 'Pan')!.id, demo }), undefined));
   assert.equal(ticked.ok, true);
