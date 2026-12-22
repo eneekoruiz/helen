@@ -736,9 +736,9 @@ function terminalUi(): Ui {
       return prompts.isCancel(answer) ? undefined : String(answer ?? "");
     },
     confirm: async (message, initialValue) =>
-      value(await prompts.confirm({ message, initialValue })),
+      value<boolean>(await prompts.confirm({ message, initialValue })),
     select: async (message, options, initialValue) =>
-      value(await prompts.select({ message, options, initialValue })),
+      value<string>(await prompts.select({ message, options, initialValue })),
     note: (message) => prompts.log.info(message),
   };
 }
