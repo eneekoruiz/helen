@@ -422,14 +422,14 @@ export class LiveSession {
     let turns: Array<{ role: 'user' | 'helen'; text: string }> = [];
     if (hers || (complete && mine)) {
       this.heard = this.said = '';
-      if (!this.saved) {
-        const at = new Date().toISOString();
-        turns = [
-          { role: 'user' as const, text: mine },
-          { role: 'helen' as const, text: hers },
-        ].filter(({ text }) => text);
-        for (const [i, turn] of turns.entries()) this.emit('turn', { id: `live-${Date.now()}-${i}`, at, channel: 'web', ...turn });
-      }
+      const spoken = [
+        { role: 'user' as const, text: mine },
+        { role: 'helen' as const, text: hers },
+      ].filter(({ text }) => text);
+      // Shown either way; sent only when the server has not saved it itself.
+      const at = new Date().toISOString();
+      for (const [i, turn] of spoken.entries()) this.emit('turn', { id: `live-${Date.now()}-${i}`, at, channel: 'web', ...turn });
+      if (!this.saved) turns = spoken;
       // Only her words about it end an exchange that is already saved.
       if (hers) this.saved = false;
     }
