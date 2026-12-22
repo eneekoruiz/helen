@@ -1,0 +1,247 @@
+/**
+ * What the browser, the channels (Telegram, Alexa, WhatsApp, terminal) and Eneko's PC exchange with Helen.
+ * Types only: safe to import from client and server code.
+ */
+
+export const ASSISTANT_NAME = 'Helen';
+
+export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'cli' | 'cron';
+
+// ---------------------------------------------------------------- tasks and reminders (Recordatorios)
+
+export type Repeats = 'day' | 'week' | 'month' | 'year';
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  /** Name of the list as Eneko sees it, e.g. "Compra". */
+  list: string;
+  listId: string;
+  /** ISO instant, or null when it has no date. */
+  due: string | null;
+  /** The date matters, the clock time does not. */
+  allDay?: boolean;
+  done: boolean;
+  priority: 'high' | 'normal' | 'low';
+  repeats?: Repeats | null;
+  notes?: string;
+  overdue?: boolean;
+}
+
+export interface CalendarItem {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay?: boolean;
+  location?: string;
+}
+
+// ---------------------------------------------------------------- food
+
+export interface Meal {
+  id: string;
+  at: string;
+  text: string;
+  /** Estimates, only when Eneko asks for them or the recipe already has them. */
+  kcal?: number;
+  protein?: number;
+}
+
+export interface RecipeSummary {
+  id: string;
+  name: string;
+  category: string;
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fats: number;
+  ingredients: Array<{ name: string; amount: number; unit: string }>;
+  instructions: string;
+  tags: string[];
+}
+
+// ---------------------------------------------------------------- AI agents running on the PC
+
+export type AgentName = 'claude' | 'codex' | 'antigravity';
+
+export interface AgentTask {
+  id: string;
+  agent: AgentName;
+  goal: string;
+  project: string;
+  /** requested: asked from here, the PC has not picked it up yet. blocked: needs Eneko (sign in, unsupported). */
+  status: 'requested' | 'waiting' | 'blocked' | 'running' | 'done' | 'failed';
+  runAt: string | null;
+  /** Why it waits or failed, in plain Spanish. */
+  reason?: string;
+  /** Beginning of what the agent answered. */
+  answer?: string;
+  finishedAt?: string;
+}
+
+export interface AgentSession {
+  id: string;
+  agent: AgentName;
+  project: string;
+  /** What Eneko asked last. */
+  goal: string;
+  /** working: writing right now. waiting: finished its turn, it is Eneko's move. stopped: cut half way. */
+  state: 'working' | 'waiting' | 'stopped';
+  /** Beginning of the last answer. */
+  last: string;
+  updatedAt: string;
+}
+
+export interface AgentQuota {
+  agent: AgentName;
+  /** "5 horas", "semana"… */
+  window: string;
+  usedPercent: number | null;
+  resetsAt: string | null;
+}
+
+export interface PcState {
+  /** Last time the PC reported, or null when it never has. */
+  at: string | null;
+  device?: string;
+  online: boolean;
+  tasks: AgentTask[];
+  sessions: AgentSession[];
+  quotas: AgentQuota[];
+  projects: string[];
+}
+
+/** PC -> cloud, POST /api/pc (Authorization: Bearer <Recordatorios session token>). */
+export interface PcReport {
+  device: string;
+  version: string;
+  tasks?: AgentTask[];
+  sessions?: AgentSession[];
+  quotas?: AgentQuota[];
+  projects?: string[];
+  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
+}
+
+export type PcJob =
+  | { id: string; kind: 'queue'; agent: 'claude' | 'codex'; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
+  | { id: string; kind: 'cancel'; taskId: string };
+
+export interface PcReply {
+  ok: true;
+  jobs: PcJob[];
+  /** Seconds until the next report. */
+  next: number;
+}
+
+// ---------------------------------------------------------------- insistence (cleaning, emergency plan)
+
+export interface EmergencyPlan {
+  listId: string;
+  list: string;
+  active: boolean;
+  /** 0 nothing to say, 1-3 increasingly urgent, 4 plan active, 5 month saved. Same scale as Recordatorios. */
+  stage: 0 | 1 | 2 | 3 | 4 | 5;
+  daysLeft: number;
+  daysSinceLast: number | null;
+  essentials: TaskItem[];
+  pending: number;
+}
+
+// ---------------------------------------------------------------- what Helen shows next to her words
+
+export type Card =
+  | { kind: 'tasks'; title: string; action: 'created' | 'completed' | 'updated' | 'deleted' | 'found'; items: TaskItem[] }
+  | { kind: 'events'; title: string; action: 'created' | 'found'; items: CalendarItem[] }
+  | { kind: 'recipe'; recipe: RecipeSummary }
+  | { kind: 'meals'; title: string; items: Meal[] }
+  | { kind: 'agents'; pc: PcState }
+  | { kind: 'emergency'; plan: EmergencyPlan }
+  /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
+  | { kind: 'link'; label: string; href: string; hint?: string };
+
+/** Something Helen will not do until Eneko says yes. */
+export interface Proposal {
+  id: string;
+  question: string;
+  detail?: string;
+  confirm: string;
+  cancel: string;
+}
+
+export interface Turn {
+  id: string;
+  at: string;
+  channel: Channel;
+  role: 'user' | 'helen';
+  text: string;
+  cards?: Card[];
+}
+
+// ---------------------------------------------------------------- HTTP
+
+/** POST /api/chat. The answer is an event stream of ChatEvent, one JSON per "data:" line. */
+export interface ChatRequest {
+  text?: string;
+  /** Base64 without the data: prefix. Transcribed before answering. */
+  audio?: { data: string; mime: string };
+  /** Answer to a Proposal. */
+  confirm?: { id: string; ok: boolean };
+  timeZone: string;
+  /** Only in demo mode: the browser carries the whole state. */
+  demo?: unknown;
+}
+
+export type ChatEvent =
+  | { type: 'heard'; text: string }
+  /** What she is doing, to show while there are no words yet: "Mirando tus tareas". */
+  | { type: 'status'; label: string }
+  | { type: 'text'; delta: string }
+  | { type: 'card'; card: Card }
+  | { type: 'ask'; ask: Proposal }
+  | { type: 'done'; turn: Turn }
+  /** Demo mode only: the state after this turn. */
+  | { type: 'demo'; state: unknown }
+  | { type: 'error'; code: 'signed_out' | 'no_model' | 'busy' | 'quota' | 'recordatorios' | 'internal'; message: string; retry: boolean };
+
+/** POST /api/session {email, password, code?} signs in; DELETE signs out; GET answers this. */
+export interface SessionInfo {
+  signedIn: boolean;
+  email?: string;
+  /** First name to greet him with. */
+  name: string;
+  demo: boolean;
+  /** Which connections are configured on the server. Never values. */
+  features: {
+    model: string | null;
+    recordatorios: boolean;
+    channels: boolean;
+    telegram: boolean;
+    alexa: boolean;
+    google: 'off' | 'ready' | 'connected';
+    cron: boolean;
+  };
+}
+
+/** GET /api/state: everything the panels need, in one request. */
+export interface HelenState {
+  turns: Turn[];
+  overdue: TaskItem[];
+  today: TaskItem[];
+  upcoming: TaskItem[];
+  shopping: TaskItem[];
+  doneToday: number;
+  events: CalendarItem[];
+  meals: Meal[];
+  emergency: EmergencyPlan | null;
+  pc: PcState;
+  mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+}
+
+/** POST /api/actions: what the buttons on the cards do. Answers {ok, items?} or {ok:false, message}. */
+export type ActionRequest =
+  | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
+  | { action: 'move'; id: string; due: string | null }
+  | { action: 'emergency'; listId: string; active: boolean }
+  | { action: 'cancelAgent'; id: string }
+  | { action: 'forgetChat' };
