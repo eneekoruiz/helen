@@ -286,6 +286,46 @@ export interface Expense {
   category: string;
 }
 
+// ---------------------------------------------------------------- what she does by herself, and its controls
+
+/** Something Helen does at a time without being asked. */
+export interface Automation {
+  id: string;
+  /** Built in ones have code behind; "orden" sends `what` to Helen as if he had said it, and tells him the answer. */
+  kind: 'manana' | 'noche' | 'repos' | 'insistir' | 'orden';
+  name: string;
+  /** What she does, in his words. */
+  what: string;
+  on: boolean;
+  /** Local time, "08:00". */
+  at: string;
+  /** 1 Monday to 7 Sunday. Empty: every day. */
+  days: number[];
+  /** Day of the month instead of days of the week. */
+  monthDay?: number;
+  nextAt: string | null;
+  lastAt: string | null;
+  /** How it went last time, in one line. */
+  last?: string;
+}
+
+export interface Timer {
+  id: string;
+  label: string;
+  minutes: number;
+  endsAt: string;
+}
+
+/** Who gets the work and how far Helen can go without asking. */
+export interface AgentPolicy {
+  /** Who does the maintenance of the repositories. auto: whoever has more quota to spare, Claude last. */
+  maintenance: AgentName | 'auto';
+  /** Below this free quota (%) she asks before using an agent. */
+  reserve: number;
+  /** preguntar: proposes and waits. solo: sends it to the queue by herself. no: only when he asks. */
+  repos: 'preguntar' | 'solo' | 'no';
+}
+
 // ---------------------------------------------------------------- insistence (cleaning, emergency plan)
 
 export interface EmergencyPlan {
@@ -312,6 +352,8 @@ export type Card =
   | { kind: 'errand'; errand: Errand }
   | { kind: 'draft'; draft: Draft }
   | { kind: 'watch'; watch: Watch }
+  | { kind: 'timer'; timer: Timer }
+  | { kind: 'automation'; automation: Automation }
   | { kind: 'expenses'; title: string; items: Expense[]; total: number }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
@@ -405,6 +447,9 @@ export interface HelenState {
   errands: Errand[];
   contacts: Contact[];
   watches: Watch[];
+  automations: Automation[];
+  timers: Timer[];
+  policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
@@ -424,6 +469,14 @@ export type ActionRequest =
   | { action: 'send'; draft: Draft }
   | { action: 'unwatch'; id: string }
   | { action: 'forgetDevice'; id: string }
+  | { action: 'setDevice'; id: string; name?: string; always?: boolean }
+  /** One of the things that device lets her do. The button is the permission; the interface asks twice for sleep and shutdown. */
+  | { action: 'device'; id: string; do: PcAction; arg?: string }
+  | { action: 'saveAutomation'; automation: Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'days' | 'monthDay'> & { id?: string } }
+  | { action: 'deleteAutomation' | 'runAutomation'; id: string }
+  | { action: 'startTimer'; minutes: number; label: string }
+  | { action: 'stopTimer'; id: string }
+  | { action: 'setPolicy'; policy: AgentPolicy }
   | { action: 'saveContact'; contact: Omit<Contact, 'id'> & { id?: string } }
   | { action: 'forgetContact'; id: string }
   | { action: 'forgetChat' };
