@@ -5,7 +5,7 @@ import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_WATCHES } from './docs.ts';
 import { setEmergency } from './emergency.ts';
-import { sendDraft } from './google/draft.ts';
+import { sendDraft } from './google/send.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';

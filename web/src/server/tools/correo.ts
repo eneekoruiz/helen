@@ -3,7 +3,7 @@ import type { Card, Draft } from '../../lib/contract.ts';
 import { own, type Context } from '../context.ts';
 import { NO_CONTACTS } from '../docs.ts';
 import { NO_GOOGLE } from '../google/auth.ts';
-import { isPhone, makeDraft, MAX_BODY, phoneOf } from '../google/draft.ts';
+import { isPhone, makeDraft, MAX_BODY, phoneOf } from '../google/send.ts';
 import { describeStyle, inHisStyle, isAddress, KINDS, learnStyle, search, sort, thread, type Thread } from '../google/gmail.ts';
 import { likeness } from '../tasks.ts';
 import { sayWhen } from '../time.ts';

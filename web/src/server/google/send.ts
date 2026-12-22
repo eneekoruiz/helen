@@ -1,9 +1,9 @@
 /** A message he sees, retouches and sends with one tap. Sent exactly as shown, and never twice. */
 import type { Draft } from '../../lib/contract.ts';
-import type { Context } from '../context.ts';
+import { own, type Context } from '../context.ts';
 import { newId, same, sign } from '../crypto.ts';
 import { NO_CHAT } from '../docs.ts';
-import { ToolError } from '../tool.ts';
+import { ToolError, type ToolContext } from '../tool.ts';
 import { GoogleError, NO_GOOGLE } from './auth.ts';
 import { isAddress, mime, sendRaw, thread } from './gmail.ts';
 
@@ -35,7 +35,8 @@ export function makeDraft(ctx: Context, fields: Pick<Draft, 'via' | 'to' | 'toNa
 }
 
 /** What the button does. The tap is his permission; what is checked here is that it is the draft she showed him. */
-export async function sendDraft(draft: Draft, ctx: Context): Promise<void> {
+export async function sendDraft(draft: Draft, context: ToolContext): Promise<void> {
+  const ctx = own(context);
   if (ctx.demo) throw new ToolError('En la demo no se envía nada.');
   const [nonce = '', until = '', signature] = draft.id.split('.');
   if (!same(signature, seal(ctx.store.accountId, nonce, until, draft)) || parseInt(until, 36) < ctx.now.getTime())

@@ -119,7 +119,7 @@ export const reposTools: HelenTool[] = [
 
       const { policy } = readSettings(ctx.docs, ctx.now, ctx.timeZone);
       // Nobody is talking in the weekly round: with "no" it only reports.
-      const unasked = ctx.said === '' && ctx.channel === 'cron';
+      const unasked = ctx.channel === 'cron';
       const busy = devices.flatMap((device) => device.tasks).filter((task) => !['done', 'failed'].includes(task.status) && task.goal.startsWith(MARK));
       const fixable = bad.filter((repo) => repo.project && !busy.some((task) => task.goal.startsWith(`${MARK} ${repo.name} `)));
       const elsewhere = bad.filter((repo) => !repo.project).map((repo) => repo.name);
