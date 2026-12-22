@@ -59,6 +59,8 @@ test('finds what he means, and says so when it is not clear', async () => {
   assert.throws(() => tasks.find(['el coche']), /No hay ninguna tarea/);
   assert.throws(() => tasks.find(['lavadora'], { done: true }), /no está hecha/);
   assert.ok(likeness('Leche', 'leche') > likeness('Leche de avena', 'leche'));
+  assert.ok(likeness('Pagar el recibo del seguro', 'he pagado el seguro') >= 0.6);
+  assert.ok(likeness('Matrícula del segundo cuatrimestre', 'el seguro') < 0.45);
 });
 
 test('adds with the alert the app needs, and never twice', async () => {

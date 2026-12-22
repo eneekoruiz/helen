@@ -62,6 +62,10 @@ test('she cannot say something is done when no tool did it', async () => {
   assert.match(world.asked[1]!.body.contents.at(-1).parts[0].text, /no está hecho/);
   assert.ok(world.titled('Comprar sellos'));
 
+  const stubborn = new World();
+  stubborn.replies = [say('Apuntado.'), say('Te lo he apuntado para mañana, de verdad.')];
+  assert.equal((await turn({ text: 'mañana sellos' })).text, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
+
   for (const claim of ['Hecho.', 'Vale, te lo apunto para mañana.', 'Te aviso a las cinco.', 'He borrado las dos.', 'Listo, queda guardado.', 'Apuntada la leche.']) assert.ok(claimsDone(claim), claim);
   for (const fine of ['Hoy tienes tres cosas.', 'No lo he apuntado porque falta el día.', '¿Te lo apunto para mañana?', 'La práctica se entrega a las doce.', 'Eso ya estaba apuntado.']) assert.ok(!claimsDone(fine), fine);
 });
@@ -73,6 +77,24 @@ test('a tool that fails is told to the model, not to him', async () => {
   assert.match(results(world)[0].response.error, /No hay ninguna tarea que se parezca/);
   assert.equal(text, 'No tenía nada del taller apuntado.');
   assert.equal(of('card').length, 0);
+});
+
+test('when his data does not answer she says it, and an ended session stops everything', async () => {
+  const world = new World();
+  const store = new RemoteStore(token());
+  await store.load();
+  world.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] })], say('No he podido: tu lista no responde.')];
+  world.down = true;
+  const { text } = read(await all<ChatEvent>(talk({ request: { text: 'pan' }, store, channel: 'web', now: NOW })));
+  assert.equal(text, 'No he podido: tu lista no responde.');
+  assert.match(results(world)[0].response.error, /Recordatorios no responde/);
+
+  const other = new World();
+  const old = new RemoteStore(token());
+  await old.load();
+  old.token = token('otra@example.com');
+  other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan' }] })]];
+  await assert.rejects(all(talk({ request: { text: 'pan' }, store: old, channel: 'web', now: NOW })), /sesión ha caducado/);
 });
 
 test('when a model is full or gone the next one answers and he never knows', async () => {
@@ -223,7 +245,7 @@ test('a loudspeaker hears the whole question', async () => {
   world.add('Uno');
   world.add('Dos');
   world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
-  assert.equal((await turn({ text: 'borra uno y dos' }, { channel: 'alexa' })).text, 'Uno, Dos ¿Borro las dos?');
+  assert.equal((await turn({ text: 'borra uno y dos' }, { channel: 'alexa' })).text, 'Uno, Dos. ¿Borro las dos?');
   assert.match(world.asked[0]!.body.systemInstruction.parts[0].text, /altavoz/);
 });
 

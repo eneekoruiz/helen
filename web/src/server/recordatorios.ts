@@ -163,7 +163,7 @@ export class RemoteStore implements Store {
 
   async load(): Promise<Snapshot> {
     const copy = copies.get(this.accountId);
-    const { ok, body } = await this.call(`/api/sync/pull?lastToken=${copy?.serverTime ?? 0}`);
+    const { ok, body } = await this.call(`/api/sync/pull?${new URLSearchParams({ lastToken: String(copy?.serverTime ?? 0) })}`);
     if (!ok || !Array.isArray(body?.tasks) || !Array.isArray(body?.lists)) throw down();
     const data = copy ?? emptySnapshot();
     for (const [kind, active, into] of [

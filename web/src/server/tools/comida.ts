@@ -12,7 +12,7 @@ import { askToRemove, card } from './tareas.ts';
 
 const WORDS = (description: string) => ({ type: 'array', maxItems: 40, items: { type: 'string' }, description });
 /** "Huevos" and "huevo" are the same thing on the list; "leche" and "leche de avena" are not. */
-const same = (name: string): string => tokens(name).map((word) => word.replace(/(?<=\w{3})e?s$/, '')).sort().join(' ');
+const same = (name: string): string => tokens(name).map((word) => word.replace(/(?<=\w{3})(?:es|s|e)$/, '')).sort().join(' ');
 const title = (name: string): string => name.trim().charAt(0).toUpperCase() + name.trim().slice(1);
 
 export const comidaTools: HelenTool[] = [
@@ -84,6 +84,7 @@ export const comidaTools: HelenTool[] = [
         result: {
           recetas: found.slice(0, 3).map(({ name, kcal, protein, ingredients }) => ({ nombre: name, kcal, proteina_g: protein, ingredientes: ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`) })),
           se_ve_en_pantalla: found[0]!.name,
+          otras: RECIPES.filter((recipe) => !found.slice(0, 3).includes(recipe)).map(({ name }) => name),
         },
         cards: [{ kind: 'recipe', recipe: found[0]! }],
       };

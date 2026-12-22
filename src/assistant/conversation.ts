@@ -20,6 +20,8 @@ const PendingSchema = z.object({
     "gmail",
     "finance",
     "observer",
+    "orca.cancel",
+    "orca.queue",
   ]),
   text: z.string().max(20_000).optional(),
   id: z.string().max(40).optional(),

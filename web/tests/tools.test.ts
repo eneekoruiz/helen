@@ -103,6 +103,10 @@ test('compra: puts, ticks and removes without repeating anything', async () => {
   assert.deepEqual((await run('compra', { poner: ['huevos'] })).puesto, ['Huevos'], 'bought last time, needed again');
   assert.equal([...world.tasks.values()].filter(({ title }) => title === 'Huevos').length, 1);
 
+  await run('compra', { poner: ['tomates', 'limón'] });
+  assert.deepEqual((await run('compra', { poner: ['tomate', 'limones', 'pan de molde'] })).ya_estaba, ['Tomate', 'Limones']);
+  await run('compra', { comprado: ['tomates', 'limón', 'pan de molde'] });
+
   const weekly = world.add('Pan', { categoryId: 'compras', cycle_id: 'cycle_week' });
   assert.deepEqual((await run('compra', { quitar: ['pan'] })).quitado, ['Pan']);
   assert.ok(!world.tasks.get(weekly)!.deleted_at, 'next week he needs it again');

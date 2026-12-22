@@ -4,6 +4,7 @@ import { ApiError } from './http.ts';
 import { MINUTE } from './time.ts';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const STREAM = 'alt=sse';
 /** From the one that understands best to the one that never fails. */
 const MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const;
 const LITE = MODELS[2];
@@ -105,7 +106,7 @@ async function* attempt(model: string, { system, contents, tools, light, signal 
   const wait = (ms: number) => setTimeout(() => silence.abort(new ModelError(504, 'no answer in time')), ms);
   let timer = wait(20_000);
   try {
-    const response = await fetch(`${ENDPOINT}${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
+    const response = await fetch(`${ENDPOINT}${encodeURIComponent(model)}:streamGenerateContent?${STREAM}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-goog-api-key': env.geminiKey! },
       body: JSON.stringify({

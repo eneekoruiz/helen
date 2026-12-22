@@ -146,6 +146,12 @@ test('"este viernes" on that very day, and vague words at night', () => {
   assert.equal(show(understandWhen('luego', { now: night, timeZone })), '2026-12-23 9:00');
   assert.equal(show(understandWhen('luego', { now: early, timeZone })), '2026-12-22 9:00');
   assert.equal(show(understandWhen('luego', { now: evening, timeZone })), '2026-12-22 21:00');
+  const awake = new Date('2026-12-23T00:30:00Z'); // Wednesday 23, 1:30 at night
+  assert.equal(show(understandWhen('mañana a las 10', { now: awake, timeZone })), '2026-12-23 10:00');
+  assert.equal(show(understandWhen('pasado mañana', { now: awake, timeZone })), '2026-12-24');
+  assert.equal(show(understandWhen('el miércoles', { now: awake, timeZone })), '2026-12-23');
+  assert.equal(show(understandWhen('el jueves', { now: awake, timeZone })), '2026-12-24');
+  assert.equal(show(understandWhen('hoy a las 6 de la tarde', { now: awake, timeZone })), '2026-12-23 18:00');
   assert.equal(show(understandWhen('esta tarde', { now: evening, timeZone })), '2026-12-22 20:30');
   assert.equal(show(understandWhen('a las 8', { now: night, timeZone })), '2026-12-23 8:00');
   assert.equal(show(understandWhen('a las 5', { now: evening, timeZone })), '2026-12-23 17:00');
