@@ -24,19 +24,19 @@ import { Performer } from './performer';
 const canvas = document.createElement('canvas');
 let stage;
 /** Transparent picture of her, "unit" pixels per world unit, covering what the live canvas would. */
-window.pose = async ({ mood = 'idle', time = 0.5, target = null, hour = 10, set = {}, unit = 400, height = FRAME.height }) => {
+window.pose = async ({ mood = 'idle', time = 0.5, target = null, hour = 10, calm = false, unit = 400, height = FRAME.height }) => {
   stage ??= new Stage(canvas, await (await fetch('/helen.mesh')).arrayBuffer());
   const performer = new Performer(() => 0.4);
   let pose;
-  for (let t = 0; t < time; t += 1 / 60) pose = performer.step(1 / 60, { mood, level: 0, viseme: undefined, target, calm: false });
+  for (let t = 0; t < time; t += 1 / 60) pose = performer.step(1 / 60, { mood, level: 0, viseme: undefined, target, calm });
   stage.resize(FRAME.width * unit, height * unit, 1);
-  stage.draw({ ...pose, ...set }, hour);
+  stage.draw(pose, hour);
   const copy = document.createElement('canvas');
   copy.width = canvas.width; copy.height = canvas.height;
   copy.getContext('2d').drawImage(canvas, 0, 0);
   return copy;
 };
-window.poster = async (quality) => (await window.pose({ unit: 230, height: POSTER.height })).toDataURL('image/webp', quality);
+window.poster = async (quality) => (await window.pose({ calm: true, unit: 230, height: POSTER.height })).toDataURL('image/webp', quality);
 /** A square with the studio behind her. "view" is the side in world units, "at" its centre height. */
 window.icon = async ({ size, view, at, ...shot }) => {
   const unit = Math.max(size / view, 260), her = await window.pose({ ...shot, unit });

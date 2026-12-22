@@ -14,7 +14,7 @@ export interface Direction {
 /** Pixels are the whole cost on a phone: at most twice the CSS size, and never more than this many. */
 const MAX_DENSITY = 2;
 const MAX_PIXELS = 1_500_000;
-const MIN_DENSITY = 1;
+const MIN_DENSITY = 0.75;
 
 let mesh: Promise<ArrayBuffer> | undefined;
 const loadMesh = () =>
@@ -37,7 +37,8 @@ export function play(canvas: HTMLCanvasElement, direct: () => Direction, onLive:
   const listeners = new AbortController();
   const on = { signal: listeners.signal };
   let stage: Stage | undefined, frame = 0, last = 0, drawn = 0, visible = true, stale = true;
-  let density = MAX_DENSITY, slow = 0;
+  let density = MAX_DENSITY, pace = 16, paced = 0, settled = false;
+  let trial: { from: number; pace: number } | undefined;
   let pointer = { x: 0, y: 0, until: 0 };
   let seen = '';
 
@@ -47,28 +48,38 @@ export function play(canvas: HTMLCanvasElement, direct: () => Direction, onLive:
     return [(pointer.x - box.left - face.x) / (face.unit * 1.7), (box.top + face.y - pointer.y) / (face.unit * 1.7)];
   };
 
+  /** A device that cannot keep up gets fewer pixels. If that does not help, something else sets the pace (iPhones in low power mode) and they come back. */
+  const adapt = (gap: number) => {
+    if (settled || gap > 250) return;
+    pace += (gap - pace) * 0.08;
+    if (++paced < 50) return;
+    paced = 0;
+    const before = density;
+    if (trial && pace > trial.pace * 0.85) [density, settled] = [trial.from, true];
+    else if (pace > 24 && density > MIN_DENSITY) {
+      const now = Math.min(density, devicePixelRatio || 1);
+      trial = { from: now, pace };
+      density = Math.max(MIN_DENSITY, now * 0.7);
+    } else trial = undefined;
+    stale ||= density !== before;
+  };
+
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick);
     const gap = now - last;
     last = now;
     if (!stage) return;
     const { mood, hour = clock(), level, viseme } = direct();
-    const calm = quiet.matches, watching = now < pointer.until;
-    // Breathing does not need sixty frames a second. Talking and following a finger do.
-    const busy = mood === 'speaking' || mood === 'listening' || watching;
-    if (!busy && !stale && now - drawn < 30) return;
-    // With reduced motion there is nothing to animate: a new picture only when the expression changes.
+    const calm = quiet.matches;
+    // With reduced motion there is nothing to animate: a new picture only when the expression or the light changes.
     const expression = `${mood} ${hour}`;
     if (calm && !stale && expression === seen) return;
     seen = expression;
+    // Talking and following a finger need sixty frames a second. Breathing looks the same with thirty.
+    const busy = mood === 'speaking' || mood === 'listening' || now < pointer.until;
+    if (!calm) adapt(gap);
+    if (!stale && now - drawn < (busy ? 12 : 30)) return;
 
-    // A device that cannot keep up gets fewer pixels, not fewer frames.
-    if (busy && gap < 250) slow = gap > 24 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow > 30 && density > MIN_DENSITY) {
-      density = Math.max(MIN_DENSITY, density * 0.8);
-      slow = 0;
-      stale = true;
-    }
     if (stale) {
       const { clientWidth: width, clientHeight: height } = canvas;
       if (!width || !height) return;

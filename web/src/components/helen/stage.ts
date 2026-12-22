@@ -33,7 +33,7 @@ const EYE: Vec3 = [0, 0.02, 9.6];
 /** World units that must always fit: height in wide boxes, width in tall ones. The top never moves. */
 export const FRAME = { height: 3.7, width: 2.9, top: 1.98 } as const;
 /** What public/helen/poster.webp covers, from the same top: all of her, for boxes of any shape. */
-export const POSTER = { width: FRAME.width, height: 5.9 } as const;
+export const POSTER = { width: FRAME.width, height: 6.6 } as const;
 /** Where her eyes fall in a box of this size, and how many pixels one world unit takes. */
 export function faceAt(width: number, height: number): { x: number; y: number; unit: number } {
   const unit = Math.min(height / FRAME.height, width / FRAME.width);
