@@ -366,7 +366,8 @@ describe("the Claude API client (real SDK, local stand-in for the API)", () => {
         bodies.push({
           ...body,
           __path: request.url,
-          __key: request.headers["x-api-key"],
+          // Since v1 the SDK sends the key as a bearer token instead of X-Api-Key.
+          __key: request.headers.authorization,
         });
         const { status, json } = respond(body, bodies.length);
         response.writeHead(status, { "Content-Type": "application/json" });
@@ -450,7 +451,7 @@ describe("the Claude API client (real SDK, local stand-in for the API)", () => {
     expect(bodies).toHaveLength(2);
     expect(bodies[0]).toMatchObject({
       __path: "/v1/messages",
-      __key: "test-key",
+      __key: "Bearer test-key",
       model: "test-model",
       system: [{ type: "text", cache_control: { type: "ephemeral" } }],
     });
@@ -652,5 +653,18 @@ describe("a local command as the model", () => {
     const res = await ask("que respondio el agente", { ownerVerified: true });
     expect(res.intent).toBe("codex.reply");
     expect(res.text).toBeDefined();
+  });
+});
+
+describe("pending work and loose cancel", () => {
+  it("counts reminders when asked what is pending, and cancels by name", async () => {
+    await ask("recuérdame mañana a las 9 tomar vitaminas");
+    expect((await ask("qué tengo pendiente")).text).toContain(
+      "1 recordatorio pendiente",
+    );
+    expect((await ask("cancela vitaminas")).text).toBe(
+      "Cancelado: «tomar vitaminas».",
+    );
+    expect(listReminders(home)).toEqual([]);
   });
 });
