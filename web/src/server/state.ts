@@ -1,8 +1,9 @@
 /** Everything the screens show, in one go. */
 import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
-import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_MEALS, NO_WATCHES } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_MEALS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { publicWatches } from './extras/index.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 
@@ -51,7 +52,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
-    watches: docs.read('watches', NO_WATCHES).watches,
+    watches: publicWatches(docs),
     devices,
     automations,
     timers,

@@ -1,0 +1,18 @@
+/** What the extra tools have in common. */
+import { NO_CHAT } from '../docs.ts';
+import type { ToolContext } from '../tool.ts';
+import { fold } from '../when.ts';
+
+/**
+ * Whether a tool is worth its tokens now: he is talking about it, in this message or the two before. Without words of
+ * his (a photo alone, a scheduled run) it is not.
+ */
+export function mentions(ctx: ToolContext, words: RegExp): boolean {
+  if (!ctx.said) return false;
+  const before = ctx.docs.read('chat', NO_CHAT).turns.filter((turn) => turn.role === 'user').slice(-2);
+  return words.test(fold([...before.map((turn) => turn.text), ctx.said].join(' ')));
+}
+
+/** Text that came from a web page or another person, safe to repeat: one line, no links, short. */
+export const plain = (text: string, max = 200): string =>
+  text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
