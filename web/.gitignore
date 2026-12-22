@@ -7,7 +7,6 @@ dist/
 .vercel/
 coverage/
 tsconfig.tsbuildinfo
-supabase/.temp/
 /*.log
 /.vscode/
 .DS_Store
@@ -15,3 +14,4 @@ node_modules
 public/sw.js.map
 public/sw.js
 public/swe-worker-*.js
+next-env.d.ts
