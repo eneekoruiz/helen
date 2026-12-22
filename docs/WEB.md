@@ -1,0 +1,64 @@
+# Helen en la web: ordenadores, canales y avisos
+
+La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example).
+
+| Para tener | Hace falta |
+|---|---|
+| Telegram, Alexa, Siri y avisos | `RECORDATORIOS_EMAIL` y `RECORDATORIOS_PASSWORD`. Además, la web solo deja entrar a esa cuenta |
+| Telegram | `TELEGRAM_BOT_TOKEN` y `TELEGRAM_OWNER_ID` |
+| Alexa | `ALEXA_SKILL_ID` |
+| Avisos con todo apagado | `CRON_SECRET`, también en GitHub |
+
+Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegador no pueden entrar: no hay nadie que lo escriba.
+
+## Ordenadores
+
+En cada uno, una vez: `helen assistant cloud connect https://<tu web> --tareas --archivos --control todo`. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
+
+Quién hace cada cosa:
+
+- **Ordenador.** El que está encendido, tiene ese proyecto o ese permiso y menos trabajo. Lo largo va antes al que marcas como «siempre encendido». Si uno no puede con un encargo, pasa a otro. Si se apaga a medias, lo que quizá ya hizo (un WhatsApp, una web, apagar) no se repite: te lo dice.
+- **IA.** Las que tienen más cuota libre que tu reserva (20 % de fábrica). Mantenimiento de repositorios: Codex o Antigravity, y Claude solo si no queda otra. Algo difícil: Claude, luego Codex. Se gasta antes la cuota que está a punto de renovarse. Si nadie llega a la reserva, el encargo espera a que vuelva. En Control puedes elegir tú quién mantiene los repositorios.
+- **Antigravity** no se puede lanzar solo: el encargo queda en el portapapeles de ese ordenador.
+
+Encender un ordenador apagado lo hace otro de la misma red, y el apagado tiene que haberse conectado alguna vez.
+
+## Telegram
+
+1. En Telegram, habla con `@BotFather`, manda `/newbot` y copia el token en `TELEGRAM_BOT_TOKEN`. Vale el bot que ya usaras con Helen.
+2. Escribe a `@userinfobot`: el número que te dé va en `TELEGRAM_OWNER_ID`. El bot no contesta a nadie más.
+3. Despliega, entra en la web con tu cuenta y escribe a tu bot. La web lo conecta sola.
+
+Entiende texto, audios, fotos y PDF de hasta 3 MB. Un bot solo puede tener un oyente: desde ese momento, el programa del ordenador deja de recibir sus mensajes y los contesta la web.
+
+## Alexa
+
+1. En la [consola de Alexa](https://developer.amazon.com/alexa/console/ask), con la cuenta de Amazon de tu Echo, crea una skill: español (ES), «Custom» y «Provision your own».
+2. Build, JSON Editor: pega [`web/data/alexa-es.json`](../web/data/alexa-es.json), guarda y pulsa Build.
+3. Build, Endpoint: HTTPS, `https://<tu web>/api/alexa`, y de certificado «sub-domain of a domain that has a wildcard certificate».
+4. Copia el Skill ID en `ALEXA_SKILL_ID` y despliega.
+5. En Test elige Development. En el Echo: «Alexa, abre asistente helen». Escucha hasta que digas «nada más».
+
+De una vez también vale: «Alexa, pídele a asistente helen que me recuerde mañana a las nueve llamar a mamá». Alexa espera ocho segundos; si algo tarda más, sigue con ello y te llega por Telegram.
+
+## Siri, terminal y WhatsApp
+
+- **iPhone.** En Ajustes de la web, «Crear la clave para el iPhone». Te da los pasos del atajo. La clave se enseña una vez y se quita ahí mismo.
+- **Terminal y WhatsApp del ordenador.** `helen ask` y tu chat contigo mismo preguntan a la web sin hacer nada más.
+
+Es la misma conversación en todas partes: lo que te pregunta en el Echo lo puedes contestar en el móvil.
+
+## Avisos
+
+Con un ordenador encendido o la web abierta, las cosas salen a su hora. Para cuando está todo apagado, GitHub la despierta cada cuarto de hora:
+
+1. Inventa una clave larga. En PowerShell: `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')`.
+2. Ponla en Vercel como `CRON_SECRET` y despliega.
+3. Ponla igual en GitHub: `gh secret set CRON_SECRET -R eneekoruiz/helen`.
+
+Si la web cambia de dirección, ponla en la variable `HELEN_URL` de GitHub Actions. GitHub suele llegar unos minutos tarde y apaga estas tareas si el repositorio pasa 60 días sin cambios; se vuelven a encender en Actions, Avisos.
+
+- Avisa por Telegram y, si no lo tienes, con las notificaciones de Recordatorios.
+- De 23:00 a 8:00 no molesta, salvo un temporizador, algo a lo que tú le pusiste hora o una rutina tuya a esa hora. El resto te llega junto por la mañana.
+- Cada aviso sale una vez. Una rutina que nadie pudo lanzar en tres horas se salta.
+- De fábrica: buenos días (8:30), cierre del día (22:00), ronda de repositorios (lunes, 10:00), insistir con la limpieza (19:00) y, apagado, el repaso semanal (domingo, 19:00). Se cambian en Control o hablando.
