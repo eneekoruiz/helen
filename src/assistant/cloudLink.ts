@@ -97,9 +97,9 @@ export type ExternalJob = (
 ) => Promise<JobResult>;
 export interface MessageSource {
   /** Replies not told yet, only from these numbers. */
-  pending(watch: string[]): PcMessage[] | Promise<PcMessage[]>;
+  pending(watch: string[], home: string): PcMessage[] | Promise<PcMessage[]>;
   /** The cloud has them: never tell them again. */
-  reported(ids: string[]): void | Promise<void>;
+  reported(ids: string[], home: string): void | Promise<void>;
 }
 
 interface AgentTask {
@@ -656,8 +656,8 @@ export function createCloudLink(options: CloudOptions): {
         .filter(([, entry]) => entry.result && !entry.reported)
         .slice(0, 50)
         .map(([job, entry]) => ({ job, ...entry.result! }));
-      const news = (await messages.pending(ledger.watch)).filter((message) =>
-        ledger.watch.includes(message.from),
+      const news = (await messages.pending(ledger.watch, home)).filter(
+        (message) => ledger.watch.includes(message.from),
       );
       const { device, ...about } = await machine(config);
       const report: PcReport = {
@@ -676,7 +676,11 @@ export function createCloudLink(options: CloudOptions): {
       );
       const reply = ReplySchema.parse(result);
       for (const { job } of results) ledger.jobs[job]!.reported = true;
-      if (news.length) await messages.reported(news.map((item) => item.id));
+      if (news.length)
+        await messages.reported(
+          news.map((item) => item.id),
+          home,
+        );
       ledger.watch = reply.watch;
       peers = reply.peers;
       ledger.lastOk = clock().toISOString();

@@ -54,3 +54,11 @@ Reconocimiento sin conexión de Windows con una lista cerrada de frases; el audi
 La cola de Orca no puede lanzarlo sin ventana. Helen deja el encargo en el portapapeles y en `~/.helen/encargos/` para que lo pegues.
 
 Para que un equipo pueda mandarte archivos o capturas necesita tu bot en ese equipo: la variable `HELEN_TELEGRAM_TOKEN` y `helen assistant telegram allow <tu chat id>`.
+
+## El navegador (gestiones en webs)
+
+Si en el equipo está Claude Code (o Codex), Helen puede rellenar webs en una ventana visible con un perfil propio de Edge: por ejemplo, el carro de Mercadona. El agente solo tiene el navegador (Playwright MCP): ni terminal, ni archivos, ni tus otras conexiones. Un encargo cada vez, con 10 minutos como máximo.
+
+Sus reglas (`skills/helen-navegador/`) le prohíben pagar, tramitar, enviar, publicar, borrar, aceptar condiciones, crear cuentas y escribir contraseñas. Son instrucciones al modelo, no un bloqueo técnico: revisa lo que deja hecho y no guardes una tarjeta de pago con un solo clic en ese perfil.
+
+La primera vez te dejará la ventana abierta para que inicies sesión tú; ciérrala y vuelve a pedirlo. Hace falta haber iniciado sesión en `claude` (o `codex login`).

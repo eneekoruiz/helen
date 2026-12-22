@@ -97,6 +97,12 @@ import {
   type Ui,
 } from "../assistant/connectSetup.js";
 import * as prompts from "@clack/prompts";
+import {
+  ensureAdapter,
+  startWhatsApp,
+  stopWhatsApp,
+  whatsappStatus,
+} from "../assistant/whatsappOut.js";
 import { oye, type OyeAction } from "../assistant/oye.js";
 import { sharedFolder } from "../assistant/pcFiles.js";
 import {
@@ -1545,6 +1551,7 @@ function registerAssistantAdmin(program: Command): void {
             log(`Reminders: off here. ${(error as Error).message}`);
           }
         }
+        ensureAdapter(dir);
         // Does nothing until `helen assistant cloud connect`, which may happen while this runs.
         tasks.push(runCloudLink({ home: dir, signal: controller.signal, log }));
         if (cfg.cloud) {
@@ -1624,6 +1631,7 @@ function registerAssistantAdmin(program: Command): void {
     .action(() => console.log(alexaGuide(config())));
 
   registerCloud(assistant);
+  registerWhatsApp(assistant);
 
   assistant
     .command("oye <action>")
@@ -1876,6 +1884,50 @@ function registerCloud(assistant: Command): void {
         failed("assistant cloud share", error);
       }
     });
+}
+
+function registerWhatsApp(assistant: Command): void {
+  const whatsapp = assistant
+    .command("whatsapp")
+    .description("Your own WhatsApp account (unofficial client)");
+  const show = (name: string, message: string): void => {
+    if (isJsonMode()) printJsonAndExit(name, { message });
+    else console.log(message);
+  };
+  whatsapp
+    .command("start")
+    .description("Pair it the first time (QR code) and leave it running")
+    .option("--numero <phone>", "Your number with prefix, the first time")
+    .action(async (opts: { numero?: string }) => {
+      try {
+        console.log(
+          [
+            "Aviso: esto usa un cliente no oficial de WhatsApp. WhatsApp puede bloquear la cuenta.",
+            "Para emparejar: en el móvil, WhatsApp > Dispositivos vinculados > Vincular un dispositivo, y escanea el código.",
+          ].join("\n"),
+        );
+        let number = opts.numero;
+        if (!number && !config().channels.whatsapp && process.stdin.isTTY) {
+          const typed = await prompts.text({
+            message: "Tu número con prefijo (+34…)",
+          });
+          if (prompts.isCancel(typed)) return;
+          number = String(typed);
+        }
+        show("assistant whatsapp start", await startWhatsApp(home(), number));
+      } catch (error) {
+        logger.error((error as Error).message);
+        process.exitCode = 1;
+      }
+    });
+  whatsapp
+    .command("status")
+    .description("Paired, running and how many were sent today")
+    .action(() => show("assistant whatsapp status", whatsappStatus(home())));
+  whatsapp
+    .command("stop")
+    .description("Stop it; the pairing is kept")
+    .action(() => show("assistant whatsapp stop", stopWhatsApp(home())));
 }
 
 function alexaGuide(cfg: AssistantConfig): string {

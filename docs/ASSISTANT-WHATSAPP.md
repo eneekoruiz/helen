@@ -1,5 +1,22 @@
 # WhatsApp experimental: autorización y estado real
 
+## Cómo se usa
+
+```powershell
+helen assistant whatsapp start --numero +34600112233   # la primera vez: enseña el QR
+helen assistant whatsapp status
+helen assistant whatsapp stop
+```
+
+En el móvil: WhatsApp → Dispositivos vinculados → Vincular un dispositivo, y escanea el código. Luego queda en segundo plano y arranca con `helen assistant serve`.
+
+**Es un cliente no oficial: WhatsApp puede bloquear la cuenta.**
+
+- Órdenes: solo desde tu chat contigo mismo.
+- Envíos: los que apruebes en Helen, como mucho 20 al día, sin reintentos a ciegas (si algo se corta, te dice que lo mires).
+- Lectura: solo las respuestas de los números con una gestión abierta. Ningún otro chat se lee, guarda ni manda.
+- En «solo mirar» este equipo no manda nada.
+
 El script scripts/whatsapp-helen.mjs utiliza Baileys/WhatsApp Web; NO es Meta Cloud API. La biblioteca declara que no está afiliada ni autorizada oficialmente por WhatsApp: [fuente primaria](https://github.com/WhiskeySockets/Baileys#disclaimer). fetchLatestBaileysVersion obtiene compatibilidad del repositorio de Baileys, no una aprobación del servidor Meta. El perfil Desktop y la versión de protocolo no acreditan que una cuenta esté conectada ni que se permita su uso.
 
 Por defecto el script solo muestra ayuda y no lee credenciales ni conecta. La activación manual requiere --connect, WHATSAPP_OWNER_JID declarado localmente, un canal whatsapp privado habilitado y dependencias opcionales ya revisadas. La primera vinculación exige además --allow-pairing y una terminal privada interactiva. QR/códigos solo aparecen allí por petición explícita; no se guardan en Git ni en artefactos del chat. No se instalaron dependencias ni se vinculó ninguna cuenta en esta revisión.
