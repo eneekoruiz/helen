@@ -64,11 +64,13 @@ afterEach(() => {
 it("reads a BOM-prefixed queue and skips records without a valid id", () => {
   write([
     task(ID_A, "PENDING", "codex", "x"),
-    { id: "task-bad", status: "PENDING" },
+    // Written by hand in his real queue: it must not be hidden.
+    { id: "task-claude-tfg-1", status: "PENDING" },
+    { id: "task-nostatus" },
     { status: "PENDING" },
   ]);
   const state = readOrcaState(dir);
-  expect(state.tasks.map((t) => t.id)).toEqual([ID_A]);
+  expect(state.tasks.map((t) => t.id)).toEqual([ID_A, "task-claude-tfg-1"]);
   expect(state.warnings).toEqual([]);
 });
 
@@ -149,11 +151,11 @@ it("resolves an id prefix only to one cancellable task", () => {
     task(ID_B, "COMPLETED", "claude", "z"),
     task(ID_C, "DISPATCHED", "claude", "w"),
   ]);
-  expect(resolveTaskId(dir, "aaaaaaaa")).toEqual({ error: "ambiguous" });
+  expect(resolveTaskId(dir, "aaaaaaaa")).toMatchObject({ error: "ambiguous" });
   expect(resolveTaskId(dir, "aaaaaaaaa")).toEqual({ id: ID_A });
-  expect(resolveTaskId(dir, "bbbbbb")).toEqual({ error: "not_found" });
-  expect(resolveTaskId(dir, "cccccc")).toEqual({ error: "not_found" });
-  expect(resolveTaskId(dir, "zz")).toEqual({ error: "invalid" });
+  expect(resolveTaskId(dir, "bbbbbb")).toEqual({ error: "not_cancellable" });
+  expect(resolveTaskId(dir, "cccccc")).toEqual({ error: "not_cancellable" });
+  expect(resolveTaskId(dir, " ")).toEqual({ error: "invalid" });
 });
 
 it("cancels through the engine with an argument array and maps exit codes", async () => {
@@ -225,7 +227,7 @@ it("validates queue requests before they reach the engine", () => {
   expect(validateQueueRequest({ ...base, due: NOW }, NOW)).toBe("past");
   expect(
     validateQueueRequest(
-      { ...base, due: new Date(NOW.getTime() + 25 * 3_600_000) },
+      { ...base, due: new Date(NOW.getTime() + 8 * 24 * 3_600_000) },
       NOW,
     ),
   ).toBe("too_far");

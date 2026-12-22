@@ -161,6 +161,9 @@ export function commandToText(text: string, lang: "es" | "en"): string {
       return es ? "qué puedo hacer en este hueco" : "what can i do now";
     case "codex":
       return es ? "qué estábamos haciendo en codex" : "codex status";
+    case "sesiones":
+    case "sessions":
+      return es ? "cómo van mis ias" : "agents status ais";
     case "cola":
     case "queue":
       return es ? "estado de la cola" : "queue status";

@@ -128,3 +128,32 @@ it("explains how to configure the bridge when it is off", async () => {
     "automation.ecosystemDir",
   );
 });
+
+it("queues in the project the owner names, taken out of the time", async () => {
+  writeConfig(
+    {
+      owner: "Eneko",
+      timezone: "Europe/Madrid",
+      locale: "es-ES",
+      automation: {
+        ecosystemDir: eco,
+        projects: { tfg: "C:\\trabajos\\tfg" },
+      },
+    },
+    home,
+  );
+  const question = await ask(
+    "programa en claude en el tfg hoy a las 18:00: Revisa el informe",
+  );
+  expect(question.text).toContain("(tfg)");
+  await ask("sí");
+  expect(execCalls[0]).toEqual(
+    expect.arrayContaining(["-ProjectPath", "C:\\trabajos\\tfg"]),
+  );
+});
+
+it("tells about AI conversations only to the verified owner", async () => {
+  const denied = await ask("cómo van mis ias", { ownerVerified: false });
+  expect(denied.intent).toBe("agents.sessions");
+  expect(denied.text).toMatch(/verificado/);
+});

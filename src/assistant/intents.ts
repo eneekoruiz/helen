@@ -24,6 +24,7 @@ export type Intent =
   | { name: "day.kickoff" }
   | { name: "automation.status"; provider?: string }
   | { name: "automation.cancel"; id: string }
+  | { name: "agents.sessions"; agent?: string; project?: string }
   | {
       name: "automation.queue";
       agent: "claude" | "codex";
@@ -267,7 +268,7 @@ const RULES: Rule[] = [
   // Automations (Orca queue). Before the generic cancel/task rules so ids and queue words win.
   {
     pattern:
-      /^(?:cancela|cancelar|borra|elimina|quita|cancel|delete|remove)\s+(?:la\s+|the\s+)?(?:tarea|automatizacion|task|automation)\s+(?:programada\s+|queued\s+)?(?:task-)?(?<id>[0-9a-f]{6,32})$/,
+      /^(?:cancela|cancelar|borra|elimina|quita|cancel|delete|remove)\s+(?:la\s+|the\s+)?(?:tarea|automatizacion|task|automation)\s+(?:programada\s+|queued\s+)?(?:task-)?(?<id>[0-9a-f]{6,32}|[a-z0-9_]+(?:-[a-z0-9_]+)+)$/,
     build: (g) => ({ name: "automation.cancel", id: g.id as string }),
   },
   {
@@ -284,6 +285,15 @@ const RULES: Rule[] = [
     pattern:
       /^(?:que\s+(?:hay|tengo|queda)\s+(?:pendiente\s+)?(?:en\s+)?(?:la\s+)?(?:cola|automatizaciones|orca)|(?:estado\s+de\s+)?(?:la\s+)?(?:cola|automatizaciones|orca)(?:\s+de\s+tareas)?|tareas\s+programadas|que\s+(?:tareas\s+)?(?:hay\s+)?programad[oa]s?|(?:automations?|queue)(?:\s+status)?|what(?:'s| is)\s+(?:in\s+)?(?:the\s+)?(?:queue|automations?)|cuotas?(?:\s+de\s+(?:la\s+)?ia)?|quota)(?:\s+(?:en|de|in|for)\s+(?<provider>claude|codex|antigravity))?$/,
     build: (g) => ({ name: "automation.status", provider: g.provider }),
+  },
+  {
+    pattern:
+      /^(?:que\s+(?:estan|esta)\s+haciendo|como\s+(?:van|va)|(?:estado\s+de\s+)?(?:mis\s+)?(?:conversaciones|sesiones)\s+(?:de|con)|agents?\s+status)(?:\s+(?:mis\s+)?(?:ias?|agentes|(?<agent>claude|codex|antigravity)))(?:\s+(?:en|in)\s+(?<project>[\w .-]+?))?[.!?]?$/,
+    build: (g) => ({
+      name: "agents.sessions",
+      agent: g.agent,
+      project: g.project,
+    }),
   },
   {
     pattern:
