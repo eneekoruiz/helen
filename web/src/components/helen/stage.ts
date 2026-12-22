@@ -30,10 +30,13 @@ const MAGIC = 0x314e4c48; // "HLN1"
 const STRIDE = 12;
 const SHADOW_SIZE = 320;
 const EYE: Vec3 = [0, 0.02, 9.6];
-/** World units that must always fit: height in wide boxes, width in tall ones. The top never moves. */
-export const FRAME = { height: 3.7, width: 2.9, top: 1.98 } as const;
+/**
+ * World units that must always fit: height in wide boxes, width in tall ones. The top never moves.
+ * The interface counts on it: her whole head stays in the upper 80%, and the pencil clear of a button in each top corner.
+ */
+export const FRAME = { height: 3.95, width: 2.9, top: 2 } as const;
 /** What public/helen/poster.webp covers, from the same top: all of her, for boxes of any shape. */
-export const POSTER = { width: FRAME.width, height: 6.6 } as const;
+export const POSTER = { width: FRAME.width, height: 6.8 } as const;
 /** Where her eyes fall in a box of this size, and how many pixels one world unit takes. */
 export function faceAt(width: number, height: number): { x: number; y: number; unit: number } {
   const unit = Math.min(height / FRAME.height, width / FRAME.width);
@@ -93,6 +96,45 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0
 
 const NECK: Vec3 = [0, -0.98, -0.12];
 const BUN: Vec3 = [0.02, 1.0, -0.3];
+
+/** Where the body, the head and the bun with its pencil stand in a pose. */
+export function stand(pose: Pose): Record<'body' | 'head' | 'top', Mat4> {
+  const body = about([0, -3.4, 0], turn(pose.bodyYaw, pose.lean, pose.bodyRoll), [0, 0, 0]);
+  const shift: Vec3 = [pose.shiftX, pose.lift + pose.breath * 0.03, pose.shiftZ];
+  const head = mul(body, about(NECK, turn(pose.yaw, pose.pitch, pose.roll), shift));
+  return { body, head, top: mul(head, about(BUN, turn(0, pose.bunPitch, pose.bunRoll), [0, 0, 0])) };
+}
+/** Window through which the fixed camera looks: the framing changes with the box, the perspective never does. */
+export function lens(width: number, height: number): Mat4 {
+  const aspect = width / height;
+  const high = Math.max(FRAME.height, FRAME.width / aspect),
+    half = (high * aspect) / 2;
+  const near = 5,
+    far = 14,
+    k = near / EYE[2];
+  const r = half * k,
+    t = (FRAME.top - EYE[1]) * k,
+    b = (FRAME.top - high - EYE[1]) * k;
+  const window = new Float32Array([
+    near / r,
+    0,
+    0,
+    0,
+    0,
+    (2 * near) / (t - b),
+    0,
+    0,
+    0,
+    (t + b) / (t - b),
+    -(far + near) / (far - near),
+    -1,
+    0,
+    0,
+    (-2 * far * near) / (far - near),
+    0,
+  ]);
+  return mul(window, move(-EYE[0], -EYE[1], -EYE[2]));
+}
 
 /** The mesh comes from our own origin, but a truncated download must fail here and not inside the driver. */
 export function parseMesh(file: ArrayBuffer): { header: MeshHeader; body: Uint8Array } {
@@ -251,43 +293,8 @@ export class Stage {
     if (gl.isContextLost()) return;
     const light = lightsAt(hour);
 
-    const body = about([0, -3.4, 0], turn(pose.bodyYaw, pose.lean, pose.bodyRoll), [0, 0, 0]);
-    const head = mul(body, about(NECK, turn(pose.yaw, pose.pitch, pose.roll), [pose.shiftX, pose.lift + pose.breath * 0.03, pose.shiftZ]));
-    const top = mul(head, about(BUN, turn(0, pose.bunPitch, pose.bunRoll), [0, 0, 0]));
-    const groups = { body, head, top };
-
-    // Window through which the fixed camera looks: the framing changes, the perspective never does.
-    const aspect = canvas.width / canvas.height;
-    const high = Math.max(FRAME.height, FRAME.width / aspect),
-      yTop = FRAME.top,
-      yBottom = yTop - high,
-      half = (high * aspect) / 2;
-    const near = 5,
-      far = 14,
-      k = near / EYE[2];
-    const l = -half * k,
-      r = half * k,
-      t = (yTop - EYE[1]) * k,
-      b = (yBottom - EYE[1]) * k;
-    const lens = new Float32Array([
-      (2 * near) / (r - l),
-      0,
-      0,
-      0,
-      0,
-      (2 * near) / (t - b),
-      0,
-      0,
-      (r + l) / (r - l),
-      (t + b) / (t - b),
-      -(far + near) / (far - near),
-      -1,
-      0,
-      0,
-      (-2 * far * near) / (far - near),
-      0,
-    ]);
-    const camera = mul(lens, move(-EYE[0], -EYE[1], -EYE[2]));
+    const groups = stand(pose),
+      camera = lens(canvas.width, canvas.height);
 
     // Orthographic camera on the key light, tight around the bust.
     const kz = normal(light.keyDir),
@@ -353,7 +360,7 @@ export class Stage {
       gl.uniform3fv(at('uGround'), light.ground);
       gl.uniform3fv(at('uBack'), light.back);
       gl.uniform1f(at('uExposure'), light.exposure);
-      if (material === 'SKIN') this.setFace(program, pose, head);
+      if (material === 'SKIN') this.setFace(program, pose, groups.head);
       if (material === 'PROP') {
         gl.uniform3fv(at('uPencilC'), this.pencil.center);
         gl.uniform3fv(at('uPencilA'), this.pencil.axis);

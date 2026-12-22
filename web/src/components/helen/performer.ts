@@ -105,9 +105,9 @@ const MOODS: Record<HelenMood, Acting> = {
   idle: REST,
   listening: {
     ...REST,
-    roll: -0.13,
+    roll: 0.12,
     pitch: 0.03,
-    yaw: 0.05,
+    yaw: -0.05,
     near: 0.1,
     lean: 0.035,
     lids: 0.1,
@@ -186,7 +186,7 @@ const MOODS: Record<HelenMood, Acting> = {
   sleeping: {
     ...REST,
     pitch: 0.17,
-    roll: -0.15,
+    roll: 0.14,
     lift: -0.035,
     lids: 1,
     lower: 0,
@@ -208,7 +208,7 @@ const MOODS: Record<HelenMood, Acting> = {
 
 /** Small things she does on her own while nobody asks for anything: tilt her head and smile, or check that the pencil is still there. */
 const WHIMS: Acting[] = [
-  { ...REST, roll: -0.11, yaw: -0.06, lids: 0.36, lower: 0.5, arc: 0.9, wide: 0.17, smile: 0.074, cheeks: 0.8, blush: 0.55 },
+  { ...REST, roll: 0.11, yaw: 0.06, lids: 0.36, lower: 0.5, arc: 0.9, wide: 0.17, smile: 0.074, cheeks: 0.8, blush: 0.55 },
   {
     ...REST,
     pitch: -0.07,

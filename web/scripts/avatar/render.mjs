@@ -87,7 +87,7 @@ main { position: absolute; left: 84px; top: 192px }
 h1 { font-size: 168px; line-height: 1; font-weight: 700; letter-spacing: -.035em; margin-left: -8px }
 svg { display: block; margin: 2px 0 26px -4px }
 p { font-size: 45px; line-height: 1.18; font-weight: 500; letter-spacing: -.01em }
-#her { position: absolute; right: 8px; bottom: 0 }
+#her { position: absolute; right: 8px; top: 0 }
 </style><i></i><main><h1>Helen</h1><svg width="412" height="22" fill="none"><path d="M5 14C78 5 190 4 262 8s108 8 144 3" stroke="#ffc83d" stroke-width="9" stroke-linecap="round"/></svg><p>Mi asistente,<br>desde donde esté</p></main><script type="module" src="/js"></script>`;
 
 const files = {
@@ -135,7 +135,7 @@ if (doing('icons')) {
   for (const size of [192, 512]) {
     save(`icons/icon-${size}x${size}.png`, await icon({ size, view: 2.94, at: 0.42 }));
     // launchers cut maskable icons to a circle: all of her has to live in the middle 80%
-    save(`icons/icon-${size}x${size}-maskable.png`, await icon({ size, view: 3.66, at: 0.42 }));
+    save(`icons/icon-${size}x${size}-maskable.png`, await icon({ size, view: 3.96, at: 0.42 }));
   }
   save('apple-touch-icon.png', await icon({ size: 180, view: 2.94, at: 0.42 }));
   const small = [];
