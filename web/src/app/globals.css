@@ -247,7 +247,7 @@ svg {
 }
 
 .nav__link[data-page='helen'],
-.nav__link[data-page='tasks'],
+.nav__link[data-page='gestiones'],
 .nav__link[data-page='recipes'],
 .nav__link[data-page='control'] {
   grid-row: 1;
@@ -330,7 +330,7 @@ svg {
 
 .home[data-away] .stage,
 :root[data-keyboard] .stage {
-  height: 116px;
+  height: calc(132px + env(safe-area-inset-top, 0px));
 }
 
 .stage__set {
@@ -375,16 +375,24 @@ svg {
 
 .home[data-away] .stage__helen,
 :root[data-keyboard] .stage__helen {
-  transform: translateY(-4%) scale(0.62);
-  transform-origin: 50% 12%;
+  transform: translateY(env(safe-area-inset-top, 0px)) scale(0.36);
+  transform-origin: 50% 0;
 }
 
+/* One in each corner: the pencil in her bun needs the middle. */
 .stage__tools {
   position: absolute;
   top: calc(10px + env(safe-area-inset-top, 0px));
   right: 12px;
+  left: 12px;
   display: flex;
-  gap: 8px;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.stage__tools > * {
+  pointer-events: auto;
 }
 
 .round {
@@ -792,6 +800,12 @@ svg {
   color: var(--soft);
   font-size: 16px;
   font-weight: 600;
+}
+
+.card__more {
+  align-self: start;
+  padding: 6px 0;
+  font-size: 16px;
 }
 
 .sheet {
@@ -1219,7 +1233,7 @@ svg {
   animation: spin 1.6s linear infinite;
 }
 
-.job[data-status='waiting'] .job__mark,
+.job[data-status='yours'] .job__mark,
 .job[data-status='blocked'] .job__mark,
 .job[data-status='failed'] .job__mark {
   color: var(--red);
@@ -1312,6 +1326,11 @@ svg {
   font-size: 15px;
 }
 
+.quotas__reset {
+  grid-row: 3;
+  grid-column: 1 / -1;
+}
+
 .quotas [data-low] .quotas__left {
   color: var(--red);
 }
@@ -1336,7 +1355,9 @@ svg {
   letter-spacing: -0.015em;
 }
 
-.page section {
+.page > section,
+.panel > section,
+.today > section {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1834,11 +1855,6 @@ svg {
     overflow: hidden auto;
   }
 
-  .today section {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { AlarmClock, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import type { Card, Draft, EmergencyPlan, Errand, Proposal, RecipeSummary } from '@/lib/contract';
+import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary } from '@/lib/contract';
 import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
 
@@ -204,6 +204,11 @@ export default function CardView({ card }: { card: Card }) {
         <section className="card" data-did={card.action} aria-label={card.title}>
           <h3 className="card__title">{DID[card.action] ? `${DID[card.action]}${card.title ? `: ${card.title.toLowerCase()}` : ''}` : card.title}</h3>
           <TaskSheet tasks={card.items} />
+          {card.action === 'found' && (
+            <a className="card__more" href={RECORDATORIOS_APP} target="_blank" rel="noreferrer">
+              Ver todo en Recordatorios
+            </a>
+          )}
         </section>
       );
     case 'events':

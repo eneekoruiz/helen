@@ -213,6 +213,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       running.current?.abort();
       const control = new AbortController();
       running.current = control;
+      if (!quiet && latest.current.voice.on) speaker.current?.unlock();
       speaker.current?.stop();
       setProblem(null);
       setAsk(null);

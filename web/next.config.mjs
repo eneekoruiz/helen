@@ -13,7 +13,10 @@ const projectRoot = path.resolve(process.cwd());
 
 const nextConfig = withSerwist({
   reactStrictMode: true,
-  redirects: async () => [{ source: '/prompts', destination: '/control', permanent: false }],
+  redirects: async () => [
+    { source: '/prompts', destination: '/control', permanent: false },
+    { source: '/tasks', destination: '/', permanent: false },
+  ],
   allowedDevOrigins: ['http://localhost:3000'],
   turbopack: {
     root: projectRoot,

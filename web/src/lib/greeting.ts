@@ -43,8 +43,8 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
     const cleaning = pressing && days !== null && days > 1 ? `, y llevas ${days} días sin ${undone(emergency)}` : '';
     const only = total + overdue.length === 1 ? `: ${describe((today[0] ?? overdue[0])!, now)}` : '';
     parts.push(`Tienes ${things.join(' y ')}${only}${cleaning}.`);
-    const items = [...overdue, ...today].slice(0, 5);
-    if (items.length > 0) cards.push({ kind: 'tasks', title: overdue.length > 0 ? 'Lo atrasado y lo de hoy' : 'Hoy', action: 'found', items });
+    const items = [...overdue, ...today].slice(0, 3);
+    if (items.length > 0) cards.push({ kind: 'tasks', title: 'Lo que corre prisa', action: 'found', items });
   } else {
     const next = state.upcoming.find((task) => task.due);
     parts.push(next?.due ? `Hoy no tienes nada apuntado. Lo siguiente es ${inline(next.title)}, ${dayName(next.due, now)}.` : 'Hoy no tienes nada apuntado.');
@@ -55,6 +55,12 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
     cards.push({ kind: 'emergency', plan: emergency });
   }
   return { text: parts.join(' '), cards };
+}
+
+/** Things waiting for a decision of his: errands, blocked jobs and conversations where it is his turn. */
+export function needsHim(state: HelenState): number {
+  const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter((session) => session.state === 'waiting').length, 0);
+  return state.errands.filter((errand) => errand.status === 'needs_you').length + agents;
 }
 
 /** "limpiar" for the cleaning list; any other list keeps its name. */

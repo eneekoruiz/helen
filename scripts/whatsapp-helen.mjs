@@ -88,13 +88,13 @@ async function main() {
     },
     { default: QRCode },
     { default: pino },
-    { handleMessage },
+    { askHelen },
     { helenHome, readConfig, writePrivate },
   ] = await Promise.all([
     import("@whiskeysockets/baileys"),
     import("qrcode"),
     import("pino"),
-    import("../dist/assistant/brain.js"),
+    import("../dist/assistant/cloudLink.js"),
     import("../dist/assistant/home.js"),
   ]);
   const home = helenHome();
@@ -102,6 +102,8 @@ async function main() {
     throw new Error(
       "Enable the private WhatsApp channel locally before connecting",
     );
+  // The same Helen as the web when this computer is connected; the local one otherwise.
+  const handleMessage = (text, options) => askHelen(text, options);
   process.umask(0o077);
   const authDir = path.join(home, "whatsapp-auth");
   if (fs.existsSync(authDir) && fs.lstatSync(authDir).isSymbolicLink())

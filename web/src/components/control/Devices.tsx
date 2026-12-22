@@ -111,9 +111,9 @@ export default function Devices({ state }: { state: HelenState }) {
     return (
       <section className="note">
         <h3>Conecta un ordenador</h3>
-        <p>En cada ordenador con Helen instalada escribe esto una vez. Se apunta solo y Helen reparte el trabajo entre los que estén encendidos.</p>
+        <p>En cada ordenador con Helen instalada escribe esto una vez y contesta a lo que te pregunte. Desde entonces reparte el trabajo entre los que estén encendidos.</p>
         <p>
-          <code>helen assistant cloud connect {typeof window === 'undefined' ? '' : window.location.origin}</code>
+          <code>helen conectar</code>
         </p>
       </section>
     );

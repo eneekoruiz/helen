@@ -19,7 +19,7 @@ export function silenceToSend(text: string): number {
 }
 
 const CALL =
-  /(?:^|[\s,.;!?¡¿])(?:oye|oy[ea]|hey|ey|hola|ok|okey|vale)[\s,]+(?:h?el+en|h?elena?|h?elem|jelen|gelen|ellen)(?=$|[\s,.;:!?])[\s,.;:!?]*/gi;
+  /(?:^|[\s,.;!?¡¿])(?:oye|oy[ea]|hey|ey|hola|ok|okey|vale)[\s,]+(?:el+en|hel+en|elena?|helena?|elem|helem|jelen|gelen)(?=$|[\s,.;:!?])[\s,.;:!?]*/gi;
 
 /** What comes after "oye Helen". Null when nobody called her, empty when there is nothing after the name yet. */
 export function afterCall(heard: string): string | null {

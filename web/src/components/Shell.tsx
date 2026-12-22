@@ -42,7 +42,7 @@ function Frame({ children }: { children: ReactNode }) {
   return (
     <div className="shell" data-out={out || undefined}>
       <main className="view" data-page={path.slice(1) || 'helen'}>
-        {session?.demo && <p className="notice">Modo de prueba: los datos son inventados y no se guarda nada.</p>}
+        {session?.demo && <p className="notice">Modo de prueba, con datos inventados.</p>}
         {offline && state && !out && (
           <p className="notice" role="status">
             {offline}{' '}
