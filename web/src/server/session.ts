@@ -4,6 +4,7 @@ import { seal, unseal } from './crypto.ts';
 import { DemoStore } from './demo.ts';
 import { env } from './env.ts';
 import { mainModel } from './gemini.ts';
+import { callsEnabled } from './gestiones/index.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, RemoteStore, type Store } from './recordatorios.ts';
 import { safeTimeZone } from './time.ts';
@@ -64,7 +65,7 @@ export function sessionInfo(req: Request, signedInWith: string | null = cookieTo
       alexa: env.alexaSkills.length > 0,
       google: env.googleClient ? 'ready' : 'off',
       cron: Boolean(env.cronSecret),
-      calls: false,
+      calls: callsEnabled(),
       live: false,
     },
   };

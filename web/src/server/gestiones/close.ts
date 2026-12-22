@@ -44,8 +44,12 @@ export async function askHim(ctx: ToolContext, errand: Gestion, ask: Ask): Promi
   const context = own(ctx);
   const turn: Turn = { id: newId(), at: ctx.now.toISOString(), channel: 'cron', role: 'helen', text: ask.question };
   const user: Turn = { ...turn, id: newId(), role: 'user', text: '' };
-  await remember(context, { user, turn, pending: propose({ minutes: 24 * 60, ...ask }, turn.id, context), tokens: 0 });
-  await tell(ctx, errand, ask.question, ask.detail ?? errand.detail, [{ label: ask.confirm, say: 'Sí' }, { label: ask.cancel, say: 'No' }]);
+  const pending = propose({ minutes: 24 * 60, ...ask }, turn.id, context);
+  await remember(context, { user, turn, pending, tokens: 0 });
+  await tell(ctx, errand, ask.question, ask.detail ?? errand.detail, [
+    { label: ask.confirm, confirm: { id: pending.id, ok: true } },
+    { label: ask.cancel, confirm: { id: pending.id, ok: false } },
+  ]);
 }
 
 /** Leaves it on his side with a plain sentence of why. */

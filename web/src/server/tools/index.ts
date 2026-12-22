@@ -1,5 +1,6 @@
 /** Every tool Helen has. The chat, the channels and the live voice only use what this file exports. */
 import { z } from 'zod';
+import { extrasTools } from '../extras/index.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
@@ -11,7 +12,7 @@ import { vidaTools } from './vida.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, vidaTools, iaTools, gestionesTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, vidaTools, iaTools, gestionesTools, extrasTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

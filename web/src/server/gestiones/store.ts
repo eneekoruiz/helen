@@ -90,7 +90,7 @@ export async function expireErrands(docs: Docs, now: Date): Promise<Gestion[]> {
 }
 
 /** What goes on screen: without the machinery. */
-export function errandCard({ reason: _r, duration: _d, sent: _s, received: _v, seen: _n, jobs: _j, calls: _c, talk: _t, items: _i, ...errand }: Gestion): Card {
+export function errandCard({ reason: _r, duration: _d, sent: _s, received: _v, seen: _n, jobs: _j, calls: _c, talk: _t, items: _i, ...errand }: Gestion): Extract<Card, { kind: 'errand' }> {
   return { kind: 'errand', errand };
 }
 

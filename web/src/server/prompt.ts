@@ -52,6 +52,7 @@ const HOW: Partial<Record<Channel, string>> = {
   siri: 'Ahora te oye por Siri y no ve ninguna pantalla: di tú lo importante de la lista, como mucho tres cosas, en frases muy cortas.',
   telegram: 'Ahora te lee en Telegram y no ve listas: si las pide, escríbelas tú, una por línea con un guion.',
   whatsapp: 'Ahora te lee en WhatsApp y no ve listas: si las pide, escríbelas tú, una por línea con un guion.',
+  cron: 'Esto te lo pidió para esta hora y le llega como aviso al móvil, sin ver listas: haz lo que pide y cuéntaselo tú en pocas líneas, empezando por lo importante. No le saludes.',
   cli: 'Ahora te lee en una terminal y no ve listas: si las pide, escríbelas tú, una por línea con un guion.',
 };
 

@@ -1,8 +1,10 @@
 /** Everything the screens show, in one go. */
 import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
-import { NO_CHAT, NO_CONTACTS, NO_ERRANDS, NO_MEALS, NO_WATCHES } from './docs.ts';
+import { alive, view } from './chat.ts';
+import { NO_CHAT, NO_CONTACTS, NO_MEALS, NO_WATCHES } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 
@@ -26,7 +28,9 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     .filter((task) => !task.due && tasks.kind(task.listId) !== 'goals' && !tasks.raw(task.id)?.parentId)
     .sort((a, b) => URGENCY[a.priority] - URGENCY[b.priority] || (a.repeats ? RHYTHM[a.repeats] : 0) - (b.repeats ? RHYTHM[b.repeats] : 0));
 
-  const errands = docs.read('errands', NO_ERRANDS).errands.filter((errand) => !['done', 'failed', 'cancelled'].includes(errand.status) || now.getTime() - Date.parse(errand.updatedAt) < 7 * DAY);
+  const errands = readErrands(docs)
+    .filter((errand) => isOpen(errand) || now.getTime() - Date.parse(errand.updatedAt) < 7 * DAY)
+    .map((errand) => errandCard(errand).errand);
   const { automations, timers, policy } = readSettings(docs, now, timeZone);
   const current = new Map(tasks.all().map((task) => [task.id, task]));
   /** Cards from before, with today's data: what he ticked since then is ticked. */
@@ -38,8 +42,12 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     return card;
   };
 
+  const chat = docs.read('chat', NO_CHAT);
+  const ask = alive(chat, ctx).findLast((item) => item.turn === chat.turns.at(-1)?.id);
+
   return {
-    turns: docs.read('chat', NO_CHAT).turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(refresh) } : turn)),
+    ...(ask ? { ask: view(ask) } : {}),
+    turns: chat.turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(refresh) } : turn)),
     overdue: dated.filter((task) => new Date(task.due!) < from),
     today: dated.filter((task) => new Date(task.due!) >= from && new Date(task.due!) < tomorrow),
     upcoming: dated.filter((task) => new Date(task.due!) >= tomorrow).slice(0, 100),

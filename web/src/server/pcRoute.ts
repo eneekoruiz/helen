@@ -1,0 +1,147 @@
+/** POST /api/pc: a computer tells how it is and takes the work it is given. The other end is src/assistant/cloudLink.ts. */
+import { z } from 'zod';
+import type { AgentTask, PcJob, PcReply, PcReport } from '../lib/contract.ts';
+import { createContext, type Context } from './context.ts';
+import { canonical } from './crypto.ts';
+import { AGENTS, chooseDevice, share } from './devices.ts';
+import { NO_CHAT, NO_PC, type PcDoc, type StoredJob } from './docs.ts';
+import { handleErrandReply, handleErrandResult, watchedNumbers } from './gestiones/index.ts';
+import { ApiError, json, limit, readJson, route } from './http.ts';
+import { SILENCE } from './pc.ts';
+import { RemoteStore } from './recordatorios.ts';
+import { requireOwner } from './session.ts';
+import { nextTimer, tick } from './tick.ts';
+import { MINUTE } from './time.ts';
+
+const text = (max: number) => z.string().transform((value) => value.slice(0, max));
+/** Keeps what is well formed of a list and drops the rest: one odd item must not silence a whole computer. */
+const list = <T extends z.ZodType>(item: T, max: number) =>
+  z
+    .array(z.unknown())
+    .transform((items) => items.slice(0, max).flatMap((value) => { const parsed = item.safeParse(value); return parsed.success ? [parsed.data as z.output<T>] : []; }))
+    .optional();
+const iso = z.string().max(40).refine((value) => !Number.isNaN(Date.parse(value)));
+const agent = z.enum(['claude', 'codex', 'antigravity']);
+const percent = z.number().min(0).max(100);
+
+const reportSchema = z.object({
+  device: z.object({ id: z.string().regex(/^[\w-]{1,80}$/), name: text(60), kind: z.enum(['sobremesa', 'portatil']), always: z.boolean().optional() }),
+  version: text(40),
+  load: z.object({ cpu: percent, memory: percent, battery: z.object({ percent, charging: z.boolean() }).optional() }).optional().catch(undefined),
+  repos: list(z.object({ name: text(120), url: z.url().max(300), ci: z.enum(['ok', 'failing', 'running', 'none']), since: iso.optional(), prs: z.number(), alerts: z.number().optional(), project: text(260).optional() }), 60),
+  share: z.string().max(80).optional().catch(undefined),
+  lan: z.object({ mac: z.string().regex(/^(?:[\da-f]{2}[:-]){5}[\da-f]{2}$/i), broadcast: z.ipv4() }).optional().catch(undefined),
+  tasks: list(
+    z.object({ id: z.string().max(120), agent, goal: text(400), project: text(260), status: z.enum(['waiting', 'blocked', 'running', 'done', 'failed']), runAt: iso.nullable(), reason: text(300).optional(), answer: text(1200).optional(), finishedAt: iso.optional() }),
+    60,
+  ),
+  sessions: list(z.object({ id: z.string().max(80), agent, project: text(260), goal: text(400), state: z.enum(['working', 'waiting', 'stopped']), last: text(600), updatedAt: iso }), 20),
+  quotas: list(z.object({ agent, window: text(30), usedPercent: percent.nullable(), resetsAt: iso.nullable() }), 12),
+  projects: list(z.string().max(260), 100),
+  can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']), 12),
+  tools: list(z.enum(['whatsapp', 'browse']), 2),
+  results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional(), basket: z.any().optional() }), 50),
+  messages: list(z.object({ id: z.string().max(200), from: z.string().max(20), text: text(2000), at: iso }), 50),
+});
+
+/** `later` runs the clock once the computer has its answer: it only waits fifteen seconds. */
+export const pcRoute = (later: (job: () => Promise<void>) => void) => route(async (req) => {
+  const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
+  if (!token) throw new ApiError(401, 'signed_out', 'Falta la sesión de Recordatorios de este ordenador.', { retry: false });
+  const report = (await readJson(req, reportSchema, 1_000_000)) as PcReport;
+  requireOwner(token);
+  const store = new RemoteStore(token);
+  limit(`pc ${store.accountId} ${report.device.id}`, 60, 60);
+  await store.load();
+  const ctx = createContext(store, { channel: 'cron' });
+  const reply = await receive(report, ctx);
+  later(() => tick(ctx));
+  return json(reply, store.renewed ? { headers: { 'x-refreshed-token': store.token } } : {});
+});
+
+const FINAL = new Set<AgentTask['status']>(['done', 'failed']);
+
+/** Takes in a report: closes what has finished, shares out what waits and says when to come back. */
+export async function receive({ results = [], messages = [], ...report }: PcReport, ctx: Context): Promise<PcReply> {
+  const id = report.device.id;
+  const at = ctx.now.toISOString();
+  const closed: Array<{ job: StoredJob; ok: boolean; message?: string }> = [];
+  let unsure: StoredJob[] = [];
+  let late: StoredJob[] = [];
+  let finished: AgentTask[] = [];
+  let send: StoredJob[] = [];
+
+  await ctx.docs.update('pc', NO_PC, (doc) => {
+    closed.length = 0;
+    const before = doc.devices[id];
+    const asked = new Set(doc.asked);
+    let jobs = doc.jobs.flatMap((job): StoredJob[] => {
+      const result = results.find((item) => item.job === job.id);
+      if (!result) return [job];
+      if (result.taskId && job.kind === 'queue' && result.ok) asked.add(result.taskId);
+      // Not allowed or not there on this one: maybe on another. Antigravity has nothing to retry: it says no because it leaves the work ready to paste.
+      const { device: _, sentAt: __, ...rest } = { ...job, tried: [...(job.tried ?? []), id] };
+      const again = rest as StoredJob;
+      if (!result.ok && job.kind === 'queue' && job.agent !== 'antigravity' && !job.fixed && chooseDevice(again, ctx.pc.state(doc))) return [again];
+      closed.push({ job, ok: result.ok, message: result.message });
+      return [];
+    });
+    finished = (report.tasks ?? []).filter((task) => asked.has(task.id) && (FINAL.has(task.status) || task.status === 'blocked'));
+    for (const task of finished) if (FINAL.has(task.status)) asked.delete(task.id);
+
+    const devices: PcDoc['devices'] = { ...doc.devices, [id]: { ...before, report, at } };
+    // Seen through the same eyes as the screens, with this report already in.
+    const states = ctx.pc.state({ ...doc, devices });
+    ({ jobs, unsure, late } = share(jobs, states, ctx.now));
+    jobs = jobs.map((job) => (job.device === id && !job.sentAt ? { ...job, sentAt: at } : job));
+    send = jobs.filter((job) => job.device === id);
+    const next: PcDoc = { ...doc, devices, jobs, asked: [...asked].slice(-50) };
+    // Saying the same again every few seconds is not worth a write: only that it is still there, now and then.
+    const quiet = before && Date.parse(at) - Date.parse(before.at) < SILENCE / 2 && same(before.report, report) && JSON.stringify(doc.jobs) === JSON.stringify(jobs);
+    return quiet ? doc : next;
+  });
+
+  const errands = results.filter(({ job }) => closed.some((item) => item.job.id === job && (item.job.kind === 'whatsapp' || item.job.kind === 'browse')));
+  const cut = unsure.filter((job) => job.kind === 'whatsapp' || job.kind === 'browse');
+  await handleErrandResult([...errands, ...cut.map((job) => ({ job: job.id, ok: false, message: 'El ordenador se apagó a medias y no sé si llegó a hacerlo.' }))], ctx);
+  await handleErrandReply(messages, ctx);
+  await tell(ctx, { closed, unsure, late, finished });
+  return { ok: true, jobs: send.slice(0, 50).map(bare), next: pace(ctx), watch: watchedNumbers(ctx).slice(0, 50), peers: peers(ctx, id) };
+}
+
+const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell: _5, ...job }: StoredJob): PcJob => job as PcJob;
+/** The load moves all the time and says nothing new. */
+const same = ({ load: _, ...a }: PcReport, { load: __, ...b }: PcReport): boolean => canonical(a) === canonical(b);
+
+function peers(ctx: Context, id: string): PcReply['peers'] {
+  return Object.entries(ctx.docs.read('pc', NO_PC).devices)
+    .filter(([other, { report }]) => other !== id && report.share)
+    .slice(0, 20)
+    .map(([, { report, name }]) => ({ name: (name ?? report.device.name).slice(0, 80), share: report.share! }));
+}
+
+/** Soon while he is talking or a timer is about to ring; otherwise once a minute. What it finishes it tells at once. */
+function pace(ctx: Context): number {
+  const last = ctx.docs.read('chat', NO_CHAT).turns.at(-1);
+  const talking = last && ctx.now.getTime() - Date.parse(last.at) < 5 * MINUTE;
+  const timer = nextTimer(ctx);
+  const calm = talking ? 10 : 60;
+  return timer === null ? calm : Math.min(calm, Math.max(3, Math.ceil((timer - ctx.now.getTime()) / 1000)));
+}
+
+/** He hears about what he was waiting for, and about nothing else. */
+async function tell(ctx: Context, news: { closed: Array<{ job: StoredJob; ok: boolean; message?: string }>; unsure: StoredJob[]; late: StoredJob[]; finished: AgentTask[] }): Promise<void> {
+  const name = (id?: string) => ctx.pc.state().find((state) => state.id === id)?.name ?? 'El ordenador';
+  for (const { job, ok, message } of news.closed) {
+    if (job.kind === 'whatsapp' || job.kind === 'browse' || (ok && !(job.tell && message))) continue;
+    const title = job.kind === 'queue' ? `Encargo a ${AGENTS[job.agent]}` : name(job.device);
+    await ctx.notify({ id: `job-${job.id}`, title, text: message ?? 'No ha podido hacerlo.', sensitive: true });
+  }
+  for (const job of news.unsure)
+    if (job.kind === 'do') await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'Se ha apagado justo cuando le pedía algo y no sé si llegó a hacerlo.' });
+  for (const job of news.late) if (job.tell) await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'No se ha encendido a tiempo, así que lo he dejado.' });
+  for (const task of news.finished) {
+    const said = { done: 'ha terminado', failed: 'no ha podido', blocked: 'te necesita' }[task.status as 'done' | 'failed' | 'blocked'];
+    await ctx.notify({ id: `task-${task.id}-${task.status}`, title: `${AGENTS[task.agent]} ${said}`, text: `${task.goal}${task.answer || task.reason ? `\n${task.answer ?? task.reason}` : ''}`.slice(0, 900), sensitive: true });
+  }
+}

@@ -30,6 +30,11 @@ export class World {
   asked: Array<{ model: string; body: any }> = [];
   calls: string[] = [];
   down = false;
+  /** What has reached his phone: through the app and through Telegram. */
+  pushed: any[] = [];
+  telegram: Array<{ method: string; body: any }> = [];
+  /** Any other page of the network, by its address. */
+  pages: Record<string, string | Uint8Array> = {};
   /** Runs before each push, to be someone else writing at the same time. */
   meanwhile?: () => void;
   needsCode = false;
@@ -56,6 +61,10 @@ export class World {
   doc(name: string): any {
     return this.lists.get(`user_preferences_helen_${name}`)?.helen;
   }
+  /** The messages she sent him by Telegram, with their buttons. */
+  get messages(): Array<{ text: string; buttons: any[] }> {
+    return this.telegram.filter(({ method }) => method === 'sendMessage').map(({ body }) => ({ text: body.text, buttons: body.reply_markup?.inline_keyboard.flat() ?? [] }));
+  }
   titled(title: string): Raw | undefined {
     return [...this.tasks.values()].find((task) => task.title === title);
   }
@@ -64,6 +73,14 @@ export class World {
     const url = new URL(String(input instanceof Request ? input.url : input));
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     if (url.hostname === 'generativelanguage.googleapis.com') return this.gemini(url, body, init.signal ?? undefined);
+    if (url.hostname === 'api.telegram.org') {
+      const method = url.pathname.split('/').at(-1)!;
+      if (url.pathname.startsWith('/file/')) return new Response(this.pages[method] as string);
+      this.telegram.push({ method, body });
+      const file = method === 'getFile' && this.pages[body.file_id];
+      return Response.json({ ok: true, result: file ? { file_path: body.file_id, file_size: file.length } : {} });
+    }
+    if (url.href in this.pages) return new Response(this.pages[url.href] as string);
     this.calls.push(`${init.method ?? 'GET'} ${url.pathname}`);
     if (this.down) throw new TypeError('fetch failed');
     if (url.pathname === '/api/auth/login') {
@@ -90,6 +107,10 @@ export class World {
           else this[kind].set(item.id, jsonb(item));
         }
       return Response.json({ success: true, stale });
+    }
+    if (url.pathname === '/api/push/helen') {
+      this.pushed.push(body);
+      return Response.json({ delivered: 1 });
     }
     if (url.pathname === '/api/mcp') {
       const { mode, until } = body.params.arguments;

@@ -183,7 +183,7 @@ test('temporizador and rutinas', async () => {
   assert.equal((await run('rutinas', { hacer: 'apagar', nombre: 'cierre del día' })).queda.encendida, false);
   assert.match((await run('rutinas', { hacer: 'borrar', nombre: 'cierre del día' })).error, /viene de serie/);
   await run('rutinas', { hacer: 'borrar', nombre: 'dime la semana' });
-  assert.equal((await run('rutinas', { hacer: 'ver' })).rutinas.length, 4);
+  assert.equal((await run('rutinas', { hacer: 'ver' })).rutinas.length, 5);
 });
 
 test('when a routine is due', () => {
@@ -217,7 +217,8 @@ test('his agents: how they are, and work for them only with his yes', async () =
 
   const asked = await run('encargar_ia', { encargo: 'Arregla los tests', proyecto: 'gestor de notas' });
   assert.equal(asked.ask.question, '¿Le encargo esto a Claude en gestor-notas?');
-  assert.match(asked.ask.detail, /«Arregla los tests». Empieza ya; le queda un 19 % de cuota\./);
+  assert.equal(asked.ask.detail, '«Arregla los tests». Empieza cuando vuelva la cuota. Elijo Claude: ninguno llega al 20 % de cuota libre; vuelve hoy a las 17:00.');
+  assert.match((await run('encargar_ia', { encargo: 'Arregla los tests', agente: 'claude' })).ask.detail, /Empieza ya. Le queda un 19 % de cuota\.$/, 'if he says who, it is him');
   assert.equal(world.doc('pc').jobs.length, 0, 'nothing is sent before his yes');
   assert.match((await run('encargar_ia_ok', asked.ask.run.args)).error, /No existe la herramienta/, 'the model cannot say yes for him');
 
