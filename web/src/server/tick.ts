@@ -1,21 +1,25 @@
 /**
- * The heartbeat: whatever is due happens now. The scheduled workflow, every report of a computer and every look at the web
+ * The heartbeat: whatever is due happens now. The clock of Vercel, every report of a computer and every look at the web
  * call it, at the same time if it comes to that: each thing is claimed in his data before it is done, so it happens once.
  */
-import type { Automation, Timer } from '../lib/contract.ts';
+import type { Automation, TaskItem, Timer } from '../lib/contract.ts';
+import { REST } from './calm.ts';
 import type { Context } from './context.ts';
-import { NO_CONTACTS } from './docs.ts';
+import { settled } from './devices.ts';
+import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
 import { redact } from './env.ts';
 import { tickExtras } from './extras/index.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
-import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
+import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
-import { clock, HOUR, MINUTE } from './time.ts';
+import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
 const GRACE = 3 * HOUR;
+/** He may be waiting for something he has just asked for. */
+export const TALKING = 5 * MINUTE;
 const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limpieza' };
 
 export async function tick(ctx: Context): Promise<void> {
@@ -26,6 +30,23 @@ export async function tick(ctx: Context): Promise<void> {
     } catch (error) {
       console.error(`[helen] tick ${beat.name}:`, redact(error instanceof Error ? error.message : 'unknown'));
     }
+  await ctx.store.rest?.(nextBeat(ctx));
+}
+
+/** When there will be something to do again. What is not here (pages she watches, errands, birthdays) can wait for the longest rest. */
+export function nextBeat(ctx: Context): number {
+  const { now, timeZone, docs } = ctx;
+  const today = dayOf(now, timeZone);
+  const lastTurn = Date.parse(docs.read('chat', NO_CHAT).turns.at(-1)?.at ?? '');
+  const coming = [
+    nextTimer(ctx) ?? Infinity,
+    ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
+    ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
+    ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
+    // While he talks, the computers come back often.
+    lastTurn + TALKING,
+  ].filter((at) => at > now.getTime());
+  return Math.min(now.getTime() + REST, settled(docs.read('pc', NO_PC).jobs, ctx.pc.state()), ...coming);
 }
 
 /** When the next timer rings, to be there on time. */
@@ -50,19 +71,24 @@ async function timers(ctx: Context): Promise<void> {
   }
 }
 
-/** Things with an hour, when it comes; appointments, an hour before. */
+/** When he has to hear about a thing with an hour: then, or an hour before if it is an appointment. */
+function rings({ tasks }: Context, task: TaskItem): number | null {
+  const kind = tasks.kind(task.listId);
+  if (task.done || task.allDay || !task.due || !['plain', 'expiry', 'events'].includes(kind)) return null;
+  return Date.parse(task.due) - (kind === 'events' ? HOUR : 0);
+}
+
+/** Things with an hour, when it comes. */
 async function dueTasks(ctx: Context): Promise<void> {
   const { now, timeZone, tasks, docs } = ctx;
   const { told } = docs.read('nudges', NO_NUDGES);
   const { contacts } = docs.read('contacts', NO_CONTACTS);
   for (const task of tasks.all()) {
     const kind = tasks.kind(task.listId);
-    if (task.done || task.allDay || !task.due || !['plain', 'expiry', 'events'].includes(kind)) continue;
-    const before = kind === 'events' ? HOUR : 0;
-    const late = now.getTime() - (Date.parse(task.due) - before);
+    const at = rings(ctx, task);
     const id = `due-${task.id}-${task.due}`;
-    if (late < 0 || late > 45 * MINUTE || told[id]) continue;
-    const hour = clock(new Date(task.due), timeZone);
+    if (at === null || now.getTime() < at || now.getTime() - at > 45 * MINUTE || told[id]) continue;
+    const hour = clock(new Date(task.due!), timeZone);
     const offer = kind === 'events' ? null : offerFor(task, contacts);
     await ctx.notify({
       id,

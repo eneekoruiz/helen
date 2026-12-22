@@ -101,6 +101,15 @@ const ONCE = new Set<StoredJob['kind']>(['whatsapp', 'browse', 'do']);
 /** "Sube el volumen" makes no sense ten minutes later, nor "llego en diez minutos" tomorrow. */
 const lasts = (job: StoredJob): number => (job.kind === 'do' ? 5 * MINUTE : job.kind === 'whatsapp' && job.tell ? HOUR : Infinity);
 
+/** Until when the jobs can be left alone. 0: one is under way, or a computer that is on is about to take it. */
+export const settled = (jobs: StoredJob[], devices: PcState[]): number =>
+  Math.min(
+    ...jobs.map((job) => {
+      const taken = devices.some(({ id, online }) => id === job.device && online) || (!job.fixed && chooseDevice(job, devices));
+      return job.sentAt || taken ? 0 : Date.parse(job.createdAt) + lasts(job);
+    }),
+  );
+
 export interface Shared {
   jobs: StoredJob[];
   /** Handed to a computer that went off: nobody knows whether they were done. */

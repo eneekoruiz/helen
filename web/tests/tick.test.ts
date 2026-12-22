@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Automation, PcReport } from '../src/lib/contract.ts';
-import { GET as avisos } from '../src/app/api/avisos/route.ts';
+import { POST as avisos } from '../src/app/api/avisos/route.ts';
 import { createContext } from '../src/server/context.ts';
 import { docId } from '../src/server/docs.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
@@ -152,18 +152,17 @@ test('his own orders go through the whole of her, and what needs a yes asks for 
   assert.ok(w.doc('settings').automations[0].last.length > 5);
 });
 
-test('the scheduled call: only with its key, and it tells nothing', async () => {
+test('the scheduled call does nothing without his account, and it tells nothing', async () => {
   const w = world([], [{ id: 't', label: 'té', endsAt: new Date(Date.now() - 1000).toISOString() }]);
-  const get = (key?: string) => avisos(new Request('https://helen.example/api/avisos', { headers: key ? { authorization: `Bearer ${key}` } : {} }), undefined);
-  assert.equal((await get('x')).status, 401, 'without a key of its own nobody gets in');
-  process.env.CRON_SECRET = 'clave-del-cron';
-  assert.equal((await get()).status, 401);
-  assert.equal((await get('otra')).status, 401);
-  assert.equal((await get('clave-del-cron')).status, 503, 'and it needs his account');
+  const go = async () => {
+    const response = await avisos(new Request('https://helen.example/api/avisos', { method: 'POST' }), undefined);
+    return [response.status, await response.json()];
+  };
+  assert.deepEqual(await go(), [200, { ok: true }]);
+  assert.deepEqual([w.calls, w.messages], [[], []]);
   process.env.RECORDATORIOS_EMAIL = EMAIL;
   process.env.RECORDATORIOS_PASSWORD = 'una-clave-de-prueba';
-  const done = await get('clave-del-cron');
-  assert.deepEqual([done.status, await done.json()], [200, { ok: true }]);
+  assert.deepEqual(await go(), [200, { ok: true }]);
   assert.equal(w.messages.length, 1);
 });
 

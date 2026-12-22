@@ -7,7 +7,6 @@ La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciend
 | Telegram, Alexa, Siri y avisos | `RECORDATORIOS_EMAIL` y `RECORDATORIOS_PASSWORD`. Además, la web solo deja entrar a esa cuenta |
 | Telegram | `TELEGRAM_BOT_TOKEN` y `TELEGRAM_OWNER_ID` |
 | Alexa | `ALEXA_SKILL_ID` |
-| Avisos con todo apagado | `CRON_SECRET`, también en GitHub |
 
 Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegador no pueden entrar: no hay nadie que lo escriba.
 
@@ -50,13 +49,7 @@ Es la misma conversación en todas partes: lo que te pregunta en el Echo lo pued
 
 ## Avisos
 
-Con un ordenador encendido o la web abierta, las cosas salen a su hora. Para cuando está todo apagado, GitHub la despierta cada cuarto de hora:
-
-1. Inventa una clave larga. En PowerShell: `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')`.
-2. Ponla en Vercel como `CRON_SECRET` y despliega.
-3. Ponla igual en GitHub: `gh secret set CRON_SECRET -R eneekoruiz/helen`.
-
-Si la web cambia de dirección, ponla en la variable `HELEN_URL` de GitHub Actions. GitHub suele llegar unos minutos tarde y apaga estas tareas si el repositorio pasa 60 días sin cambios; se vuelven a encender en Actions, Avisos.
+Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo apagado, Vercel la despierta cada cuarto de hora (`web/vercel.json`); solo necesita tu cuenta de Recordatorios en las variables. En el plan gratuito puede llegar hasta quince minutos tarde. Se ve en Vercel, Observability, Schedules.
 
 - Avisa por Telegram y, si no lo tienes, con las notificaciones de Recordatorios.
 - De 23:00 a 8:00 no molesta, salvo un temporizador, algo a lo que tú le pusiste hora o una rutina tuya a esa hora. El resto te llega junto por la mañana.

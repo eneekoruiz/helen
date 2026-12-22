@@ -843,6 +843,18 @@ async function performSync(
   }
   return { uploaded, downloaded: pull.tasks.length };
 }
+/**
+ * Milliseconds until the next look. With Helen on the web the local copy is only for asking offline, and what
+ * changes here is sent at once anyway: asking every few seconds would keep the app's database awake all month.
+ */
+export function syncPause(home: string, config: AssistantConfig): number {
+  const usual = config.recordatorios?.pollMs ?? 5000;
+  try {
+    return readConfig(home).cloud ? 3_600_000 : usual;
+  } catch {
+    return usual;
+  }
+}
 export async function runRecordatoriosSync(options: {
   home: string;
   config: AssistantConfig;
@@ -885,7 +897,7 @@ export async function runRecordatoriosSync(options: {
       options.signal.addEventListener("abort", abort, { once: true });
       try {
         if (!options.signal.aborted)
-          await delay(options.config.recordatorios?.pollMs ?? 5000, undefined, {
+          await delay(syncPause(options.home, options.config), undefined, {
             signal: controller.signal,
           });
       } catch {

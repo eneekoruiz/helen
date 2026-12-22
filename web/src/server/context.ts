@@ -35,7 +35,7 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     tasks,
     calendar: new StoreCalendar(tasks, store.demo ? undefined : { docs, timeZone }),
     docs,
-    pc: new StorePc(docs, now),
+    pc: new StorePc(docs, now, store),
     notify: (notice) => notify(ctx, notice),
   };
   return ctx;

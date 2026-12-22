@@ -2,8 +2,10 @@
  * His account in the Recordatorios app: the shared database of every channel.
  * The highest `version` wins there, so a write that arrives late comes back in `stale` and is built again.
  */
+import { changed, heard, mark, rest, type Heard } from './calm.ts';
 import { env } from './env.ts';
 import { ApiError } from './http.ts';
+import { HIDDEN } from './lists.ts';
 import { ToolError } from './tool.ts';
 
 /** A task, list or section exactly as the app stores it. Fields we do not know are kept when writing. */
@@ -49,6 +51,10 @@ export interface Store {
   /** Tools the app already offers through its MCP server. */
   mcp(name: AppTool, args: Record<string, unknown>): Promise<any>;
   push(notice: AppNotice): Promise<boolean>;
+  /** What each computer said last, often newer than its row. */
+  readonly heard?: Record<string, Heard>;
+  /** Nothing of his needs a look before `until`. */
+  rest?(until: number): Promise<void>;
 }
 
 /** Closed list: `run_system_maintenance`, for one, runs commands on the server and stays out. */
@@ -110,6 +116,9 @@ export async function login(email: string, password: string, code?: string): Pro
   throw down();
 }
 
+/** Row of the computers, as `docId` names it. */
+const PC = `${HIDDEN}helen_pc`;
+
 // One copy per account and server instance: later requests only ask for what changed since.
 const copies = new Map<string, Snapshot>();
 const queues = new Map<string, Promise<unknown>>();
@@ -129,6 +138,10 @@ export const emptySnapshot = (): Snapshot => ({ tasks: new Map(), lists: new Map
 export class RemoteStore implements Store {
   readonly demo = false;
   readonly accountId: string;
+  readonly email: string;
+  heard: Record<string, Heard> = {};
+  /** Which state of his data this copy is. Null when another channel has written since. */
+  mark: string | null = null;
   token: string;
   /** The app renewed the session: the new token has to reach the cookie. */
   renewed = false;
@@ -140,6 +153,7 @@ export class RemoteStore implements Store {
     if (!who) throw signedOut();
     this.token = token;
     this.accountId = who.id;
+    this.email = who.email;
   }
 
   get data(): Snapshot {
@@ -162,6 +176,8 @@ export class RemoteStore implements Store {
   }
 
   async load(): Promise<Snapshot> {
+    // Before reading: what another channel writes meanwhile must show.
+    this.mark = await mark(this.email);
     const copy = copies.get(this.accountId);
     const { ok, body } = await this.call(`/api/sync/pull?${new URLSearchParams({ lastToken: String(copy?.serverTime ?? 0) })}`);
     if (!ok || !Array.isArray(body?.tasks) || !Array.isArray(body?.lists)) throw down();
@@ -185,6 +201,7 @@ export class RemoteStore implements Store {
     if (copies.size > 8) copies.clear();
     copies.set(this.accountId, data);
     this.loadedAt = Date.now();
+    this.heard = await heard(this.email, Object.keys(data.lists.get(PC)?.helen?.devices ?? {}));
     return (this.loaded = data);
   }
 
@@ -199,6 +216,7 @@ export class RemoteStore implements Store {
         if (!sent.tasks.length && !sent.lists.length) return;
         const { ok, body } = await this.call('/api/sync/push', sent);
         if (!ok || !body?.success) throw down();
+        this.mark = await changed(this.email, this.mark);
         lost = new Set();
         for (const kind of ['tasks', 'lists'] as const) {
           for (const item of sent[kind]) this.data[kind].set(item.id, item);
@@ -226,6 +244,7 @@ export class RemoteStore implements Store {
     if (body?.error?.message) throw new ToolError(String(body.error.message).slice(0, 300));
     const text = body?.result?.content?.[0]?.text;
     if (!ok || typeof text !== 'string') throw down();
+    await changed(this.email, this.mark);
     await this.load();
     return JSON.parse(text);
   }
@@ -238,6 +257,10 @@ export class RemoteStore implements Store {
       text: notice.text.slice(0, 500),
     });
     return ok && Number(body?.delivered) > 0;
+  }
+
+  rest(until: number): Promise<void> {
+    return rest(this.email, this.mark, until);
   }
 }
 
