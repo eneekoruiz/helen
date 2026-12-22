@@ -77,7 +77,7 @@ const normal = (v: Vec3): Vec3 => {
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
 const NECK: Vec3 = [0, -0.98, -0.12];
-const BUN: Vec3 = [0.02, 0.98, -0.34];
+const BUN: Vec3 = [0.02, 1.0, -0.3];
 
 /** The mesh comes from our own origin, but a truncated download must fail here and not inside the driver. */
 export function parseMesh(file: ArrayBuffer): { header: MeshHeader; body: Uint8Array } {
@@ -237,10 +237,12 @@ export class Stage {
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2);
+    gl.disable(gl.CULL_FACE); // the sides nobody sees are not in the mesh, so both faces have to stop the light
     gl.useProgram(this.shadowProgram.handle);
     gl.uniformMatrix4fv(this.shadowProgram.at('uProj'), false, sun);
     for (const part of this.parts) this.drawPart(this.shadowProgram, part, groups, pose);
     gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.enable(gl.CULL_FACE);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);

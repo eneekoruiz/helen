@@ -47,18 +47,18 @@ static const V SKULL_C = {0, .17f, -.10f}, SKULL_R = {.92f, .90f, .96f};
 static float headOnly(V p) {
   V m = {std::fabs(p.x), p.y, p.z};
   float d = ell(p, SKULL_C, SKULL_R);
-  d = smin(d, ell(p, {0, -.33f, .10f}, {.70f, .64f, .70f}), .34f);    // lower face
-  d = smin(d, ell(m, {.33f, -.33f, .38f}, {.34f, .28f, .31f}), .28f); // cheeks
-  d = smin(d, ell(p, {0, -.84f, .40f}, {.21f, .16f, .21f}), .26f);    // chin
-  d = smin(d, ell(p, {0, -.545f, .70f}, {.21f, .12f, .10f}), .16f);   // muzzle, so the lips have volume
-  d = smax(d, -ell(m, {.36f, -.06f, 1.12f}, {.28f, .22f, .22f}), .22f); // soft hollow for the eyes
-  d = smin(d, capsule(p, {0, -.03f, .80f}, {0, -.27f, .885f}, .035f, .050f), .13f); // nose bridge
-  d = smin(d, ell(p, {0, -.292f, .905f}, {.068f, .054f, .062f}), .07f); // nose tip
+  d = smin(d, ell(p, {0, -.27f, .10f}, {.735f, .56f, .72f}), .34f);   // lower face
+  d = smin(d, ell(m, {.36f, -.33f, .37f}, {.335f, .27f, .325f}), .26f); // cheeks
+  d = smin(d, ell(p, {0, -.705f, .43f}, {.25f, .155f, .215f}), .28f);  // chin
+  d = smin(d, ell(p, {0, -.505f, .735f}, {.20f, .11f, .09f}), .16f);   // muzzle, so the lips have volume
+  d = smax(d, -ell(m, {.38f, -.08f, 1.14f}, {.29f, .23f, .22f}), .24f); // soft hollow for the eyes
+  d = smin(d, capsule(p, {0, -.05f, .81f}, {0, -.25f, .885f}, .030f, .042f), .14f); // nose bridge
+  d = smin(d, ell(p, {0, -.268f, .905f}, {.066f, .052f, .060f}), .07f); // nose tip
   return d;
 }
 static float ear(V p) {
   V m = {std::fabs(p.x), p.y, p.z};
-  V q = rotY(m - V{.90f, -.20f, -.06f}, .42f);
+  V q = rotY(m - V{.915f, -.21f, -.03f}, .42f);
   q = rotX(q, .12f);
   float outer = ell(q, {0, .02f, 0}, {.075f, .205f, .145f});
   outer = smin(outer, ell(q, {-.005f, -.155f, .035f}, {.055f, .075f, .075f}), .07f);
@@ -108,8 +108,8 @@ static float lockD(const Lock& l, V p, V* dir = nullptr) {
   if (l.groove > 0) { float x = s / w, g = std::exp(-std::pow((x - .30f) * w / .026f, 2.f)) + .8f * std::exp(-std::pow((x + .38f) * w / .024f, 2.f)); d += l.groove * g * smooth(-.4f, .5f, u / h) * smooth(.012f, .06f, w); }
   return d;
 }
-static const V BUN_C = {.03f, 1.27f, -.42f};
-static const V BUN_AXIS = norm(V{.05f, .93f, -.36f});
+static const V BUN_C = {.02f, 1.34f, -.30f};
+static const V BUN_AXIS = norm(V{.08f, .95f, -.24f});
 static V BUN_U, BUN_W;
 
 static float capD(V p) {
@@ -137,36 +137,33 @@ static float hairD(V p) {
 }
 static void combHair() {
   // fringe, parted on the right of the screen; the last clumps lie on top
-  lock({22, 68, .08f}, {-4, 62, .13f}, {-46, 44, .13f}, {-68, 2, .06f}, {.17f, .075f, .6f, .45f, .016f, .42f});
-  lock({21, 65, .10f}, {2, 57, .17f}, {-34, 38, .15f}, {-50, 9, .045f}, {.175f, .078f, .55f, .45f, .018f, .60f});
-  lock({22, 62, .10f}, {10, 50, .15f}, {-6, 32, .13f}, {-24, 13, .045f}, {.15f, .070f, .5f, .45f, .016f, .48f});
-  lock({23, 60, .09f}, {20, 46, .13f}, {10, 30, .10f}, {0, 17, .040f}, {.085f, .050f, .5f, .4f, .0f, .66f});
-  lock({25, 68, .08f}, {46, 62, .12f}, {64, 40, .12f}, {74, 0, .06f}, {.16f, .072f, .6f, .45f, .016f, .40f});
-  lock({25, 64, .10f}, {38, 54, .16f}, {52, 36, .14f}, {54, 9, .045f}, {.16f, .076f, .55f, .45f, .018f, .56f});
-  lock({24, 61, .09f}, {28, 48, .13f}, {34, 32, .11f}, {30, 16, .040f}, {.085f, .050f, .5f, .4f, .0f, .70f});
-  // tendrils that frame the face
-  lock({-.86f, .30f, .40f}, {-1.10f, -.22f, .50f}, {-.74f, -.62f, .56f}, {-.90f, -1.04f, .46f}, {.095f, .050f, .7f, .25f, .010f, .58f}, true);
-  lock({.88f, .26f, .38f}, {1.10f, -.22f, .46f}, {.76f, -.50f, .56f}, {.90f, -.82f, .48f}, {.085f, .046f, .7f, .25f, .010f, .46f}, true);
-  // short hairs that escape from the nape and the bun
-  lock({-.62f, -.52f, -.52f}, {-.70f, -.78f, -.44f}, {-.60f, -.92f, -.38f}, {-.70f, -1.12f, -.34f}, {.045f, .030f, .8f, .2f, 0, .6f}, true);
-  lock({.60f, -.52f, -.52f}, {.70f, -.74f, -.46f}, {.62f, -.86f, -.40f}, {.74f, -1.02f, -.36f}, {.045f, .030f, .8f, .2f, 0, .5f}, true);
+  lock({20, 68, .08f}, {-10, 62, .15f}, {-52, 46, .16f}, {-70, -2, .07f}, {.19f, .080f, .6f, .45f, .016f, .42f});
+  lock({20, 65, .10f}, {0, 57, .19f}, {-26, 38, .19f}, {-47, 7, .055f}, {.20f, .086f, .55f, .47f, .018f, .60f});
+  lock({21, 62, .10f}, {12, 50, .17f}, {-2, 32, .16f}, {-23, 11, .050f}, {.165f, .078f, .5f, .47f, .016f, .48f});
+  lock({22, 60, .09f}, {21, 46, .14f}, {14, 31, .12f}, {-1, 17, .045f}, {.095f, .056f, .5f, .42f, .0f, .66f});
+  lock({25, 68, .08f}, {48, 62, .14f}, {68, 42, .15f}, {76, -4, .07f}, {.17f, .076f, .6f, .45f, .016f, .40f});
+  lock({25, 64, .10f}, {39, 54, .18f}, {50, 36, .17f}, {60, 6, .055f}, {.175f, .082f, .55f, .47f, .018f, .56f});
+  lock({24, 61, .09f}, {29, 48, .15f}, {34, 34, .15f}, {46, 12, .050f}, {.125f, .064f, .5f, .44f, .012f, .70f});
+  // two locks that fall along the cheeks and flip out at the end
+  lock({-.70f, .62f, .50f}, {-1.10f, .16f, .50f}, {-.74f, -.34f, .72f}, {-.98f, -.74f, .52f}, {.120f, .056f, .35f, .42f, .010f, .58f}, true);
+  lock({.72f, .60f, .49f}, {1.11f, .16f, .49f}, {.77f, -.30f, .70f}, {.99f, -.64f, .52f}, {.110f, .054f, .35f, .42f, .010f, .46f}, true);
+  lock({-.68f, .56f, .54f}, {-.98f, .10f, .58f}, {-.66f, -.18f, .76f}, {-.80f, -.50f, .68f}, {.055f, .036f, .4f, .40f, .0f, .72f}, true);
+  lock({.70f, .54f, .53f}, {.99f, .10f, .57f}, {.69f, -.14f, .75f}, {.82f, -.42f, .67f}, {.050f, .034f, .4f, .40f, .0f, .30f}, true);
 }
-static float tuft(V p, V a, V b, V c, float r) { float best = 1e9f; V last = a; for (int i = 1; i <= 8; i++) { float t = i / 8.f, s = 1 - t; V q = a * (s * s) + b * (2 * s * t) + c * (t * t); best = std::min(best, capsule(p, last, q, mixf(r, .010f, (i - 1) / 8.f), mixf(r, .010f, t))); last = q; } return best; }
 static float bunD(V p) {
   V q = p - BUN_C;
   float h = dot(q, BUN_AXIS), x = dot(q, BUN_U), z = dot(q, BUN_W), r = std::sqrt(x * x + z * z), ang = std::atan2(z, x);
-  float d = ell(V{r, h, 0}, {0, 0, 0}, {.42f, .34f, .42f});
-  // one thick rope of hair coiled round itself
-  float lift = std::atan2(h, r), phase = 3.0f * ang + 4.6f * lift + .35f * std::sin(ang * 2 + 1), edge = 1 - smooth(1.05f, 1.45f, std::fabs(lift));
-  d += (.070f * std::pow(.5f + .5f * std::cos(phase), 3.5f) + .016f * std::pow(.5f + .5f * std::cos(phase * 3 + 1.2f), 5.f)) * edge - .018f;
-  d = smin(d, len(V{r - .29f, h + .20f, 0}) - .10f, .06f);
-  d = smin(d, tuft(p, {.20f, 1.52f, -.40f}, {.36f, 1.72f, -.42f}, {.30f, 1.80f, -.34f}, .040f), .05f);
-  d = smin(d, tuft(p, {-.22f, 1.46f, -.44f}, {-.44f, 1.62f, -.46f}, {-.54f, 1.56f, -.40f}, .040f), .05f);
-  return d * .85f;
+  float d = ell(V{r, h, 0}, {0, .02f, 0}, {.480f, .420f, 0.480f});
+  // the hair coils round from the base to the crown: a few deep turns with fine strands along them
+  float lift = std::atan2(h, r), phase = 3.f * ang + 4.2f * lift + .40f * std::sin(ang * 2 + 1), edge = 1 - smooth(1.05f, 1.45f, std::fabs(lift));
+  d += (.074f * std::pow(.5f + .5f * std::cos(phase), 4.f) + .013f * std::pow(.5f + .5f * std::cos(phase * 3 + 1.2f), 3.f)) * edge - .018f;
+  V k = {(r - .325f) / .115f, (h + .285f) / .085f, 0}; float across = std::atan2(k.y, k.x) + .5f * std::sin(ang * 2);
+  float wrap = (len(k) - 1) * .085f + .012f * std::pow(.5f + .5f * std::cos(across * 5 + 1), 5.f);
+  return smin(d, wrap, .03f) * .85f;
 }
-static const V PENCIL_DIR = norm(V{.86f, .44f, .26f});
-static const V PENCIL_C = {.03f, 1.30f, -.40f};
-static const float PENCIL_HALF = .98f, PENCIL_R = .066f;
+static const V PENCIL_DIR = norm(V{.90f, .37f, .10f});
+static const V PENCIL_C = {.05f, 1.33f, -.24f};
+static const float PENCIL_HALF = 1.0f, PENCIL_R = .078f;
 static V PU, PW;
 static float pencilD(V p) {
   V q = p - PENCIL_C;
@@ -175,7 +172,7 @@ static float pencilD(V p) {
   float sector = PI / 3, k = a - sector * std::floor(a / sector + .5f);
   float hex = r * std::cos(k) - PENCIL_R * .93f, round = r - PENCIL_R;
   float body = mixf(hex, round, .35f);
-  float tip = PENCIL_HALF, cone = .20f;
+  float tip = PENCIL_HALF, cone = .23f;
   if (t > tip - cone) { float s = (tip - t) / cone; body = (r - PENCIL_R * std::max(0.f, s) * .98f - .004f) * .95f; }
   float d = std::max(body, std::max(t - tip, -t - PENCIL_HALF));
   float back = -PENCIL_HALF;
@@ -187,24 +184,24 @@ static float pencilD(V p) {
 static float earringD(V p) { V m = {std::fabs(p.x), p.y, p.z}; return ball(m, {.940f, -.425f, .02f}, .050f); }
 
 // ---------------------------------------------------------------- body
-static float neckD(V p) { return capsule(p, {0, -.55f, -.14f}, {0, -1.60f, -.16f}, .33f, .36f); }
+static float neckD(V p) { return capsule(p, {0, -.45f, -.10f}, {0, -1.45f, -.14f}, .37f, .40f); }
+/** Ribbed roll neck: the profile goes up inside, rolls over the edge and folds down wider at the bottom. */
 static float collarD(V p) {
   V q = p - V{0, 0, -.12f};
   float r = std::sqrt(q.x * q.x + q.z * q.z * 1.02f), a = std::atan2(q.x, q.z);
-  float sag = .018f * std::cos(a * 2 + .4f) - .040f * std::cos(a);
-  auto roll = [&](float y, float rad, float hh, float thick) { V k = {r - rad, p.y - (y + sag), 0}; V b = {std::max(0.f, std::fabs(k.x) - .014f), std::max(0.f, std::fabs(k.y) - hh), 0}; return len(b) - thick; };
-  float d = roll(-1.120f, .425f, .090f, .078f);
-  d = smin(d, roll(-1.375f, .470f, .060f, .078f), .030f);
-  d += .0085f * (.5f - .5f * std::cos(a * 46));
-  return d;
+  float y = p.y - .016f * std::cos(a * 2 + .4f) + .045f * std::cos(a);
+  auto wall = [&](float r0, float y0, float r1, float y1, float t0, float t1) { V k = {r - r0, y - y0, 0}, e = {r1 - r0, y1 - y0, 0}; float h = clampf(dot(k, e) / dot(e, e), 0, 1); return len(k - e * h) - mixf(t0, t1, h); };
+  float d = smin(wall(.455f, -1.40f, .440f, -.985f, .060f, .070f), wall(.455f, -.975f, .560f, -1.235f, .078f, .092f), .05f);
+  float rib = std::pow(.5f + .5f * std::cos(a * 34), .8f);
+  return d + .020f * (1 - rib) * smooth(.40f, .50f, r);
 }
 static float bodyD(V p) {
   V m = {std::fabs(p.x), p.y, p.z};
-  float d = capsule(p, {0, -1.95f, -.16f}, {0, -4.6f, -.10f}, .50f, .86f);
-  d = smin(d, capsule(m, {.10f, -1.72f, -.17f}, {.72f, -1.99f, -.17f}, .27f, .30f), .22f);  // shoulders
-  d = smin(d, capsule(m, {.80f, -2.08f, -.16f}, {1.08f, -3.3f, -.04f}, .285f, .25f), .10f); // arms
-  d = smin(d, capsule(m, {1.08f, -3.3f, -.04f}, {.92f, -4.6f, .25f}, .25f, .22f), .08f);
-  float fold = std::sin((p.y * 1.3f + std::fabs(p.x) * 1.9f) * 9) * std::exp(-9 * (m.x - .80f) * (m.x - .80f)) * smooth(-3.4f, -2.7f, p.y) * (1 - smooth(-2.45f, -2.1f, p.y));
+  float d = capsule(p, {0, -1.86f, -.14f}, {0, -4.6f, -.08f}, .56f, .80f);
+  d = smin(d, capsule(m, {.08f, -1.58f, -.15f}, {.66f, -1.84f, -.15f}, .28f, .30f), .24f);  // shoulders
+  d = smin(d, capsule(m, {.76f, -1.95f, -.14f}, {1.00f, -3.1f, -.02f}, .285f, .255f), .10f); // arms
+  d = smin(d, capsule(m, {1.00f, -3.1f, -.02f}, {.86f, -4.6f, .25f}, .255f, .22f), .08f);
+  float fold = std::sin((p.y * 1.3f + std::fabs(p.x) * 1.9f) * 9) * std::exp(-9 * (m.x - .74f) * (m.x - .74f)) * smooth(-3.2f, -2.5f, p.y) * (1 - smooth(-2.30f, -1.95f, p.y));
   return d + .014f * fold;
 }
 
@@ -271,6 +268,13 @@ static void simplify(Mesh& m, size_t target) {
     V a = m.v[m.f[i * 3]], b = m.v[m.f[i * 3 + 1]], c = m.v[m.f[i * 3 + 2]]; V n = cross(b - a, c - a); double w = len(n); if (w < 1e-14) w = 1e-14; n = n * (float)(1 / w); double d = -dot(n, a);
     for (int k = 0; k < 3; k++) { q[m.f[i * 3 + k]].add(n, d, w); vf[m.f[i * 3 + k]].push_back((uint32_t)i); }
   }
+  // the rim of a cut stays where it is: a stiff plane across every open edge
+  std::unordered_map<uint64_t, int> uses; auto edge = [](uint32_t a, uint32_t b) { return ((uint64_t)std::min(a, b) << 32) | std::max(a, b); };
+  for (size_t i = 0; i < nf; i++) for (int k = 0; k < 3; k++) uses[edge(m.f[i * 3 + k], m.f[i * 3 + (k + 1) % 3])]++;
+  for (size_t i = 0; i < nf; i++) for (int k = 0; k < 3; k++) {
+    uint32_t a = m.f[i * 3 + k], b = m.f[i * 3 + (k + 1) % 3]; if (uses[edge(a, b)] != 1) continue;
+    V e = m.v[b] - m.v[a], n = cross(m.v[m.f[i * 3 + 1]] - m.v[m.f[i * 3]], m.v[m.f[i * 3 + 2]] - m.v[m.f[i * 3]]), w = norm(cross(e, n)); double k2 = dot(e, e) * 8, d = -dot(w, m.v[a]); q[a].add(w, d, k2); q[b].add(w, d, k2);
+  }
   struct E { double c; uint32_t a, b, sa, sb; V p; bool operator<(const E& o) const { return c > o.c; } };
   std::priority_queue<E> pq;
   auto push = [&](uint32_t a, uint32_t b) {
@@ -308,6 +312,14 @@ static void biggestIslands(Mesh& m, float keepRatio) {
   std::unordered_map<int, size_t> size; for (size_t i = 0; i < m.f.size(); i += 3) size[find(m.f[i])]++;
   size_t top = 0; for (auto& s : size) top = std::max(top, s.second);
   vector<uint32_t> f; for (size_t i = 0; i < m.f.size(); i += 3) if (size[find(m.f[i])] >= top * keepRatio) f.insert(f.end(), m.f.begin() + i, m.f.begin() + i + 3);
+  m.f = f;
+}
+/** Drops the triangles nobody will ever see: buried in another part, or on a side that never turns to the camera. */
+static void cull(Mesh& m, const std::function<bool(V, V)>& hidden) {
+  vector<char> h(m.v.size());
+#pragma omp parallel for schedule(dynamic, 256)
+  for (size_t i = 0; i < m.v.size(); i++) h[i] = hidden(m.v[i], m.n[i]);
+  vector<uint32_t> f; for (size_t i = 0; i < m.f.size(); i += 3) if (!h[m.f[i]] || !h[m.f[i + 1]] || !h[m.f[i + 2]]) f.insert(f.end(), m.f.begin() + i, m.f.begin() + i + 3);
   m.f = f;
 }
 /** Neighbouring triangles together and vertices numbered by first use: cache friendly and it packs to one or two bytes per index. */
@@ -366,16 +378,24 @@ int main(int argc, char** argv) {
   PU = norm(cross(PENCIL_DIR, V{0, 1, 0})); PW = cross(PU, PENCIL_DIR);
   combHair();
 
-  auto run = [&](const char* name, const Field& f, V lo, V hi, float cell, size_t tris, float e) { Part p; p.name = name; p.m = surfaceNets(f, lo, hi, cell * q); size_t raw = p.m.f.size() / 3; biggestIslands(p.m, .02f); project(p.m, f, 2, cell * q); simplify(p.m, std::min(raw, tris)); project(p.m, f, 2, cell * q * .5f); reorder(p.m); normals(p.m, f, e); fprintf(stderr, "%-8s %7zu -> %6zu tris, %6zu verts\n", name, raw, p.m.f.size() / 3, p.m.v.size()); return p; };
+  typedef std::function<bool(V, V)> Hidden;
+  auto run = [&](const char* name, const Field& f, V lo, V hi, float cell, size_t tris, float e, const Hidden& hidden) {
+    Part p; p.name = name; p.m = surfaceNets(f, lo, hi, cell * q); biggestIslands(p.m, .02f); project(p.m, f, 2, cell * q);
+    normals(p.m, f, e); size_t raw = p.m.f.size() / 3; cull(p.m, hidden); size_t seen = p.m.f.size() / 3;
+    simplify(p.m, std::min(seen, tris)); project(p.m, f, 2, cell * q * .5f); reorder(p.m); normals(p.m, f, e);
+    fprintf(stderr, "%-8s %7zu, %3zu%% seen -> %6zu tris, %6zu verts\n", name, raw, seen * 100 / raw, p.m.f.size() / 3, p.m.v.size()); return p;
+  };
+  // the head turns less than 45 degrees, the body hardly at all
+  const float HEAD_BACK = -.76f, BODY_BACK = -.35f;
   vector<Part> parts;
-  parts.push_back(run("head", headSkin, {-1.2f, -1.2f, -1.2f}, {1.2f, 1.2f, 1.2f}, .020f, 8000, .006f));
-  parts.push_back(run("hair", hairD, {-1.35f, -1.25f, -1.4f}, {1.35f, 1.45f, 1.35f}, .017f, 20000, .005f));
-  parts.push_back(run("bun", bunD, {-.7f, .75f, -1.0f}, {.65f, 1.95f, .15f}, .015f, 5200, .005f));
-  parts.push_back(run("pencil", pencilD, {-1.05f, .75f, -.8f}, {1.1f, 1.9f, 0.0f}, .010f, 900, .003f));
-  parts.push_back(run("studs", earringD, {-1.1f, -.52f, -.1f}, {1.1f, -.33f, .12f}, .012f, 280, .004f));
-  parts.push_back(run("neck", neckD, {-.55f, -1.6f, -.75f}, {.55f, -.15f, .45f}, .04f, 500, .01f));
-  parts.push_back(run("collar", collarD, {-.70f, -1.62f, -.85f}, {.70f, -.88f, .62f}, .016f, 5200, .006f));
-  parts.push_back(run("body", bodyD, {-1.6f, -4.2f, -1.2f}, {1.6f, -1.2f, 1.1f}, .032f, 3600, .012f));
+  parts.push_back(run("head", headSkin, {-1.2f, -1.2f, -1.2f}, {1.2f, 1.2f, 1.2f}, .020f, 7000, .006f, [&](V p, V n) { return n.z < HEAD_BACK || hairD(p) < -.03f; }));
+  parts.push_back(run("hair", hairD, {-1.35f, -1.25f, -1.4f}, {1.35f, 1.55f, 1.35f}, .016f, 19000, .005f, [&](V p, V n) { return n.z < HEAD_BACK || headSkin(p) < -.02f || bunD(p) < -.05f; }));
+  parts.push_back(run("bun", bunD, {-.65f, .85f, -.95f}, {.70f, 1.95f, .35f}, .013f, 7000, .006f, [&](V p, V n) { return n.z < HEAD_BACK || hairD(p) < -.05f; }));
+  parts.push_back(run("pencil", pencilD, {-1.10f, .70f, -.60f}, {1.15f, 1.90f, .05f}, .010f, 900, .003f, [&](V p, V n) { return n.z < HEAD_BACK || bunD(p) < -.05f; }));
+  parts.push_back(run("studs", earringD, {-1.1f, -.52f, -.1f}, {1.1f, -.33f, .12f}, .012f, 240, .004f, [&](V, V n) { return n.z < HEAD_BACK; }));
+  parts.push_back(run("neck", neckD, {-.6f, -1.5f, -.75f}, {.6f, -.10f, .45f}, .04f, 300, .01f, [&](V p, V n) { return n.z < BODY_BACK || headSkin(p) < -.08f; }));
+  parts.push_back(run("collar", collarD, {-.85f, -1.62f, -1.0f}, {.85f, -.65f, .75f}, .013f, 8000, .006f, [&](V p, V n) { return n.z < BODY_BACK || p.z < -.42f; }));
+  parts.push_back(run("body", bodyD, {-1.5f, -4.2f, -1.2f}, {1.5f, -1.05f, 1.1f}, .032f, 2800, .012f, [&](V p, V n) { return n.z < BODY_BACK || neckD(p) < .02f; }));
 
   Field all = [](V p) { return std::min({headSkin(p), hairD(p), bunD(p), pencilD(p), collarD(p), bodyD(p), neckD(p)}); };
   Grid scene = sample(all, {-1.7f, -3.2f, -1.5f}, {1.7f, 2.1f, 1.5f}, .026f);

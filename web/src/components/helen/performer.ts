@@ -23,17 +23,17 @@ interface Acting {
 
 const REST: Acting = {
   yaw: 0, pitch: 0, roll: 0, lift: 0, near: 0, lean: 0,
-  lids: 0.06, lower: 0, size: 1, arc: 0, lookX: 0, lookY: 0, attention: 1,
+  lids: 0.22, lower: 0.06, size: 1, arc: 0, lookX: 0, lookY: 0, attention: 1,
   browL: [0, 0, 0], browR: [0, 0, 0],
-  open: 0, up: 0, wide: 0.125, smile: 0.034, teeth: 0, tongue: 0, shift: 0,
+  open: 0, up: 0, wide: 0.142, smile: 0.046, teeth: 0, tongue: 0, shift: 0,
   blush: 0.42, cheeks: 0.12, breathRate: 0.24, breathDepth: 0.6, drift: 1,
 };
 const MOODS: Record<HelenMood, Acting> = {
   idle: REST,
-  listening: { ...REST, roll: -0.13, pitch: 0.03, yaw: 0.05, near: 0.1, lean: 0.035, lids: 0, size: 1.05, browL: [0.028, 0.04, 0.028], browR: [0.02, 0.028, 0.02], wide: 0.105, smile: 0.028, attention: 1.1, drift: 0.7 },
-  thinking: { ...REST, yaw: 0.2, pitch: -0.1, roll: 0.07, lookX: 0.75, lookY: 0.95, attention: 0, lids: 0.04, browL: [-0.012, -0.006, 0], browR: [0.045, 0.062, 0.04], wide: 0.078, smile: 0.006, shift: 0.035, blush: 0.38, drift: 1.3 },
-  speaking: { ...REST, lids: 0.02, browL: [0.012, 0.02, 0.012], browR: [0.012, 0.02, 0.012], wide: 0.13, smile: 0.03, drift: 1.2 },
-  happy: { ...REST, pitch: -0.05, roll: 0.05, lift: 0.02, lids: 0.05, lower: 0.42, browL: [0.03, 0.05, 0.03], browR: [0.03, 0.05, 0.03], open: 0.1, up: 0.004, wide: 0.17, smile: 0.075, teeth: 1, tongue: 1, blush: 0.75, cheeks: 1, breathRate: 0.4, drift: 1.2 },
+  listening: { ...REST, roll: -0.13, pitch: 0.03, yaw: 0.05, near: 0.1, lean: 0.035, lids: 0.1, size: 1.04, browL: [0.028, 0.04, 0.028], browR: [0.02, 0.028, 0.02], wide: 0.105, smile: 0.028, attention: 1.1, drift: 0.7 },
+  thinking: { ...REST, yaw: 0.2, pitch: -0.1, roll: 0.07, lookX: 0.75, lookY: 0.95, attention: 0, lids: 0.12, browL: [-0.012, -0.006, 0], browR: [0.045, 0.062, 0.04], wide: 0.078, smile: 0.006, shift: 0.035, blush: 0.38, drift: 1.3 },
+  speaking: { ...REST, lids: 0.18, browL: [0.012, 0.02, 0.012], browR: [0.012, 0.02, 0.012], wide: 0.13, smile: 0.03, drift: 1.2 },
+  happy: { ...REST, pitch: -0.05, roll: 0.05, lift: 0.02, lids: 0.1, lower: 0.36, arc: 1, browL: [0.03, 0.05, 0.03], browR: [0.03, 0.05, 0.03], open: 0.1, up: 0.004, wide: 0.17, smile: 0.075, teeth: 1, tongue: 1, blush: 0.75, cheeks: 1, breathRate: 0.4, drift: 1.2 },
   concerned: { ...REST, pitch: 0.07, roll: 0.09, near: 0.05, lids: 0.1, lookY: 0.12, browL: [0.062, 0.01, -0.035], browR: [0.062, 0.01, -0.035], wide: 0.085, smile: -0.034, blush: 0.32, cheeks: 0, breathRate: 0.28 },
   sleeping: { ...REST, pitch: 0.17, roll: -0.15, lift: -0.035, lids: 1, browL: [-0.012, 0, -0.012], browR: [-0.012, 0, -0.012], attention: 0, open: 0.016, up: 0.01, wide: 0.05, smile: 0.004, blush: 0.5, cheeks: 0.05, breathRate: 0.15, breathDepth: 1.25, drift: 0.25 },
 };
