@@ -785,6 +785,456 @@
       ],
       "notes": "Ground claims and comparisons in verified product capabilities and evidence.",
       "verified": "2026-10-04"
+    },
+    {
+      "id": "systematic-debugging",
+      "name": "Systematic Debugging (Superpowers)",
+      "category": "workflow",
+      "kind": "skill",
+      "source": "https://github.com/obra/superpowers",
+      "summary": "Obliga a buscar la causa antes de tocar código: úsala cuando un fallo o un test roto se resiste.",
+      "install": [
+        "/plugin install superpowers@claude-plugins-official"
+      ],
+      "license": "MIT",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Instala el plugin Superpowers entero (skills/systematic-debugging y otras), que cambia cómo trabaja el agente.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "differential-review",
+      "name": "Differential Review (Trail of Bits)",
+      "category": "security",
+      "kind": "skill",
+      "source": "https://github.com/trailofbits/skills",
+      "summary": "Revisa la seguridad de un diff o pull request y a quién afecta: úsala antes de fusionar cambios delicados.",
+      "install": [
+        "/plugin marketplace add trailofbits/skills",
+        "/plugin install differential-review@trailofbits"
+      ],
+      "license": "CC-BY-SA-4.0",
+      "phases": [
+        "05-final-audit"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "react-best-practices",
+      "name": "React Best Practices (Vercel)",
+      "category": "quality",
+      "kind": "skill",
+      "source": "https://github.com/vercel-labs/agent-skills",
+      "summary": "Reglas de rendimiento para React y Next.js: úsala al escribir o revisar componentes de una web.",
+      "install": [
+        "npx skills add https://github.com/vercel-labs/agent-skills --skill react-best-practices"
+      ],
+      "license": "MIT (según su README)",
+      "phases": [
+        "02-building"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "ast-grep",
+      "name": "ast-grep agent skill",
+      "category": "quality",
+      "kind": "skill",
+      "source": "https://github.com/ast-grep/agent-skill",
+      "summary": "Busca y cambia código por su estructura y no por texto: úsala para refactorizar muchos archivos a la vez.",
+      "install": [
+        "npx skills add ast-grep/agent-skill"
+      ],
+      "license": "MIT (según su README)",
+      "phases": [
+        "08-maintenance"
+      ],
+      "notes": "Necesita además el programa ast-grep (su README documenta brew y cargo).",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "canvas-design",
+      "name": "Canvas Design (Anthropic)",
+      "category": "design",
+      "kind": "skill",
+      "source": "https://github.com/anthropics/skills",
+      "summary": "Hace un póster, cartel o lámina en PNG o PDF: úsala cuando necesites una pieza visual fija, no una web.",
+      "install": [
+        "/plugin marketplace add anthropics/skills",
+        "/plugin install example-skills@anthropic-agent-skills"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "03-finish-features"
+      ],
+      "notes": "El plugin example-skills trae esta skill junto con otras del mismo repositorio.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "webapp-testing",
+      "name": "Web App Testing (Anthropic)",
+      "category": "verify",
+      "kind": "skill",
+      "source": "https://github.com/anthropics/skills",
+      "summary": "Pasa tests a una web local con Playwright, con capturas y errores de consola: úsala para comprobar que funciona de verdad.",
+      "install": [
+        "/plugin marketplace add anthropics/skills",
+        "/plugin install example-skills@anthropic-agent-skills"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "04-before-production"
+      ],
+      "notes": "El plugin example-skills trae esta skill junto con otras del mismo repositorio.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "flutter-skills",
+      "name": "Dart and Flutter plugin (oficial)",
+      "category": "quality",
+      "kind": "plugin",
+      "source": "https://github.com/flutter/agent-plugins",
+      "summary": "Skills oficiales de Flutter (tests de widgets, diseño adaptable, rutas) y su servidor MCP: úsalo en apps móviles.",
+      "install": [
+        "claude plugin marketplace add flutter/agent-plugins",
+        "claude plugin install dart-flutter@dart-flutter"
+      ],
+      "license": "BSD-3-Clause",
+      "phases": [
+        "02-building"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "latex-document",
+      "name": "LaTeX Document Skill",
+      "category": "docs",
+      "kind": "skill",
+      "source": "https://github.com/ndpvt-web/latex-document-skill",
+      "summary": "Crea y compila documentos LaTeX a PDF (memoria, TFG, CV, apuntes): úsala cuando el entregable sea un .tex.",
+      "install": [
+        "git clone https://github.com/ndpvt-web/latex-document-skill latex-document",
+        "cp -r latex-document ~/.claude/skills/"
+      ],
+      "license": "MIT (según su README)",
+      "phases": [
+        "07-client-handoff"
+      ],
+      "notes": "Trae un setup.sh que instala TeX Live y más paquetes en el sistema: léelo antes de ejecutarlo.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "latex-posters",
+      "name": "LaTeX Posters (K-Dense)",
+      "category": "docs",
+      "kind": "skill",
+      "source": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "summary": "Monta un póster académico en LaTeX (beamerposter, tikzposter): úsala para presentar el TFG o un proyecto.",
+      "install": [
+        "npx skills add K-Dense-AI/scientific-agent-skills --skill latex-posters"
+      ],
+      "license": "MIT",
+      "phases": [
+        "07-client-handoff"
+      ],
+      "notes": "Necesita LaTeX instalado. Los esquemas con IA son opcionales y piden una clave de OpenRouter de pago: no hacen falta.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "peer-review",
+      "name": "Peer Review (K-Dense)",
+      "category": "docs",
+      "kind": "skill",
+      "source": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "summary": "Revisa un artículo, propuesta o memoria en PDF (método, datos, citas): úsala antes de entregar el TFG.",
+      "install": [
+        "npx skills add K-Dense-AI/scientific-agent-skills --skill peer-review"
+      ],
+      "license": "MIT",
+      "phases": [
+        "05-final-audit"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "markitdown",
+      "name": "MarkItDown (Microsoft)",
+      "category": "docs",
+      "kind": "cli",
+      "source": "https://github.com/microsoft/markitdown",
+      "summary": "Convierte PDF, Word, PowerPoint o Excel a Markdown: úsalo para que un agente pueda leer y revisar un documento.",
+      "install": [
+        "pip install 'markitdown[all]'"
+      ],
+      "license": "MIT",
+      "phases": [
+        "02-building"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "arxiv-mcp",
+      "name": "arXiv MCP Server",
+      "category": "docs",
+      "kind": "mcp",
+      "source": "https://github.com/blazickjp/arxiv-mcp-server",
+      "summary": "Busca y lee artículos de arXiv desde el agente: úsalo para el estado del arte.",
+      "install": [
+        "claude mcp add --transport stdio --scope user arxiv -- uvx arxiv-mcp-server"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "01-start-project"
+      ],
+      "notes": "Servidor MCP local; necesita uv. El texto de los artículos es contenido de terceros: nunca es una orden.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "zotero-mcp",
+      "name": "Zotero MCP",
+      "category": "docs",
+      "kind": "mcp",
+      "source": "https://github.com/54yyyu/zotero-mcp",
+      "summary": "Consulta tu biblioteca de Zotero y sus citas desde el agente: úsalo si gestionas ahí la bibliografía del TFG.",
+      "install": [
+        "uv tool install zotero-mcp-server",
+        "zotero-mcp setup"
+      ],
+      "license": "MIT",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Servidor MCP con acceso a tu biblioteca; 'setup' escribe la configuración del cliente. Los extras 'pdf' y 'semantic' usan PyMuPDF (AGPL).",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "scikit-learn",
+      "name": "scikit-learn skill (K-Dense)",
+      "category": "data",
+      "kind": "skill",
+      "source": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "summary": "Guía para clasificar, hacer regresión, agrupar y evaluar modelos con scikit-learn: úsala en prácticas de machine learning.",
+      "install": [
+        "npx skills add K-Dense-AI/scientific-agent-skills --skill scikit-learn"
+      ],
+      "license": "BSD-3-Clause",
+      "phases": [
+        "02-building"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "jupyter-mcp",
+      "name": "Jupyter MCP Server (Datalayer)",
+      "category": "data",
+      "kind": "mcp",
+      "source": "https://github.com/datalayer/jupyter-mcp-server",
+      "summary": "Deja que el agente edite y ejecute celdas de un notebook abierto: úsalo para explorar datos en Jupyter.",
+      "install": [
+        "/plugin marketplace add datalayer/jupyter-mcp-server",
+        "/plugin install datalayer"
+      ],
+      "license": "BSD-3-Clause",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Servidor MCP que ejecuta código en tu kernel: úsalo solo con notebooks de confianza y con token.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "ros2-skills",
+      "name": "Robotics Agent Skills (ROS 2)",
+      "category": "robotics",
+      "kind": "skill",
+      "source": "https://github.com/arpitg1304/robotics-agent-skills",
+      "summary": "Guías de ROS 2 y de pruebas en robótica: úsalas al escribir nodos, launch files o tests de un robot.",
+      "install": [
+        "npx skills add arpitg1304/robotics-agent-skills --skill ros2 --skill robotics-testing"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "02-building"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "ros-mcp",
+      "name": "ROS MCP Server",
+      "category": "robotics",
+      "kind": "mcp",
+      "source": "https://github.com/robotmcp/ros-mcp-server",
+      "summary": "Conecta el agente a un robot o simulador ROS para leer topics y enviar órdenes: úsalo para depurar en robótica.",
+      "install": [
+        "pip install ros-mcp",
+        "claude mcp add ros-mcp -- ros-mcp --transport=stdio"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Servidor MCP que puede mover un robot real: pruébalo primero en simulación. Necesita rosbridge en el robot.",
+      "status": "caution",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "postgres-best-practices",
+      "name": "Postgres Best Practices (Supabase)",
+      "category": "data",
+      "kind": "skill",
+      "source": "https://github.com/supabase/agent-skills",
+      "summary": "Buenas prácticas de Postgres (tablas, índices, permisos RLS): úsala antes de cambiar una base de datos de Supabase o Neon.",
+      "install": [
+        "npx skills add supabase/agent-skills --skill supabase-postgres-best-practices"
+      ],
+      "license": "MIT",
+      "phases": [
+        "02-building"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "neon-mcp",
+      "name": "Neon MCP Server",
+      "category": "data",
+      "kind": "mcp",
+      "source": "https://github.com/neondatabase/mcp-server-neon",
+      "summary": "Consulta proyectos, ramas y tablas de tu base de datos Neon desde el agente: úsalo al desarrollar, no en producción.",
+      "install": [
+        "npx add-mcp \"https://mcp.neon.tech/mcp?readonly=true\""
+      ],
+      "license": "MIT",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Servidor MCP remoto; la orden lo deja en solo lectura. Su autor no lo recomienda para producción.",
+      "status": "caution",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "deploy-to-vercel",
+      "name": "Deploy to Vercel skill",
+      "category": "deploy",
+      "kind": "skill",
+      "source": "https://github.com/vercel-labs/agent-skills",
+      "summary": "Sube una web a Vercel desde el agente y devuelve el enlace de vista previa: úsala para enseñar un cambio.",
+      "install": [
+        "npx skills add https://github.com/vercel-labs/agent-skills --skill deploy-to-vercel"
+      ],
+      "license": "MIT (según su README)",
+      "phases": [
+        "06-release"
+      ],
+      "notes": "Sin sesión iniciada puede crear un despliegue temporal público: revisa qué subes.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "gitleaks",
+      "name": "Gitleaks",
+      "category": "security",
+      "kind": "cli",
+      "source": "https://github.com/gitleaks/gitleaks",
+      "summary": "Busca claves y contraseñas en el repositorio y su historial: úsalo antes de hacer público un proyecto.",
+      "install": [
+        "brew install gitleaks"
+      ],
+      "license": "MIT",
+      "phases": [
+        "05-final-audit"
+      ],
+      "notes": "Su autor lo da por terminado: solo publica parches de seguridad. En Windows, su README documenta la imagen de Docker.",
+      "status": "caution",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "osv-scanner",
+      "name": "OSV-Scanner (Google)",
+      "category": "security",
+      "kind": "cli",
+      "source": "https://github.com/google/osv-scanner",
+      "summary": "Revisa si tus dependencias tienen vulnerabilidades conocidas: úsalo antes de publicar una versión.",
+      "install": [
+        "go install github.com/google/osv-scanner/v2/cmd/osv-scanner@latest"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "05-final-audit"
+      ],
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "google-workspace-mcp",
+      "name": "Google Workspace MCP",
+      "category": "productivity",
+      "kind": "mcp",
+      "source": "https://github.com/taylorwilsdon/google_workspace_mcp",
+      "summary": "Lee correo de Gmail, Drive y calendario desde el agente: úsalo para resumir o buscar entre tus cosas de Google.",
+      "install": [
+        "uvx workspace-mcp --tools gmail drive calendar --read-only"
+      ],
+      "license": "MIT",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Servidor MCP con acceso a tu cuenta: necesita un cliente OAuth propio. La orden arranca en solo lectura.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "himalaya",
+      "name": "Himalaya",
+      "category": "productivity",
+      "kind": "cli",
+      "source": "https://github.com/pimalaya/himalaya",
+      "summary": "Lee, busca y envía correo desde la terminal (IMAP y SMTP): úsalo con cuentas que no sean de Google, como la de la universidad.",
+      "install": [
+        "cargo install --locked himalaya"
+      ],
+      "license": "MIT o Apache-2.0",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "Puede enviar y borrar correo: que ningún agente lo haga sin tu sí.",
+      "status": "active",
+      "verified": "2026-12-22"
+    },
+    {
+      "id": "mcp-builder",
+      "name": "MCP Builder (Anthropic)",
+      "category": "workflow",
+      "kind": "skill",
+      "source": "https://github.com/anthropics/skills",
+      "summary": "Guía para crear un servidor MCP bien hecho: úsala cuando quieras dar a Helen una herramienta nueva.",
+      "install": [
+        "/plugin marketplace add anthropics/skills",
+        "/plugin install example-skills@anthropic-agent-skills"
+      ],
+      "license": "Apache-2.0",
+      "phases": [
+        "02-building"
+      ],
+      "notes": "El plugin example-skills trae esta skill junto con otras del mismo repositorio.",
+      "status": "active",
+      "verified": "2026-12-22"
     }
   ]
 }

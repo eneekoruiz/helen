@@ -6,6 +6,7 @@ import {
   getCatalogItem,
   listCatalog,
   readCatalog,
+  searchCatalog,
   validateCatalog,
 } from "../src/core/catalog.js";
 
@@ -80,10 +81,25 @@ describe("External skills catalog", () => {
     expect(
       validateCatalog().filter((issue) => issue.level === "error"),
     ).toEqual([]);
-    const later = new Date(Date.parse("2026-09-29") + 200 * 86_400_000);
+    const newest = Math.max(...items.map((item) => Date.parse(item.verified)));
+    const later = new Date(newest + 200 * 86_400_000);
     const stale = validateCatalog(undefined, later);
     expect(stale.length).toBe(items.length);
     expect(stale.every((issue) => issue.level === "warn")).toBe(true);
+  });
+
+  it.each([
+    ["hacer un póster", ["canvas-design", "latex-posters"]],
+    ["pasar tests a una web", ["webapp-testing"]],
+    ["revisar un PDF", ["peer-review"]],
+  ])("finds tools for %j", (query, expected) => {
+    const ids = searchCatalog(query).map((item) => item.id);
+    expect(ids.slice(0, expected.length).sort()).toEqual(expected);
+  });
+
+  it("returns nothing for filler words or unknown words", () => {
+    expect(searchCatalog("quiero hacer un")).toEqual([]);
+    expect(searchCatalog("zzzz")).toEqual([]);
   });
 
   it.each([
