@@ -1,28 +1,32 @@
-import path from 'path';
 import withSerwistInit from '@serwist/next';
 import { withSentryConfig } from '@sentry/nextjs';
 
 const withSerwist = withSerwistInit({
   swSrc: 'src/app/sw.ts',
   swDest: 'public/sw.js',
-  // Opcional: desactivar el service worker en dev para evitar problemas de caché al programar
+  // A cached page while developing only hides the change you have just made.
   disable: process.env.NODE_ENV === 'development',
 });
 
-const projectRoot = path.resolve(process.cwd());
+const headers = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'microphone=(self), camera=(self), geolocation=(self), payment=(), usb=()' },
+  // Nobody can put her inside another page and make him press a button without seeing it.
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'" },
+];
 
 const nextConfig = withSerwist({
   reactStrictMode: true,
+  poweredByHeader: false,
+  headers: async () => [
+    { source: '/(.*)', headers },
+    { source: '/helen/(.*)', headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }] },
+  ],
   redirects: async () => [
     { source: '/prompts', destination: '/control', permanent: false },
     { source: '/tasks', destination: '/', permanent: false },
   ],
-  allowedDevOrigins: ['http://localhost:3000'],
-  turbopack: {
-    root: projectRoot,
-  },
 });
 
-export default withSentryConfig(nextConfig, {
-  silent: true,
-});
+export default withSentryConfig(nextConfig, { silent: true });
