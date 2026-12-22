@@ -23,11 +23,11 @@ export const tokens = (text: string): string[] => {
   const useful = words.filter((word) => !EMPTY_WORDS.has(word));
   return useful.length ? useful : words;
 };
-/** "lavadora" and "lavadoras", "comprar" and "compra": the same word for this. */
+/** "lavadora" and "lavadoras", "pagar" and "pagado": the same word for this. "seguro" and "segundo" are not. */
 const alike = (a: string, b: string): boolean => {
-  if (a === b) return true;
-  const size = Math.max(4, Math.min(a.length, b.length) - 2);
-  return a.length >= 4 && b.length >= 4 && a.slice(0, size) === b.slice(0, size);
+  let shared = 0;
+  while (shared < a.length && a[shared] === b[shared]) shared += 1;
+  return a === b || (shared >= 4 && Math.max(a.length, b.length) - shared <= 2);
 };
 
 /** 2 the same title, from 1 every word is there, below only some of them. */
