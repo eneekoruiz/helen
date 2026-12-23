@@ -66,7 +66,7 @@ export const env = {
 
 /** Takes every configured secret out of a text before it reaches a log. */
 export function redact(text: string): string {
-  let out = text.replace(/hln_[\w-]+|ya29\.[\w.-]+|1\/\/[\w-]+|Bearer\s+[\w.~+/-]+=*|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[secreto]');
+  let out = text.replace(/hl[nv]_[\w-]+|ya29\.[\w.-]+|1\/\/[\w-]+|Bearer\s+[\w.~+/-]+=*|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[secreto]');
   for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, read('TWILIO_AUTH_TOKEN')])
     if (secret && secret.length > 5) out = out.split(secret).join('[secreto]');
   return out;

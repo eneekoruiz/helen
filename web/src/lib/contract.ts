@@ -470,6 +470,32 @@ export interface BookState {
   problem?: string;
 }
 
+// ---------------------------------------------------------------- his password manager
+
+/** His own app too. Helen leaves things in it and never sees what is inside. */
+export const VAULT_APP = 'https://passwordmanager-alpha.vercel.app';
+
+/** The public half of a key: what it locks, only his manager opens. */
+export interface VaultKey {
+  kty: 'RSA';
+  n: string;
+  e: string;
+}
+
+/** A password locked in the browser, all in base64. */
+export interface Sealed {
+  /** The key of `data`, locked with his manager's. */
+  key: string;
+  iv: string;
+  data: string;
+}
+
+/** One waiting for his manager to come for it. */
+export interface Packet extends Sealed {
+  id: string;
+  at: string;
+}
+
 // ---------------------------------------------------------------- insistence (cleaning, emergency plan)
 
 export interface EmergencyPlan {
@@ -505,6 +531,8 @@ export type Card =
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
+  /** A password for his manager: he writes it here and it never goes with the card. `saved`: it is on its way. */
+  | { kind: 'secret'; id: string; what: 'contraseña' | 'PIN' | 'código'; service?: string; user?: string; saved?: true }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -612,6 +640,8 @@ export interface HelenState {
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
   drive?: { folder?: string; books: BookState[] };
+  /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
+  vault?: { key: VaultKey; since: string; waiting: number };
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }

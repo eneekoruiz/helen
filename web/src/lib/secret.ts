@@ -3,11 +3,10 @@
  * same with what comes from anywhere else, so it never reaches the model and is never kept. When in doubt, it is one.
  */
 
-export interface Secret {
-  what: 'contraseña' | 'PIN' | 'código';
+import type { Card, Turn } from './contract.ts';
+
+export interface Secret extends Pick<Extract<Card, { kind: 'secret' }>, 'what' | 'service' | 'user'> {
   value: string;
-  service?: string;
-  user?: string;
 }
 
 export interface Found {
@@ -22,6 +21,12 @@ export const DOTS = '••••••••';
 
 /** "Una contraseña de Netflix": all that is kept of it. */
 export const nameSecret = ({ what, service }: Pick<Secret, 'what' | 'service'>): string => `${what === 'contraseña' ? 'Una' : 'Un'} ${what}${service ? ` de ${service}` : ''}`;
+
+/** The card of her last answer, while it waits for him to write in it. */
+export function openCard(turns: Turn[], now: Date): Extract<Card, { kind: 'secret' }> | undefined {
+  const last = turns.at(-1);
+  return last && now.getTime() - Date.parse(last.at) < 30 * 60_000 ? last.cards?.find((card) => card.kind === 'secret' && !card.saved) as Extract<Card, { kind: 'secret' }> | undefined : undefined;
+}
 
 const fold = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const set = (words: string): ReadonlySet<string> => new Set(words.split(' '));
@@ -50,7 +55,7 @@ const DIGITS = 'cero uno dos tres cuatro cinco seis siete ocho nueve'.split(' ')
 const UNITS = set('euro euros eur dia dias hora horas minuto minutos min semana semanas mes meses ano anos vez veces kg gramos km metros cifras digitos numeros caracteres letras por personas');
 /** Codes with nothing to hide. */
 const OPEN_CODE = /^(?:postal|penal|civil|qr|fuente|morse|abierto|promocional|de barras|de descuento|(?:de|del|de la|de mi) (?:reserva|pedido|asignatura|producto|cliente|vuelo|color|error|amigo|invitacion|referido|cupon|paquete|envio|seguimiento|localizacion|referencia|practica|articulo|curso)\b)/;
-const SPOTS = /^(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d\d-\d\d|\d{1,2}(?:[:.]\d\d)?h(?:\d\d)?|\d{1,2}:\d\d|\d+x\d+|\d+(?:[.,]\d+)?(?:€|eur|euros?|kg|gr?|mg|km|c?m|mm|ml|cl|l|min|seg|s|gb|mb|tb|kcal|cal|k|w|v|p|%|º|ª|er|as?|os?)|covid19|mp[34])$/;
+const SPOTS = /^(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}-\d\d-\d\d|\d{1,2}(?:[:.]\d\d)?h(?:\d\d)?|\d{1,2}:\d\d|\d+x\d+|\d+(?:[.,]\d+)?(?:€|eur|euros?|kg|gr?|mg|km|cm|m|mm|ml|cl|l|min|seg|s|gb|mb|tb|kcal|cal|k|w|v|p|%|º|ª|er|as?|os?)|covid19|mp[34])$/;
 const KNOWN = /^(?:netflix|spotify|hbo|max|disney|prime|amazon|gmail|google|outlook|hotmail|icloud|apple|instagram|insta|facebook|tiktok|twitter|discord|steam|epic|xbox|playstation|nintendo|paypal|github|linkedin|dropbox|twitch|youtube|vinted|wallapop|aliexpress|egela|wi-?fi|router)$/;
 const EMAIL = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/;
 const CLOSING: Record<string, string> = { '"': '"', "'": "'", '«': '»', '“': '”', '‘': '’', '`': '`' };
@@ -101,7 +106,7 @@ function wordsOf(text: string): Word[] {
 }
 
 const KEYS: Array<[Secret['what'], RegExp]> = [
-  ['contraseña', /^(?:contrasen[iy]?as?|pass?words?|passwd|pass|pwd|claves?|contras?)$/],
+  ['contraseña', /^(?:contrasen[iy]?as?|pas(?:s)?words?|passwd|pass|pwd|claves?|contras?)$/],
   ['PIN', /^(?:pin|puk)$/],
   ['código', /^(?:codigos?|combinacion|cvv|cvc)$/],
 ];
@@ -150,7 +155,7 @@ class Reader {
   }
 
   /** The value that begins at a word. `linked`: after «es» or a colon, where even plain words are one. */
-  private value(i: number, what: Secret['what'], { linked = false, digits = linked, plain = false, least = 4 } = {}): Value | null {
+  private value(i: number, what: Secret['what'], { linked = false, digits = linked, plain = false, least = 4 }: { linked?: boolean; digits?: boolean; plain?: boolean; least?: number } = {}): Value | null {
     const word = this.words[i];
     if (!word || word.used) return null;
     const close = CLOSING[word.raw[0]!];
@@ -438,8 +443,14 @@ class Reader {
     return value ? this.around({ what: 'contraseña', user: address.user }, value, i) : null;
   }
 
+  /** The browser has already covered it: whatever is around, it is one. */
+  private dotted(i: number): Hit | null {
+    const value = this.words[i]!.raw.includes(DOTS) ? this.value(i, 'contraseña') : null;
+    return value && this.around({ what: 'contraseña' }, value, i);
+  }
+
   next(): Hit | null {
-    for (const look of [this.announced, this.implied, this.paired, this.known])
+    for (const look of [this.announced, this.implied, this.paired, this.known, this.dotted])
       for (let i = 0; i < this.words.length; i += 1) {
         const hit = this.words[i]!.used ? null : look.call(this, i);
         if (!hit) continue;

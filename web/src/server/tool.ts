@@ -144,7 +144,8 @@ export type DocName =
   | 'places'
   | 'intents'
   | 'study'
-  | 'settings';
+  | 'settings'
+  | 'vault';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;
