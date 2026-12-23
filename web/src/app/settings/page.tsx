@@ -158,6 +158,7 @@ function SiriSetup({ origin }: { origin: string }) {
       <p>Con un atajo del iPhone dices «Oye Siri, Helen», le hablas y te contesta en voz alta, sin abrir nada.</p>
       {fresh ? (
         <>
+          <h3>Para hablarle</h3>
           <ol>
             <li>En la app Atajos crea uno nuevo y llámalo Helen.</li>
             <li>Añade «Dictar texto», en español y que pare tras una pausa.</li>
@@ -174,6 +175,18 @@ function SiriSetup({ origin }: { origin: string }) {
             </li>
             <li>
               Añade «Obtener valor del diccionario» con la clave <code>speech</code> y, al final, «Leer texto».
+            </li>
+          </ol>
+          <h3>Para compartirle fotos, PDF y enlaces</h3>
+          <ol>
+            <li>Crea otro atajo, llámalo «A Helen» y, en su información (la «i»), activa «Mostrar en la hoja para compartir».</li>
+            <li>Añade «Solicitar entrada», de tipo texto, con la pregunta «¿Qué hago con esto?». La puedes dejar en blanco.</li>
+            <li>Añade «Obtener contenido de URL» con la misma dirección, el método POST y la misma cabecera Authorization.</li>
+            <li>
+              En Cuerpo elige Formulario y añade tres campos: <code>text</code>, de texto, con la entrada solicitada; <code>link</code>, de texto, y <code>file</code>, de archivo, los dos con «Entrada del atajo».
+            </li>
+            <li>
+              Añade «Obtener valor del diccionario» con la clave <code>speech</code> y, al final, «Mostrar resultado».
             </li>
           </ol>
         </>

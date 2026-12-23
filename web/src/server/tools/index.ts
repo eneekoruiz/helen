@@ -58,7 +58,7 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
 
 /** They write down what has already happened to him, so for them it is still the moment he said it. */
-const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos']);
+const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
 
 async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   let check = checks.get(tool.name);

@@ -160,6 +160,8 @@ export class StoreTasks implements Tasks {
     await this.write((data) =>
       this.family(ids.map((id) => this.need(id)), (child) => !child.deleted_at)
         .filter((raw) => ids.includes(raw.id) || this.item(raw).done !== done)
+        // A tick that comes twice, because the connection dropped before he knew, counts once.
+        .filter((raw) => !done || !stamps(raw.completionHistory).includes(this.saidAt.getTime()))
         .map((raw) => (done ? this.complete(raw, data) : this.reopen(raw, data))),
     );
     return this.items(ids);

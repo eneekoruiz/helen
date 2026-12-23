@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { POST as signIn } from '../src/app/api/session/route.ts';
 import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
+import { actionsRoute } from '../src/server/actionsRoute.ts';
 import { talk } from '../src/server/chat.ts';
 import { chatRoute } from '../src/server/chatRoute.ts';
+import { MODELS } from '../src/server/gemini.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { all, call, EMAIL, NOW, read, say, token, World } from './fakes.ts';
 
@@ -100,11 +102,25 @@ test('sent again before the first time has ended, it waits for it; if that one f
   assert.equal(new Set(answers.map(({ of }) => of('done')[0]!.turn.id)).size, 1);
   assert.equal(world.asked.length, 1);
 
-  world.replies = [...Array.from({ length: 4 }, () => ({ status: 503 })), [note('Leche', 'el jueves')]];
+  world.replies = [...MODELS.map(() => ({ status: 503 })), [note('Leche', 'el jueves')]];
   const [lost, done] = await Promise.allSettled([1, 2].map(() => arrives({ id: 'mensaje-2', text: 'apunta leche el jueves' })));
   assert.equal(lost!.status, 'rejected');
   assert.equal(done!.status, 'fulfilled');
   assert.ok(world.titled('Leche'));
+});
+
+test('what he ticked without connection was done then, and coming twice it counts once', async () => {
+  const world = new World();
+  const id = world.add('Regar las plantas', { cycle_id: 'cycle_week', dueDate: new Date(Date.now() - 3_600_000).toISOString() });
+  const cookie = (await signIn(new Request('https://helen.example/api/session', { method: 'POST', headers: { origin: 'https://helen.example' }, body: JSON.stringify({ email: EMAIL, password: 'una-clave-de-prueba' }) }), undefined)).headers.get('set-cookie')!.split(';')[0]!;
+  const at = new Date(Date.now() - 40 * 60_000).toISOString();
+  const tick = async (body: object) => (await actionsRoute(() => undefined)(new Request('https://helen.example/api/actions', { method: 'POST', headers: { origin: 'https://helen.example', cookie }, body: JSON.stringify({ action: 'complete', id, ...body }) }), undefined)).status;
+  assert.equal(await tick({ at }), 200);
+  const { completionHistory, dueDate } = world.tasks.get(id)!;
+  assert.deepEqual(completionHistory, [Date.parse(at)]);
+  assert.equal(await tick({ at }), 200);
+  assert.deepEqual([world.tasks.get(id)!.completionHistory, world.tasks.get(id)!.dueDate], [completionHistory, dueDate]);
+  assert.equal(await tick({ at: 'ayer' }), 400);
 });
 
 test('the moment and the id are checked at the door', async () => {

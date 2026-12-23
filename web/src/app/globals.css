@@ -697,6 +697,24 @@ svg {
   outline-offset: 2px;
 }
 
+.waits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.waits li:has(.said) {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.waits .said {
+  min-width: 0;
+  opacity: 0.75;
+}
+
 .empty {
   color: var(--soft);
 }
@@ -753,6 +771,16 @@ svg {
   padding: 6px 14px 0;
   font-size: 15px;
   overflow-wrap: anywhere;
+}
+
+.composer__what {
+  flex: 1 0 100%;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
 .composer__mic {

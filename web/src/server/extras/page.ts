@@ -130,6 +130,21 @@ export function htmlText(html: string): string {
     .join('\n');
 }
 
+const meta = (html: string, name: string): string => {
+  const tag = new RegExp(`<meta[^<>]+(?:property|name)=["']${name}["'][^<>]*>`, 'i').exec(html)?.[0] ?? '';
+  return htmlText(/content="([^"]*)"|content='([^']*)'/i.exec(tag)?.slice(1).find(Boolean) ?? '').replace(/\n/g, ' ');
+};
+
+/** What a page is about, without its menus: the article if it says which one it is. */
+export function gist({ html, text }: Page): { title: string; about: string; body: string } {
+  const main = htmlText(/<(article|main)\b[^<>]*>[\s\S]*<\/\1\s*>/i.exec(html)?.[0] ?? '');
+  return {
+    title: meta(html, 'og:title') || htmlText(/<title[^<>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1] ?? '').replace(/\n/g, ' '),
+    about: meta(html, 'og:description') || meta(html, 'description'),
+    body: main.length > 400 ? main : text,
+  };
+}
+
 export async function readPage(address: string): Promise<Page> {
   let url = checkUrl(address);
   const signal = AbortSignal.timeout(TIMEOUT);

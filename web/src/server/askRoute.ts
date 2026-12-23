@@ -1,12 +1,15 @@
 /** POST /api/ask: the same Helen for the terminal, WhatsApp on the computer and Siri. The other end is `askHelen` in src/assistant/cloudLink.ts. */
 import { z } from 'zod';
-import type { Card, Proposal } from '../lib/contract.ts';
+import type { Card, ChatRequest, Proposal } from '../lib/contract.ts';
 import { talk, type Talk } from './chat.ts';
 import { StoreDocs } from './docs.ts';
-import { ApiError, errorResponse, json, limit, readJson, toApiError } from './http.ts';
+import { ApiError, errorResponse, json, limit, readBytes, readJson, toApiError } from './http.ts';
 import { listKeys, readKey } from './keys.ts';
 import { RemoteStore, serviceStore } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
+
+const MAX_FORM = 4_400_000;
+const FILES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 
 const body = z.object({
   text: z.string().max(4000).default(''),
@@ -14,6 +17,23 @@ const body = z.object({
   confirm: z.object({ id: z.string().max(200), ok: z.boolean() }).optional(),
   timeZone: z.string().max(60).optional(),
 });
+
+/** What a shortcut of the iPhone sends when he shares something: `text`, `link` and one or several `file`, as a form. */
+async function shared(req: Request): Promise<Pick<ChatRequest, 'text' | 'files'>> {
+  const bytes = await readBytes(req, MAX_FORM);
+  const form = await new Response(bytes as BodyInit, { headers: { 'content-type': req.headers.get('content-type')! } }).formData().catch(() => null);
+  if (!form) throw new ApiError(400, 'internal', 'No me ha llegado bien lo que has compartido.', { retry: false });
+  const [text, link] = ['text', 'link'].map((name) => String(form.get(name) ?? '').trim()) as [string, string];
+  // The shortcut has one input for everything: a photo also comes as a link that is not one, and a link as a file that is not one.
+  const words = [text, /^https?:\/\//.test(link) && link].filter(Boolean).join('\n').slice(0, 4000);
+  const all = form.getAll('file').filter((file): file is File => file instanceof File && file.size > 0);
+  const files = all.filter(({ type }) => FILES.includes(type)).slice(0, 4);
+  if (all.length && !files.length && !words) throw new ApiError(415, 'internal', 'Solo entiendo fotos, PDF, enlaces y texto.', { retry: false });
+  return {
+    text: words,
+    ...(files.length ? { files: await Promise.all(files.map(async (file) => ({ name: file.name.slice(0, 300), mime: file.type, data: Buffer.from(await file.arrayBuffer()).toString('base64') }))) } : {}),
+  };
+}
 
 /** His data, for a request without a browser: his own session token, or a key made in Settings. */
 export async function bearer(req: Request): Promise<RemoteStore> {
@@ -64,10 +84,12 @@ export const askRoute =
   (later: Talk['later']) =>
   async (req: Request): Promise<Response> => {
     try {
-      const { channel, timeZone, ...request } = await readJson(req, body, 32_000);
+      const form = /^multipart\/form-data/i.test(req.headers.get('content-type') ?? '');
+      const { channel, timeZone, ...request } = form ? { channel: 'siri' as const, timeZone: undefined } : await readJson(req, body, 32_000);
       const store = await bearer(req);
       limit(`ask ${store.accountId}`, 30, 60);
-      return json(await hear({ request, store, channel, timeZone, signal: req.signal, later }));
+      // Read only once it is known who sends it: nobody else gets to upload anything.
+      return json(await hear({ request: form ? await shared(req) : request, store, channel, timeZone, signal: req.signal, later }));
     } catch (error) {
       // Siri reads whatever comes: an error has to be a sentence too.
       const { message } = toApiError(error);

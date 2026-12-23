@@ -16,6 +16,12 @@ export function safeTimeZone(value: unknown): string {
   }
 }
 
+/** When he said something that arrives now. Older than a week it no longer says what he meant, and ahead of time it is a clock that is wrong. */
+export function saidAt(at: string | undefined): Date | undefined {
+  const ago = Date.now() - Date.parse(at ?? '');
+  return ago >= 0 && ago < 7 * DAY ? new Date(at!) : undefined;
+}
+
 const formats = new Map<string, Intl.DateTimeFormat>();
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
