@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, HelenState, Movement, TaskItem } from '../../src/lib/contract';
+import type { ChatEvent, HelenState, LogBook, Movement, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -256,6 +256,68 @@ test('brings his accounts from a file after showing what it has understood', asy
   await seen.getByRole('button', { name: 'Traerlos' }).click();
   await expect(page.getByText('Traídos 2 movimientos')).toBeVisible();
   expect(server.actions[0]).toMatchObject({ action: 'saveMovements', movements: [{ kind: 'venta', who: 'Javi', total: 2000, paid: 0 }, { kind: 'me_deben', who: 'Ane', total: 1500 }] });
+});
+
+const notebook: LogBook = {
+  id: 'estudio',
+  name: 'Estudio',
+  fields: [{ key: 'asignatura', name: 'Asignatura', type: 'texto' }, { key: 'tiempo', name: 'Tiempo', type: 'minutos' }],
+  entries: [{ id: 'a', at: day(-1, 12), values: { asignatura: 'Redes', tiempo: 90 } }, { id: 'b', at: day(0, 0), values: { asignatura: 'TFG', tiempo: 60 } }],
+};
+
+test('a card takes him to its notebook, and going back closes it', async ({ page }) => {
+  const { entries, ...book } = notebook;
+  const card = { kind: 'log' as const, title: 'Apuntado en Estudio', book, entries: entries.slice(0, 1) };
+  await open(page, { state: { ...base(), logs: [notebook] }, answers: [says('Apuntado en Estudio.', [{ type: 'card', card }])] });
+  await page.getByLabel('Escribe a Helen').fill('he estudiado hora y media de redes');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await page.getByRole('link', { name: 'Ver el cuaderno' }).click();
+  await expect(page.getByRole('heading', { name: 'Estudio' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cuadernos' }).click();
+  await page.getByRole('button', { name: /Estudio/ }).click();
+  await expect(page.getByRole('heading', { name: 'Estudio' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('list', { name: 'Tus cuadernos' })).toBeVisible();
+});
+
+test('corrects what is in a notebook, and what does not fit is not saved', async ({ page }) => {
+  const server = await open(page, { state: { ...base(), logs: [notebook] } }, '/control');
+  await page.getByRole('tab', { name: 'Cuadernos' }).click();
+  await page.getByRole('button', { name: /Estudio/ }).click();
+  await expect(page.getByRole('button', { name: /: .*h.* en / }).last()).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Redes/ }).click();
+  const form = page.getByRole('dialog', { name: 'Cambiar' });
+  await form.getByLabel('Tiempo').fill('mucho');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form.getByRole('alert')).toContainText('No entiendo «mucho» en Tiempo');
+  expect(server.actions).toHaveLength(0);
+  await form.getByLabel('Tiempo').fill('2 h 15');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'saveEntry', book: 'estudio', entry: { id: 'a', at: day(-1, 12), values: { asignatura: 'Redes', tiempo: 135 } } });
+  await page.getByRole('button', { name: /^TFG/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  expect(server.actions.slice(-2)).toMatchObject([{ action: 'deleteEntry', id: 'b' }, { action: 'saveEntry', entry: { id: 'b' } }]);
+});
+
+test('a goal of hours is kept in minutes, and tearing up a notebook asks first', async ({ page }) => {
+  const server = await open(page, { state: { ...base(), logs: [notebook] } }, '/control#cuaderno=estudio');
+  await page.getByRole('button', { name: 'Cambiar' }).click();
+  const form = page.getByRole('dialog', { name: 'Estudio' });
+  await form.getByLabel('Qué clase de meta').selectOption('Al menos');
+  await form.getByLabel('De qué').selectOption('horas (tiempo)');
+  await form.getByLabel('Cuántas horas').fill('10');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'saveLogBook', book: { id: 'estudio', goal: { field: 'tiempo', amount: 600, per: 'week', way: 'al_menos' } } });
+  await page.getByRole('button', { name: 'Cambiar' }).click();
+  await form.getByRole('button', { name: 'Borrar el cuaderno' }).click();
+  await expect(form.getByRole('alert')).toContainText('con sus 2 apuntes');
+  expect(server.actions).toHaveLength(1);
+  await form.getByRole('button', { name: 'Sí, bórralo' }).click();
+  await expect(page.getByRole('list', { name: 'Tus cuadernos' })).toBeVisible();
+  expect(server.actions.at(-1)).toEqual({ action: 'deleteLogBook', id: 'estudio' });
 });
 
 for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
