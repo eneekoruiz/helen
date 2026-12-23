@@ -2,7 +2,7 @@
  * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
  * Nothing leaves the server and no computer or person is ever contacted.
  */
-import type { AgentQuota, Diet, DietMeal, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
+import type { AgentQuota, Diet, DietMeal, LogBook, LogEntry, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
 import { eatenAt, lookOne, timeOf } from '../lib/diet.ts';
 import { seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
@@ -85,6 +85,11 @@ function invent(now: Date, timeZone: string): DemoState {
   });
   const cleaning = (title: string, extra: Partial<Raw> = {}) => task('limpieza', title, undefined, { cycle_id: 'cycle_month', completionHistory: [lastMonth], ...extra });
 
+  /** Finished some days ago, after waiting for some others: without them there would be nothing to look back on. */
+  const past = (categoryId: string, title: string, waited: number, ...days: number[]) =>
+    task(categoryId, title, undefined, { status: 'completed', created_at: ago((Math.max(...days) + waited) * DAY), completionHistory: days.map((ago) => now.getTime() - ago * DAY) });
+  const every = (days: number, from: number, times: number) => Array.from({ length: times }, (_, i) => from + i * days);
+
   const tasks = [
     task('uni', 'Devolver el libro de Redes a la biblioteca', day(-3)),
     task('personal', 'Pagar el recibo del seguro', day(-1), { priority: 'high' }),
@@ -115,6 +120,15 @@ function invent(now: Date, timeZone: string): DemoState {
     cleaning('Aspirar toda la casa'),
     cleaning('Limpiar la nevera'),
     cleaning('Limpiar los cristales'),
+    past('personal', 'Regar las plantas', 0, ...every(4, 2, 80)),
+    past('personal', 'Llamar a la abuela', 0, ...every(7, 3, 42)),
+    past('uni', 'Entregar la práctica 2 de Sistemas Operativos', 11, 8),
+    past('uni', 'Estudiar el tema 4 de Redes', 5, 6),
+    past('personal', 'Pasar la ITV', 64, 5),
+    past('uni', 'Hacer los ejercicios de Estadística', 2, 4),
+    past('uni', 'Presentar el trabajo de Bases de Datos', 20, 37),
+    past('uni', 'Exámenes de junio', 30, 196, 192, 189, 185, 182),
+    past('personal', 'Mudanza', 40, 113, 112, 112, 111, 110, 110, 109),
   ];
 
   const quota = (agent: AgentQuota['agent'], window: string, usedPercent: number, hours: number): AgentQuota => ({ agent, window, usedPercent, resetsAt: new Date(now.getTime() + hours * HOUR).toISOString() });
@@ -190,6 +204,13 @@ function invent(now: Date, timeZone: string): DemoState {
     });
   });
   const line = (kind: Movement['kind'], days: number, total: number, extra: Partial<Movement>): Movement => ({ id: `demo-cuenta-${kind}-${days}`, at: time(-days, 18), kind, total, ...extra });
+  const fuel = (days: number, litros: number, euros: number, kilometros: number): LogEntry => ({ id: `demo-gasolina-${days}`, at: time(-days, 18, 40), values: { litros, euros, kilometros } });
+  const SUBJECTS = ['Redes', 'TFG', 'Sistemas Operativos', 'Bases de Datos'];
+  /** Two months studying most days, always the same ones. */
+  const study = Array.from({ length: 60 }, (_, i) => i + 1)
+    .filter((days) => days % 7 !== 3 && days % 5 !== 4)
+    .map((days): LogEntry => ({ id: `demo-estudio-${days}`, at: time(-days, 19), values: { asignatura: SUBJECTS[((days * 7) % 11) % 4]!, tiempo: 45 + ((days * 13) % 7) * 15 } }))
+    .reverse();
   const doc = (name: Parameters<typeof docId>[0], helen: object): Raw => ({ id: docId(name), version: 1, helen });
   const list = (id: string, name: string, extra: Partial<Raw> = {}): Raw => ({ id, name, version: 1, ...extra });
 
@@ -246,6 +267,23 @@ function invent(now: Date, timeZone: string): DemoState {
           line('gasto', 1, 1250, { what: 'Menú del día', category: 'comida', account: 'Efectivo' }),
         ],
       } satisfies Money),
+      doc('logs', {
+        books: [
+          {
+            id: 'demo-gasolina',
+            name: 'Gasolina',
+            fields: [{ key: 'litros', name: 'Litros', type: 'numero', unit: 'l' }, { key: 'euros', name: 'Euros', type: 'euros' }, { key: 'kilometros', name: 'Kilómetros', type: 'numero', unit: 'km', sum: false }],
+            entries: [fuel(58, 38.2, 57.6, 42_310), fuel(47, 41, 62.3, 42_935), fuel(35, 36.5, 54.4, 43_490), fuel(26, 40.1, 60.9, 44_120), fuel(14, 37.8, 56.3, 44_705), fuel(4, 39.4, 58.1, 45_330)],
+          },
+          {
+            id: 'demo-estudio',
+            name: 'Estudio',
+            fields: [{ key: 'asignatura', name: 'Asignatura', type: 'texto' }, { key: 'tiempo', name: 'Tiempo', type: 'minutos' }],
+            goal: { field: 'tiempo', amount: 480, per: 'week', way: 'al_menos' },
+            entries: study,
+          },
+        ],
+      } satisfies { books: LogBook[] }),
       doc('watches', {
         watches: [{ id: 'demo-web-1', what: 'que salgan las notas de Redes', url: 'https://ejemplo.es/notas', every: 'hour', checkedAt: ago(40 * MINUTE), last: 'Todavía no están publicadas', status: 'watching' }],
       } satisfies { watches: Watch[] }),

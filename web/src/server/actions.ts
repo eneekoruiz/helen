@@ -1,6 +1,6 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
-import type { ActionRequest, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Recap, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import type { Context } from './context.ts';
@@ -11,7 +11,9 @@ import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { sendDraft } from './google/send.ts';
+import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
+import { recap, sawRecap } from './recap.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -150,6 +152,29 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
+  z.object({ action: z.literal('recap'), id: z.string().regex(/^(?:semanal|mensual|anual|20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?)$/) }),
+  z.object({
+    action: z.literal('saveEntry'),
+    book: id,
+    entry: z.object({
+      id: id.optional(),
+      at: z.iso.datetime({ offset: true }),
+      allDay: z.literal(true).optional(),
+      values: z.record(z.string().max(40), z.union([z.number(), z.string().max(200), z.boolean()])),
+      note: optional(200),
+    }),
+  }),
+  z.object({ action: z.literal('deleteEntry'), book: id, id }),
+  z.object({
+    action: z.literal('saveLogBook'),
+    book: z.object({
+      id,
+      name: z.string().trim().min(1).max(60),
+      fields: z.array(z.object({ key: z.string().regex(/^[a-z0-9_]{1,40}$/), name: z.string().trim().min(1).max(40), type: z.enum(['numero', 'euros', 'minutos', 'texto', 'si_no']), unit: optional(12), sum: z.literal(false).optional() })).max(MAX_FIELDS),
+      goal: z.object({ field: z.string().max(40).optional(), amount: z.number().positive().max(1e6), per: z.enum(['day', 'week', 'month']), way: z.enum(['al_menos', 'como_mucho']) }).optional(),
+    }),
+  }),
+  z.object({ action: z.literal('deleteLogBook'), id }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
 
@@ -162,6 +187,7 @@ export interface Done {
   items?: TaskItem[];
   /** On its way, but a computer still has to do it. */
   queued?: true;
+  recap?: Recap;
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -239,6 +265,19 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await renamePerson(ctx, request.from, request.to));
     case 'keepBook':
       return switchBook(docs, request, request.on);
+    case 'recap': {
+      const seen = recap(ctx, request.id);
+      await sawRecap(docs, seen.id);
+      return { recap: seen };
+    }
+    case 'saveEntry':
+      return void (await saveLog(docs, now, request.book, { entries: [request.entry] }));
+    case 'deleteEntry':
+      return void (await saveLog(docs, now, request.book, { drop: [request.id] }));
+    case 'saveLogBook':
+      return void (await saveLog(docs, now, request.book.id, { shape: request.book }));
+    case 'deleteLogBook':
+      return void (await deleteLog(docs, request.id));
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':

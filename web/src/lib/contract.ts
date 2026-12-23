@@ -416,6 +416,50 @@ export interface Money extends MoneySettings {
   goals: Goal[];
 }
 
+// ---------------------------------------------------------------- notebooks
+
+/** A column of a notebook. The key stays when he gives it another name. */
+export interface LogField {
+  key: string;
+  /** "Litros", "Asignatura". */
+  name: string;
+  type: 'numero' | 'euros' | 'minutos' | 'texto' | 'si_no';
+  /** Of a number: "km", "l", "kg". */
+  unit?: string;
+  /** It goes up and down, so adding it up means nothing: a price per litre, a temperature, a mark. */
+  sum?: false;
+}
+
+/** Something that has happened, with what he has said about it. */
+export interface LogEntry {
+  id: string;
+  at: string;
+  /** He named the day and not the hour. */
+  allDay?: true;
+  /** By the key of each column: euros with their decimals, times in minutes. What he has not said is not there. */
+  values: Record<string, number | string | boolean>;
+  note?: string;
+}
+
+/** "Al menos diez horas a la semana", "como mucho tres al día". */
+export interface LogGoal {
+  /** Key of the column that is added up. Without it, how many times. */
+  field?: string;
+  amount: number;
+  per: 'day' | 'week' | 'month';
+  way: 'al_menos' | 'como_mucho';
+}
+
+/** Whatever he wants to keep track of: the fuel, the hours he studies, how he sleeps. */
+export interface LogBook {
+  id: string;
+  name: string;
+  fields: LogField[];
+  goal?: LogGoal;
+  /** In the order he noted them. */
+  entries: LogEntry[];
+}
+
 // ---------------------------------------------------------------- what she does by herself, and its controls
 
 /** Something Helen does at a time without being asked. */
@@ -512,6 +556,29 @@ export interface EmergencyPlan {
 
 // ---------------------------------------------------------------- what Helen shows next to her words
 
+/** One thing of his week, his month or his year, to be read at a glance. */
+export interface RecapPage {
+  /** What is read from far away: "23", "84 €". */
+  big: string;
+  /** What that is: "cosas hechas". */
+  is: string;
+  text?: string;
+  bars?: Array<{ name: string; value: number; says: string }>;
+  items?: string[];
+  /** The same inside a sentence: "has hecho 23 cosas". */
+  says?: string;
+}
+export interface Recap {
+  /** "2026-12-14" is the week that begins there; "2026-12", the month; "2026", the year. */
+  id: string;
+  title: string;
+  /** "Del 14 al 20 de diciembre". */
+  when: string;
+  pages: RecapPage[];
+  /** The last ones of the other two lengths. */
+  others: Array<Pick<Recap, 'id' | 'title'>>;
+}
+
 export type Card =
   | { kind: 'tasks'; title: string; action: 'created' | 'completed' | 'updated' | 'deleted' | 'found'; items: TaskItem[] }
   | { kind: 'events'; title: string; action: 'created' | 'found'; items: CalendarItem[] }
@@ -528,7 +595,10 @@ export type Card =
   | { kind: 'automation'; automation: Automation }
   /** Lines of his accounts, or names with what each one owes, has or has left. `gone`: ids that are no longer there and can come back. */
   | { kind: 'money'; title: string; movements?: Movement[]; gone?: string[]; lines?: Array<{ name: string; amount?: number; note?: string }> }
+  /** What has just been noted in a notebook, or what was found there. `gone`: ids that are no longer there and can come back. */
+  | { kind: 'log'; title: string; book: Omit<LogBook, 'entries'>; entries: LogEntry[]; gone?: string[] }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
+  | { kind: 'recap'; recap: Pick<Recap, 'id' | 'title' | 'when'> }
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** A password for his manager: he writes it here and it never goes with the card. `saved`: it is on its way. */
@@ -627,6 +697,7 @@ export interface HelenState {
   meals: Meal[];
   diets: Diet[];
   money: Money;
+  logs: LogBook[];
   emergency: EmergencyPlan | null;
   /** Open ones and those finished in the last days, newest first. */
   errands: Errand[];
@@ -638,6 +709,8 @@ export interface HelenState {
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  /** There is a new one and he has not looked at it. */
+  recap?: Pick<Recap, 'id' | 'title'>;
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
   drive?: { folder?: string; books: BookState[] };
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
@@ -685,6 +758,14 @@ export type ActionRequest =
   | { action: 'saveMeal'; meal: Omit<Meal, 'id'> & { id?: string } }
   | { action: 'saveDiet'; diet: Omit<Diet, 'id'> & { id?: string } }
   | { action: 'deleteMeal' | 'deleteDiet'; id: string }
+  /** Answers {recap}, and from then on she does not say that it is there. "semanal", "mensual" and "anual" are the last ones. */
+  | { action: 'recap'; id: string }
+  /** With the id of another, it changes that one. */
+  | { action: 'saveEntry'; book: string; entry: Omit<LogEntry, 'id'> & { id?: string } }
+  | { action: 'deleteEntry'; book: string; id: string }
+  /** Its name, columns and goal. What was noted stays, except in the columns that are no longer there. */
+  | { action: 'saveLogBook'; book: Omit<LogBook, 'entries'> }
+  | { action: 'deleteLogBook'; id: string }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

@@ -1,6 +1,6 @@
 # Helen en la web: ordenadores, canales y avisos
 
-La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
+La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [cuadernos](CUADERNOS.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
 
 | Para tener | Hace falta |
 |---|---|
@@ -25,6 +25,12 @@ Quién hace cada cosa:
 - **Antigravity** no se puede lanzar solo: el encargo queda en el portapapeles de ese ordenador.
 
 Encender un ordenador apagado lo hace otro de la misma red, y el apagado tiene que haberse conectado alguna vez.
+
+## Tu repaso
+
+Una página por cada cosa que ha dado de sí tu semana, tu mes o tu año: lo que has hecho y tu mejor día, lo que más tiempo llevaba esperando, tus cuentas, lo que has comido, el gimnasio y tus cuadernos. Se pasa con el dedo, con un toque a cada lado o con las flechas.
+
+La semana se puede mirar desde el domingo a las seis de la tarde, el mes desde la tarde de su último día y el año desde mediados de diciembre. Cuando hay uno nuevo sale entre las ideas de la portada, y se quita en cuanto lo miras o a los pocos días: no te avisa de ninguna otra forma. Para ver el que quieras, díselo («hazme el repaso del mes», «mi resumen del año», «el repaso de noviembre») o entra en Control, Cuadernos.
 
 ## Telegram
 

@@ -141,6 +141,7 @@ export type DocName =
   | 'errands'
   | 'watches'
   | 'money'
+  | 'logs'
   | 'places'
   | 'intents'
   | 'study'

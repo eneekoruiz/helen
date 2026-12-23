@@ -56,7 +56,7 @@ export function guardSecret(said: string, { channel, docs, now }: Pick<ToolConte
   const { secrets, rest, kept, open } = found;
   const one = secrets.length === 1;
   const it = one ? (secrets[0]!.what === 'contraseña' ? 'la' : 'lo') : 'las';
-  const sending = /\b(?:di|escribi|envia|manda|pasa)(?:r?se|r?le|r?les)(?:l[oa])?\b/.test(fold(said));
+  const sending = /\b(?:di|escribi|envia|manda|pasa)r{0,1}(?:se|le|les)(?:lo|la|)\b/.test(fold(said));
   const reply =
     channel === 'web'
       ? `${sending ? 'Eso no lo mando yo, que tendría que leerlo. ' : ''}Te ${it} he puesto ${one ? 'en la tarjeta' : 'cada una en su tarjeta'}: dale a guardar y va${one ? '' : 'n'} a tu gestor. Yo no me ${it} quedo.`
