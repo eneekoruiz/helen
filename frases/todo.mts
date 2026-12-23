@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import { DemoStore } from '/home/claude/wt/ui/web/src/server/demo.ts';
+import { createContext } from '/home/claude/wt/ui/web/src/server/context.ts';
+import { rules, situation } from '/home/claude/wt/ui/web/src/server/prompt.ts';
+import { toolDeclarations } from '/home/claude/wt/ui/web/src/server/tools/index.ts';
+const now = new Date();
+const ctx = createContext(new DemoStore(undefined, now, 'Europe/Madrid') as never, { now, live: true, timeZone: 'Europe/Madrid' });
+fs.writeFileSync('/tmp/prueba/sistema.txt', `${rules('web')}\n\n${situation(ctx)}`);
+fs.writeFileSync('/tmp/prueba/herramientas.json', JSON.stringify(toolDeclarations(ctx), null, 1));
+console.log(toolDeclarations(ctx).length, 'herramientas');

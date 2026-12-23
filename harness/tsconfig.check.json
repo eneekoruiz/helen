@@ -1,0 +1,78 @@
+{
+ "extends": "/home/claude/wt/ui/web/tsconfig.json",
+ "compilerOptions": {
+  "noEmit": true,
+  "incremental": false,
+  "plugins": [],
+  "baseUrl": "/home/claude/wt/ui/web",
+  "skipLibCheck": true,
+  "preserveSymlinks": true,
+  "typeRoots": [
+   "/home/claude/refs/types/node_modules/@types"
+  ],
+  "types": [
+   "node",
+   "react",
+   "react-dom"
+  ],
+  "paths": {
+   "@/*": [
+    "src/*"
+   ],
+   "next/link": [
+    "/home/claude/plan/ui/harness/shims/link.tsx"
+   ],
+   "next/navigation": [
+    "/home/claude/plan/ui/harness/shims/navigation.ts"
+   ],
+   "next/dynamic": [
+    "/home/claude/plan/ui/harness/shims/dynamic.tsx"
+   ],
+   "next/server": [
+    "/home/claude/plan/ui/harness/shims/next-server.d.mts"
+   ],
+   "next/font/local": [
+    "/home/claude/plan/ui/harness/shims/localfont.ts"
+   ],
+   "next": [
+    "/home/claude/plan/ui/harness/shims/next.d.ts"
+   ],
+   "sonner": [
+    "/home/claude/plan/ui/harness/shims/sonner.tsx"
+   ],
+   "@sentry/nextjs": [
+    "/home/claude/plan/ui/harness/shims/sentry.ts"
+   ],
+   "lucide-react": [
+    "/home/claude/plan/ui/harness/shims/lucide.d.ts"
+   ],
+   "@playwright/test": [
+    "/home/claude/shim/node_modules/@playwright/test"
+   ],
+   "zod": [
+    "/home/claude/shim/node_modules/zod"
+   ],
+   "react": [
+    "/home/claude/refs/types/node_modules/@types/react"
+   ],
+   "react/jsx-runtime": [
+    "/home/claude/refs/types/node_modules/@types/react/jsx-runtime"
+   ],
+   "react-dom/client": [
+    "/home/claude/refs/types/node_modules/@types/react-dom/client"
+   ],
+   "csstype": [
+    "/home/claude/refs/types/node_modules/csstype"
+   ]
+  }
+ },
+ "include": [
+  "/home/claude/wt/ui/web/src/**/*.ts",
+  "/home/claude/wt/ui/web/src/**/*.tsx",
+  "/home/claude/wt/ui/web/tests/**/*.ts",
+  "/home/claude/plan/ui/harness/css.d.ts"
+ ],
+ "exclude": [
+  "/home/claude/wt/ui/web/src/app/sw.ts"
+ ]
+}

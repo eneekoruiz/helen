@@ -1,0 +1,2 @@
+import { defineConfig, devices } from '@playwright/test';
+export default defineConfig({ testDir: '/home/claude/wt/ui/web/tests/e2e', workers: 2, reporter: 'line', outputDir: '/home/claude/plan/ui/harness/results', use: { baseURL: 'http://localhost:4310', serviceWorkers: 'block', launchOptions: { executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] } }, projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }] });

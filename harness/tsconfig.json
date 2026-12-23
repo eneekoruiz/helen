@@ -1,0 +1,78 @@
+{
+ "extends": "/home/claude/wt/ui/web/tsconfig.json",
+ "compilerOptions": {
+  "noEmit": true,
+  "incremental": false,
+  "plugins": [],
+  "baseUrl": "/home/claude/wt/ui/web",
+  "ignoreDeprecations": "6.0",
+  "typeRoots": [
+   "/home/claude/refs/types/node_modules/@types"
+  ],
+  "types": [
+   "node",
+   "react",
+   "react-dom"
+  ],
+  "lib": [
+   "dom",
+   "dom.iterable",
+   "es2023"
+  ],
+  "paths": {
+   "@/components/helen/Helen3D": [
+    "/home/claude/plan/ui/harness/shims/Helen3D.tsx"
+   ],
+   "@/*": [
+    "src/*"
+   ],
+   "next/link": [
+    "/home/claude/plan/ui/harness/shims/link.tsx"
+   ],
+   "next/navigation": [
+    "/home/claude/plan/ui/harness/shims/navigation.ts"
+   ],
+   "next/dynamic": [
+    "/home/claude/plan/ui/harness/shims/dynamic.tsx"
+   ],
+   "sonner": [
+    "/home/claude/plan/ui/harness/shims/sonner.tsx"
+   ],
+   "@sentry/nextjs": [
+    "/home/claude/plan/ui/harness/shims/sentry.ts"
+   ],
+   "lucide-react": [
+    "/home/claude/plan/ui/harness/shims/lucide.d.ts"
+   ],
+   "react": [
+    "/home/claude/refs/types/node_modules/@types/react"
+   ],
+   "react/jsx-runtime": [
+    "/home/claude/refs/types/node_modules/@types/react/jsx-runtime"
+   ],
+   "react-dom/client": [
+    "/home/claude/refs/types/node_modules/@types/react-dom/client"
+   ],
+   "csstype": [
+    "/home/claude/refs/types/node_modules/csstype"
+   ]
+  },
+  "preserveSymlinks": true,
+  "rootDirs": [
+   "/home/claude/wt/ui/web/src/components",
+   "/home/claude/plan/ui/harness/shims/components"
+  ]
+ },
+ "include": [
+  "/home/claude/wt/ui/web/src/**/*.ts",
+  "/home/claude/wt/ui/web/src/**/*.tsx",
+  "/home/claude/plan/ui/harness/css.d.ts"
+ ],
+ "exclude": [
+  "/home/claude/wt/ui/web/src/app/sw.ts",
+  "/home/claude/wt/ui/web/src/app/layout.tsx",
+  "/home/claude/wt/ui/web/src/app/**/layout.tsx",
+  "/home/claude/wt/ui/web/src/app/manifest.ts",
+  "/home/claude/wt/ui/web/src/app/api/**"
+ ]
+}

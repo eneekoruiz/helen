@@ -1,0 +1,5 @@
+import type { RefObject } from 'react';
+export type HelenMood = 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy' | 'concerned' | 'sleeping';
+export default function Helen3D({ mood, className, label }: { mood: HelenMood; level?: RefObject<number>; viseme?: RefObject<unknown>; hour?: number; className?: string; label?: string }) {
+  return <div className={className} role="img" aria-label={label} data-mood={mood}><svg viewBox="0 0 390 380" preserveAspectRatio="xMidYMid slice" style={{ width: '100%', height: '100%' }}><circle cx="195" cy="78" r="38" fill="#2b2233"/><rect x="120" y="62" width="150" height="10" rx="4" fill="#ffc83d" transform="rotate(-22 195 72)"/><ellipse cx="195" cy="178" rx="82" ry="92" fill="#f2c3a5"/><path d="M110 170q0-96 85-96t85 96q-30-50-85-50t-85 50" fill="#2b2233"/><circle cx="165" cy="185" r="8" fill="#2b2233"/><circle cx="225" cy="185" r="8" fill="#2b2233"/><path d="M172 225q23 18 46 0" stroke="#a04040" strokeWidth="5" fill="none" strokeLinecap="round"/><path d="M95 380q0-100 100-100t100 100" fill="#1b2e8f"/><text x="195" y="350" fill="#fff" textAnchor="middle" fontSize="16">{mood}</text></svg></div>;
+}
