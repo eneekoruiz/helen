@@ -12,7 +12,8 @@ import { understandWhen } from '../when.ts';
 import { moment } from './tareas.ts';
 
 const MAX_FACTS = 80;
-const SECRET = /contrase[ñn]a|password|\bpin\b|\bcvv\b|clave de|(?:\d[ -]?){12,}/i;
+/** What is never written anywhere of hers. */
+export const SECRET = /contrase[ñn]a|password|\bpin\b|\bcvv\b|clave de|(?:\d[ -]?){12,}/i;
 const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 
 const closest = <T>(items: T[], name: (item: T) => string, words: string): T | undefined =>
