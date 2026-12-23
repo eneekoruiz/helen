@@ -9,6 +9,8 @@ interface Shelf {
   keep(item: Waiting): Promise<void>;
   drop(id: string): Promise<void>;
   empty(): Promise<void>;
+  /** Nobody else sends what waits meanwhile. */
+  alone(job: () => Promise<void>): Promise<void>;
 }
 
 /** Without a place to keep it (private browsing, a full phone) it still waits while the page is open. */
@@ -16,6 +18,10 @@ const quietly = (job: Promise<void>): Promise<void> => job.catch((error: unknown
 
 export class Outbox {
   private list: Waiting[] = [];
+  /** The ones that are written in the phone: if they are no longer there, somebody else has sent them. */
+  private readonly written = new Set<string>();
+  /** Already dealt with in this page, for who was still reading them from the phone at that moment. */
+  private readonly gone = new Set<string>();
   private busy = false;
   private readonly shelf: Shelf;
   private readonly send: (item: Waiting) => Promise<Fate>;
@@ -35,17 +41,19 @@ export class Outbox {
   async load(who: string): Promise<void> {
     const old = await this.shelf.kept().catch((): Waiting[] => []);
     const known = new Set(this.list.map(({ id }) => id));
-    this.list = [...old.filter((item) => item.who === who && !known.has(item.id)), ...this.list].sort((a, b) => a.at.localeCompare(b.at));
+    for (const { id } of old) this.written.add(id);
+    this.list = [...old.filter((item) => item.who === who && !known.has(item.id) && !this.gone.has(item.id)), ...this.list].sort((a, b) => a.at.localeCompare(b.at));
     this.changed();
   }
 
   async add(item: Waiting): Promise<void> {
     this.list = [...this.list, item];
     this.changed();
-    await quietly(this.shelf.keep(item));
+    await quietly(this.shelf.keep(item).then(() => void this.written.add(item.id)));
   }
 
   async remove(id: string): Promise<void> {
+    this.gone.add(id);
     this.list = this.list.filter((item) => item.id !== id);
     this.changed();
     await quietly(this.shelf.drop(id));
@@ -62,10 +70,18 @@ export class Outbox {
     if (this.busy) return;
     this.busy = true;
     try {
-      for (let item = this.list[0]; item; item = this.list[0]) {
-        if ((await this.send(item)) === 'later') return;
-        await this.remove(item.id);
-      }
+      await this.shelf.alone(async () => {
+        const there = await this.shelf.kept().catch(() => null);
+        if (there) {
+          const still = new Set(there.map(({ id }) => id));
+          this.list = this.list.filter(({ id }) => still.has(id) || !this.written.has(id));
+          this.changed();
+        }
+        for (let item = this.list[0]; item; item = this.list[0]) {
+          if ((await this.send(item)) === 'later') return;
+          await this.remove(item.id);
+        }
+      });
     } finally {
       this.busy = false;
     }

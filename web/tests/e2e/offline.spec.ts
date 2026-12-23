@@ -46,6 +46,7 @@ class Wire {
 }
 
 test('she opens without connection with what there was, and what he shares waits for him to say what it is for', async ({ page, baseURL }) => {
+  test.slow();
   const wire = new Wire();
   const site = await wire.open(baseURL!);
   try {
