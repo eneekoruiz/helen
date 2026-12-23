@@ -8,6 +8,7 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
+import { archive } from './memory.ts';
 import { readMoney } from './money.ts';
 import { rules } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
@@ -146,7 +147,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open });
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
-  if (!ctx.demo) later?.(() => summarize(store, now));
+  if (!ctx.demo) later?.(() => keep(ctx, [user, turn]));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */
@@ -265,8 +266,14 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
   }
 }
 
+/** Once he has his answer: what was said goes to his journal, and what is about to be forgotten, to the summary. */
+export async function keep(ctx: Context, turns: Turn[]): Promise<void> {
+  await archive(ctx, turns);
+  await summarize(ctx.store, ctx.now);
+}
+
 /** Joins the turns that are about to be forgotten to the summary of the conversation. */
-export async function summarize(store: Store, now: Date): Promise<void> {
+async function summarize(store: Store, now: Date): Promise<void> {
   const ctx = createContext(store, { now });
   const doc = ctx.docs.read('chat', NO_CHAT);
   const old = doc.turns.slice(0, -VERBATIM);

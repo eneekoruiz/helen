@@ -194,6 +194,15 @@ export class StoreTasks implements Tasks {
     return made.id;
   }
 
+  /** Something the app changes by itself, with one of its own tools: the ones that are `mine` can be taken back like the rest. */
+  async through<T>(job: () => Promise<T>, mine: (raw: Raw, before: Raw | undefined, result: T) => boolean): Promise<T> {
+    const before = new Map(this.store.data.tasks);
+    const result = await job();
+    this.view = null;
+    for (const [id, raw] of this.store.data.tasks) if (raw.version !== before.get(id)?.version && !this.touched.has(id) && mine(raw, before.get(id), result)) this.touched.set(id, before.get(id) ?? null);
+    return result;
+  }
+
   /** What this turn has changed, to be able to go back. */
   undo(): Undo[] {
     return [...this.touched].map(([id, before]) => ({ id, before, version: Number(this.raw(id)?.version ?? 0) }));

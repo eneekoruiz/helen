@@ -220,7 +220,7 @@ test('the bin and sharing wait for his yes, and then it is exactly what he saw',
   const bin = await run({ hacer: 'papelera', archivos: ['inventario'] });
   assert.equal(bin.ask.question, '¿Mando «Inventario» a la papelera?');
   assert.match(bin.ask.detail, /^Está en «Piso», cambiado .*30 días\.$/);
-  const share = await run({ hacer: 'compartir', archivos: ['inventario'], correo: 'iker@example.com' });
+  const share = await run({ hacer: 'compartir', archivos: ['inventario'], correo: 'iker@example.com' }, await context('en mi drive, compártelo con iker arroba example punto com'));
   assert.equal(share.ask.question, '¿Comparto «Inventario» con iker@example.com?');
   assert.match(share.ask.detail, /Podrá verlo, pero no cambiarlo/);
   assert.equal(drive.writes().length, before, 'nothing has happened yet');

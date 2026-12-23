@@ -1,7 +1,8 @@
 /** A Recordatorios and a Gemini that live in memory, so the tests go through the same code as in production. */
+import { logWorkout, newer, searchEntries } from '../src/server/demo.ts';
 import { resetLimits } from '../src/server/http.ts';
 import { wakeModels, type Part } from '../src/server/gemini.ts';
-import { resetCopies, resetService, type Raw } from '../src/server/recordatorios.ts';
+import { resetCopies, resetService, type JournalEntry, type Raw } from '../src/server/recordatorios.ts';
 
 export const NOW = new Date('2026-12-22T13:20:00Z'); // Tuesday, 14:20 in Madrid
 export const EMAIL = 'eneko@example.com';
@@ -17,7 +18,7 @@ const jsonb = (value: any): any =>
       ? Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)).map(([k, v]) => [k, jsonb(v)]))
       : value;
 
-export type Reply = Part[] | { status: number; message?: string } | { parts: Part[]; finish?: string; usage?: object };
+export type Reply = Part[] | { status: number; message?: string; details?: object[] } | { parts: Part[]; finish?: string; usage?: object };
 
 export class World {
   tasks = new Map<string, Raw>();
@@ -40,6 +41,10 @@ export class World {
   /** Runs before each push, to be someone else writing at the same time. */
   meanwhile?: () => void;
   needsCode = false;
+  /** What it answers to who wants to open it already signed in; without it, it is a version that does not know how. */
+  pass: string | null = 'pase.de.un-minuto';
+  /** Without it, the version from before it had one. */
+  journal: JournalEntry[] | null = [];
 
   constructor() {
     resetCopies();
@@ -114,11 +119,20 @@ export class World {
         }
       return Response.json({ success: true, stale });
     }
+    if (url.pathname === '/api/auth/handoff' && this.pass) return Response.json({ code: this.pass });
+    if (url.pathname === '/api/journal' && this.journal) {
+      const { from, to, limit, ...query } = Object.fromEntries(url.searchParams);
+      if (!body) return Response.json({ entries: searchEntries(this.journal, { ...query, limit: Number(limit), ...(from ? { from: new Date(from) } : {}), ...(to ? { to: new Date(Date.parse(to) + 1) } : {}) }), serverTime: 0 });
+      const fresh = newer(this.journal, body.entries);
+      this.journal = [...this.journal.filter(({ id }) => !fresh.some((entry) => entry.id === id)), ...fresh.map(jsonb)];
+      return Response.json({ saved: fresh.length, stale: [] });
+    }
     if (url.pathname === '/api/push/helen') {
       this.pushed.push(body);
       return Response.json({ delivered: 1 });
     }
     if (url.pathname === '/api/mcp') {
+      if (body.params.name === 'log_workout') return Response.json({ result: { content: [{ type: 'text', text: JSON.stringify(logWorkout(this.tasks, jsonb(body.params.arguments))) }] } });
       const { mode, until } = body.params.arguments;
       this.preferences = { ...this.preferences, activeMode: { mode, until, updatedAt: new Date().toISOString() } };
       return Response.json({ result: { content: [{ type: 'text', text: '{"success":true}' }] } });
@@ -132,7 +146,7 @@ export class World {
     signal?.throwIfAborted();
     const reply = this.replies.shift();
     if (!reply) throw new Error(`The model was asked once more than expected: ${JSON.stringify(body.contents.at(-1)).slice(0, 300)}`);
-    if ('status' in reply) return Response.json({ error: { code: reply.status, message: reply.message ?? 'no' } }, { status: reply.status });
+    if ('status' in reply) return Response.json({ error: { code: reply.status, message: reply.message ?? 'no', details: reply.details } }, { status: reply.status });
     const { parts, finish = 'STOP', usage = { promptTokenCount: 1000, candidatesTokenCount: 20 } } = Array.isArray(reply) ? { parts: reply } : reply;
     const chunks = parts.map((part) => ({ candidates: [{ content: { role: 'model', parts: [part] } }] }));
     const text = [...chunks, { candidates: [{ finishReason: finish }], usageMetadata: usage }].map((chunk) => `data: ${JSON.stringify(chunk)}\r\n\r\n`).join('');

@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Check, Copy, Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
+import Contacts from '@/components/Contacts';
+import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
+import MailAccounts from '@/components/MailAccounts';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import type { BookState, HelenState, SessionInfo } from '@/lib/contract';
@@ -39,9 +42,9 @@ function CopyLine({ text }: { text: string }) {
   );
 }
 
-function Connection({ name, on, state, children }: { name: string; on: boolean; state?: string; children?: ReactNode }) {
+function Connection({ id, name, on, state, children }: { id?: string; name: string; on: boolean; state?: string; children?: ReactNode }) {
   return (
-    <details className="connection" data-on={on}>
+    <details id={id} className="connection" data-on={on}>
       <summary>
         <span className="connection__dot" aria-hidden="true" />
         <span className="connection__name">{name}</span>
@@ -290,25 +293,19 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
         <p>{whatsapp ? 'Puede escribir por ti desde tu número. Siempre te enseña antes el mensaje.' : 'Sin conectar te deja el mensaje escrito y lo envías tú. Para que lo envíe ella hace falta un ordenador encendido con WhatsApp vinculado:'}</p>
         {!whatsapp && <CopyLine text="helen assistant whatsapp start" />}
       </Connection>
-      <Connection name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
+      <Connection id="google" name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
         {features.google === 'off' ? (
-          <p>
-            En Vercel, añade <Var>GOOGLE_CLIENT_ID</Var> y <Var>GOOGLE_CLIENT_SECRET</Var>.
-          </p>
+          <GoogleKeys origin={origin} />
         ) : (
           <>
             <p>{features.google === 'connected' ? 'Lee tu correo y tu calendario cuando se lo pides, envía los correos que tú apruebas y busca, guarda y ordena cosas en tu Drive.' : 'Para mirar tu calendario, contarte el correo que importa, enviar los que tú apruebes y buscar, guardar y ordenar cosas en tu Drive.'}</p>
-            {state?.drive && <DriveKeeps drive={state.drive} />}
+            {state?.mail && <MailAccounts accounts={state.mail} />}
             <div className="chips">
               <a className="button" href="/api/google/connect">
-                {features.google === 'connected' ? 'Volver a conectar' : 'Conectar Google'}
+                {features.google === 'connected' ? 'Añadir o renovar una cuenta' : 'Conectar Google'}
               </a>
-              {features.google === 'connected' && (
-                <button type="button" className="button button--danger" onClick={() => void api('/api/google', undefined, 'DELETE').then(() => window.location.reload(), () => toast.error('No se ha podido desconectar.'))}>
-                  Desconectar
-                </button>
-              )}
             </div>
+            {state?.drive && <DriveKeeps drive={state.drive} />}
           </>
         )}
       </Connection>
@@ -351,6 +348,13 @@ export default function SettingsPage() {
     () => '',
   );
   const [sure, setSure] = useState(false);
+  const ready = session !== null;
+  // "Conecta tus cuentas" brings him to the part it is about, open.
+  useEffect(() => {
+    const part = ready && window.location.hash.length > 1 ? document.getElementById(window.location.hash.slice(1)) : null;
+    part?.setAttribute('open', '');
+    part?.scrollIntoView();
+  }, [ready]);
   if (!session) return <div className="page page--wait" aria-busy="true" />;
 
   return (
@@ -358,6 +362,7 @@ export default function SettingsPage() {
       <h1>Ajustes</h1>
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
+      <Contacts />
       {state && state.devices.length > 0 && (
         <section>
           <h2>Tus ordenadores</h2>

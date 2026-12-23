@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
 import { talk, yesOrNo } from '../src/server/chat.ts';
 import { docId } from '../src/server/docs.ts';
+import { MODELS } from '../src/server/gemini.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { claimsDone, oneThing } from '../src/server/think.ts';
 import { all, call, NOW, read, say, token, World } from './fakes.ts';
@@ -124,7 +125,7 @@ test('when a model is full or gone the next one answers and he never knows', asy
   const { text, types } = await turn({ text: 'qué tengo hoy de la uni' });
   assert.equal(text, 'Hoy no tienes nada.');
   assert.ok(!types.includes('error'));
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-helium', 'gemini-3.8-flash']);
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-helium']);
   const last = world.asked.at(-1)!;
   const signature = last.body.contents.at(-2).parts[0].thoughtSignature;
   assert.equal(signature, 'skip_thought_signature_validator', 'another model signed that call');
@@ -132,12 +133,12 @@ test('when a model is full or gone the next one answers and he never knows', asy
 
 test('without any model: an error in Spanish, or what was done if something was', async () => {
   const world = new World();
-  world.replies = Array.from({ length: 4 }, () => ({ status: 429 }));
+  world.replies = MODELS.map(() => ({ status: 429 }));
   await assert.rejects(turn({ text: 'hola' }), /límite de Google/);
   assert.equal(world.doc('chat'), undefined);
 
   const other = new World();
-  other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan', cuando: 'mañana a las 9' }] })], ...Array.from({ length: 4 }, () => ({ status: 503 }))];
+  other.replies = [[call('apuntar', { cosas: [{ titulo: 'Pan', cuando: 'mañana a las 9' }] })], ...MODELS.map(() => ({ status: 503 }))];
   assert.equal((await turn({ text: 'mañana a las 9 pan' })).text, 'Apuntado: Pan, mañana a las 9:00.\n');
 
   const keyless = new World();
