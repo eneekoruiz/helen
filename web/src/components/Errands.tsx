@@ -1,34 +1,25 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-
 import { Eye, X } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import type { HelenState } from '@/lib/contract';
 import { ago } from '@/lib/dates';
+import { pressing } from '@/lib/matters';
 
 import { ErrandCard } from './Cards';
 import { AgentLine, SessionLine } from './DeviceCard';
-import { useData, useTalk } from './HelenProvider';
+import { useData } from './HelenProvider';
+import MatterCard from './MatterCard';
 
-/** Sends it as if he had said it, and goes where the answer is. */
-export function useAsk() {
-  const { send } = useTalk();
-  const router = useRouter();
-  return (text: string) => {
-    router.push('/');
-    void send({ text });
-  };
-}
-
-/** What waits for him, what she is on and what she has just finished: errands, watched pages and the AIs, together. */
+/** What waits for him, what she is on and what she has just finished: errands, mails that cannot wait, watched pages and the AIs, together. */
 export default function Errands({ state, brief = false }: { state: HelenState; brief?: boolean }) {
   const { act } = useData();
   const now = useNow();
   const tasks = state.devices.flatMap((device) => device.tasks);
   const sessions = state.devices.flatMap((device) => device.sessions);
   const mine = {
+    matters: (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)),
     errands: state.errands.filter((errand) => errand.status === 'needs_you'),
     tasks: tasks.filter((task) => task.status === 'blocked'),
     sessions: sessions.filter((session) => session.state === 'waiting'),
@@ -38,7 +29,7 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
     tasks: tasks.filter((task) => task.status === 'running' || task.status === 'requested' || task.status === 'waiting'),
   };
   const over = brief ? [] : state.errands.filter((errand) => errand.status === 'done' || errand.status === 'failed');
-  const waiting = mine.errands.length + mine.tasks.length + mine.sessions.length > 0;
+  const waiting = mine.matters.length + mine.errands.length + mine.tasks.length + mine.sessions.length > 0;
   const working = hers.errands.length + hers.tasks.length + state.watches.length > 0;
 
   return (
@@ -46,6 +37,9 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
       {waiting && (
         <section>
           <h2>Te toca a ti</h2>
+          {mine.matters.map((matter) => (
+            <MatterCard key={matter.id} matter={matter} />
+          ))}
           {mine.errands.map((errand) => (
             <ErrandCard key={errand.id} errand={errand} />
           ))}

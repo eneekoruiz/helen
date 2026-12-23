@@ -17,6 +17,8 @@ export interface Message {
   list: boolean;
   messageId?: string;
   references?: string;
+  /** Where its buttons go. Only when the whole of it has been read. */
+  links?: Array<{ href: string; label: string }>;
 }
 export interface Thread {
   id: string;
@@ -52,8 +54,17 @@ export function bodyOf(payload: any): string {
     .trim();
 }
 
+/** Its links with what they say, from the page or, if there is none, from the bare text. */
+function linksOf(payload: any): Message['links'] {
+  const html = find(payload, 'text/html');
+  const buttons = [...html.matchAll(/<a\b[^<>]{0,2000}?href=["']?(https:\/\/[^"'\s<>]{4,2000})["']?[^<>]*>([\s\S]{0,600}?)<\/a>/gi)].map(([, href, label]) => ({ href: unescape(href!), label: unescape(label!.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() }));
+  const bare = (find(payload, 'text/plain').match(/https:\/\/[^\s<>"')\]]{4,1000}/g) ?? []).map((href) => ({ href: href.replace(/[.,;:]+$/, ''), label: '' }));
+  return [...buttons, ...bare].slice(0, 80);
+}
+
 function message(raw: any): Message {
   const { payload, labelIds = [], snippet = '' } = raw;
+  const links = payload?.body || payload?.parts ? linksOf(payload) : [];
   return {
     from: header(payload, 'from') ?? '',
     replyTo: header(payload, 'reply-to'),
@@ -66,6 +77,7 @@ function message(raw: any): Message {
     list: header(payload, 'list-unsubscribe') !== undefined,
     messageId: header(payload, 'message-id'),
     references: header(payload, 'references'),
+    ...(links?.length ? { links } : {}),
   };
 }
 
@@ -87,6 +99,10 @@ export async function search(docs: Docs, q: string, max: number): Promise<Thread
   for (let i = 0; i < ids.length; i += 8) out.push(...(await Promise.all(ids.slice(i, i + 8).map((id) => thread(docs, id, false)))));
   return out.filter((t) => t.messages.length > 0);
 }
+
+/** Takes a conversation out of his inbox, or puts it back. It needs a permission that he may not have given. */
+export const archive = (docs: Docs, id: string, away: boolean) =>
+  docs.read('google', NO_GOOGLE).tidies ? google(docs, `${GMAIL}/threads/${encodeURIComponent(id)}/modify`, away ? { removeLabelIds: ['INBOX'] } : { addLabelIds: ['INBOX'] }) : Promise.resolve();
 
 // ---------------------------------------------------------------- sorting
 

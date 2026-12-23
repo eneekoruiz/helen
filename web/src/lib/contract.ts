@@ -313,6 +313,49 @@ export interface MailAccount {
   aliases?: string[];
 }
 
+/** What a mail may ask him to decide. */
+export type MatterKind = 'suscripcion' | 'invitacion' | 'factura' | 'plazo' | 'entrega' | 'respuesta';
+/** What can be done about it from here. Paying, accepting and cancelling are always his. */
+export type MatterDo = 'recordar' | 'gasto' | 'archivar' | 'hecho';
+
+/** Something in his mail that waits for him. */
+export interface Matter {
+  /** The conversation in Gmail. */
+  id: string;
+  /** The account of his it came to. */
+  account: string;
+  kind: MatterKind;
+  /** Who it is from: "Netflix". */
+  who: string;
+  address: string;
+  /** "Se renueva tu plan Estándar". */
+  what: string;
+  /** Cents. */
+  amount?: number;
+  /** YYYY-MM-DD: when it is renewed, has to be paid, runs out or arrives. */
+  due?: string;
+  /** Where it is accepted or cancelled. Only pages of services she knows. */
+  link?: string;
+  /** When the mail came. */
+  at: string;
+  /** What has been done about it: "Te lo recuerdo el 31 de diciembre". Without it, it waits. */
+  outcome?: string;
+  doneAt?: string;
+  /** She did it by herself, because he had said so for that sender. */
+  alone?: true;
+}
+
+/** What he has told her to do always with something of a sender, without asking. */
+export interface MailRule {
+  id: string;
+  /** An address, or "@netflix.com" for everything that comes from there. */
+  from: string;
+  who: string;
+  /** Only with these. Without it, with anything from there. */
+  kind?: MatterKind;
+  do: Exclude<MatterDo, 'hecho'>;
+}
+
 export interface Draft {
   id: string;
   via: 'gmail' | 'whatsapp';
@@ -619,6 +662,8 @@ export type Card =
   | { kind: 'emergency'; plan: EmergencyPlan }
   | { kind: 'errand'; errand: Errand }
   | { kind: 'draft'; draft: Draft }
+  /** What his mail asks him to decide. It is drawn as it is now, not as it was when she said it. */
+  | { kind: 'matters'; title: string; items: Matter[] }
   | { kind: 'watch'; watch: Watch }
   | { kind: 'timer'; timer: Timer }
   | { kind: 'automation'; automation: Automation }
@@ -748,6 +793,8 @@ export interface HelenState {
   recap?: Pick<Recap, 'id' | 'title'>;
   /** His mail accounts, when Google is connected. */
   mail?: MailAccount[];
+  /** What his mail asks him to decide, what is already decided and what she decides alone. Only when Google is connected. */
+  inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
   /** How many people there are from his phone. */
   people?: { count: number; at?: string };
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
@@ -768,6 +815,12 @@ export type ActionRequest =
   | { action: 'emergency'; listId: string; active: boolean }
   | { action: 'cancelAgent'; id: string }
   | { action: 'cancelErrand'; id: string }
+  /** Something of his mail: what he has decided, or «reabrir» to think again. */
+  | { action: 'matter'; id: string; do: MatterDo | 'reabrir' }
+  /** From now on, always that with what that sender sends of that kind. */
+  | { action: 'mailRule'; rule: Omit<MailRule, 'id'> }
+  | { action: 'forgetMailRule'; id: string }
+  | { action: 'lookAtMail' }
   /** The tap on the button is the permission. */
   | { action: 'send'; draft: Draft }
   | { action: 'unwatch'; id: string }

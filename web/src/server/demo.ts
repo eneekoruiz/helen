@@ -2,10 +2,11 @@
  * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
  * Nothing leaves the server and no computer or person is ever contacted.
  */
-import type { AgentQuota, Diet, DietMeal, LogBook, LogEntry, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
+import type { AgentQuota, Diet, DietMeal, LogBook, LogEntry, MatterKind, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
 import { eatenAt, lookOne, timeOf } from '../lib/diet.ts';
 import { newId, seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
+import type { InboxDoc } from './inbox.ts';
 import { NO_MONEY } from './money.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { addDays, addMonths, DAY, dayOf, HOUR, instant, MINUTE } from './time.ts';
@@ -286,6 +287,8 @@ function invent(now: Date, timeZone: string): DemoState {
   const weigh = (days: number, weight: number, waist?: number) => dated('body', days, `Peso ${String(weight).replace('.', ',')} kg${waist ? ` · Cintura ${waist} cm` : ''}`, { weight, ...(waist ? { waist } : {}) });
   const felt = (days: number, score: number, label: string, factors: string[] = [], note = '') => dated('mood', days, [`Ánimo: ${label}`, ...factors, note].filter(Boolean).join(' · '), { score, label, factors, ...(note ? { note } : {}) });
   const talked = (days: number, him: string, her: string): JournalEntry[] => [dated('talk', days, him, { role: 'user', channel: 'web' }), { ...dated('talk', days, her, { role: 'helen', channel: 'web' }), id: `talk-demo-${days}` }];
+  /** A mail of so many hours ago. */
+  const post = (id: string, kind: MatterKind, who: string, address: string, hours: number) => ({ id: `demo-correo-${id}`, account: 'yo@example.com', kind, who, address, at: ago(hours * HOUR) });
   const doc = (name: Parameters<typeof docId>[0], helen: object): Raw => ({ id: docId(name), version: 1, helen });
   const list = (id: string, name: string, extra: Partial<Raw> = {}): Raw => ({ id, name, version: 1, ...extra });
 
@@ -361,6 +364,19 @@ function invent(now: Date, timeZone: string): DemoState {
           },
         ],
       } satisfies { books: LogBook[] }),
+      doc('inbox', {
+        matters: [
+          { ...post('netflix', 'suscripcion', 'Netflix', 'info@account.netflix.com', 6), what: 'Se renueva tu plan Estándar', amount: 1399, due: addDays(today, 2), link: 'https://www.netflix.com/account' },
+          { ...post('github', 'invitacion', 'Ane', 'noreply@github.com', 3), what: 'Te invita al repositorio apuntes-redes', link: 'https://github.com/ane/apuntes-redes/invitations' },
+          { ...post('luz', 'factura', 'Iberdrola', 'facturas@iberdrola.es', 28), what: 'La factura de la luz', amount: 4162, due: addDays(today, 5) },
+          { ...post('matricula', 'plazo', 'Secretaría', 'secretaria@universidad.example', 50), what: 'Se cierra la matrícula del segundo cuatrimestre', due: addDays(today, 9) },
+          { ...post('nerea', 'respuesta', 'Nerea', 'nerea@universidad.example', 20), what: 'Te pregunta si el jueves te va bien la tutoría' },
+          { ...post('paquete', 'entrega', 'Amazon', 'envios@amazon.es', 31), what: 'Llega el teclado', due: today, outcome: 'Archivado', doneAt: ago(30 * HOUR), alone: true },
+        ],
+        rules: [{ id: 'demo-regla-1', from: '@amazon.es', who: 'Amazon', kind: 'entrega', do: 'archivar' }],
+        seen: {},
+        at: ago(70 * MINUTE),
+      } satisfies InboxDoc),
       doc('watches', {
         watches: [{ id: 'demo-web-1', what: 'que salgan las notas de Redes', url: 'https://ejemplo.es/notas', every: 'hour', checkedAt: ago(40 * MINUTE), last: 'Todavía no están publicadas', status: 'watching' }],
       } satisfies { watches: Watch[] }),

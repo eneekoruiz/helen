@@ -20,6 +20,7 @@ import DeviceCard from './DeviceCard';
 import DraftCard from './DraftCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
+import MatterCard from './MatterCard';
 import { useRecordatorios } from './Recordatorios';
 import SecretCard from './SecretCard';
 import TaskSheet from './TaskSheet';
@@ -243,6 +244,14 @@ export default function CardView({ card }: { card: Card }) {
       return <ErrandCard errand={card.errand} />;
     case 'draft':
       return <DraftCard draft={card.draft} />;
+    case 'matters':
+      return (
+        <section aria-label={card.title}>
+          {card.items.map((matter) => (
+            <MatterCard key={matter.id} matter={matter} />
+          ))}
+        </section>
+      );
     case 'watch':
       return (
         <p className="line">

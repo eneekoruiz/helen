@@ -11,6 +11,7 @@ import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
 import { redact } from './env.ts';
 import { tickExtras } from './extras/index.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
+import { tickInbox } from './inbox.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
@@ -25,7 +26,7 @@ const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limp
 
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo) return;
-  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, syncBooks])
+  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickInbox, syncBooks])
     try {
       await beat(ctx);
     } catch (error) {

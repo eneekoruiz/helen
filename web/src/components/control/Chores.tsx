@@ -2,9 +2,10 @@
 
 import { CalendarPlus, Mail, MessageCircle, Search, ShoppingBasket, Trash } from 'lucide-react';
 
+import { useAsk } from '@/hooks/useAsk';
 import type { Contact, HelenState } from '@/lib/contract';
 
-import Errands, { useAsk } from '../Errands';
+import Errands from '../Errands';
 import { useData } from '../HelenProvider';
 
 const STARTERS = [

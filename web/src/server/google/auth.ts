@@ -17,6 +17,8 @@ export interface GoogleAccount {
   name?: string;
   /** Other addresses this account can sign with. */
   aliases?: string[];
+  /** He lets her take things out of his inbox. */
+  tidies?: true;
   /** How he writes, taken from his sent mail. */
   style?: { at: string; hello?: string; bye?: string; words: number; usted: boolean };
   /** Her folders in his Drive: '' is "Helen", and by their name the ones inside. */
@@ -43,6 +45,8 @@ const SCOPES = [
 ];
 /** To find somebody's address by their name. Without them she looks in his mail, which is slower and knows fewer people. */
 const LOOKING = ['https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/contacts.other.readonly', 'https://www.googleapis.com/auth/directory.readonly'];
+/** To archive in his Gmail what he archives here. Without it, it only goes from her list. */
+const TIDY = 'https://www.googleapis.com/auth/gmail.modify';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const YEARS = 10 * 365 * 86_400;
 const FLOW = 'helen_google';
@@ -96,7 +100,7 @@ export function startConnect(req: Request, account: string, docs: Docs): { url: 
     client_id: id,
     redirect_uri: redirectUri(req),
     response_type: 'code',
-    scope: [...SCOPES, ...LOOKING].join(' '),
+    scope: [...SCOPES, ...LOOKING, TIDY].join(' '),
     state,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256',
@@ -138,7 +142,7 @@ export async function finishConnect(req: Request, account: string, docs: Docs): 
   if (!email) throw bad('No he podido entrar en Gmail. Comprueba que la API de Gmail está activada en tu proyecto.');
   const signs = ((await ask('settings/sendAs').catch(() => ({}))).sendAs ?? []) as Array<{ sendAsEmail: string; isPrimary?: boolean; verificationStatus?: string }>;
   const aliases = signs.filter(({ isPrimary, verificationStatus }) => !isPrimary && verificationStatus !== 'pending').map(({ sendAsEmail }) => sendAsEmail.toLowerCase());
-  const fresh = { refresh: seal('google-refresh', body.refresh_token, YEARS), email, ...(aliases.length ? { aliases } : {}) };
+  const fresh = { refresh: seal('google-refresh', body.refresh_token, YEARS), email, ...(aliases.length ? { aliases } : {}), ...(granted.includes(TIDY) ? { tidies: true as const } : {}) };
   await docs.update('google', NO_GOOGLE, (doc) => {
     const { others = [], sent, client: keys, ...main } = doc;
     // The folders and spreadsheets she made are only there if it is the same account as before.

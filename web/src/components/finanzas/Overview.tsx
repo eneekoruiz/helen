@@ -5,12 +5,12 @@ import { useState } from 'react';
 import { ArrowLeftRight, Check, HandCoins, MessageCircle, Pencil, Plus, Repeat, ShoppingBasket, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
 import type { GiftCards, Money } from '@/lib/contract';
 import { dayKey, monthName, monthOf, since } from '@/lib/dates';
 import { buyers, DECK, euros, goalWords, monthly, people, pots, rhythm, sameCard, stock, sumUp, tell, type Person, type Pot } from '@/lib/money';
 
-import { useAsk } from '../Errands';
 import { useData } from '../HelenProvider';
 import QuickAdd from '../QuickAdd';
 import LineForm, { CountForm, settling, type Start } from './LineForm';

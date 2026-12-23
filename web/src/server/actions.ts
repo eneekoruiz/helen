@@ -12,6 +12,7 @@ import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { readdress, sendDraft } from './google/send.ts';
+import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { findPeople, importPeople, remember } from './people.ts';
@@ -55,7 +56,10 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
-  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer']), id }),
+  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule']), id }),
+  z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
+  z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
+  z.object({ action: z.literal('lookAtMail') }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
   z.object({
@@ -220,6 +224,14 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await pc.cancel(request.id));
     case 'cancelErrand':
       return void (await cancelErrand(ctx, request.id));
+    case 'matter':
+      return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
+    case 'mailRule':
+      return { count: (await always(ctx, request.rule)).done.length };
+    case 'forgetMailRule':
+      return askAgain(ctx, request.id);
+    case 'lookAtMail':
+      return { count: (await lookAtMail(ctx, true))?.fresh.length ?? 0 };
     case 'unwatch':
       return removeWatch(docs, request.id);
     case 'setDevice':
