@@ -1923,6 +1923,298 @@ svg {
   outline-offset: 2px;
 }
 
+/* ------------------------------------------------------------------ what he eats */
+
+/* Five of them, on a phone. */
+.tabs.tabs--snug button {
+  margin-right: 16px;
+}
+
+.tally--text {
+  font-size: 21px;
+  line-height: 29px;
+  letter-spacing: 0;
+  text-wrap: pretty;
+}
+
+.fill {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fill__track {
+  position: relative;
+  height: 14px;
+  border-radius: 4px;
+  background: var(--wash);
+  overflow: hidden;
+}
+
+.fill__bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--ink);
+  transition: width 0.35s var(--ease);
+}
+
+/* Where the plan ended, once he has gone past it. */
+.fill__mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--paper);
+}
+
+.plates {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.plates > section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.plates .headed > :first-child {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.plate {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: start;
+  max-width: 100%;
+  text-align: left;
+}
+
+.plate:disabled {
+  cursor: default;
+}
+
+.plate:not(:disabled):active {
+  background: var(--wash);
+}
+
+.row[data-off] .row__title {
+  color: var(--soft);
+}
+
+.sheet--plain {
+  background: var(--sheet);
+}
+
+.when {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.when .choice {
+  flex: 1;
+}
+
+.when .choice label {
+  flex: 0 1 auto;
+  min-width: 92px;
+  min-height: 44px;
+}
+
+.when .icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.bars__key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.bars__key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.bars__key span::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--ink);
+  content: '';
+}
+
+.bars__key [data-key='part']::before {
+  background: color-mix(in srgb, var(--ink) 50%, var(--paper));
+}
+
+.bars__key [data-key='plan']::before {
+  width: 18px;
+  height: 0;
+  border-top: 2px dashed var(--text);
+  border-radius: 0;
+  background: none;
+}
+
+.bars__area {
+  position: relative;
+  height: 190px;
+  margin-top: 10px;
+}
+
+/* Hairlines behind the bars, with their figure in the margin on the right. */
+.bars__scale li {
+  position: absolute;
+  right: 48px;
+  left: 0;
+  border-top: 1px solid var(--rule);
+}
+
+.bars__scale span {
+  position: absolute;
+  top: -9px;
+  left: calc(100% + 6px);
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.bars__scale [data-goal] {
+  border-color: transparent;
+}
+
+.bars__scale [data-goal] span {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.bars__plot {
+  position: absolute;
+  inset: 0 48px 0 0;
+  display: flex;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.bars__day {
+  display: flex;
+  flex: 1;
+  align-items: end;
+  justify-content: center;
+  min-width: 0;
+  border-radius: 4px 4px 0 0;
+}
+
+.bars__day[data-on] {
+  background: var(--wash);
+}
+
+.bars__bar {
+  width: calc(100% - 2px);
+  max-width: 24px;
+  border-radius: 4px 4px 0 0;
+  background: var(--ink);
+}
+
+.bars__bar[data-part] {
+  background: color-mix(in srgb, var(--ink) 50%, var(--paper));
+}
+
+.bars[data-month] .bars__bar {
+  border-radius: 2px 2px 0 0;
+}
+
+.bars__plan {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  pointer-events: none;
+}
+
+.bars__plan path:first-child {
+  stroke: var(--paper);
+  stroke-width: 5px;
+}
+
+.bars__plan path:last-child {
+  stroke: var(--text);
+  stroke-dasharray: 6 4;
+  stroke-width: 1.75px;
+}
+
+.bars__names {
+  display: flex;
+  padding-right: 48px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.bars__names span {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.bars[data-month] .bars__names span {
+  display: flex;
+  justify-content: center;
+}
+
+.bars__names [data-on] {
+  color: var(--text);
+  font-weight: 650;
+}
+
+/* Always there, with the same height: the page does not jump when he goes from one day to the next. */
+.bars__read {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 72px;
+  padding-top: 8px;
+}
+
+.bars__read p {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.numbers td:nth-child(2) {
+  width: auto;
+}
+
+.fold summary > svg {
+  transition: transform 0.2s var(--ease);
+}
+
+.fold[open] summary > svg {
+  transform: rotate(180deg);
+}
+
 /* ------------------------------------------------------------------ control */
 
 .tabs {

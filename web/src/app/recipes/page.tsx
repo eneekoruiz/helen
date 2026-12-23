@@ -1,16 +1,24 @@
 'use client';
 
+import { useState } from 'react';
+
 import { useRouter } from 'next/navigation';
 
 import { ShoppingBasket } from 'lucide-react';
 
 import { RecipeCard } from '@/components/Cards';
+import { zone } from '@/components/comida/MealForm';
+import Plan from '@/components/comida/Plan';
+import Progress from '@/components/comida/Progress';
+import Today from '@/components/comida/Today';
 import { useData, useTalk } from '@/components/HelenProvider';
 import QuickAdd from '@/components/QuickAdd';
 import TaskSheet from '@/components/TaskSheet';
-import { useNow } from '@/hooks/useNow';
+import { save } from '@/lib/client/ledger';
 import type { RecipeSummary } from '@/lib/contract';
-import { clock, daysFrom } from '@/lib/dates';
+import { eatenAt } from '@/lib/diet';
+import { dietSheets } from '@/lib/dietBook';
+import { toXlsx } from '@/lib/xlsx';
 
 import data from '../../../data/recipes.json';
 
@@ -27,51 +35,59 @@ const RECIPES: RecipeSummary[] = data.map((recipe) => ({
   tags: recipe.tags,
 }));
 
+const TABS = ['Hoy', 'Cómo voy', 'Mi dieta', 'Compra', 'Recetas'] as const;
+
 export default function FoodPage() {
   const { state } = useData();
   const { send } = useTalk();
   const router = useRouter();
-  const now = useNow();
+  const [tab, setTab] = useState<(typeof TABS)[number]>('Hoy');
   if (!state) return <div className="page page--wait" aria-busy="true" />;
-  const eaten = state.meals.filter((meal) => daysFrom(meal.at, now) === 0);
-  const ask = (text: string) => {
-    router.push('/');
-    void send({ text });
+  const download = async () => {
+    const now = new Date();
+    await save(await toXlsx(dietSheets(state, now, zone())), `Dieta y comidas ${eatenAt(now, zone()).day}.xlsx`);
   };
 
   return (
     <div className="page">
       <h1>Comida</h1>
-      <section>
-        <h2>Hoy has comido</h2>
-        {eaten.length > 0 && (
-          <ul className="plain">
-            {eaten.map((meal) => (
-              <li key={meal.id}>
-                <span>{meal.text}</span>
-                <span className="plain__side">{clock(meal.at)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <QuickAdd label="Apuntar una comida" placeholder="Dos huevos y una tostada" say={(text) => `He comido ${text}`} />
-      </section>
-      <section>
-        <h2>Compra</h2>
-        {state.shopping.length > 0 && <TaskSheet tasks={state.shopping} showList={false} />}
-        <QuickAdd label="Añadir a la compra" placeholder="Leche, huevos y algo de fruta" say={(text) => `Añade a la compra: ${text}`} />
-        {state.shopping.length > 0 && (
-          <button type="button" className="button" onClick={() => ask('Llena el carro de Mercadona con la lista de la compra')}>
-            <ShoppingBasket aria-hidden="true" /> Llenar el carro de Mercadona
+      <div className="tabs tabs--snug" role="tablist" aria-label="Apartados de Comida">
+        {TABS.map((name) => (
+          <button key={name} type="button" role="tab" id={`tab-${name}`} aria-selected={name === tab} aria-controls="panel" onClick={() => setTab(name)}>
+            {name}
           </button>
-        )}
-      </section>
-      <section>
-        <h2>Recetas</h2>
-        {RECIPES.map((recipe) => (
-          <RecipeCard key={recipe.id} recipe={recipe} open={false} />
         ))}
-      </section>
+      </div>
+      <div id="panel" className="panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        {tab === 'Hoy' && <Today onPlan={() => setTab('Mi dieta')} />}
+        {tab === 'Cómo voy' && <Progress />}
+        {tab === 'Mi dieta' && <Plan onDownload={() => void download()} />}
+        {tab === 'Compra' && (
+          <section>
+            {state.shopping.length > 0 ? <TaskSheet tasks={state.shopping} showList={false} max={20} /> : <p className="empty">No te falta nada por comprar.</p>}
+            <QuickAdd label="Añadir a la compra" placeholder="Leche, huevos y algo de fruta" say={(text) => `Añade a la compra: ${text}`} />
+            {state.shopping.length > 0 && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  router.push('/');
+                  void send({ text: 'Llena el carro de Mercadona con la lista de la compra' });
+                }}
+              >
+                <ShoppingBasket aria-hidden="true" /> Llenar el carro de Mercadona
+              </button>
+            )}
+          </section>
+        )}
+        {tab === 'Recetas' && (
+          <section>
+            {RECIPES.map((recipe) => (
+              <RecipeCard key={recipe.id} recipe={recipe} open={false} />
+            ))}
+          </section>
+        )}
+      </div>
     </div>
   );
 }

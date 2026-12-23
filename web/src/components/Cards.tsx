@@ -12,6 +12,9 @@ import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
 import { euros } from '@/lib/money';
 
+import Bars from './comida/Bars';
+import Day from './comida/Day';
+import Eaten from './comida/Eaten';
 import DeviceCard from './DeviceCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
@@ -250,14 +253,17 @@ export default function CardView({ card }: { card: Card }) {
       return (
         <section className="card" aria-label={card.title}>
           <h3 className="card__title">{card.title}</h3>
-          <ul className="plain">
-            {card.items.map((meal) => (
-              <li key={meal.id}>
-                <span>{meal.text}</span>
-                <span className="plain__side">{meal.kcal ? `${meal.kcal} kcal` : clock(meal.at)}</span>
-              </li>
-            ))}
-          </ul>
+          <Eaten meals={card.items} />
+        </section>
+      );
+    case 'diet':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          {card.from === card.to ? <Day day={card.from} heading="h4" /> : <Bars from={card.from} to={card.to} />}
+          <Link className="card__more" href="/recipes">
+            Ver en Comida
+          </Link>
         </section>
       );
     case 'agents':
