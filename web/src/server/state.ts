@@ -2,7 +2,8 @@
 import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { alive, view } from './chat.ts';
-import { NO_CHAT, NO_CONTACTS, NO_MEALS } from './docs.ts';
+import { readFood } from './diet.ts';
+import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
@@ -60,7 +61,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     shopping: tasks.newest(open.filter((task) => tasks.kind(task.listId) === 'shopping')),
     doneToday: tasks.finished(from, tomorrow).filter((task) => tasks.kind(task.listId) !== 'gym').length,
     events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
-    meals: docs.read('meals', NO_MEALS).meals.filter((meal) => now.getTime() - Date.parse(meal.at) < 7 * DAY),
+    ...readFood(docs),
     money,
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),

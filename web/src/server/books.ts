@@ -8,6 +8,8 @@ export interface Book {
   /** "Cuentas". */
   name: string;
   sheets: Sheet[];
+  /** Kept up to date without him asking. */
+  always?: true;
 }
 
 /** Each module adds here what it has to keep right now; nothing when there is nothing yet. */

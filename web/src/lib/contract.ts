@@ -41,13 +41,48 @@ export interface CalendarItem {
 
 // ---------------------------------------------------------------- food
 
+export type Moment = 'desayuno' | 'media_manana' | 'comida' | 'merienda' | 'cena' | 'otro';
+
 export interface Meal {
   id: string;
   at: string;
   text: string;
-  /** Estimates, only when Eneko asks for them or the recipe already has them. */
+  /** Without it, the hour says which one it was. */
+  moment?: Moment;
+  /** He wants them always, even if they are only close. */
   kcal?: number;
   protein?: number;
+  /** Worked out by eye: not a figure he gave. */
+  about?: true;
+  /** It was what his diet had: the id of that `DietMeal`. */
+  planned?: string;
+}
+
+/** Something to eat on some days at one moment. Several for the same day and moment are alternatives: "opción 1, opción 2". */
+export interface DietMeal {
+  id: string;
+  /** 1 Monday to 7 Sunday. Empty: every day. */
+  days: number[];
+  moment: Moment;
+  text: string;
+  kcal?: number;
+  protein?: number;
+}
+
+/** What he is meant to eat. The one in force is the last that has begun; the ones before are kept, to compare each month with its own. */
+export interface Diet {
+  id: string;
+  name: string;
+  /** First and last day, "2026-12-23". */
+  from: string;
+  until?: string;
+  /** For the whole day, when it says so. */
+  kcal?: number;
+  protein?: number;
+  meals: DietMeal[];
+  notes?: string;
+  /** The photo or the PDF it came from, in his Drive. */
+  file?: { id: string; url: string };
 }
 
 export interface RecipeSummary {
@@ -419,6 +454,8 @@ export type Card =
   | { kind: 'events'; title: string; action: 'created' | 'found'; items: CalendarItem[] }
   | { kind: 'recipe'; recipe: RecipeSummary }
   | { kind: 'meals'; title: string; items: Meal[] }
+  /** One day of his diet next to what he ate, or how a stretch of days went. It is drawn from the state, so it is always up to date. */
+  | { kind: 'diet'; title: string; from: string; to: string }
   | { kind: 'agents'; devices: PcState[] }
   | { kind: 'emergency'; plan: EmergencyPlan }
   | { kind: 'errand'; errand: Errand }
@@ -521,6 +558,7 @@ export interface HelenState {
   doneToday: number;
   events: CalendarItem[];
   meals: Meal[];
+  diets: Diet[];
   money: Money;
   emergency: EmergencyPlan | null;
   /** Open ones and those finished in the last days, newest first. */
@@ -566,6 +604,10 @@ export type ActionRequest =
   | { action: 'deleteMovements'; ids: string[] }
   | { action: 'setMoney'; settings: MoneySettings }
   | { action: 'renamePerson'; from: string; to: string }
+  /** With an id, it changes that one. */
+  | { action: 'saveMeal'; meal: Omit<Meal, 'id'> & { id?: string } }
+  | { action: 'saveDiet'; diet: Omit<Diet, 'id'> & { id?: string } }
+  | { action: 'deleteMeal' | 'deleteDiet'; id: string }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

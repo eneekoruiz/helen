@@ -4,6 +4,7 @@ import type { ActionRequest, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
+import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
@@ -27,6 +28,9 @@ const optional = (max: number) => z.string().trim().max(max).optional();
 /** Cents, up to a hundred thousand euros. */
 const cents = z.int().min(0).max(10_000_000);
 const brand = optional(30);
+const moment = z.enum(['desayuno', 'media_manana', 'comida', 'merienda', 'cena', 'otro']);
+/** What something to eat is, in a meal and in a diet. */
+const food = { text: z.string().trim().min(1).max(300), kcal: z.int().min(0).max(10_000).optional(), protein: z.int().min(0).max(1000).optional() };
 
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
@@ -106,6 +110,25 @@ export const actionSchema = z.discriminatedUnion('action', [
       aloud: z.boolean().optional(),
     }),
   }),
+  z.object({
+    action: z.literal('saveMeal'),
+    meal: z.object({ id: id.optional(), at: z.iso.datetime({ offset: true }), moment: moment.optional(), ...food, about: z.literal(true).optional(), planned: id.optional() }),
+  }),
+  z.object({
+    action: z.literal('saveDiet'),
+    diet: z.object({
+      id: id.optional(),
+      name,
+      from: z.iso.date(),
+      until: z.iso.date().optional(),
+      kcal: food.kcal,
+      protein: food.protein,
+      meals: z.array(z.object({ id, days: z.array(z.int().min(1).max(7)).max(7), moment, ...food })).max(200),
+      notes: optional(1000),
+      file: z.object({ id, url: z.url({ protocol: /^https$/ }).max(500) }).optional(),
+    }),
+  }),
+  z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
@@ -178,6 +201,14 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return deleteMovements(docs, request.ids);
     case 'setMoney':
       return setMoney(docs, request.settings);
+    case 'saveMeal':
+      return void (await saveMeals(docs, [request.meal], now));
+    case 'saveDiet':
+      return void (await saveDiet(docs, request.diet));
+    case 'deleteMeal':
+      return deleteMeal(docs, request.id);
+    case 'deleteDiet':
+      return deleteDiet(docs, request.id);
     case 'renamePerson':
       return void (await renamePerson(docs, request.from, request.to));
     case 'forgetContact':
