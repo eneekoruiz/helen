@@ -11,7 +11,7 @@ const at = (days: number, hours = 0, minutes = 0) => new Date(2026, 11, 22 + day
 const task = (title: string, due: string | null = null): TaskItem => ({ id: title, title, list: 'Personal', listId: 'p', due, done: false, priority: 'normal' });
 
 const empty: HelenState = {
-  turns: [], overdue: [], today: [], upcoming: [], undated: [], shopping: [], doneToday: 0, events: [], meals: [], money: NO_MONEY, emergency: null, errands: [], contacts: [], watches: [],
+  turns: [], overdue: [], today: [], upcoming: [], undated: [], shopping: [], doneToday: 0, events: [], meals: [], money: NO_MONEY, logs: [], emergency: null, errands: [], contacts: [], watches: [],
   automations: [], timers: [], policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' }, devices: [], mode: { mode: 'normal' },
 };
 

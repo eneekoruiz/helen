@@ -358,6 +358,50 @@ export interface Money extends MoneySettings {
   movements: Movement[];
 }
 
+// ---------------------------------------------------------------- notebooks
+
+/** A column of a notebook. The key stays when he gives it another name. */
+export interface LogField {
+  key: string;
+  /** "Litros", "Asignatura". */
+  name: string;
+  type: 'numero' | 'euros' | 'minutos' | 'texto' | 'si_no';
+  /** Of a number: "km", "l", "kg". */
+  unit?: string;
+  /** It goes up and down, so adding it up means nothing: a price per litre, a temperature, a mark. */
+  sum?: false;
+}
+
+/** Something that has happened, with what he has said about it. */
+export interface LogEntry {
+  id: string;
+  at: string;
+  /** He named the day and not the hour. */
+  allDay?: true;
+  /** By the key of each column: euros with their decimals, times in minutes. What he has not said is not there. */
+  values: Record<string, number | string | boolean>;
+  note?: string;
+}
+
+/** "Al menos diez horas a la semana", "como mucho tres al día". */
+export interface LogGoal {
+  /** Key of the column that is added up. Without it, how many times. */
+  field?: string;
+  amount: number;
+  per: 'day' | 'week' | 'month';
+  way: 'al_menos' | 'como_mucho';
+}
+
+/** Whatever he wants to keep track of: the fuel, the hours he studies, how he sleeps. */
+export interface LogBook {
+  id: string;
+  name: string;
+  fields: LogField[];
+  goal?: LogGoal;
+  /** In the order he noted them. */
+  entries: LogEntry[];
+}
+
 // ---------------------------------------------------------------- what she does by herself, and its controls
 
 /** Something Helen does at a time without being asked. */
@@ -428,6 +472,8 @@ export type Card =
   | { kind: 'automation'; automation: Automation }
   /** Lines of his accounts, or names with what each one owes, has or has left. `gone`: ids that are no longer there and can come back. */
   | { kind: 'money'; title: string; movements?: Movement[]; gone?: string[]; lines?: Array<{ name: string; amount?: number; note?: string }> }
+  /** What has just been noted in a notebook, or what was found there. `gone`: ids that are no longer there and can come back. */
+  | { kind: 'log'; title: string; book: Omit<LogBook, 'entries'>; entries: LogEntry[]; gone?: string[] }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
@@ -522,6 +568,7 @@ export interface HelenState {
   events: CalendarItem[];
   meals: Meal[];
   money: Money;
+  logs: LogBook[];
   emergency: EmergencyPlan | null;
   /** Open ones and those finished in the last days, newest first. */
   errands: Errand[];
@@ -566,6 +613,12 @@ export type ActionRequest =
   | { action: 'deleteMovements'; ids: string[] }
   | { action: 'setMoney'; settings: MoneySettings }
   | { action: 'renamePerson'; from: string; to: string }
+  /** With the id of another, it changes that one. */
+  | { action: 'saveEntry'; book: string; entry: Omit<LogEntry, 'id'> & { id?: string } }
+  | { action: 'deleteEntry'; book: string; id: string }
+  /** Its name, columns and goal. What was noted stays, except in the columns that are no longer there. */
+  | { action: 'saveLogBook'; book: Omit<LogBook, 'entries'> }
+  | { action: 'deleteLogBook'; id: string }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

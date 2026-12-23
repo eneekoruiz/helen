@@ -1,5 +1,6 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
-import type { AgentPolicy, Automation, Contact, Errand, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import type { AgentPolicy, Automation, Contact, Errand, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { canonical, newId } from './crypto.ts';
 import { HIDDEN } from './lists.ts';
@@ -78,7 +79,7 @@ export const NO_WATCHES: { watches: Watch[] } = { watches: [] };
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
 /** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
-const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'money', 'contacts', 'watches', 'memory', 'places', 'settings']);
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings']);
 type Item = { id: string } & Record<string, unknown>;
 const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
 /** What he would call it: a meal, a contact, a timer, a line of his accounts… */
@@ -87,10 +88,21 @@ function nameOf(item: Item): string {
   return String(item.text ?? item.name ?? item.what ?? item.label ?? '');
 }
 
+/** The lists of a document by their name. What there is in a notebook goes apart, so noting one thing does not keep a copy of the thousands before it. */
+function listsOf(doc: Record<string, unknown>): Map<string, Item[]> {
+  const all = new Map<string, Item[]>();
+  for (const [field, value] of Object.entries(doc)) {
+    for (const { id, entries } of items(value)) if (entries) all.set(`${field} ${id}`, items(entries));
+    all.set(field, items(value).map((item) => (item.entries ? { ...item, entries: [] } : item)));
+  }
+  return all;
+}
+
 /** One list as it was before a turn: what appeared in it and what it had. */
 export interface DocUndo {
   id: string;
   doc: DocName;
+  /** "movements", or "books" and the id of a notebook for what there is in it. */
   field: string;
   drop: string[];
   put: Item[];
@@ -106,30 +118,48 @@ export class StoreDocs implements Docs {
   /** What this request has changed in his lists. */
   undo(): DocUndo[] {
     return [...this.before].flatMap(([doc, before]) => {
-      const after = this.read<Record<string, unknown>>(doc, {});
-      return Object.keys({ ...before, ...after }).flatMap((field) => {
-        const [old, now] = [items(before[field]), items(after[field])];
-        const drop = now.filter(({ id }) => !old.some((item) => item.id === id)).map(({ id }) => id);
-        const put = old.filter((item) => canonical(item) !== canonical(now.find(({ id }) => id === item.id)));
+      const [was, is] = [listsOf(before), listsOf(this.read<Record<string, unknown>>(doc, {}))];
+      return [...new Set([...was.keys(), ...is.keys()])].flatMap((field) => {
+        const [old, now] = [was, is].map((lists) => new Map((lists.get(field) ?? []).map((item) => [item.id, item]))) as [Map<string, Item>, Map<string, Item>];
+        const drop = [...now.keys()].filter((id) => !old.has(id));
+        const put = [...old.values()].filter((item) => canonical(item) !== canonical(now.get(item.id)));
         return drop.length || put.length ? [{ id: newId(), doc, field, drop, put }] : [];
       });
     });
   }
 
-  /** Puts his lists back as they were and says what has returned and what has gone. */
+  /** Puts his lists back as they were and says what has returned and what has gone. A notebook comes back before what there was in it. */
   async revert(entries: DocUndo[]): Promise<{ back: string[]; gone: string[] }> {
     const back: string[] = [];
     const gone: string[] = [];
+    // With the columns it has now: a column may go before what was noted in it.
+    const books = items(this.read<Record<string, unknown>>('logs', {}).books);
     for (const { doc, field, drop, put } of [...entries].reverse()) {
+      const [name, id] = field.split(' ') as [string, string?];
       let out: Item[] = [];
+      let book: Item | undefined;
+      const swap = (list: Item[]): Item[] => {
+        out = list.filter((item) => drop.includes(item.id));
+        const old = new Map(put.map((item) => [item.id, item]));
+        const kept = list.filter((item) => !out.includes(item)).map((item) => {
+          const before = old.get(item.id);
+          old.delete(item.id);
+          return before ? { ...before, ...(item.entries ? { entries: item.entries } : {}) } : item;
+        });
+        return [...kept, ...old.values()];
+      };
       await this.update<Record<string, unknown>>(doc, {}, (current) => {
-        const list = items(current[field]);
-        out = list.filter(({ id }) => drop.includes(id));
-        const kept = list.filter((item) => !out.includes(item)).map((item) => put.find(({ id }) => id === item.id) ?? item);
-        return { ...current, [field]: [...kept, ...put.filter(({ id }) => !list.some((item) => item.id === id))] };
+        const list = items(current[name]);
+        book = list.find((item) => item.id === id);
+        return { ...current, [name]: id ? list.map((item) => (item === book ? { ...item, entries: swap(items(item.entries)) } : item)) : swap(list) };
       });
-      gone.push(...out.map(nameOf));
-      back.push(...put.map(nameOf));
+      const said = (list: Item[]): string[] => {
+        if (!book) return id ? [] : list.map(nameOf);
+        const from = (books.find((item) => item.id === id) ?? book) as unknown as LogBook;
+        return list.length > 3 ? [`${list.length} apuntes de ${from.name}`] : list.map((entry) => [from.name, tellEntry(from, entry as unknown as LogEntry)].filter(Boolean).join(': '));
+      };
+      gone.push(...said(out));
+      back.push(...said(put));
     }
     return { back, gone };
   }

@@ -1,7 +1,7 @@
 /** A real .xlsx without any library: small XML files in a zip. For the browser and for the server. */
 
-type Style = 'euros' | 'date' | 'percent' | 'strong';
-/** A number, a text, or a value with its look. A date is its day, "2026-12-23". */
+type Style = 'euros' | 'date' | 'percent' | 'strong' | 'time';
+/** A number, a text, or a value with its look. A date is its day, "2026-12-23"; a time, the part of a day it takes. */
 export type Cell = string | number | null | undefined | { value: string | number; as: Style };
 
 export interface Sheet {
@@ -10,7 +10,7 @@ export interface Sheet {
   rows: Cell[][];
 }
 
-const STYLES: Style[] = ['euros', 'date', 'percent', 'strong'];
+const STYLES: Style[] = ['euros', 'date', 'percent', 'strong', 'time'];
 const HEAD = STYLES.length + 1;
 const escape = (text: string) => text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 /** "A", "Z", "AA"… */
@@ -30,7 +30,7 @@ function cellXml(cell: Cell, ref: string): string {
 const shown = (cell: Cell): string => {
   if (cell === null || cell === undefined) return '';
   const value = typeof cell === 'object' ? cell.value : cell;
-  return typeof cell === 'object' && cell.as === 'euros' ? `${Number(value).toFixed(2)} €  ` : String(value);
+  return typeof cell === 'object' && cell.as === 'euros' ? `${Number(value).toFixed(2)} €  ` : typeof cell === 'object' && cell.as === 'time' ? '00:00' : String(value);
 };
 
 function sheetXml({ head, rows }: Sheet): string {
@@ -43,8 +43,8 @@ function sheetXml({ head, rows }: Sheet): string {
   return `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join('')}</cols><sheetData>${body.join('')}</sheetData>${rows.length ? `<autoFilter ref="A1:${column(head.length - 1)}${rows.length + 1}"/>` : ''}</worksheet>`;
 }
 
-const FORMATS = `<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts>`;
-const STYLES_XML = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${FORMATS}<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2340C7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="6"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="9" applyNumberFormat="1"/><xf fontId="1" applyFont="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+const FORMATS = `<numFmts count="2"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="165" formatCode="[h]:mm"/></numFmts>`;
+const STYLES_XML = `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${FORMATS}<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF2340C7"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="7"><xf/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="14" applyNumberFormat="1"/><xf numFmtId="9" applyNumberFormat="1"/><xf fontId="1" applyFont="1"/><xf numFmtId="165" applyNumberFormat="1"/><xf fontId="2" fillId="2" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
 /** The names Excel accepts: up to 31 letters, without some signs and never twice. */
 function sheetNames(sheets: Sheet[]): string[] {
