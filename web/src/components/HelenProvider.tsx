@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Speaker } from '@/lib/client/speaker';
-import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import type { Viseme } from '@/lib/speech';
 
@@ -38,6 +38,7 @@ export interface Problem {
 /** What a button did. queued: it is on its way, a computer has to do it. */
 export interface Done {
   queued?: boolean;
+  recap?: Recap;
 }
 
 interface Data {
@@ -118,7 +119,7 @@ function store(key: string, value: unknown): void {
 /** What was on screen last time, unless it is from a version that knew less. */
 function lastState(): HelenState | null {
   const last = stored<HelenState>(STATE_KEY);
-  return last?.money?.fixed && last.diets ? last : null;
+  return last?.money?.fixed && last.diets && last.logs ? last : null;
 }
 
 /** Applies a change to a task wherever it is shown. */
@@ -461,7 +462,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
         void refresh();
-        return { queued: reply.queued };
+        return { queued: reply.queued, recap: reply.recap };
       } catch (error) {
         if (preview && before) setState(before);
         onError(lost(error));

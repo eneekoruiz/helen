@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Channel, Turn } from '../src/lib/contract.ts';
 import { createContext, type Context } from '../src/server/context.ts';
+import { NO_CHAT } from '../src/server/docs.ts';
 import { archive } from '../src/server/memory.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { talk } from '../src/server/chat.ts';
@@ -41,6 +42,11 @@ function life(): World {
       fixed: [{ id: 'f1', kind: 'gasto', total: 599, what: 'Spotify', category: 'ocio', account: 'Banco', every: 'month', from: '2027-01-03', times: 0 }],
     },
   });
+  world.lists.set('user_preferences_helen_logs', {
+    id: 'user_preferences_helen_logs',
+    version: 1,
+    helen: { books: [{ id: 'l1', name: 'Gasolina', fields: [{ key: 'litros', name: 'Litros', type: 'numero', unit: 'l' }, { key: 'euros', name: 'Euros', type: 'euros' }], entries: [{ id: 'e1', at: '2026-12-05T18:00:00.000Z', values: { litros: 38, euros: 57.6 } }] }] },
+  });
   world.journal = [
     ...[
       ['user', 'he quedado con iker el jueves a las cinco para lo del piso', '2026-12-15T17:00:00.000Z'],
@@ -70,14 +76,15 @@ test('the questions he really asks find what answers them, wherever it is', asyn
     hablado: ['hace 7 días, el 15 de diciembre: tú: Apuntado: el jueves a las 17:00 has quedado con Iker.', 'hace 7 días, el 15 de diciembre: él: he quedado con iker el jueves a las cinco para lo del piso'],
   });
   assert.deepEqual((await search({ que: 'regalo Ane' })).encontrado, {
-    cuentas: ['hace 12 días, el 10 de diciembre: Regalo para Ane, 25\u00a0€, ocio'],
+    cuentas: ['hace 12 días, el 10 de diciembre: Regalo para Ane, 25 €, ocio'],
     hablado: ['hace 11 días, el 11 de diciembre: él: pues al final le he regalado a ane unos pendientes'],
   });
   const only = async (que: string) => Object.entries((await search({ que })).encontrado as Record<string, string[]>).map(([where, items]) => [where, ...items]);
   assert.deepEqual(await only('coche'), [['tareas_y_citas', 'hace 124 días, el 20 de agosto: Cambiar el aceite del coche, En el taller de Mikel, hecho']]);
   assert.deepEqual(await only('nueces'), [['lo_que_sabes_de_el', 'hace 82 días, el 1 de octubre: Es alérgico a las nueces']]);
   assert.deepEqual(await only('lentejas'), [['dieta', 'Lentejas con verduras: la comida de lunes y jueves en su dieta']]);
-  assert.deepEqual(await only('Spotify'), [['lo_que_se_repite_en_sus_cuentas', 'Spotify, 5,99\u00a0€ el día 3 de cada mes']]);
+  assert.deepEqual(await only('Spotify'), [['lo_que_se_repite_en_sus_cuentas', 'Spotify, 5,99 € el día 3 de cada mes']]);
+  assert.deepEqual(await only('gasolina'), [['cuadernos', 'hace 17 días, el 5 de diciembre: Gasolina, 38 l, 57,60 €']]);
   assert.deepEqual(await only('dormido'), [['hablado', 'hace 4 días, el 18 de diciembre: Ánimo: Cansado · Sueño · he dormido fatal']]);
   assert.deepEqual(await only('plantas'), [['tareas_y_citas', 'hace 7 días, el 15 de diciembre: Regar las plantas, hecho', 'Regar las plantas, pendiente']]);
 });
@@ -122,7 +129,7 @@ test('what they say is kept word by word, but never a password, a code or a card
   assert.equal(world.journal!.length, before, 'neither that nor what she answers');
 
   // Said without its name, right after talking about it.
-  await ctx.docs.update('chat', { turns: [] as Turn[] }, () => ({ turns: [turn('user', 'guárdame una contraseña'), turn('helen', '¿De qué es y cuál es?')], usage: { day: '', tokens: 0 } }));
+  await ctx.docs.update('chat', NO_CHAT, (doc) => ({ ...doc, turns: [turn('user', 'guárdame una contraseña'), turn('helen', '¿De qué es y cuál es?')] }));
   await archive(ctx, [turn('user', 'de netflix, patata123'), turn('helen', 'Guardada.')]);
   assert.equal(world.journal!.length, before);
   for (const fine of ['el código del TFG ya compila', 'el 2027 me voy a Lisboa', 'le debo 1500 euros a mi tío']) await archive(ctx, [turn('user', fine)]);

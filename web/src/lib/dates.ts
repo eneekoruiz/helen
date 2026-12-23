@@ -74,8 +74,8 @@ export const monthOf = (at: string | Date): number => new Date(at).getFullYear()
 export const monthName = (month: number) => capital(monthFormat.format(new Date(2026, month, 15)));
 
 /** The day on his calendar, as date fields write it: "2026-12-23". Today without a date. */
-export function dayKey(iso?: string): string {
-  const date = iso ? new Date(iso) : new Date();
+export function dayKey(at: string | Date = new Date()): string {
+  const date = new Date(at);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 }
 

@@ -2568,7 +2568,652 @@ svg {
   display: none;
 }
 
+/* ------------------------------------------------------------------ notebooks */
+
+.books {
+  border-top: 2px solid var(--text);
+}
+
+.books li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.book {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 0;
+  text-align: left;
+}
+
+/* A little squared notebook: the holes of the spiral and its label. */
+.book__cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 56px;
+  padding-left: 8px;
+  border-radius: 3px 7px 7px 3px;
+  background:
+    radial-gradient(circle at 6px 50%, var(--paper) 1.9px, transparent 2.3px) 0 0 / 100% 8px,
+    var(--ink);
+  color: var(--on-ink);
+  font-size: 21px;
+  font-weight: 650;
+  box-shadow: 3px 3px 0 var(--wash);
+}
+
+.book__about {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.book__about strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.book__about small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.book__goal {
+  flex: none;
+  color: var(--ink);
+  font-weight: 650;
+  text-align: right;
+}
+
+.book__goal small {
+  display: block;
+  font-weight: 400;
+}
+
+.book:active .book__about strong {
+  color: var(--ink);
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 4px;
+  min-height: 44px;
+  margin: -14px 0 -10px -6px;
+  color: var(--ink);
+}
+
+.page .book__name {
+  min-width: 0;
+  outline: 0;
+  font-size: 24px;
+  line-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.chip--start {
+  align-self: start;
+}
+
+.chips--wrap .chip {
+  flex: 0 1 auto;
+  text-align: left;
+  white-space: normal;
+}
+
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.goal__bar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--wash);
+}
+
+.goal__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--ink);
+}
+
+.goal[data-over] .goal__bar span {
+  background: var(--red);
+}
+
+.plot__what select {
+  min-height: 44px;
+  max-width: 180px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+/* Always two lines: what is under the finger does not move. */
+.plot__said {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.plot__said strong {
+  display: block;
+  color: var(--text);
+  font-size: 17px;
+}
+
+.plot {
+  position: relative;
+  height: 164px;
+  margin: 18px 0 42px;
+  border-block: 1px solid var(--rule);
+}
+
+.plot__edge {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Where the line is not. */
+.plot__edge--low {
+  bottom: 2px;
+}
+
+.plot__edge--low[data-right] {
+  right: 0;
+  left: auto;
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.plot polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The whole band can be touched, not only the bar. */
+.plot__mark {
+  position: absolute;
+  top: 0;
+  bottom: -40px;
+  left: var(--left);
+  width: var(--width);
+}
+
+.plot__value {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  width: min(24px, calc(100% - 8px));
+  height: calc((100% - 40px) * var(--height));
+  border-radius: 4px 4px 0 0;
+  background: var(--ink);
+  opacity: 0.45;
+  transform: translateX(-50%);
+  transition: opacity 0.15s;
+}
+
+.plot__mark[aria-pressed='true'] .plot__value {
+  opacity: 1;
+}
+
+.plot__tick {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 36px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.plot__tick small {
+  display: block;
+  font-size: 13px;
+  line-height: 14px;
+}
+
+.plot__mark[aria-pressed='true'] .plot__tick {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.plot[data-line] .plot__value {
+  bottom: calc(40px + (100% - 40px) * var(--height));
+  left: var(--at);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--paper);
+  transform: translate(-50%, 50%);
+}
+
+.plot[data-line] .plot__mark[aria-pressed='true'] .plot__value {
+  width: 16px;
+  height: 16px;
+}
+
+.plot[data-line] .plot__tick {
+  width: max-content;
+  text-align: left;
+}
+
+.plot[data-line] .plot__mark:last-of-type:not(:first-of-type) .plot__tick {
+  left: auto;
+  text-align: right;
+}
+
+.plot__goal {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-bottom: 1.5px dashed var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: right;
+  pointer-events: none;
+}
+
+.plot__goal span {
+  padding: 0 4px;
+  background: var(--paper);
+}
+
+.shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.shares__bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ink);
+}
+
+.columns {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.columns legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.columns__one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.columns__one > :first-child {
+  grid-column: 1 / 3;
+}
+
+.columns__sum {
+  grid-column: 1 / -1;
+  min-height: 44px;
+}
+
 /* ------------------------------------------------------------------ wide screens: Helen on one side, the paper on the other */
+
+/* ------------------------------------------------------------------ his week, his month and his year */
+
+.story {
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--look);
+  color: var(--on);
+  overflow: hidden;
+}
+
+.story[data-look='ink'],
+.story__page[data-look='ink'] {
+  --look: #2340c7;
+  --on: #ffffff;
+  --mark: #ffc83d;
+}
+
+.story[data-look='paper'],
+.story__page[data-look='paper'] {
+  --look: var(--paper);
+  --on: var(--text);
+  --mark: var(--ink);
+}
+
+.story[data-look='pencil'],
+.story__page[data-look='pencil'] {
+  --look: #ffc83d;
+  --on: #1d2230;
+  --mark: #2340c7;
+}
+
+.story__strip {
+  display: flex;
+  height: 100%;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  outline: 0;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.story__page {
+  --lines: color-mix(in srgb, var(--on) 6%, transparent);
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 20px;
+  padding: calc(80px + env(safe-area-inset-top, 0px)) max(28px, calc(50% - 320px)) calc(64px + var(--safe-b));
+  background: repeating-linear-gradient(var(--lines) 0 1px, transparent 1px var(--square)), repeating-linear-gradient(90deg, var(--lines) 0 1px, transparent 1px var(--square));
+  background-color: var(--look);
+  color: var(--on);
+  overflow: hidden auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.story__page p {
+  max-width: 34ch;
+  font-size: 20px;
+  line-height: 28px;
+  text-wrap: pretty;
+}
+
+.story__page h1,
+.story__page--end h2 {
+  font-size: clamp(48px, 15vw, 104px);
+  font-weight: 700;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.story__page--cover {
+  position: relative;
+  justify-content: start;
+  overflow: hidden;
+}
+
+/* She looks out from the bottom edge. */
+.story__page--cover img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(92vw, 44vh);
+  height: 52%;
+  object-fit: cover;
+  object-position: top;
+  translate: -50%;
+}
+
+.story__page .story__hint {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.story__big {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(48px, calc(150vw / max(var(--chars), 4)), 176px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.story__big svg {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 14px;
+  color: var(--mark);
+}
+
+.story__big path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 7;
+  vector-effect: non-scaling-stroke;
+}
+
+.story__page[data-now] .story__big svg {
+  animation: story-line 0.6s 0.15s var(--ease) both;
+}
+
+@keyframes story-line {
+  from {
+    clip-path: inset(-10px 100% -10px -10px);
+  }
+  to {
+    clip-path: inset(-10px);
+  }
+}
+
+.story__is {
+  display: block;
+  margin-top: 28px;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 36px;
+  text-wrap: balance;
+}
+
+.story__page ul li {
+  padding: 11px 0;
+  border-top: 1px solid color-mix(in srgb, var(--on) 22%, transparent);
+  font-size: 20px;
+}
+
+.story__bars {
+  display: flex;
+  gap: 8px;
+  max-width: 520px;
+}
+
+.story__bars li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: end;
+  gap: 6px;
+  min-width: 0;
+  height: 176px;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.story__bars i {
+  height: calc(var(--tall) * 148px);
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--on) 34%, transparent);
+}
+
+.story__bars li[data-top] i {
+  background: var(--mark);
+}
+
+.story__bars li > span:last-child {
+  height: 20px;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.story__bars[data-many] {
+  gap: 2px;
+}
+
+.story__bars[data-many] i {
+  border-radius: 2px 2px 0 0;
+}
+
+.story__page[data-now] .story__bars i {
+  animation: story-bar 0.5s 0.1s var(--ease) both;
+  transform-origin: bottom;
+}
+
+@keyframes story-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.story__page--end .button {
+  border-color: color-mix(in srgb, var(--on) 40%, transparent);
+  background: none;
+  color: var(--on);
+}
+
+.story__page--end .button--main {
+  border-color: var(--on);
+  background: var(--on);
+  color: var(--look);
+}
+
+.story__marks {
+  position: absolute;
+  z-index: 1;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 16px;
+  left: 16px;
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.story__marks li {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--on) 26%, transparent);
+}
+
+.story__marks li[data-on] {
+  background: var(--on);
+}
+
+.story__close,
+.story__turn {
+  position: absolute;
+  z-index: 1;
+  color: var(--on);
+}
+
+.story__close:active,
+.story__turn:active {
+  background: color-mix(in srgb, var(--on) 14%, transparent);
+}
+
+.story :focus-visible {
+  outline-color: var(--on);
+}
+
+.story__close {
+  top: calc(24px + env(safe-area-inset-top, 0px));
+  right: 8px;
+}
+
+.story__turn {
+  bottom: calc(16px + var(--safe-b));
+  display: none;
+}
+
+.story__turn[data-way='back'] {
+  left: 16px;
+}
+
+.story__turn[data-way='on'] {
+  right: 16px;
+}
+
+@media (hover: hover) {
+  .story__turn {
+    display: grid;
+  }
+}
+
+.chip--new {
+  border-color: var(--pencil);
+  background: var(--pencil);
+  color: var(--on-pencil);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.card--recap {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 18px 20px;
+  border-radius: 8px;
+  background: #2340c7;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.card--recap strong {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.card--recap span {
+  grid-row: 2;
+}
+
+.card--recap svg {
+  grid-area: 1 / 2 / 3;
+}
 
 @media (min-width: 640px) {
   .over {

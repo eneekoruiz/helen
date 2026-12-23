@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ListChecks } from 'lucide-react';
 
@@ -9,11 +9,13 @@ import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
 import Devices from '@/components/control/Devices';
 import Repos from '@/components/control/Repos';
+import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
 import { useRecordatorios } from '@/components/Recordatorios';
 
 const TABS = [
   { id: 'gestiones', label: 'Gestiones', View: Chores },
+  { id: 'cuadernos', label: 'Cuadernos', View: Notebooks },
   { id: 'auto', label: 'Rutinas', View: Automations },
   { id: 'equipos', label: 'Ordenadores', View: Devices },
   { id: 'ia', label: 'IA', View: Agents },
@@ -24,6 +26,10 @@ export default function ControlPage() {
   const { state } = useData();
   const openApp = useRecordatorios();
   const [tab, setTab] = useState(TABS[0]!);
+  useEffect(() => {
+    // The link of a card opens a notebook. The address has already changed when this runs, and not before.
+    if (window.location.hash.startsWith('#cuaderno=')) setTab(TABS.find(({ id }) => id === 'cuadernos')!);
+  }, []);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
   return (
     <div className="page">

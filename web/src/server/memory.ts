@@ -4,6 +4,7 @@
  */
 import type { Turn } from '../lib/contract.ts';
 import { dietOn, MOMENTS, WEEK } from '../lib/diet.ts';
+import { tellEntry } from '../lib/logs.ts';
 import { euros, listed, rhythm, tell } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { readFood } from './diet.ts';
@@ -12,6 +13,7 @@ import { redact } from './env.ts';
 import { nextBirthday } from './extras/birthdays.ts';
 import { googleEvents } from './google/calendar.ts';
 import { listOf, stamps } from './lists.ts';
+import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
 import { likeness, tokens } from './tasks.ts';
 import { DAY, dayOf, daysBetween, sayDay, sayWhen } from './time.ts';
@@ -115,6 +117,7 @@ export const SOURCES: Record<string, (ctx: Context, wanted: Wanted) => Found[] |
       return { at: m.at, text: bits(title, euros(m.total), note) };
     }),
   lo_que_se_repite_en_sus_cuentas: (ctx) => (hisMoney(ctx)?.fixed ?? []).map((item) => ({ at: null, text: `${bits(tell({ ...item, at: '' }).title, euros(item.total))} ${rhythm(item)}` })),
+  cuadernos: ({ docs }) => readLogs(docs).flatMap((book) => book.entries.map((entry) => ({ at: entry.at, text: bits(book.name, tellEntry(book, entry)) }))),
   contactos: ({ docs, now, timeZone }) => {
     const today = dayOf(now, timeZone);
     return docs.read('contacts', NO_CONTACTS).contacts.map(({ name, role, phone, email, birthday, notes }) => ({ at: null, text: bits(name, role, phone, email, birthday && `cumple años ${sayDay(nextBirthday(birthday, today), today)}`, notes) }));
@@ -158,7 +161,8 @@ function pick(items: Found[], { words, span }: Wanted, ctx: Context): string[] {
   return [...new Map(items.map((item) => [`${item.at} ${item.text}`, { ...item, at: Date.parse(item.at ?? '') ? item.at : null }])).values()]
     .filter(({ at }) => !span || (at && new Date(at) >= span.from && new Date(at) < span.to))
     .map((item) => ({ item, score: wanted ? likeness(item.text, wanted) : 1 }))
-    .filter(({ score }) => score > 0)
+    // With only some of the words, one of them has to be exactly there: "regalo" is not "regar".
+    .filter(({ item, score }) => score >= 1 || (score > 0 && tokens(item.text).some((word) => words.includes(word))))
     .sort((a, b) => Number(b.score >= 1) - Number(a.score >= 1) || far(a.item) - far(b.item) || b.score - a.score)
     .slice(0, EACH)
     .map(({ item }) => sayAt(item, ctx) + around(item.text, words));
