@@ -40,6 +40,7 @@ const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^cuanto dinero tengo$/, () => MONEY('cuentas')],
   [/^que (?:pago|se me va) (?:cada mes|al mes|todos los meses)$|^(?:que|cuantas) suscripciones tengo$/, () => MONEY('fijos')],
   [/^(?:(?:hazme|ensename|quiero ver|dame|ver) )?(?:el |mi |un )?(?:repaso|resumen|wrapped) (?:de |del )?(?:la |el |mi )?(est[ae] )?(semana|mes|ano)(?: pasad[ao])?$/, (words) => RECAP(words.at(-1)!, words[1] && words.join(''))],
+  [/^que (?:dia |entreno |ejercicios )?(?:me )?toca(?: hoy)?(?: (?:en|de|del|para) (?:el |la )?(?:gym|gimnasio|entreno|entrenamiento)| entrenar)(?: hoy)?$|^que entreno (?:me )?toca(?: hoy)?$/, () => ({ tool: 'entreno', args: { hacer: 'que_toca' } })],
   // Without a diet the tool says so, and the model looks in the recipes.
   [/^(?:que como|que (?:me )?toca(?: hoy)? (?:de )?comer|(?:que|cual) (?:me toca|tengo|es|hay|dice)(?: hoy)? (?:de |en )?(?:la |mi )?dieta)(?: (?:de |para )?(hoy|manana))?$/, ([when]) => EAT('ver', when)],
   [/^que (?:me toca(?: hoy)? |toca(?: hoy)? )?(?:de |para )?(desayun|merend|meriend|cen)\w+(?: (?:para )?(hoy|manana|esta noche))?$/, ([what, when]) => EAT('ver', when === 'esta noche' ? undefined : when, { momento: { desayun: 'desayuno', cen: 'cena' }[what!] ?? 'merienda' })],

@@ -10,6 +10,7 @@ import { correoTools } from './correo.ts';
 import { cuadernosTools } from './cuadernos.ts';
 import { dietaTools } from './dieta.ts';
 import { driveTools } from './drive.ts';
+import { entrenoTools } from './entreno.ts';
 import { finanzasTools } from './finanzas.ts';
 import { iaTools } from './ia.ts';
 import { memoriaTools } from './memoria.ts';
@@ -21,7 +22,7 @@ import { vidaTools } from './vida.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

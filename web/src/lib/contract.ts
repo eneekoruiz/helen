@@ -573,6 +573,8 @@ export type Card =
   | { kind: 'log'; title: string; book: Omit<LogBook, 'entries'>; entries: LogEntry[]; gone?: string[] }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   | { kind: 'recap'; recap: Pick<Recap, 'id' | 'title' | 'when'> }
+  /** Names and what there is to know of each one: the exercises of a day, how much he weighed. `place`: where that is in Recordatorios. */
+  | { kind: 'lines'; title: string; lines: Array<{ name: string; note?: string }>; place?: string }
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */

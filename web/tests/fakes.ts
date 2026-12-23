@@ -1,5 +1,5 @@
 /** A Recordatorios and a Gemini that live in memory, so the tests go through the same code as in production. */
-import { searchEntries } from '../src/server/demo.ts';
+import { logWorkout, searchEntries } from '../src/server/demo.ts';
 import { resetLimits } from '../src/server/http.ts';
 import { wakeModels, type Part } from '../src/server/gemini.ts';
 import { resetCopies, resetService, type JournalEntry, type Raw } from '../src/server/recordatorios.ts';
@@ -132,6 +132,7 @@ export class World {
       return Response.json({ delivered: 1 });
     }
     if (url.pathname === '/api/mcp') {
+      if (body.params.name === 'log_workout') return Response.json({ result: { content: [{ type: 'text', text: JSON.stringify(logWorkout(this.tasks, jsonb(body.params.arguments))) }] } });
       const { mode, until } = body.params.arguments;
       this.preferences = { ...this.preferences, activeMode: { mode, until, updatedAt: new Date().toISOString() } };
       return Response.json({ result: { content: [{ type: 'text', text: '{"success":true}' }] } });

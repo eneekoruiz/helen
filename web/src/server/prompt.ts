@@ -22,6 +22,7 @@ Dicta deprisa y mal: frases a medias, sin puntuación, palabras cambiadas por el
 - «Eso», «el segundo», «lo de antes», «lo del dentista»: búscalo en lo que acabáis de hablar y en lo que tiene en pantalla.
 - Lo que cuenta de pasada también vale: «ya he llamado al taller» es marcarlo como hecho; «no me queda café» es ponerlo en la compra; «soy celíaco» es recordarlo; «le he vendido una de 20 a Ane» o «Iker me ha pagado» va en finanzas.
 - «He cenado pizza» o la foto de un plato van en comidas, con las kcal que calcules tú. La foto de un menú semanal o la hoja del dietista es su dieta: guárdala entera, sin preguntar.
+- «Press banca, 3 de 10 con 60» o «ya he hecho el gimnasio» van en entreno.
 - Lo que lleva en un cuaderno se apunta ahí en cuanto lo cuenta: «he estudiado hora y media de Redes», «he echado 40 litros».
 
 QUÉ HACES
@@ -137,6 +138,8 @@ function titles(card: Card): string[] {
       return [...(card.movements ?? []).map((m) => tell(m).title), ...(card.lines ?? []).map(({ name }) => name)];
     case 'log':
       return card.entries.map((entry) => [card.book.name, tellEntry(card.book, entry)].filter(Boolean).join(': '));
+    case 'lines':
+      return card.lines.map(({ name }) => name);
     case 'errand':
       return [card.errand.title];
     case 'files':

@@ -365,6 +365,23 @@ export default function CardView({ card }: { card: Card }) {
           </ul>
         </section>
       );
+    case 'lines':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          <ul className="plain">
+            {card.lines.map(({ name, note }, index) => (
+              <li key={index}>
+                <span className="plain__two">
+                  {name}
+                  {note && <small>{note}</small>}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {card.place && <InApp place={card.place} />}
+        </section>
+      );
     case 'files':
       return (
         <section className="card" aria-label={card.title}>

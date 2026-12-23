@@ -4,7 +4,7 @@
  */
 import type { AgentQuota, Diet, DietMeal, LogBook, LogEntry, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
 import { eatenAt, lookOne, timeOf } from '../lib/diet.ts';
-import { seal, unseal } from './crypto.ts';
+import { newId, seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import { NO_MONEY } from './money.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
@@ -17,6 +17,7 @@ const WEEK_SECONDS = 7 * 86_400;
 interface DemoState {
   tasks: Raw[];
   lists: Raw[];
+  sections: Raw[];
   preferences: Record<string, any>;
   journal: JournalEntry[];
 }
@@ -30,6 +31,27 @@ export const searchEntries = (entries: JournalEntry[], { kind, q = '', from, to,
     .slice(0, limit);
 };
 
+/** What `log_workout` does in the app, also for when there is none: each set goes into its exercise, and what is in no routine, into «Qué he hecho». */
+export function logWorkout(tasks: Map<string, Raw>, { date, entries }: { date: string; entries: Array<{ exercise: string; taskId?: string; sets: Array<{ weightKg?: number; reps?: number }>; notes?: string }> }) {
+  const at = Date.parse(date);
+  const updated_at = new Date().toISOString();
+  const logged = entries.map(({ exercise, taskId = '', sets, notes = '' }) => {
+    const weightLogs = sets.flatMap(({ weightKg, reps }, i) => (weightKg === undefined && !reps ? [] : [{ set: i + 1, weightKg: weightKg ?? 0, ...(reps ? { reps } : {}), date }]));
+    const old = tasks.get(taskId);
+    if (!old) {
+      const id = newId();
+      tasks.set(id, { id, type: 'task', title: `Gimnasio · ${exercise.charAt(0).toUpperCase()}${exercise.slice(1)}`, categoryId: 'que_he_hecho', status: 'completed', completed_at: date, completionHistory: [at], weightLogs, description: [`${sets.length} ${sets.length === 1 ? 'serie' : 'series'}`, notes].filter(Boolean).join(' · '), version: 1, created_at: date, updated_at });
+      return { exercise, sets: sets.length, created: true };
+    }
+    const target = Math.max(1, Number(old.targetCount) || 1);
+    const currentCount = Math.min(target, sets.length);
+    const history = [...(old.completionHistory ?? []), ...(currentCount >= target ? [at] : [])];
+    tasks.set(taskId, { ...old, currentCount, completionHistory: history, weightLogs: [...(old.weightLogs ?? []), ...weightLogs], ...(notes ? { description: [old.description, notes].filter(Boolean).join('\n') } : {}), version: Number(old.version ?? 1) + 1, updated_at });
+    return { exercise, matched: old.title, taskId, sets: sets.length, created: false };
+  });
+  return { success: true, logged };
+}
+
 export class DemoStore implements Store {
   readonly accountId = 'demo';
   readonly demo = true;
@@ -38,16 +60,16 @@ export class DemoStore implements Store {
 
   /** From what the browser sends back; anything else starts again. */
   constructor(sealed: unknown, now: Date, timeZone: string) {
-    const { tasks, lists, preferences, journal = [] } = unseal<DemoState>('demo', typeof sealed === 'string' ? sealed : undefined) ?? invent(now, timeZone);
+    const { tasks, lists, sections = [], preferences, journal = [] } = unseal<DemoState>('demo', typeof sealed === 'string' ? sealed : undefined) ?? invent(now, timeZone);
     this.entries = journal;
-    this.data = { ...emptySnapshot(), preferences, tasks: new Map(tasks.map((task) => [task.id, task])), lists: new Map(lists.map((list) => [list.id, list])) };
+    this.data = { ...emptySnapshot(), preferences, tasks: new Map(tasks.map((task) => [task.id, task])), lists: new Map(lists.map((list) => [list.id, list])), sections: new Map(sections.map((section) => [section.id, section])) };
     // The computer at home is always on in the demo.
     const pc = this.data.lists.get(docId('pc'))?.helen as PcDoc | undefined;
     if (pc?.devices['demo-casa']) pc.devices['demo-casa'].at = now.toISOString();
   }
 
   seal(): string {
-    return seal('demo', { tasks: [...this.data.tasks.values()], lists: [...this.data.lists.values()], preferences: this.data.preferences, journal: this.entries } satisfies DemoState, WEEK_SECONDS);
+    return seal('demo', { tasks: [...this.data.tasks.values()], lists: [...this.data.lists.values()], sections: [...this.data.sections.values()], preferences: this.data.preferences, journal: this.entries } satisfies DemoState, WEEK_SECONDS);
   }
 
   async load(): Promise<Snapshot> {
@@ -61,6 +83,7 @@ export class DemoStore implements Store {
   }
 
   async mcp(name: AppTool, args: Record<string, unknown>): Promise<unknown> {
+    if (name === 'log_workout') return logWorkout(this.data.tasks, args as Parameters<typeof logWorkout>[1]);
     if (name !== 'manage_app_mode') throw new ToolError('Eso no se puede probar en la demo.');
     this.data.preferences = { ...this.data.preferences, activeMode: { mode: args.mode, until: args.until } };
     return { success: true };
@@ -112,6 +135,13 @@ function invent(now: Date, timeZone: string): DemoState {
     task(categoryId, title, undefined, { status: 'completed', created_at: ago((Math.max(...days) + waited) * DAY), completionHistory: days.map((ago) => now.getTime() - ago * DAY) });
   const every = (days: number, from: number, times: number) => Array.from({ length: times }, (_, i) => from + i * days);
 
+  /** An exercise of the gym, done some days ago with a little more weight each time. */
+  const lift = (day: 'sup' | 'inf', title: string, targetCount: number, kilos: number, more: number, reps: number) => {
+    const days = every(7, day === 'sup' ? 2 : 6, 6).reverse();
+    const weightLogs = days.flatMap((back, i) => Array.from({ length: targetCount }, (_, set) => ({ set: set + 1, weightKg: kilos + i * more, reps: set === targetCount - 1 ? reps - 2 : reps, date: ago(back * DAY) })));
+    return task('gimnasio', title, undefined, { sectionId: `demo-gym-${day}`, targetCount, cycle_id: 'cycle_week', order: count, created_at: ago(60 * DAY), completionHistory: days.map((back) => now.getTime() - back * DAY), weightLogs });
+  };
+
   const tasks = [
     task('uni', 'Devolver el libro de Redes a la biblioteca', day(-3)),
     task('personal', 'Pagar el recibo del seguro', day(-1), { priority: 'high' }),
@@ -151,6 +181,14 @@ function invent(now: Date, timeZone: string): DemoState {
     past('uni', 'Presentar el trabajo de Bases de Datos', 20, 37),
     past('uni', 'Exámenes de junio', 30, 196, 192, 189, 185, 182),
     past('personal', 'Mudanza', 40, 113, 112, 112, 111, 110, 110, 109),
+    lift('sup', 'Press de banca', 4, 45, 2.5, 10),
+    lift('sup', 'Jalón al pecho', 3, 40, 2.5, 12),
+    lift('sup', 'Press militar', 3, 25, 1, 10),
+    lift('sup', 'Curl de bíceps', 3, 10, 1, 12),
+    lift('inf', 'Sentadilla', 4, 60, 5, 8),
+    lift('inf', 'Prensa', 3, 100, 10, 10),
+    lift('inf', 'Curl femoral', 3, 30, 2.5, 12),
+    lift('inf', 'Gemelos', 4, 50, 5, 15),
   ];
 
   const quota = (agent: AgentQuota['agent'], window: string, usedPercent: number, hours: number): AgentQuota => ({ agent, window, usedPercent, resetsAt: new Date(now.getTime() + hours * HOUR).toISOString() });
@@ -244,6 +282,7 @@ function invent(now: Date, timeZone: string): DemoState {
       list('uni', 'Universidad', { order: 2 }),
       list('citas', 'Citas', { order: 3, listType: 'events' }),
       list('limpieza', 'Limpieza', { order: 4 }),
+      list('gimnasio', 'Gimnasio', { order: 5 }),
       doc('chat', {
         turns: [
           { id: 'demo-turno-1', at: time(-1, 19, 12), channel: 'alexa', role: 'user', text: 'apunta leche y huevos' },
@@ -310,6 +349,10 @@ function invent(now: Date, timeZone: string): DemoState {
         watches: [{ id: 'demo-web-1', what: 'que salgan las notas de Redes', url: 'https://ejemplo.es/notas', every: 'hour', checkedAt: ago(40 * MINUTE), last: 'Todavía no están publicadas', status: 'watching' }],
       } satisfies { watches: Watch[] }),
       doc('pc', { devices: { 'demo-casa': { report: home, at: now.toISOString() }, 'demo-portatil': { report: laptop, at: ago(5 * HOUR) } }, jobs: [] } satisfies PcDoc),
+    ],
+    sections: [
+      { id: 'demo-gym-sup', listId: 'gimnasio', name: 'Día 1: Tren superior', order: 0 },
+      { id: 'demo-gym-inf', listId: 'gimnasio', name: 'Día 2: Tren inferior', order: 1 },
     ],
     preferences: { timeZone },
     journal: [],
