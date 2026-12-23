@@ -1489,7 +1489,8 @@ svg {
   padding: calc(24px + env(safe-area-inset-top, 0px)) 20px 48px;
 }
 
-.page > h1 {
+.page > h1,
+.page > .headed h1 {
   font-size: 34px;
   font-weight: 650;
   line-height: 40px;
@@ -1885,6 +1886,41 @@ svg {
 .over__head h2 {
   font-size: 20px;
   font-weight: 650;
+}
+
+/* His own app, as large as the screen: only the way out is hers. */
+.over.over--app {
+  width: 100%;
+  height: var(--visible, 100dvh);
+  max-height: none;
+  border-radius: 0;
+}
+
+.over--app h2 {
+  flex: 1;
+}
+
+.over--app a {
+  padding: 10px 12px;
+}
+
+.over__app {
+  position: relative;
+  flex: 1;
+  margin-bottom: var(--safe-b);
+}
+
+.over__app p {
+  padding: 20px;
+  color: var(--soft);
+}
+
+.over__app iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .over__form {

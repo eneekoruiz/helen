@@ -83,7 +83,8 @@ function insist(ctx: Context, last: string | null): Said | null {
 /** Lets the whole conversation run and keeps what it says. `ask` comes back as two buttons. */
 export async function converse(ctx: Context, request: Parameters<typeof talk>[0]['request'], channel: Channel, signal?: AbortSignal): Promise<Said & { turn?: Turn }> {
   const said: Said & { turn?: Turn } = { text: '', cards: [], buttons: [] };
-  for await (const event of talk({ request, store: ctx.store, channel, timeZone: ctx.timeZone, now: ctx.now, signal })) {
+  const jobs: Array<() => Promise<void>> = [];
+  for await (const event of talk({ request, store: ctx.store, channel, timeZone: ctx.timeZone, now: ctx.now, signal, later: (job) => void jobs.push(job) })) {
     if (event.type === 'text') said.text += event.delta;
     else if (event.type === 'card') said.cards!.push(event.card);
     else if (event.type === 'done') said.turn = event.turn;
@@ -92,6 +93,7 @@ export async function converse(ctx: Context, request: Parameters<typeof talk>[0]
       said.buttons!.push({ label: event.ask.confirm, confirm: { id: event.ask.id, ok: true } }, { label: event.ask.cancel, confirm: { id: event.ask.id, ok: false } });
     }
   }
+  await Promise.allSettled(jobs.map((job) => job()));
   return said;
 }
 

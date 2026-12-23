@@ -31,7 +31,7 @@ const UNITS =
   'cero un dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince dieciseis diecisiete dieciocho diecinueve veinte veintiun veintidos veintitres veinticuatro veinticinco veintiseis veintisiete veintiocho veintinueve'.split(
     ' ',
   );
-const TENS: Record<string, number> = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, noventa: 90 };
+const TENS: Record<string, number> = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
 const unit = (word: string): number => UNITS.indexOf(word.replace(/un[oa]$/, 'un'));
 const NUMBER = `(?:${UNITS.slice(1).join('|')}|una|uno|veintiuna|veintiuno)`;
 

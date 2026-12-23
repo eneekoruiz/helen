@@ -25,3 +25,4 @@ __pycache__/
 .pytest_cache/
 whatsapp-qr.png
 auth_whatsapp/
+test-results/

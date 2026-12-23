@@ -13,8 +13,9 @@ function item(raw: any, timeZone: string): CalendarItem {
   return { id: `google:${raw.id}`, title: raw.summary || '(sin título)', start: at(raw.start), end: at(raw.end), ...(allDay ? { allDay } : {}), ...(raw.location ? { location: raw.location } : {}) };
 }
 
-export async function googleEvents(docs: Docs, from: Date, to: Date, timeZone: string): Promise<CalendarItem[]> {
-  const query = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin: from.toISOString(), timeMax: to.toISOString(), maxResults: '250' });
+/** `q`: only the ones that mention it. */
+export async function googleEvents(docs: Docs, from: Date, to: Date, timeZone: string, q = ''): Promise<CalendarItem[]> {
+  const query = new URLSearchParams({ singleEvents: 'true', orderBy: 'startTime', timeMin: from.toISOString(), timeMax: to.toISOString(), maxResults: '250', ...(q ? { q } : {}) });
   const found = await google(docs, `${EVENTS}?${query}`);
   return (found.items ?? []).filter((raw: any) => raw.status !== 'cancelled' && raw.start).map((raw: any) => item(raw, timeZone));
 }

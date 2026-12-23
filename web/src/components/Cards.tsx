@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, MessageCircle, Phone, Repeat, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary, type TaskItem } from '@/lib/contract';
+import type { Card, Draft, EmergencyPlan, Errand, Proposal, RecipeSummary, TaskItem } from '@/lib/contract';
 import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
 import { euros } from '@/lib/money';
@@ -20,6 +20,7 @@ import DeviceCard from './DeviceCard';
 import DraftCard from './DraftCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
+import { useRecordatorios } from './Recordatorios';
 import TaskSheet from './TaskSheet';
 
 const DID = { created: 'Apuntado', completed: 'Hecho', updated: 'Cambiado', deleted: 'Borrado', found: '' } as const;
@@ -172,6 +173,20 @@ function Gone({ tasks }: { tasks: TaskItem[] }) {
   );
 }
 
+/** Where they are in his app: that one, the list they are all in, or the day. */
+const placeOf = (tasks: TaskItem[]): string => (tasks.length === 1 ? `tarea:${tasks[0]!.id}` : new Set(tasks.map(({ listId }) => listId)).size === 1 ? `lista:${tasks[0]!.listId}` : 'hoy');
+
+function InApp({ place }: { place: string }) {
+  const openApp = useRecordatorios();
+  return (
+    openApp && (
+      <button type="button" className="link card__more" onClick={() => openApp(place)}>
+        Verlo en Recordatorios
+      </button>
+    )
+  );
+}
+
 const SKY = { sol: Sun, nubes: CloudSun, lluvia: CloudRain, tormenta: CloudLightning, nieve: Snowflake, niebla: CloudFog } as const;
 
 export default function CardView({ card }: { card: Card }) {
@@ -182,11 +197,7 @@ export default function CardView({ card }: { card: Card }) {
         <section className="card" data-did={card.action} aria-label={card.title}>
           <h3 className="card__title">{[DID[card.action], card.title].filter(Boolean).join(' ')}</h3>
           {card.action === 'deleted' ? <Gone tasks={card.items} /> : <TaskSheet tasks={card.items} />}
-          {card.action === 'found' && (
-            <a className="card__more" href={RECORDATORIOS_APP} target="_blank" rel="noreferrer">
-              Ver todo en Recordatorios
-            </a>
-          )}
+          {card.action !== 'deleted' && <InApp place={placeOf(card.items)} />}
         </section>
       );
     case 'events':
@@ -300,6 +311,24 @@ export default function CardView({ card }: { card: Card }) {
               );
             })}
           </ul>
+        </section>
+      );
+    case 'lines':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          <ul className="plain">
+            {card.lines.map(({ name, note, value }, index) => (
+              <li key={index}>
+                <span className="plain__two">
+                  {name}
+                  {note && <small>{note}</small>}
+                </span>
+                {value && <span>{value}</span>}
+              </li>
+            ))}
+          </ul>
+          {card.place && <InApp place={card.place} />}
         </section>
       );
     case 'files':

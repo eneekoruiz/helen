@@ -602,6 +602,8 @@ export type Card =
   | { kind: 'log'; title: string; book: Omit<LogBook, 'entries'>; entries: LogEntry[]; gone?: string[] }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   | { kind: 'recap'; recap: Pick<Recap, 'id' | 'title' | 'when'> }
+  /** Names and what there is to know of each one: the exercises of a day, how much he weighed. `place`: where that is in Recordatorios. */
+  | { kind: 'lines'; title: string; lines: Array<{ name: string; note?: string; value?: string }>; place?: string }
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
@@ -777,6 +779,12 @@ export type ActionRequest =
   | { action: 'saveLogBook'; book: Omit<LogBook, 'entries'> }
   | { action: 'deleteLogBook'; id: string }
   | { action: 'forgetChat' };
+
+/** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */
+export interface AppAddress {
+  url: string;
+  inside: boolean;
+}
 
 // ---------------------------------------------------------------- real-time voice
 
