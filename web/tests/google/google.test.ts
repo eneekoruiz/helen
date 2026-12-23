@@ -42,6 +42,7 @@ test('connecting: PKCE, a signed state tied to the browser, and the renewal toke
   assert.equal(to.searchParams.get('redirect_uri'), `${ORIGIN}/api/google/callback`);
   assert.equal(to.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(to.searchParams.get('access_type'), 'offline');
+  assert.ok(to.searchParams.get('scope')!.split(' ').includes('https://www.googleapis.com/auth/drive'));
   assert.match(flow, /^helen_google=/);
   assert.equal(done.status, 303);
   assert.equal(done.headers.get('location'), '/settings');
@@ -59,6 +60,11 @@ test('connecting: PKCE, a signed state tied to the browser, and the renewal toke
   assert.equal(off.status, 200);
   assert.equal(google.world.doc('google').refresh, undefined);
   assert.ok(google.calls.includes('POST /revoke'));
+
+  // Back with the same account, the folders and spreadsheets she made there are still hers.
+  await (await context()).docs.update<object>('google', {}, (doc) => ({ ...doc, folders: { '': 'f1' }, books: { 'Dieta/Dieta y comidas': { id: 'f2' } } }));
+  await connected(google);
+  assert.deepEqual([google.world.doc('google').folders, google.world.doc('google').books], [{ '': 'f1' }, { 'Dieta/Dieta y comidas': { id: 'f2' } }]);
 });
 
 test('a permission left unticked connects nothing, and a withdrawn one says so', async () => {

@@ -3,6 +3,7 @@
  * Google's APIs. No library: it is a handful of HTTPS requests.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import type { Kept } from '../books.ts';
 import { newId, same, seal, sign, unseal } from '../crypto.ts';
 import { env } from '../env.ts';
 import { ApiError, origin } from '../http.ts';
@@ -16,6 +17,10 @@ export interface GoogleDoc {
   style?: { at: string; hello?: string; bye?: string; words: number; usted: boolean };
   /** Drafts already sent, newest last: the same one never goes twice. */
   sent?: string[];
+  /** Her folders in his Drive: '' is "Helen", and by their name the ones inside. */
+  folders?: Record<string, string>;
+  /** The spreadsheets she keeps there, by "folder/name". */
+  books?: Record<string, Kept>;
 }
 export const NO_GOOGLE: GoogleDoc = {};
 
@@ -23,6 +28,8 @@ const SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.send',
+  // The whole of it, and not only what she makes: she has to find and put in order what he already has.
+  'https://www.googleapis.com/auth/drive',
 ];
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const YEARS = 10 * 365 * 86_400;
@@ -96,11 +103,12 @@ export async function finishConnect(req: Request, account: string, docs: Docs): 
   const { ok, body } = await tokenRequest({ grant_type: 'authorization_code', code: url.searchParams.get('code') ?? '', code_verifier: flow.verifier, redirect_uri: redirectUri(req) });
   if (!ok || !body.refresh_token) throw bad('Google no ha aceptado la conexión. Revisa el cliente y la dirección de vuelta (docs/GOOGLE.md) y prueba otra vez.');
   const granted = String(body.scope ?? '').split(' ');
-  if (!SCOPES.every((scope) => granted.includes(scope))) throw bad('Faltan permisos: vuelve a conectar y marca todas las casillas (calendario, leer correo y enviar).');
+  if (!SCOPES.every((scope) => granted.includes(scope))) throw bad('Faltan permisos: vuelve a conectar y marca todas las casillas (calendario, leer correo, enviarlo y Drive).');
   const profile = await reach(`${GMAIL}/profile`, { headers: { authorization: `Bearer ${body.access_token}` } });
   const email = profile.ok ? String(((await profile.json()) as any).emailAddress ?? '') : '';
   if (!email) throw bad('No he podido entrar en Gmail. Comprueba que la API de Gmail está activada en tu proyecto.');
-  await docs.update('google', NO_GOOGLE, (doc) => ({ sent: doc.sent, refresh: seal('google-refresh', body.refresh_token, YEARS), email }));
+  // The folders and spreadsheets she made are only there if it is the same account as before.
+  await docs.update('google', NO_GOOGLE, ({ sent, folders, books, ...old }) => ({ sent, refresh: seal('google-refresh', body.refresh_token, YEARS), email, ...(old.email === email ? { folders, books } : {}) }));
 }
 
 /** Short-lived keys, per renewal token, for as long as this server instance lives. */
@@ -133,38 +141,60 @@ async function accessToken(docs: Docs): Promise<string> {
   return answer.body.access_token;
 }
 
-async function reach(url: string, init: RequestInit): Promise<Response> {
+const lost = () => new GoogleError(0, 'No he podido hablar con Google. Prueba en un momento.');
+
+async function reach(url: string, init: RequestInit, wait = 15_000): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(wait) });
   } catch {
-    throw new GoogleError(0, 'No he podido hablar con Google. Prueba en un momento.');
+    throw lost();
   }
 }
 
+/** What Google says when something is missing or not allowed, told so that he can do something about it. */
+function explain(status: number, detail: string): string {
+  const api = /((?:\w+ ){1,3}API) has not been used/.exec(detail)?.[1];
+  if (api || /is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(detail)) return `Falta activar ${api ?? 'una API'} en tu proyecto de Google (docs/GOOGLE.md).`;
+  if (/insufficientFilePermissions/i.test(detail)) return 'Ese archivo es de otra persona y no te deja hacer eso.';
+  if (/insufficient/i.test(detail)) return 'Me faltan permisos de Google. Vuelve a conectarlo en Ajustes y marca todas las casillas.';
+  if (/storageQuotaExceeded/i.test(detail)) return 'Tu Drive está lleno. Haz sitio y prueba otra vez.';
+  if (status === 404) return 'Google no encuentra eso.';
+  if (status === 429 || /rateLimitExceeded/i.test(detail)) return 'Google pide ir más despacio. Prueba en un minuto.';
+  return 'Google ha respondido con un error. Prueba en un momento.';
+}
+
+interface Call {
+  /** When it is not one of the usual two: GET without a body and POST with it. */
+  method?: 'PATCH';
+  /** The body is already packed, as this. Otherwise it goes as JSON. */
+  type?: string;
+  /** The answer is a file, not JSON. */
+  file?: boolean;
+}
+
 /** A call to one of Google's APIs as him. */
-export async function google<T = any>(docs: Docs, url: string, body?: unknown): Promise<T> {
+export async function google<T = any>(docs: Docs, url: string, body?: unknown, { method, type, file }: Call = {}): Promise<T> {
   for (let again = false; ; again = true) {
     const token = await accessToken(docs);
-    const response = await reach(url, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    if (response.ok) return (await response.json()) as T;
+    const response = await reach(
+      url,
+      {
+        method: method ?? (body === undefined ? 'GET' : 'POST'),
+        headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': type ?? 'application/json' }) },
+        ...(body === undefined ? {} : { body: type ? (body as BodyInit) : JSON.stringify(body) }),
+      },
+      type || file ? 40_000 : 15_000,
+    );
+    if (response.ok)
+      try {
+        return (file ? Buffer.from(await response.arrayBuffer()) : await response.json()) as T;
+      } catch {
+        throw lost();
+      }
     if (response.status === 401 && !again) {
       access.clear();
       continue;
     }
-    const detail = await response.text().catch(() => '');
-    const message = /has not been used|is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(detail)
-      ? 'Falta activar la API de Gmail o la de Calendar en tu proyecto de Google (docs/GOOGLE.md).'
-      : /insufficient/i.test(detail)
-        ? 'Me faltan permisos de Google. Vuelve a conectarlo en Ajustes y marca todas las casillas.'
-        : response.status === 404
-          ? 'Google no encuentra eso.'
-          : response.status === 429
-            ? 'Google pide ir más despacio. Prueba en un minuto.'
-            : 'Google ha respondido con un error. Prueba en un momento.';
-    throw new GoogleError(response.status, message);
+    throw new GoogleError(response.status, explain(response.status, await response.text().catch(() => '')));
   }
 }

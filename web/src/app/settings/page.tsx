@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useData, useTalk } from '@/components/HelenProvider';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
-import type { SessionInfo } from '@/lib/contract';
+import type { BookState, HelenState, SessionInfo } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { LiveSession } from '@/lib/live/session';
 
@@ -196,6 +196,53 @@ function SiriSetup({ origin }: { origin: string }) {
   );
 }
 
+/** What she keeps in his Drive: her folder, and which spreadsheets are always up to date. */
+function DriveKeeps({ drive: { folder, books } }: { drive: NonNullable<HelenState['drive']> }) {
+  const { act } = useData();
+  const now = useNow();
+  const turn = (book: BookState, on: boolean) =>
+    void act({ action: 'keepBook', folder: book.folder, name: book.name, on }, (state) => ({ ...state, drive: state.drive && { ...state.drive, books: state.drive.books.map((other) => (other.folder === book.folder && other.name === book.name ? { ...other, on, problem: undefined } : other)) } }));
+  const how = ({ on, at }: BookState) => (at ? `${on ? 'Al día' : 'Parado'}. Última vez: ${ago(at, now)}` : on ? 'Se sube en un momento' : 'Sin hoja en tu Drive');
+  return (
+    <>
+      <p>
+        {folder ? (
+          <>
+            Lo que crea y lo que le das a guardar está en{' '}
+            <a className="link" href={folder} target="_blank" rel="noreferrer">
+              la carpeta «Helen»
+            </a>
+            .
+          </>
+        ) : (
+          'Lo que cree o le des a guardar irá a una carpeta «Helen», que se hace sola la primera vez.'
+        )}
+      </p>
+      <h3>Hojas que pone al día sola</h3>
+      <p>{books.length > 0 ? 'Las escribe enteras cada vez: si quieres añadir cosas tuyas, haz una copia.' : 'Cuando apuntes comidas, cuentas o un cuaderno, saldrán aquí.'}</p>
+      {books.length > 0 && (
+        <ul className="plain">
+          {books.map((book) => (
+            <li key={`${book.folder}/${book.name}`} className="switch">
+              <span className="plain__two">
+                {book.url ? (
+                  <a className="link" href={book.url} target="_blank" rel="noreferrer">
+                    {book.name}
+                  </a>
+                ) : (
+                  book.name
+                )}
+                <small className={book.problem ? 'error' : undefined}>{book.problem ?? how(book)}</small>
+              </span>
+              <input type="checkbox" role="switch" aria-label={`Poner al día ${book.name}`} checked={book.on} onChange={(event) => turn(book, event.target.checked)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 const Var = ({ children }: { children: string }) => <code>{children}</code>;
 
 function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
@@ -243,14 +290,15 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
         <p>{whatsapp ? 'Puede escribir por ti desde tu número. Siempre te enseña antes el mensaje.' : 'Sin conectar te deja el mensaje escrito y lo envías tú. Para que lo envíe ella hace falta un ordenador encendido con WhatsApp vinculado:'}</p>
         {!whatsapp && <CopyLine text="helen assistant whatsapp start" />}
       </Connection>
-      <Connection name="Google: correo y calendario" on={features.google === 'connected'}>
+      <Connection name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
         {features.google === 'off' ? (
           <p>
             En Vercel, añade <Var>GOOGLE_CLIENT_ID</Var> y <Var>GOOGLE_CLIENT_SECRET</Var>.
           </p>
         ) : (
           <>
-            <p>{features.google === 'connected' ? 'Lee tu correo y tu calendario cuando se lo pides, y envía los correos que tú apruebas.' : 'Para mirar tu calendario, contarte el correo que importa y enviar los que tú apruebes.'}</p>
+            <p>{features.google === 'connected' ? 'Lee tu correo y tu calendario cuando se lo pides, envía los correos que tú apruebas y busca, guarda y ordena cosas en tu Drive.' : 'Para mirar tu calendario, contarte el correo que importa, enviar los que tú apruebes y buscar, guardar y ordenar cosas en tu Drive.'}</p>
+            {state?.drive && <DriveKeeps drive={state.drive} />}
             <div className="chips">
               <a className="button" href="/api/google/connect">
                 {features.google === 'connected' ? 'Volver a conectar' : 'Conectar Google'}

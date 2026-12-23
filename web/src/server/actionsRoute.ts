@@ -1,6 +1,7 @@
 /** POST /api/actions, apart from the route file so that it can be tested without Next. */
 import { z } from 'zod';
 import { act, actionSchema } from './actions.ts';
+import { syncBooks } from './books.ts';
 import { createContext } from './context.ts';
 import { DemoStore } from './demo.ts';
 import { clientIp, json, limit, readJson, requireSameOrigin, route } from './http.ts';
@@ -23,5 +24,6 @@ export const actionsRoute = (later: (job: () => Promise<void>) => void) =>
       }
     }
     const done = await act(request, ctx);
+    if (ctx.google === 'connected') later(() => syncBooks(ctx));
     return json({ ok: true, ...done, ...(store instanceof DemoStore ? { demo: store.seal() } : {}) }, { headers });
   });

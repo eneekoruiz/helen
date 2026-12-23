@@ -116,6 +116,8 @@ function titles(card: Card): string[] {
       return [...(card.movements ?? []).map((m) => tell(m).title), ...(card.lines ?? []).map(({ name }) => name)];
     case 'errand':
       return [card.errand.title];
+    case 'files':
+      return card.items.map(({ name }) => name);
     case 'draft':
       return [`borrador para ${card.draft.toName ?? card.draft.to}`];
     default:

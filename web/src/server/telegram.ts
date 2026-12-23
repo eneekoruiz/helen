@@ -94,6 +94,7 @@ async function show({ text, ask, cards = [] }: Heard, ctx: Context): Promise<voi
 
 const link = (card: Card): NonNullable<Notice['buttons']> => {
   if (card.kind === 'link' && /^https?:/.test(card.href)) return [{ label: card.label.slice(0, 60), url: card.href }];
+  if (card.kind === 'files') return card.items.slice(0, 5).map(({ name, url }) => ({ label: name.slice(0, 60), url }));
   if (card.kind === 'errand' && card.errand.link && /^https?:/.test(card.errand.link)) return [{ label: card.errand.kind === 'compra' ? 'Revisar y pagar' : 'Abrir', url: card.errand.link }];
   return [];
 };

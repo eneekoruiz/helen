@@ -398,6 +398,20 @@ export interface AgentPolicy {
   repos: 'preguntar' | 'solo' | 'no';
 }
 
+// ---------------------------------------------------------------- his Google Drive
+
+/** One of the spreadsheets she can keep up to date there: "Finanzas", "Cuentas". */
+export interface BookState {
+  folder: string;
+  name: string;
+  on: boolean;
+  /** Where it is and when it last went up. Neither until the first time. */
+  url?: string;
+  at?: string;
+  /** Why the last time did not work. */
+  problem?: string;
+}
+
 // ---------------------------------------------------------------- insistence (cleaning, emergency plan)
 
 export interface EmergencyPlan {
@@ -429,6 +443,8 @@ export type Card =
   /** Lines of his accounts, or names with what each one owes, has or has left. `gone`: ids that are no longer there and can come back. */
   | { kind: 'money'; title: string; movements?: Movement[]; gone?: string[]; lines?: Array<{ name: string; amount?: number; note?: string }> }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
+  /** What she has found in his Drive. `note`: which folder it is in and since when. */
+  | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -533,6 +549,8 @@ export interface HelenState {
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
+  drive?: { folder?: string; books: BookState[] };
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -566,6 +584,8 @@ export type ActionRequest =
   | { action: 'deleteMovements'; ids: string[] }
   | { action: 'setMoney'; settings: MoneySettings }
   | { action: 'renamePerson'; from: string; to: string }
+  /** Whether that spreadsheet is kept up to date in his Drive. */
+  | { action: 'keepBook'; folder: string; name: string; on: boolean }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

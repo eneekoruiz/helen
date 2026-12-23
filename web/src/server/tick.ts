@@ -3,6 +3,7 @@
  * call it, at the same time if it comes to that: each thing is claimed in his data before it is done, so it happens once.
  */
 import type { Automation, TaskItem, Timer } from '../lib/contract.ts';
+import { syncBooks } from './books.ts';
 import { REST } from './calm.ts';
 import type { Context } from './context.ts';
 import { settled } from './devices.ts';
@@ -24,7 +25,7 @@ const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limp
 
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo) return;
-  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras])
+  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, syncBooks])
     try {
       await beat(ctx);
     } catch (error) {
