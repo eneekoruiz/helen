@@ -145,6 +145,8 @@ function invent(now: Date, timeZone: string): DemoState {
     return task('gimnasio', title, undefined, { sectionId: `demo-gym-${day}`, targetCount, cycle_id: 'cycle_week', order: count, created_at: ago(60 * DAY), completionHistory: days.map((back) => now.getTime() - back * DAY), weightLogs });
   };
 
+  const seen = (mediaType: string, title: string, mediaStatus: string, extra: Partial<Raw> = {}) => task('biblioteca_vida', title, undefined, { mediaType, mediaStatus, created_at: ago(80 * DAY), ...extra });
+
   const tasks = [
     task('uni', 'Devolver el libro de Redes a la biblioteca', day(-3)),
     task('personal', 'Pagar el recibo del seguro', day(-1), { priority: 'high' }),
@@ -184,6 +186,11 @@ function invent(now: Date, timeZone: string): DemoState {
     past('uni', 'Presentar el trabajo de Bases de Datos', 20, 37),
     past('uni', 'Exámenes de junio', 30, 196, 192, 189, 185, 182),
     past('personal', 'Mudanza', 40, 113, 112, 112, 111, 110, 110, 109),
+    seen('series', 'Severance', 'in_progress', { mediaSeasonEpisode: 'T2 E4', mediaPlatform: 'Apple TV+' }),
+    seen('book', 'El problema de los tres cuerpos', 'in_progress', { mediaSeasonEpisode: 'Pág. 140 / 408' }),
+    seen('series', 'The Bear', 'want_to_watch', { mediaRecommendedBy: 'Maider' }),
+    seen('movie', 'Dune: parte dos', 'want_to_watch'),
+    seen('book', 'Sapiens', 'completed', { mediaRating: 4, completionHistory: [now.getTime() - 40 * DAY] }),
     lift('sup', 'Press de banca', 4, 45, 2.5, 10),
     lift('sup', 'Jalón al pecho', 3, 40, 2.5, 12),
     lift('sup', 'Press militar', 3, 25, 1, 10),
@@ -291,6 +298,7 @@ function invent(now: Date, timeZone: string): DemoState {
       list('citas', 'Citas', { order: 3, listType: 'events' }),
       list('limpieza', 'Limpieza', { order: 4 }),
       list('gimnasio', 'Gimnasio', { order: 5 }),
+      list('biblioteca_vida', 'Biblioteca de vida', { order: 6, listType: 'library' }),
       doc('chat', {
         turns: [
           { id: 'demo-turno-1', at: time(-1, 19, 12), channel: 'alexa', role: 'user', text: 'apunta leche y huevos' },

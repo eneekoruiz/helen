@@ -17,6 +17,7 @@ import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
 import { likeness, tokens } from './tasks.ts';
 import { DAY, dayOf, daysBetween, sayDay, sayWhen } from './time.ts';
+import { remembered } from './tools/biblioteca.ts';
 import { SECRET } from './tools/vida.ts';
 import { fold, type Span } from './when.ts';
 
@@ -84,6 +85,7 @@ export const SOURCES: Record<string, (ctx: Context, wanted: Wanted) => Found[] |
   tareas_y_citas: ({ tasks }) =>
     tasks.all().flatMap((task): Found[] => {
       const raw = tasks.raw(task.id)!;
+      if (tasks.kind(task.listId) === 'library') return [];
       const name = bits(task.title, task.notes?.slice(0, 120));
       const event = tasks.kind(task.listId) === 'events';
       if (event && task.due) return [{ at: task.due, text: bits(name, 'cita'), hour: !task.allDay }];
@@ -103,6 +105,7 @@ export const SOURCES: Record<string, (ctx: Context, wanted: Wanted) => Found[] |
     [...store.data.tasks.values()]
       .filter((raw) => !raw.deleted_at && raw.title && tasks.kind(listOf(raw)) === 'log')
       .map((raw) => ({ at: raw.dueDate ?? raw.completed_at ?? raw.created_at ?? null, text: bits(raw.title, raw.description, raw.people?.length && `con ${listed(raw.people)}`) })),
+  series_peliculas_y_libros: remembered,
   comidas: ({ docs }) => readFood(docs).meals.map(({ at, text, kcal }) => ({ at, text: bits(text, kcal ? `${kcal} kcal` : '') })),
   dieta: ({ docs, now, timeZone }) => {
     const { diets } = readFood(docs);
