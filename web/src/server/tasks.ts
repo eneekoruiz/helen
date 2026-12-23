@@ -189,11 +189,13 @@ export class StoreTasks implements Tasks {
 
   /** Id of the shopping list. An account without one gets the same the app would make. */
   async shoppingList(): Promise<string> {
-    const list = this.lists().find(({ kind }) => kind === 'shopping');
-    if (list) return list.id;
-    const made: Raw = { id: 'compras', name: 'Compras', color: '#ff9500', icon: 'shopping-cart' };
-    await this.store.write(() => ({ lists: [{ ...made, deleted_at: null }] }));
-    return made.id;
+    return this.lists().find(({ kind }) => kind === 'shopping')?.id ?? this.make({ id: 'compras', name: 'Compras', color: '#ff9500', icon: 'shopping-cart' });
+  }
+
+  /** One of the lists the app makes by itself, when his account does not have it. */
+  async make(list: Raw): Promise<string> {
+    await this.store.write(({ lists }) => (lists.get(list.id) && !lists.get(list.id)!.deleted_at ? {} : { lists: [{ ...list, deleted_at: null }] }));
+    return list.id;
   }
 
   /** Something the app changes by itself, with one of its own tools: the ones that are `mine` can be taken back like the rest. */
@@ -383,7 +385,8 @@ export class StoreTasks implements Tasks {
     };
   }
 
-  private async write(build: (data: Snapshot) => Raw[]): Promise<void> {
+  /** Whole tasks, with the fields that only some lists of the app have. It can be taken back like the rest. */
+  async write(build: (data: Snapshot) => Raw[]): Promise<void> {
     const before = new Map<string, Raw | null>();
     try {
       await this.store.write((data, lost) => {

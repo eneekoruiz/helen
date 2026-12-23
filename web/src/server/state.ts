@@ -16,6 +16,7 @@ import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
+import { vaultState } from './vault.ts';
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
 const RHYTHM = { day: 1, week: 2, month: 3, year: 4 };
@@ -64,12 +65,14 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const ask = alive(chat, ctx).find((item) => item.turn === chat.turns.at(-1)?.id);
 
   const folder = docs.read('google', NO_GOOGLE).folders?.[''];
+  const vault = vaultState(docs);
   const news = newRecap(ctx);
   const { people, at: broughtAt } = docs.read('people', NO_PEOPLE);
 
   return {
     ...(ask ? { ask: view(ask) } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { drive: { ...(folder ? { folder: `https://drive.google.com/drive/folders/${folder}` } : {}), books: bookStates(ctx) } } : {}),
+    ...(vault ? { vault } : {}),
     turns: chat.turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(refresh) } : turn)),
     overdue: dated.filter((task) => new Date(task.due!) < from),
     today: dated.filter((task) => new Date(task.due!) >= from && new Date(task.due!) < tomorrow),

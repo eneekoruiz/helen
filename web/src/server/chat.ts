@@ -12,6 +12,7 @@ import { archive } from './memory.ts';
 import { readMoney } from './money.ts';
 import { rules } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
+import { guardSecret } from './secrets.ts';
 import { shortcut } from './shortcuts.ts';
 import { manyThings, split } from './split.ts';
 import { failed, history, plain, say, several, show, think, usedToday, VERBATIM, type Reply } from './think.ts';
@@ -95,22 +96,30 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   }
   if (!said && !request.files?.length && !request.confirm) throw new ApiError(400, 'internal', 'No me has dicho nada.', { retry: false });
 
+  // Before anyone reads it: a password goes to a card that only his browser fills in.
+  const guarded = request.confirm || channel === 'cron' ? null : guardSecret(said, createContext(store, { timeZone, channel, now }));
+  if (guarded) said = guarded.said;
+
   const ctx = createContext(store, { timeZone, channel, now, saidAt, said, files: request.files });
   await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
   const answered = findPending(doc, request.confirm, said, ctx);
   const at = (saidAt ?? now).toISOString();
   const label = answered && (answered.ok ? answered.pending.confirm : answered.pending.cancel);
-  const user: Turn = { id: request.id ?? newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : said || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
+  const user: Turn = { id: request.id ?? newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : (guarded?.kept ?? said) || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
   const turn: Turn = { id: newId(), at: new Date(now.getTime() + 1).toISOString(), channel, role: 'helen', text: '' };
   const reply: Reply = { text: '', cards: [], tokens: spent, asked: [] };
   /** Of several questions, the ones he has not seen yet. */
   const next = answered && alive(doc, ctx).find((item) => item.turn === answered.pending.turn && item.id !== answered.pending.id);
 
+  if (guarded) {
+    yield* say(reply, `${guarded.reply}${said ? '\n' : ''}`);
+    yield* show(reply, guarded.cards);
+  }
   if (request.confirm && !answered) yield* say(reply, 'Eso ya no estaba pendiente. Si lo sigues queriendo, pídemelo otra vez.');
   else if (answered && !answered.ok) yield* say(reply, 'Vale, lo dejo.');
   else if (answered) yield* approved(answered.pending, reply, ctx, signal);
-  else {
+  else if (!guarded || said || request.files?.length) {
     const his = channel === 'cron' ? '' : said;
     const arrived = await arrivedAt(his, ctx);
     if (arrived) yield* say(reply, arrived);
@@ -123,7 +132,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
       if (quick) {
         yield* say(reply, quick.text);
         yield* show(reply, quick.cards);
-      } else if (sentAgain(his, doc, ctx)) yield* say(reply, 'Eso me lo acabas de mandar y ya está hecho. Si quieres que lo haga otra vez, dímelo con «otra vez» delante.');
+      } else if (sentAgain(user.text, doc, ctx)) yield* say(reply, 'Eso me lo acabas de mandar y ya está hecho. Si quieres que lo haga otra vez, dímelo con «otra vez» delante.');
       else {
         usedToday(doc, ctx);
         if (manyThings(said)) yield { type: 'status', label: 'Leyendo todo lo que me has dicho' };

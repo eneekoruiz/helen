@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, Draft, Found, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
+import type { Card, ChatEvent, Draft, Found, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -164,7 +164,7 @@ test('when the model is busy she says so and he can try again', async ({ page })
 });
 
 test('without connection what he says and ticks waits, and it leaves in order when there is one', async ({ page, context }) => {
-  const server = await open(page, { answers: [says('Apuntado para mañana.'), says('Hecho.')] });
+  const before = await open(page);
   await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeVisible();
   await context.setOffline(true);
   const write = async (text: string) => {
@@ -179,17 +179,19 @@ test('without connection what he says and ticks waits, and it leaves in order wh
   await expect(waits).toContainText('Sin enviar y un cambio por guardar. Sale solo en cuanto haya conexión.', { ignoreCase: true });
   await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeChecked();
   await waits.getByRole('listitem').filter({ hasText: 'esto no' }).getByRole('button', { name: 'Quitar' }).click();
-  expect(server.asked).toHaveLength(0);
+  expect(before.asked).toHaveLength(0);
 
   // Closing the app does not lose them.
+  await page.close();
   await context.setOffline(false);
-  await page.reload();
-  await expect(page.getByText('Apuntado para mañana.')).toBeVisible();
+  const again = await context.newPage();
+  const server = await open(again, { answers: [says('Apuntado para mañana.')] });
+  await expect(again.getByText('Apuntado para mañana.')).toBeVisible();
   await expect.poll(() => server.actions.length).toBe(1);
   expect(server.asked.map(({ text }) => text)).toEqual(['mañana dentista']);
   expect(server.asked[0]).toMatchObject({ id: expect.stringMatching(/^[\w-]{36}$/), at: expect.stringMatching(/^20\d\d-/) });
   expect(server.actions[0]).toMatchObject({ action: 'complete', id: 'rent', at: expect.any(String) });
-  await expect(waits).toHaveCount(0);
+  await expect(again.getByRole('list', { name: 'Por enviar' })).toHaveCount(0);
 });
 
 test('an answer that is cut in the middle is asked for again, with the same id', async ({ page }) => {
@@ -247,6 +249,44 @@ test('chooses on the card who a message goes to and from which account', async (
   await letter.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByText('Enviado a Nerea Lasa.')).toBeVisible();
   expect(server.actions.at(-1)).toMatchObject({ action: 'send', draft: { to: 'alasa@example.com', from: 'yo@uni.example.com', body: 'Mañana no puedo ir.' } });
+});
+
+test('a password he writes goes to its card, and leaves the browser locked for his manager', async ({ page, context }) => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt']);
+  const { n, e } = await crypto.subtle.exportKey('jwk', publicKey);
+  const card: Card = { kind: 'secret', id: 'tarjeta', what: 'contraseña', service: 'Netflix' };
+  const server = await open(page, { state: { ...base(), vault: { key: { kty: 'RSA', n: n!, e: e! }, since: '2026-12-22T10:00:00.000Z', waiting: 0 } }, answers: [says('Te la he puesto en la tarjeta.', [{ type: 'card', card }])] });
+  const left: string[] = [];
+  page.on('request', (request) => left.push(`${request.url()} ${request.postData() ?? ''}`));
+
+  // Without connection it waits in the phone, and there it is covered too.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('apunta que la contraseña de Netflix es Perro-123');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByRole('list', { name: 'Por enviar' })).toContainText('••••••••');
+  const kept = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((done) => (indexedDB.open('helen').onsuccess = (event) => done((event.target as IDBOpenDBRequest).result)));
+    const all = await new Promise((done) => (db.transaction('outbox').objectStore('outbox').getAll().onsuccess = (event) => done((event.target as IDBRequest).result)));
+    return JSON.stringify([all, { ...localStorage }]);
+  });
+  expect(kept).toContain('Netflix');
+  expect(kept).not.toContain('Perro-123');
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+  const form = page.getByRole('form', { name: 'Contraseña nueva de Netflix' });
+  await expect(form.getByLabel('Contraseña', { exact: true })).toHaveValue('Perro-123');
+  expect(server.asked[0]!.text).toBe('apunta que la contraseña de Netflix es ••••••••');
+  await form.getByRole('button', { name: 'Guardar en mi gestor' }).click();
+  await expect(page.getByText('va cifrada camino de tu gestor')).toBeVisible();
+  expect(left.join('\n')).not.toContain('Perro-123');
+
+  const sealed = JSON.parse(left.find((line) => line.includes('/api/vault'))!.replace(/^\S+ /, '')) as { key: string; iv: string; data: string; card: string };
+  const bytes = (text: string) => Buffer.from(text, 'base64');
+  const once = Buffer.from(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, bytes(sealed.key))).toString();
+  const opened = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(sealed.iv) }, await crypto.subtle.importKey('raw', bytes(once), 'AES-GCM', false, ['decrypt']), bytes(sealed.data));
+  expect(JSON.parse(Buffer.from(opened).toString())).toEqual({ what: 'contraseña', service: 'Netflix', user: '', password: 'Perro-123', note: '' });
 });
 
 test('ticks a task, and it goes back if the server says no', async ({ page }) => {

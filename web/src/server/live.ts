@@ -4,6 +4,7 @@
  */
 import { z } from 'zod';
 import type { Card, LiveTicket, LiveToolReply, Turn } from '../lib/contract.ts';
+import { secretIn } from '../lib/secret.ts';
 import { keep, propose, talk, view, yesOrNo, type Talk } from './chat.ts';
 import { createContext, type Context } from './context.ts';
 import { newId } from './crypto.ts';
@@ -121,6 +122,9 @@ function setup(name: string, ctx: Context, resume?: string) {
   };
 }
 
+/** What is heard goes straight to the model, but a password is not kept. */
+const covered = (text: string): string => secretIn(text)?.covered ?? text;
+
 /** Closes what has ended and answers how many seconds of today are spoken for. */
 function settle(live: NonNullable<LiveDoc['live']>, day: string, now: Date, closing?: string) {
   let seconds = live.day === day ? (live.seconds ?? 0) : 0;
@@ -201,7 +205,7 @@ export const liveTool = route(async (req) => {
   const { name, args, timeZone, demo, said = '', confirm } = await readJson(req, toolBody, 4_500_000);
   const { store, headers } = await open(req, demo, timeZone, RECENT);
   limit(`live tool ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
-  const ctx = createContext(store, { timeZone, said, live: true });
+  const ctx = createContext(store, { timeZone, said: covered(said), live: true });
   const reply = name === ANSWER.name ? await decide(ctx, store, said, confirm) : await use(ctx, name, args);
   return answer(store, reply, headers);
 });
@@ -278,7 +282,7 @@ export const liveTurns = (later: Talk['later']) =>
       let live = { ...doc.live };
       const added: Turn[] = [];
       for (const [index, { role, text }] of turns.entries()) {
-        const words = text.trim().slice(0, 4000);
+        const words = covered(text.trim().slice(0, 4000));
         const mine = role === 'helen';
         const cards = mine && live.cards?.length ? live.cards : undefined;
         const id = (mine && live.asked) || newId();

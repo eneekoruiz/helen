@@ -193,21 +193,15 @@ async function note({ obras = [], cuando }: Args, ctx: Context): Promise<ToolOut
     return { work, id: old?.id ?? fresh.id, fresh: old ? null : fresh, was: old && JSON.stringify(old) };
   });
   const ids = new Set(plan.map(({ id }) => id));
-  await ctx.tasks.through(
-    () =>
-      ctx.store.write(({ tasks, lists }) => {
-        const rows = new Map<string, Raw>();
-        for (const { work, id, fresh } of plan) {
-          const raw = rows.get(id) ?? tasks.get(id) ?? fresh;
-          if (!raw) continue;
-          const next = changed(raw, work, at, ctx);
-          if (JSON.stringify(next) !== JSON.stringify(tasks.get(id))) rows.set(id, next);
-        }
-        const homeless = [...rows.values()].some(({ categoryId }) => categoryId === HOME.id) && (!lists.get(HOME.id) || lists.get(HOME.id)!.deleted_at);
-        return { tasks: [...rows.values()], ...(homeless ? { lists: [{ ...HOME, deleted_at: null }] } : {}) };
-      }),
-    (raw) => ids.has(raw.id),
-  );
+  if (plan.some(({ fresh }) => fresh?.categoryId === HOME.id)) await ctx.tasks.make(HOME);
+  await ctx.tasks.write(({ tasks }) => {
+    const rows = new Map<string, Raw>();
+    for (const { work, id, fresh } of plan) {
+      const raw = rows.get(id) ?? tasks.get(id) ?? fresh;
+      if (raw) rows.set(id, changed(raw, work, at, ctx));
+    }
+    return [...rows.values()].filter((raw) => JSON.stringify(raw) !== JSON.stringify(tasks.get(raw.id)));
+  });
   const now = [...ids].flatMap((id) => ctx.store.data.tasks.get(id) ?? []);
   const same = plan.every(({ id, was }) => was && was === JSON.stringify(ctx.store.data.tasks.get(id)));
   const [first] = now;
