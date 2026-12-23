@@ -26,6 +26,8 @@ export interface GoogleAccount {
 }
 /** His main account, and the others he has connected for their mail. */
 export interface GoogleDoc extends GoogleAccount {
+  /** The two keys of his Google project, sealed, when he gave them in Ajustes instead of in Vercel. */
+  client?: string;
   others?: GoogleAccount[];
   /** Drafts already sent, newest last: the same one never goes twice. */
   sent?: string[];
@@ -61,15 +63,32 @@ const redirectUri = (req: Request) => `${origin(req)}/api/google/callback`;
 const flowCookie = (req: Request, value: string, age: number) =>
   `${FLOW}=${value}; Path=/api/google; HttpOnly; SameSite=Lax; Max-Age=${age}${origin(req).startsWith('https:') ? '; Secure' : ''}`;
 
-function client() {
-  const found = env.googleClient;
-  if (!found) throw new ApiError(503, 'internal', 'Faltan GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en Vercel. Los pasos están en docs/GOOGLE.md.', { retry: false });
+interface Keys {
+  id: string;
+  secret: string;
+}
+const keysOf = (docs: Docs): Keys | null => env.googleClient ?? unseal<Keys>('google-client', docs.read('google', NO_GOOGLE).client);
+
+function client(docs: Docs): Keys {
+  const found = keysOf(docs);
+  if (!found) throw new ApiError(503, 'internal', 'Faltan las dos claves de tu proyecto de Google. Se ponen en Ajustes, y los pasos están en docs/GOOGLE.md.', { retry: false });
   return found;
 }
 
+export const googleState = (docs: Docs): 'off' | 'ready' | 'connected' => (!keysOf(docs) ? 'off' : docs.read('google', NO_GOOGLE).refresh ? 'connected' : 'ready');
+
+/** The keys he pastes in Ajustes. Google is asked first with a code that does not exist: what it complains about says whether they are right. */
+export async function keepClient(req: Request, docs: Docs, keys: Keys): Promise<void> {
+  const bad = (message: string) => new ApiError(400, 'internal', message, { retry: false });
+  const { body } = await tokenRequest(keys, { grant_type: 'authorization_code', code: 'prueba', redirect_uri: redirectUri(req) });
+  if (body.error === 'redirect_uri_mismatch') throw bad(`Las claves valen, pero falta la dirección de vuelta. En ese cliente de Google añade ${redirectUri(req)} y prueba otra vez.`);
+  if (body.error === 'invalid_client' || body.error === 'unauthorized_client') throw bad('Google no reconoce esas claves. Cópialas otra vez enteras: el ID acaba en apps.googleusercontent.com.');
+  await docs.update('google', NO_GOOGLE, (doc) => ({ ...doc, client: seal('google-client', keys, YEARS) }));
+}
+
 /** Where to send him to give permission, and the cookie that ties the way back to this browser. */
-export function startConnect(req: Request, account: string): { url: string; cookie: string } {
-  const { id } = client();
+export function startConnect(req: Request, account: string, docs: Docs): { url: string; cookie: string } {
+  const { id } = client(docs);
   const verifier = randomBytes(48).toString('base64url');
   const nonce = newId();
   const state = `${nonce}.${sign('google-state', `${account}.${nonce}`)}`;
@@ -90,8 +109,7 @@ export function startConnect(req: Request, account: string): { url: string; cook
 
 export const endFlow = (req: Request): string => flowCookie(req, '', 0);
 
-async function tokenRequest(fields: Record<string, string>): Promise<{ ok: boolean; status: number; body: any }> {
-  const { id, secret } = client();
+async function tokenRequest({ id, secret }: Keys, fields: Record<string, string>): Promise<{ ok: boolean; status: number; body: any }> {
   const response = await reach(TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -111,7 +129,7 @@ export async function finishConnect(req: Request, account: string, docs: Docs): 
   if (url.searchParams.get('error')) throw bad('No has dado el permiso, así que no he conectado nada.');
   if (!flow || !same(flow.state, state) || !same(signature, sign('google-state', `${account}.${nonce}`)))
     throw bad('Ese enlace de vuelta ya no vale. Pulsa otra vez «Conectar Google».');
-  const { ok, body } = await tokenRequest({ grant_type: 'authorization_code', code: url.searchParams.get('code') ?? '', code_verifier: flow.verifier, redirect_uri: redirectUri(req) });
+  const { ok, body } = await tokenRequest(client(docs), { grant_type: 'authorization_code', code: url.searchParams.get('code') ?? '', code_verifier: flow.verifier, redirect_uri: redirectUri(req) });
   if (!ok || !body.refresh_token) throw bad('Google no ha aceptado la conexión. Revisa el cliente y la dirección de vuelta (docs/GOOGLE.md) y prueba otra vez.');
   const granted = String(body.scope ?? '').split(' ');
   if (!SCOPES.every((scope) => granted.includes(scope))) throw bad('Faltan permisos: vuelve a conectar y marca todas las casillas (calendario, leer correo, enviarlo y Drive).');
@@ -122,10 +140,10 @@ export async function finishConnect(req: Request, account: string, docs: Docs): 
   const aliases = signs.filter(({ isPrimary, verificationStatus }) => !isPrimary && verificationStatus !== 'pending').map(({ sendAsEmail }) => sendAsEmail.toLowerCase());
   const fresh = { refresh: seal('google-refresh', body.refresh_token, YEARS), email, ...(aliases.length ? { aliases } : {}) };
   await docs.update('google', NO_GOOGLE, (doc) => {
-    const { others = [], sent, ...main } = doc;
+    const { others = [], sent, client: keys, ...main } = doc;
     // The folders and spreadsheets she made are only there if it is the same account as before.
     const again = ({ name, folders, books }: GoogleAccount) => ({ ...fresh, name, folders, books });
-    if (!main.refresh || main.email === email) return { ...(main.email === email ? again(main) : fresh), sent, others: others.filter((account) => account.email !== email) };
+    if (!main.refresh || main.email === email) return { ...(main.email === email ? again(main) : fresh), sent, client: keys, others: others.filter((account) => account.email !== email) };
     const known = others.find((account) => account.email === email);
     return { ...doc, others: known ? others.map((account) => (account === known ? again(known) : account)) : [...others, fresh].slice(-5) };
   });
@@ -146,7 +164,7 @@ export async function disconnect(docs: Docs, email?: string): Promise<void> {
   access.clear();
   if (email && email !== doc.email) return void (await docs.update('google', NO_GOOGLE, ({ others = [], ...rest }) => ({ ...rest, others: others.filter((account) => account.email !== email) })));
   await forget(docs);
-  await docs.update('google', NO_GOOGLE, ({ others = [], sent, ...gone }) => (others[0] ? { ...others[0], sent, others: others.slice(1) } : { ...gone, sent }));
+  await docs.update('google', NO_GOOGLE, ({ others = [], sent, client: keys, ...gone }) => ({ ...(others[0] ?? gone), sent, client: keys, others: others.slice(1) }));
 }
 
 async function accessToken(docs: Docs): Promise<string> {
@@ -155,7 +173,7 @@ async function accessToken(docs: Docs): Promise<string> {
   const known = access.get(sealed);
   if (known && known.until > Date.now()) return known.token;
   const refresh = unseal<string>('google-refresh', sealed);
-  const answer = refresh ? await tokenRequest({ grant_type: 'refresh_token', refresh_token: refresh }) : null;
+  const answer = refresh ? await tokenRequest(client(docs), { grant_type: 'refresh_token', refresh_token: refresh }) : null;
   if (!answer || answer.body.error === 'invalid_grant') {
     await forget(docs);
     throw new GoogleError(401, 'La conexión con Google ha caducado o la has retirado. Vuelve a conectarla en Ajustes.');

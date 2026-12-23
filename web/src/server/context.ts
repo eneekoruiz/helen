@@ -2,8 +2,7 @@
 import type { Attachment, Channel } from '../lib/contract.ts';
 import { StoreCalendar } from './calendar.ts';
 import { StoreDocs } from './docs.ts';
-import { env } from './env.ts';
-import { NO_GOOGLE } from './google/auth.ts';
+import { googleState } from './google/auth.ts';
 import { notify } from './notices.ts';
 import { StorePc } from './pc.ts';
 import type { Store } from './recordatorios.ts';
@@ -32,7 +31,7 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     ...(options.files?.length ? { files: options.files } : {}),
     ...(options.live ? { live: true } : {}),
     demo: store.demo,
-    google: !env.googleClient ? 'off' : docs.read('google', NO_GOOGLE).refresh ? 'connected' : 'ready',
+    google: googleState(docs),
     store,
     tasks,
     calendar: new StoreCalendar(tasks, store.demo ? undefined : { docs, timeZone }),

@@ -63,6 +63,7 @@ export class Google {
     if (path === '/revoke') return Response.json({});
     if (path === '/token') {
       const form = new URLSearchParams(String(init.body));
+      if (form.get('client_secret') === 'otro-secreto') return Response.json({ error: 'invalid_client' }, { status: 401 });
       if (form.get('grant_type') === 'authorization_code') return Response.json({ access_token: `ya29.${this.account}`, refresh_token: `1//renovacion ${this.account}`, scope: this.granted, expires_in: 3600 });
       return this.revoked ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : Response.json({ access_token: `ya29.${form.get('refresh_token')!.split(' ')[1]}`, expires_in: 3600 });
     }
