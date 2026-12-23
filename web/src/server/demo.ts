@@ -2,7 +2,8 @@
  * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
  * Nothing leaves the server and no computer or person is ever contacted.
  */
-import type { AgentQuota, Meal, Money, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
+import type { AgentQuota, Diet, DietMeal, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
+import { eatenAt, lookOne, timeOf } from '../lib/diet.ts';
 import { seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import { NO_MONEY } from './money.ts';
@@ -146,7 +147,48 @@ function invent(now: Date, timeZone: string): DemoState {
     projects: ['tfg-robot'],
     can: ['open', 'volume', 'lock', 'notify'],
   };
-  const meal = (id: string, at: string, text: string, kcal?: number, protein?: number): Meal => ({ id, at, text, ...(kcal ? { kcal, protein } : {}) });
+  let plates = 0;
+  const plate = (moment: Moment, kcal: number, protein: number, text: string, ...days: number[]): DietMeal => ({ id: `demo-plato-${(plates += 1)}`, days, moment, text, kcal, protein });
+  const diet: Diet = {
+    id: 'demo-dieta',
+    name: 'Definición',
+    from: addDays(today, -24),
+    kcal: 2000,
+    protein: 130,
+    notes: 'Dos litros de agua al día. Los sábados, una comida libre.',
+    meals: [
+      plate('desayuno', 390, 18, 'Avena (50 g) con leche, plátano y nueces', 1, 3, 5),
+      plate('desayuno', 370, 19, 'Dos tostadas integrales con tomate y un huevo', 2, 4),
+      plate('desayuno', 430, 22, 'Tortitas de avena con yogur y fruta', 6, 7),
+      plate('media_manana', 150, 4, 'Una pieza de fruta y un puñado de almendras'),
+      plate('comida', 690, 36, 'Lentejas estofadas con verduras y ensalada', 1, 4),
+      plate('comida', 730, 50, 'Pollo a la plancha (180 g) con arroz integral y brócoli', 2, 5),
+      plate('comida', 710, 40, 'Pasta integral (90 g) con carne picada y tomate', 3),
+      plate('comida', 740, 42, 'Arroz con pollo y verduras', 6, 7),
+      plate('merienda', 200, 17, 'Yogur griego con frutos rojos'),
+      plate('cena', 530, 34, 'Tortilla francesa con ensalada y pan integral'),
+      plate('cena', 560, 42, 'Pavo (150 g) salteado con verduras y patata cocida', 1, 2, 3, 4, 5),
+    ],
+  };
+  /** Three weeks of eating: the diet most of the time, the weekend his own way, and some days he forgets to say it. */
+  const eaten = Array.from({ length: 21 }, (_, back) => 20 - back).flatMap((back) => {
+    const date = addDays(eatenAt(now, timeZone).day, -back);
+    if (back === 6 || back === 13) return [];
+    const [weekend, tired] = [['Fri', 'Sat'].includes(new Date(`${date}T12:00:00Z`).toUTCString().slice(0, 3)), back % 5 === 2];
+    const noted = (moment: Moment, text: string, kcal: number, protein: number, planned?: string): Meal[] => {
+      const at = timeOf(moment, now, timeZone, date);
+      return back === 0 && at >= now ? [] : [{ id: `demo-comida-${back}-${moment}-${kcal}`, at: at.toISOString(), moment, text, kcal, protein, about: true, ...(planned ? { planned } : {}) }];
+    };
+    return lookOne(date, { meals: [], diets: [diet] }, timeZone).slots.flatMap(({ moment, options }) => {
+      const { id, text, kcal, protein } = options[back % options.length]!;
+      if (moment === 'cena' && back === 9) return [];
+      if (moment === 'cena' && weekend) return [...noted(moment, 'Hamburguesa con patatas', 1050, 45), ...noted(moment, 'Una cerveza', 150, 1)];
+      if (moment === 'cena' && tired) return noted(moment, 'Pizza', 940, 38);
+      if (moment === 'desayuno' && back % 4 === 3) return noted(moment, 'Café con leche', 90, 5);
+      if ((moment === 'media_manana' || moment === 'merienda') && back % 3 === 1) return [];
+      return noted(moment, text, kcal!, protein!, id);
+    });
+  });
   const line = (kind: Movement['kind'], days: number, total: number, extra: Partial<Movement>): Movement => ({ id: `demo-cuenta-${kind}-${days}`, at: time(-days, 18), kind, total, ...extra });
   const doc = (name: Parameters<typeof docId>[0], helen: object): Raw => ({ id: docId(name), version: 1, helen });
   const list = (id: string, name: string, extra: Partial<Raw> = {}): Raw => ({ id, name, version: 1, ...extra });
@@ -173,7 +215,8 @@ function invent(now: Date, timeZone: string): DemoState {
           { id: 'demo-dato-3', text: 'Los martes por la tarde tiene prácticas', at: ago(9 * DAY) },
         ],
       } satisfies MemoryDoc),
-      doc('meals', { meals: [meal('demo-comida-1', time(-1, 14, 30), 'Lentejas y una manzana'), meal('demo-comida-2', time(-1, 21, 15), 'Tortilla francesa con pan', 420, 24)] } satisfies MealsDoc),
+      doc('meals', { meals: eaten } satisfies MealsDoc),
+      doc('diet', { diets: [diet] }),
       doc('contacts', {
         contacts: [
           { id: 'demo-contacto-1', name: 'Iker', role: 'peluquero', phone: '+34600111222', whatsapp: true },

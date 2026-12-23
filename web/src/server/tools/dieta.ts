@@ -362,7 +362,7 @@ function compare({ cuando }: Args, food: Food, ctx: ToolContext): ToolOutcome {
   // On a Monday morning the week has nothing to tell yet.
   if (!cuando && !days.some(({ noted }) => noted)) ({ days, label } = period('la semana pasada', ctx));
   const { noted, whole, ate, plan, over, under, close, moments, weekdays, foods } = sumUp(days);
-  const done = `${tell(days, label, ctx.now, ctx.timeZone)}${noted && !food.diets.length ? ` ${NO_DIET_YET}` : ''}`;
+  const done = `${tell(days, label, ctx.now, ctx.timeZone)}${noted && days.length > 1 && !food.diets.length ? ` ${NO_DIET_YET}` : ''}`;
   const drift = (kcal: number, times: number) => `${kcal > 0 ? '+' : ''}${Math.round(kcal / times)} kcal de media, ${times} ${times === 1 ? 'vez' : 'veces'}`;
   const numbers_ = ({ kcal, protein }: { kcal: number; protein: number }) => ({ kcal: Math.round(kcal), proteina_g: Math.round(protein) });
   const named = (day: string) => sayDay(day, today(ctx));

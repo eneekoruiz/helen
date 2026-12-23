@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Attachment, Diet, DietMeal, Meal, Moment } from '../src/lib/contract.ts';
+import type { Attachment, ChatEvent, Diet, DietMeal, Meal, Moment } from '../src/lib/contract.ts';
 import { dish, eatenAt, lookAt, lookOne, momentOf, sumUp, tell, timeOf } from '../src/lib/diet.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
+import { talk } from '../src/server/chat.ts';
 import { createContext, type Context } from '../src/server/context.ts';
+import { situation } from '../src/server/prompt.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { buildState } from '../src/server/state.ts';
-import { runTool } from '../src/server/tools/index.ts';
-import { NOW, token, World } from './fakes.ts';
+import { dietMorning, dietNight } from '../src/server/tools/dieta.ts';
+import { runTool, toolDeclarations } from '../src/server/tools/index.ts';
+import { all, NOW, read, say, token, World } from './fakes.ts';
 
 const MADRID = 'Europe/Madrid';
 const option = (id: string, moment: Moment, kcal: number, days: number[] = [], text = id): DietMeal => ({ id, days, moment, text, kcal, protein: Math.round(kcal / 20) });
@@ -78,24 +81,24 @@ test('what adds more than planned, by its name', () => {
 });
 
 test('it is said in a sentence or two, without telling him off', () => {
-  const say = (meals: Meal[], [from, to]: [string, string], label: string, diets = [diet(MENU)], now = NOW) => tell(lookAt(from, to, { meals, diets }, MADRID), label, now, MADRID);
+  const said = (meals: Meal[], [from, to]: [string, string], label: string, diets = [diet(MENU)], now = NOW) => tell(lookAt(from, to, { meals, diets }, MADRID), label, now, MADRID);
   const LAST: [string, string] = ['2026-12-14', '2026-12-20'];
   const week = (kcals: number[]) => kcals.flatMap((kcal, i) => (kcal ? day(`2026-12-${14 + i}`, kcal) : []));
-  assert.equal(say(week([2100, 2000, 2050, 2200, 2100, 2900, 2300]), LAST, 'La semana pasada'), 'La semana pasada comiste 2.240 kcal de media, unas 240 más de lo previsto. Te pasaste sobre todo en las cenas; el sábado fue el día más alto.');
-  assert.equal(say(week([1700, 0, 1800, 0, 1900]), LAST, 'La semana pasada'), 'La semana pasada comiste 1.800 kcal de media en los 3 días que hay completos, unas 200 menos de lo previsto. Te quedaste corto sobre todo en las cenas; el lunes fue el día más bajo.');
-  assert.equal(say(week([2000, 2010]), LAST, 'La semana pasada'), 'La semana pasada comiste 2.010 kcal de media en los 2 días que hay completos, justo lo previsto.');
-  assert.equal(say([], LAST, 'La semana pasada'), 'La semana pasada no hay nada apuntado.');
-  assert.equal(say(week([2400]), LAST, 'La semana pasada'), 'La semana pasada solo hay un día completo, el lunes: unas 2.400 kcal, 400 más de lo previsto. Te pasaste sobre todo en las cenas.');
-  assert.equal(say(week([2400, 2000]), LAST, 'La semana pasada', []), 'La semana pasada comiste 2.200 kcal de media en los 2 días que hay completos.', 'without a diet');
-  assert.equal(say([ate('2026-12-14', 'cena', 900)], LAST, 'La semana pasada'), 'La semana pasada no hay ningún día completo. En lo apuntado, de media, unas 200 más de lo previsto. Te pasaste sobre todo en las cenas.');
+  assert.equal(said(week([2100, 2000, 2050, 2200, 2100, 2900, 2300]), LAST, 'La semana pasada'), 'La semana pasada comiste 2.240 kcal de media, unas 240 más de lo previsto. Te pasaste sobre todo en las cenas; el sábado fue el día más alto.');
+  assert.equal(said(week([1700, 0, 1800, 0, 1900]), LAST, 'La semana pasada'), 'La semana pasada comiste 1.800 kcal de media en los 3 días que hay completos, unas 200 menos de lo previsto. Te quedaste corto sobre todo en las cenas; el lunes fue el día más bajo.');
+  assert.equal(said(week([2000, 2010]), LAST, 'La semana pasada'), 'La semana pasada comiste 2.010 kcal de media en los 2 días que hay completos, justo lo previsto.');
+  assert.equal(said([], LAST, 'La semana pasada'), 'La semana pasada no hay nada apuntado.');
+  assert.equal(said(week([2400]), LAST, 'La semana pasada'), 'La semana pasada solo hay un día completo, el lunes: unas 2.400 kcal, 400 más de lo previsto. Te pasaste sobre todo en las cenas.');
+  assert.equal(said(week([2400, 2000]), LAST, 'La semana pasada', []), 'La semana pasada comiste 2.200 kcal de media en los 2 días que hay completos.', 'without a diet');
+  assert.equal(said([ate('2026-12-14', 'cena', 900)], LAST, 'La semana pasada'), 'La semana pasada no hay ningún día completo. En lo apuntado, de media, unas 200 más de lo previsto. Te pasaste sobre todo en las cenas.');
 
   const THIS: [string, string] = ['2026-12-21', '2026-12-27'];
-  assert.equal(say([...day('2026-12-21', 2100), ate('2026-12-22', 'desayuno', 390)], THIS, 'Esta semana'), 'Esta semana solo hay un día completo, el lunes: unas 2.100 kcal, 100 más de lo previsto. Te pasas un poco en las cenas.');
+  assert.equal(said([...day('2026-12-21', 2100), ate('2026-12-22', 'desayuno', 390)], THIS, 'Esta semana'), 'Esta semana solo hay un día completo, el lunes: unas 2.100 kcal, 100 más de lo previsto. Te pasas un poco en las cenas.');
   const TODAY: [string, string] = ['2026-12-22', '2026-12-22'];
-  assert.equal(say([ate('2026-12-22', 'desayuno', 350), ate('2026-12-22', 'comida', 620)], TODAY, 'Hoy'), 'Hoy llevas unas 970 kcal de 2.000.');
-  assert.equal(say([ate('2026-12-22', 'comida', 620)], TODAY, 'Hoy'), 'Hoy llevas unas 620 kcal de 2.000. Falta el desayuno.', 'dinner is not missing at lunch time');
-  assert.equal(say(day('2026-12-22', 2500), TODAY, 'Hoy'), 'Hoy has comido unas 2.500 kcal, 500 más de lo previsto. Te pasas sobre todo en la cena.');
-  assert.equal(say([ate('2026-12-21', 'desayuno', 400), ate('2026-12-21', 'comida', 900)], ['2026-12-21', '2026-12-21'], 'Ayer'), 'Ayer apuntaste unas 1.300 kcal. Falta la cena. En lo demás, unas 200 más de lo previsto.');
+  assert.equal(said([ate('2026-12-22', 'desayuno', 350), ate('2026-12-22', 'comida', 620)], TODAY, 'Hoy'), 'Hoy llevas unas 970 kcal de 2.000.');
+  assert.equal(said([ate('2026-12-22', 'comida', 620)], TODAY, 'Hoy'), 'Hoy llevas unas 620 kcal de 2.000. Falta el desayuno.', 'dinner is not missing at lunch time');
+  assert.equal(said(day('2026-12-22', 2500), TODAY, 'Hoy'), 'Hoy has comido unas 2.500 kcal, 500 más de lo previsto. Te pasas sobre todo en la cena.');
+  assert.equal(said([ate('2026-12-21', 'desayuno', 400), ate('2026-12-21', 'comida', 900)], ['2026-12-21', '2026-12-21'], 'Ayer'), 'Ayer apuntaste unas 1.300 kcal. Falta la cena. En lo demás, unas 200 más de lo previsto.');
 });
 
 test('a dish inside a sentence loses the grams', () => {
@@ -280,4 +283,60 @@ test('the buttons write the same things, and nothing that makes no sense', async
   await tap({ action: 'deleteMeal', id: 'a' });
   await tap({ action: 'deleteDiet', id: state.diets[0]!.id });
   assert.deepEqual([world.doc('meals').meals, world.doc('diet').diets], [[], []]);
+});
+
+// ---------------------------------------------------------------- without asking the model
+
+const diets = (world: World, ...list: Diet[]) => world.list('user_preferences_helen_diet', '', { helen: { diets: list } });
+const noted = (world: World, meals: Meal[]) => world.list('user_preferences_helen_meals', '', { helen: { meals } });
+
+test('what he asks every day about eating is answered at once', async () => {
+  const world = new World();
+  const ask = async (text: string) => {
+    const store = new RemoteStore(token());
+    await store.load();
+    return read(await all<ChatEvent>(talk({ request: { text }, store, channel: 'web', timeZone: MADRID, now: NOW }))).text;
+  };
+  diets(world, diet(MENU));
+  noted(world, [ate('2026-12-22', 'desayuno', 400), ...day('2026-12-21', 2500)]);
+  assert.equal(await ask('A ver Helen, ¿qué me toca comer hoy?'), 'Te queda: para comer, lentejas; para merendar, yogur; para cenar, tortilla o merluza. Llevas 400 de 2.000.');
+  assert.equal(await ask('¿Qué ceno hoy?'), 'Para cenar puedes elegir: tortilla o merluza.');
+  assert.equal(await ask('qué me toca desayunar mañana'), 'Mañana, para desayunar te toca avena, unas 400 kcal.');
+  assert.equal(await ask('cuántas kcal llevo'), 'Hoy llevas unas 400 kcal de 2.000.');
+  assert.equal(await ask('cómo voy con la dieta'), 'Esta semana solo hay un día completo, el lunes: unas 2.500 kcal, 500 más de lo previsto. Te pasas sobre todo en las cenas.');
+  assert.equal(world.asked.length, 0);
+  diets(world);
+  world.replies = [say('Mira esta receta.')];
+  await ask('¿Qué ceno hoy?');
+  assert.equal(world.asked.length, 1, 'without a diet it is a question for the model');
+});
+
+test('she knows what he is meant to eat, and only offers these tools when he talks about food', async () => {
+  const world = new World();
+  const names = async (said: string, files?: Attachment[]) => toolDeclarations(await open(said, NOW, files)).map(({ name }) => name).filter((name) => name === 'dieta' || name === 'comidas');
+  assert.deepEqual(await names('qué tengo hoy'), []);
+  for (const said of ['me he zampado una pizza', 'acabo de cenar', 'cuántas calorías llevo', 'qué me toca comer', 'he merendado', 'cambia mi dieta']) assert.deepEqual(await names(said), ['comidas', 'dieta'], said);
+  assert.deepEqual(await names('', [{ name: 'a.jpg', mime: 'image/jpeg', data: '' }]), ['comidas', 'dieta']);
+  world.list('user_preferences_helen_chat', '', { helen: { turns: [{ id: 'h', at: NOW.toISOString(), channel: 'cron', role: 'helen', text: 'Me falta la cena.' }], usage: { day: '', tokens: 0 } } });
+  assert.deepEqual(await names('unos macarrones'), ['comidas', 'dieta'], 'he is answering her');
+
+  assert.ok(!situation(await open()).includes('dieta'));
+  diets(world, diet(MENU));
+  noted(world, [ate('2026-12-22', 'desayuno', 400)]);
+  assert.match(situation(await open()), /\nHoy en su dieta: desayuno, avena \(apuntado\); comida, lentejas; merienda, yogur; cena, tortilla o merluza\n/);
+});
+
+test('in the good morning, what there is to eat; at the end of the day, how it went or what is missing', async () => {
+  const world = new World();
+  const night = async (meals: Meal[]) => {
+    noted(world, meals);
+    return dietNight(await open('', new Date('2026-12-22T21:00:00Z')));
+  };
+  assert.deepEqual([dietMorning(await open()), await night(day('2026-12-22', 2000))], ['', ''], 'without a diet, nothing new');
+  diets(world, diet(MENU));
+  assert.equal(dietMorning(await open()), 'Para comer, lentejas; para cenar, tortilla o merluza.');
+  assert.equal(await night(day('2026-12-22', 2000).slice(0, 3)), 'Hoy llevas unas 1.300 kcal de 2.000. Me falta la cena.');
+  assert.equal(await night(day('2026-12-22', 2400)), 'Hoy has comido unas 2.400 kcal, 400 más de lo previsto. Te pasas sobre todo en la cena.');
+  assert.equal(await night(day('2026-12-21', 2000)), 'Hoy no me has dicho qué has comido.');
+  assert.equal(await night(day('2026-12-10', 2000)), '', 'he has stopped noting: she does not insist');
 });

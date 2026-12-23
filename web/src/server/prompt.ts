@@ -1,7 +1,9 @@
 /** Who she is, how she listens to him and what she needs to know right now. */
 import type { Card, Channel, TaskItem } from '../lib/contract.ts';
+import { eatenAt, either, lookOne, MOMENTS } from '../lib/diet.ts';
 import { people, tell } from '../lib/money.ts';
 import { own } from './context.ts';
+import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { readMoney } from './money.ts';
@@ -17,6 +19,7 @@ Dicta deprisa y mal: frases a medias, sin puntuación, palabras cambiadas por el
 - Si se corrige («no, mejor el jueves», «bueno, déjalo», «quita eso»), vale lo último. Si lo primero ya está hecho, cámbialo; no apuntes otro.
 - «Eso», «el segundo», «lo de antes», «lo del dentista»: búscalo en lo que acabáis de hablar y en lo que tiene en pantalla.
 - Lo que cuenta de pasada también vale: «ya he llamado al taller» es marcarlo como hecho; «no me queda café» es ponerlo en la compra; «soy celíaco» es recordarlo; «le he vendido una de 20 a Ane» o «Iker me ha pagado» va en finanzas.
+- «He cenado pizza» o la foto de un plato van en comidas, con las kcal que calcules tú. La foto de un menú semanal o la hoja del dietista es su dieta: guárdala entera, sin preguntar.
 
 QUÉ HACES
 Primero lo haces y luego lo cuentas. No pidas permiso para apuntar, mover, completar o mirar: todo eso se puede deshacer.
@@ -89,6 +92,8 @@ export function situation(context: ToolContext): string {
   add('Sus listas', tasks.lists().map(({ name }) => name), 20);
   add('Contactos', docs.read('contacts', NO_CONTACTS).contacts.map(({ name, role }) => (role ? `${name}, ${role}` : name)), 20);
   add('Cuentas pendientes con', people(readMoney(docs).movements).filter(({ cents }) => cents).map(({ who }) => who), 12);
+  const plates = lookOne(eatenAt(now, timeZone).day, readFood(docs), timeZone).slots.filter(({ options }) => options.length);
+  add('Hoy en su dieta', plates.map(({ moment, options, eaten }) => `${MOMENTS[moment].name.toLowerCase()}, ${either(options, 40)}${eaten.length ? ' (apuntado)' : ''}`), 6);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);
