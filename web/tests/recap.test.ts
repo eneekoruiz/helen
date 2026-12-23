@@ -8,9 +8,9 @@ import { shortcut } from '../src/server/shortcuts.ts';
 import type { Store } from '../src/server/recordatorios.ts';
 
 const at = (iso: string) => ({ now: new Date(iso), timeZone: 'Europe/Madrid' });
-const demo = (iso = '2026-12-23T09:00:00+01:00') => {
+const demo = (iso = '2026-12-23T09:00:00+01:00', said = '') => {
   const now = new Date(iso);
-  return createContext(new DemoStore(undefined, now, 'Europe/Madrid') as unknown as Store, { now, timeZone: 'Europe/Madrid', said: '' });
+  return createContext(new DemoStore(undefined, now, 'Europe/Madrid') as unknown as Store, { now, timeZone: 'Europe/Madrid', said });
 };
 
 test('which one is the last that has finished', () => {
@@ -66,7 +66,7 @@ test('she says once that there is a new one, and only while it is new', async ()
 
 test('asked in his own words, without the model', async () => {
   const card = async (said: string) => {
-    const answer = await shortcut(said, demo());
+    const answer = await shortcut(said, demo(undefined, said));
     const found = answer?.cards.find((item) => item.kind === 'recap');
     return found?.kind === 'recap' ? found.recap.id : null;
   };
@@ -74,6 +74,6 @@ test('asked in his own words, without the model', async () => {
   assert.equal(await card('a ver elen mi resumen del año porfa'), '2026');
   assert.equal(await card('el repaso de esta semana'), '2026-12-21');
   assert.equal(await card('resumen del mes pasado'), '2026-11');
-  assert.match((await shortcut('hazme el repaso de la semana', demo()))!.text, /^Tu semana: has hecho \d+ cosas, has ganado [\d,]+\s€ y has gastado [\d,]+\s€\.$/);
+  assert.match((await shortcut('hazme el repaso de la semana', demo(undefined, 'hazme el repaso de la semana')))!.text, /^Tu semana: has hecho \d+ cosas, has ganado [\d,]+\s€ y has gastado [\d,]+\s€\.$/);
   assert.equal(await shortcut('hazme un resumen de este pdf', demo()), null);
 });

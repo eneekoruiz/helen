@@ -1,6 +1,7 @@
 /** How his week, his month or his year has gone, to be looked at one page at a time. */
 import { listed } from '../../lib/money.ts';
 import { own } from '../context.ts';
+import { mentions } from '../extras/shared.ts';
 import { lastRecap, recap, recapId, type Length } from '../recap.ts';
 import { dayOf } from '../time.ts';
 import { ToolError, understandSpan, type HelenTool } from '../tool.ts';
@@ -13,6 +14,7 @@ export const repasoTools: HelenTool[] = [
     description: 'Su repaso de una semana, un mes o un año entero, para verlo pasando páginas: lo que ha hecho, sus cuentas, lo que ha comido, el gimnasio. Solo si lo pide: «hazme el repaso», «mi resumen del año», «qué tal me ha ido el mes». Para una cosa suelta (qué ha gastado, qué ha comido) está la herramienta de esa cosa.',
     status: 'Preparando tu repaso',
     readOnly: true,
+    when: (ctx) => mentions(ctx, /\brepas|resum|wrapped|balance|estadistic|\b(?:como|que tal)\b.*\b(?:semana|mes|ano)\b/),
     parameters: {
       type: 'object',
       properties: {
