@@ -4,6 +4,7 @@ import type { LogBook, LogEntry, LogField } from '../src/lib/contract.ts';
 import { duration, inARow, inOrder, measure, often, periods, previous, shares, summary, tellEntry, toSheets, valueOf } from '../src/lib/logs.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { BOOKS } from '../src/server/books.ts';
+import { talk } from '../src/server/chat.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { clockOf, readLogs } from '../src/server/logs.ts';
 import { situation } from '../src/server/prompt.ts';
@@ -11,7 +12,7 @@ import { RemoteStore } from '../src/server/recordatorios.ts';
 import { buildState } from '../src/server/state.ts';
 import { logsMorning } from '../src/server/tools/cuadernos.ts';
 import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
-import { NOW, token, World } from './fakes.ts';
+import { all, call, NOW, read, say, token, World } from './fakes.ts';
 
 const DAY = 86_400_000;
 /** Amounts are written with spaces that do not break. */
@@ -114,6 +115,22 @@ test('correcting, deleting and taking it back, without keeping a copy of the who
   await run({ hacer: 'apuntar', cuaderno: 'gasolina', apuntes: [said({ propina: 1 })] }, adding);
   const again = await (await open()).docs.revert(adding.docs.undo());
   assert.deepEqual([again.gone, books(world)[0]!.entries.length, books(world)[0]!.fields.length], [['Gasolina: 1 propina'], 2, 3], 'the column that came with it goes too');
+});
+
+test('«deshazlo» after noting something, in the conversation', async () => {
+  const world = new World();
+  await fuel();
+  await note('gasolina', ...Array.from({ length: 40 }, (_, i) => said({ litros: i + 1 }, { cuando: `hace ${i + 1} días` })).slice(0, 31));
+  const tell = async (text: string, ...replies: World['replies']) => {
+    world.replies = replies;
+    const { store } = await open();
+    return plain(read(await all(talk({ request: { text }, store, channel: 'web', timeZone: 'Europe/Madrid', now: NOW }))).text);
+  };
+  assert.match(await tell('he echado 40 litros', [call('cuadernos', { hacer: 'apuntar', cuaderno: 'Gasolina', apuntes: [said({ litros: 40 })] })]), /^Apuntado en Gasolina: 40 l\./);
+  assert.equal(books(world)[0]!.entries.length, 32);
+  assert.ok(JSON.stringify(world.doc('chat').undo).length < 300, 'what there was before is not copied');
+  assert.equal(await tell('deshazlo', [call('deshacer')], say('Quitado.')), 'Quitado.');
+  assert.equal(books(world)[0]!.entries.length, 31);
 });
 
 test('a whole notebook only goes with his yes, and comes back with everything', async () => {
