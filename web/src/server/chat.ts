@@ -54,7 +54,7 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   }
   if (!said && !request.files?.length && !request.confirm) throw new ApiError(400, 'internal', 'No me has dicho nada.', { retry: false });
 
-  const ctx = createContext(store, { timeZone, channel, now, said, files: Boolean(request.files?.length) });
+  const ctx = createContext(store, { timeZone, channel, now, said, files: request.files });
   await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
   const answered = findPending(doc, request.confirm, said, ctx);

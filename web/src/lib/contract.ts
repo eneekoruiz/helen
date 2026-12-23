@@ -454,13 +454,20 @@ export interface Turn {
 
 // ---------------------------------------------------------------- HTTP
 
+/** A photo (JPEG, already shrunk by the browser) or a PDF. `data` in base64. */
+export interface Attachment {
+  name: string;
+  mime: string;
+  data: string;
+}
+
 /** POST /api/chat. The answer is an event stream of ChatEvent, one JSON per "data:" line. */
 export interface ChatRequest {
   text?: string;
   /** Base64 without the data: prefix. Transcribed before answering. */
   audio?: { data: string; mime: string };
-  /** Photos (JPEG, already shrunk by the browser) or PDF. Base64, 3 MB altogether. */
-  files?: Array<{ name: string; mime: string; data: string }>;
+  /** 3 MB altogether. */
+  files?: Attachment[];
   /** Answer to a Proposal. */
   confirm?: { id: string; ok: boolean };
   timeZone: string;

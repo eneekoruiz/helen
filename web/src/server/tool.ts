@@ -4,16 +4,7 @@
  * To add tools: write a module that exports `HelenTool[]` and list it in `tools/index.ts`. The chat, every channel
  * and the live voice pick it up from there through `runTool`, `toolDeclarations` and `systemPrompt`.
  */
-import type {
-  ActionRequest,
-  CalendarItem,
-  Card,
-  Channel,
-  PcJob,
-  PcState,
-  Repeats,
-  TaskItem,
-} from '../lib/contract.ts';
+import type { ActionRequest, Attachment, CalendarItem, Card, Channel, PcJob, PcState, Repeats, TaskItem } from '../lib/contract.ts';
 import type { ListKind } from './lists.ts';
 
 export interface HelenTool<A = any> {
@@ -75,8 +66,8 @@ export interface ToolContext {
   readonly channel: Channel;
   /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */
   readonly said: string;
-  /** He has attached a photo or a PDF: it may be about anything. */
-  readonly files?: boolean;
+  /** What he has attached to this message: it may be about anything. */
+  readonly files?: readonly Attachment[];
   /** The real-time voice: its tools are declared once, before he has said anything, so all of them have to be there. */
   readonly live?: boolean;
   /** Demo mode: the data lives in the browser and nothing leaves the server. */

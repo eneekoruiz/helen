@@ -555,7 +555,7 @@ export const finanzasTools: HelenTool[] = [
       'Sus cuentas: las tarjetas regalo que vende y compra, quién le debe, a quién debe, préstamos, gastos, ingresos, ahorros y el historial con fechas. También el total de un tique en foto. No es para la lista del súper. Nunca hagas sumas ni inventes importes.',
     status: 'Con tus cuentas',
     // A photo of a receipt comes without words, or with "apunta esto".
-    when: (ctx) => ctx.files || !ctx.said || mentions(ctx, SPOKEN) || names(ctx),
+    when: (ctx) => Boolean(ctx.files) || !ctx.said || mentions(ctx, SPOKEN) || names(ctx),
     parameters: {
       type: 'object',
       properties: {
