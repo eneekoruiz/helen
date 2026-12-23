@@ -7,8 +7,10 @@ import { toast } from 'sonner';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Speaker } from '@/lib/client/speaker';
+import type { Entry } from '@/lib/client/vault';
 import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
+import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
 
 /** The answer being written right now. */
@@ -54,6 +56,8 @@ interface Data {
   /** Changes something from a button. The screen changes at once and goes back if the server says no: that is told at the top, or where `onError` puts it. */
   act(request: ActionRequest, preview?: (state: HelenState) => HelenState, onError?: (message: string) => void): Promise<Done | null>;
   complete(task: TaskItem): void;
+  /** What he is writing in each password card. Only in the memory of this page: it is never stored, nor sent as it is. */
+  secrets: RefObject<Map<string, Partial<Entry>>>;
 }
 
 interface Talk {
@@ -160,6 +164,9 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const viseme = useRef<Viseme>('sil');
   const speaker = useRef<Speaker | null>(null);
   const listener = useRef<Listener | null>(null);
+  const secrets = useRef(new Map<string, Partial<Entry>>());
+  /** The passwords he has just said, until the card for each one comes. */
+  const given = useRef<string[]>([]);
   /** The last message was spoken: if she answers with a question, she listens again by herself. */
   const byVoice = useRef(false);
 
@@ -235,10 +242,25 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('visibilitychange', onReturn);
   }, [signedIn, refresh]);
 
+  /** Takes a password out of what he says before it goes anywhere: from here on there are only dots in its place. */
+  const hide = useCallback((text: string) => {
+    const found = secretSaid(text, latest.current.state?.turns ?? []);
+    // With the dots already there it is the same message sent again: they are the ones from before.
+    if (!found?.secrets.some(({ value }) => value === DOTS)) given.current = found?.secrets.map(({ value }) => value) ?? [];
+    return found;
+  }, []);
+  /** Each one goes in its card, in the order he said them. */
+  const fill = useCallback((card: Card) => {
+    const password = card.kind === 'secret' && given.current.shift();
+    if (card.kind === 'secret' && password) secrets.current.set(card.id, { ...secrets.current.get(card.id), password });
+  }, []);
+
   const send = useCallback(
     async (message: Outgoing, quiet = false): Promise<Turn | null> => {
+      const hidden = hide(message.confirm ? '' : (message.text ?? ''));
+      if (hidden) message = { ...message, text: hidden.covered };
       const conversation = spoken.current;
-      if (conversation && !message.files && !message.audio) {
+      if (conversation && !message.files && !message.audio && !hidden) {
         if (message.confirm) await conversation.confirm(message.confirm.id, message.confirm.ok);
         else if (message.text) conversation.send(message.text);
         return null;
@@ -254,7 +276,9 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       setHearing('');
       setPhase('thinking');
       const files = message.files?.map((file) => file.name);
-      let current: Live = { said: message.text ?? '', files, status: message.audio ? 'Escuchando lo que has dicho' : '', text: '', cards: [] };
+      /** What goes out, and is sent again if it fails. */
+      let words = message.text;
+      let current: Live = { said: hidden?.kept ?? words ?? '', files, status: message.audio ? 'Escuchando lo que has dicho' : '', text: '', cards: [] };
       let finished: Turn | null = null;
       let failed: Problem | null = null;
       const update = (change: Partial<Live>) => {
@@ -266,16 +290,21 @@ export function HelenProvider({ children }: { children: ReactNode }) {
 
       try {
         for await (const event of chat({ ...message, timeZone: timeZone(), demo: demo.current }, control.signal)) {
-          if (event.type === 'heard') update({ said: event.text, status: '' });
-          else if (event.type === 'status') update({ status: event.label });
+          if (event.type === 'heard') {
+            const heard = hide(event.text);
+            words = heard?.covered ?? event.text;
+            update({ said: heard?.kept ?? words, status: '' });
+          } else if (event.type === 'status') update({ status: event.label });
           else if (event.type === 'text') {
             update({ text: current.text + event.delta, status: '' });
             aloud()?.say(event.delta);
-          } else if (event.type === 'card') update({ cards: [...current.cards, event.card] });
-          else if (event.type === 'ask') setAsk(event.ask);
+          } else if (event.type === 'card') {
+            fill(event.card);
+            update({ cards: [...current.cards, event.card] });
+          } else if (event.type === 'ask') setAsk(event.ask);
           else if (event.type === 'demo') demo.current = event.state;
           else if (event.type === 'done') finished = event.turn;
-          else failed = { message: event.message, ...(event.retry ? { retry: { ...message, ...(current.said ? { text: current.said, audio: undefined } : {}) } } : {}) };
+          else failed = { message: event.message, ...(event.retry ? { retry: { ...message, ...(words ? { text: words, audio: undefined } : {}) } } : {}) };
         }
       } catch (error) {
         if (control.signal.aborted) return null;
@@ -301,7 +330,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       if (answer) void refresh();
       return answer;
     },
-    [lost, refresh],
+    [lost, refresh, hide, fill],
   );
 
   /** The conversation in real time. It shows on screen like any other, and is kept like any other. */
@@ -329,14 +358,17 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       // The live voice is not available here: from now on, the way that always works.
       else if (failed) latest.current.live = false;
     });
-    conversation.on('heard', (text) => show({ said: text }));
+    conversation.on('heard', (text) => show({ said: hide(text)?.kept ?? text }));
     conversation.on('said', (text) => {
       heardHer = true;
       show({ text, status: '' });
     });
-    conversation.on('card', (card) => show({ cards: [...(now?.cards ?? []), card] }));
+    conversation.on('card', (card) => {
+      fill(card);
+      show({ cards: [...(now?.cards ?? []), card] });
+    });
     conversation.on('turn', (turn) => {
-      if (turn.role === 'user') return void (his = turn);
+      if (turn.role === 'user') return void (his = { ...turn, text: secretSaid(turn.text, [])?.kept ?? turn.text });
       keep([...(his ? [his] : []), { ...turn, ...(now?.cards.length ? { cards: now.cards } : {}) }]);
       if (now?.cards.length) {
         setPleased(true);
@@ -357,7 +389,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     });
     setOpen(true);
     void conversation.start();
-  }, [refresh]);
+  }, [refresh, hide, fill]);
 
   const listen = useCallback(() => {
     speaker.current?.unlock();
@@ -498,13 +530,14 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     stop();
     await api('/api/session', undefined, 'DELETE');
     store(STATE_KEY, null);
+    secrets.current.clear();
     demo.current = undefined;
     setState(null);
     setSession((current) => current && { ...current, signedIn: false });
   }, [stop]);
 
   const data = useMemo<Data>(
-    () => ({ session, state, offline, refresh, wake, signIn, signOut, act, complete }),
+    () => ({ session, state, offline, refresh, wake, signIn, signOut, act, complete, secrets }),
     [session, state, offline, refresh, wake, signIn, signOut, act, complete],
   );
   const talk = useMemo<Talk>(

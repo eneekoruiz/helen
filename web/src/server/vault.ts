@@ -78,12 +78,14 @@ export const drop = async (docs: Docs, id: string): Promise<void> => void (await
 /** From either side. What was waiting goes with it: without that key nobody can open it. */
 export const unlink = async (docs: Docs): Promise<void> => void (await docs.update('vault', NO_VAULT, () => NO_VAULT));
 
-/** Leaves one for the manager and closes its card. The same card sent twice is one. */
-export async function leave(ctx: Context, card: string, { key, iv, data }: Sealed): Promise<void> {
+/** Leaves one for the manager and closes its card. The same card sent twice is one. `since`: the connection it was locked for. */
+export async function leave(ctx: Context, card: string, since: string, { key, iv, data }: Sealed): Promise<void> {
   const { docs, store, now } = ctx;
   const both = async () => {
     await docs.update('vault', NO_VAULT, (doc) => {
-      if (!linked(doc)) throw new ToolError('Tu gestor ya no está conectado. Conéctalo otra vez en Ajustes.');
+      const link = linked(doc);
+      if (!link) throw new ToolError('Tu gestor ya no está conectado. Conéctalo otra vez en Ajustes.');
+      if (link.since !== since) throw new ToolError('Has vuelto a conectar tu gestor mientras tanto. Dale otra vez a guardar.');
       const others = doc.packets.filter((packet) => packet.card !== card);
       if (others.length >= MAX) throw new ToolError(`Tu gestor tiene ${MAX} sin recoger. Ábrelo, guárdalas y prueba otra vez.`);
       return { ...doc, packets: [...others, { id: newId(), card, at: now.toISOString(), key, iv, data }] };

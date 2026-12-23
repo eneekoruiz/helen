@@ -19,6 +19,7 @@ import Entries from './cuadernos/Entries';
 import DeviceCard from './DeviceCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
+import SecretCard from './SecretCard';
 import TaskSheet from './TaskSheet';
 
 const DID = { created: 'Apuntado', completed: 'Hecho', updated: 'Cambiado', deleted: 'Borrado', found: '' } as const;
@@ -370,6 +371,8 @@ export default function CardView({ card }: { card: Card }) {
           </ul>
         </section>
       );
+    case 'secret':
+      return <SecretCard key={card.id} card={card} />;
     case 'link':
       return (
         <a className="button button--main" href={card.href} target="_blank" rel="noreferrer">

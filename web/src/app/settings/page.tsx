@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { useData, useTalk } from '@/components/HelenProvider';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
-import type { BookState, HelenState, SessionInfo } from '@/lib/contract';
+import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { LiveSession } from '@/lib/live/session';
 
@@ -243,6 +243,66 @@ function DriveKeeps({ drive: { folder, books } }: { drive: NonNullable<HelenStat
   );
 }
 
+/** His password manager: he pastes a code in it once, and from then on it comes for what he saves here. */
+function VaultSetup({ vault }: { vault?: HelenState['vault'] }) {
+  const { refresh } = useData();
+  const now = useNow();
+  const [code, setCode] = useState('');
+  const [sure, setSure] = useState(false);
+  const ask = async (work: Promise<unknown>) => {
+    try {
+      await work;
+      setSure(false);
+      await refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido. Prueba otra vez.');
+    }
+  };
+  if (vault)
+    return (
+      <>
+        <p>
+          Conectado {ago(vault.since, now)}. Lo que guardas aquí sale cifrado de este navegador y solo se abre en tu gestor: Helen no puede leerlo, ni ver lo que ya tienes en él.
+        </p>
+        {vault.waiting > 0 && <p>{vault.waiting === 1 ? 'Hay una contraseña esperando' : `Hay ${vault.waiting} contraseñas esperando`} a que lo abras.</p>}
+        <div className="chips">
+          <a className="button" href={VAULT_APP} target="_blank" rel="noreferrer">
+            Abrir mi gestor
+          </a>
+          <button type="button" className="button button--danger" onClick={() => (sure ? void ask(api('/api/vault/link', undefined, 'DELETE').then(() => setCode(''))) : setSure(true))}>
+            {!sure ? 'Desconectar' : vault.waiting ? 'Sí, y perder lo que espera' : 'Sí, desconectarlo'}
+          </button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      <p>Le dices «la de Netflix es…» y va a tu gestor, cifrada desde aquí. Se conecta una vez.</p>
+      {code ? (
+        <ol>
+          <li>
+            Copia este código. Solo se enseña ahora y vale quince minutos:
+            <CopyLine text={code} />
+          </li>
+          <li>
+            Abre{' '}
+            <a className="link" href={VAULT_APP} target="_blank" rel="noreferrer">
+              tu gestor
+            </a>{' '}
+            y desbloquéalo.
+          </li>
+          <li>En sus Ajustes, toca «Conectar con Helen».</li>
+          <li>Pega el código, dale a Conectar y vuelve aquí.</li>
+        </ol>
+      ) : (
+        <button type="button" className="button" onClick={() => void ask(api<{ code: string }>('/api/vault/link', {}).then((reply) => setCode(reply.code)))}>
+          Conectar mi gestor de contraseñas
+        </button>
+      )}
+    </>
+  );
+}
+
 const Var = ({ children }: { children: string }) => <code>{children}</code>;
 
 function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
@@ -311,6 +371,9 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
             </div>
           </>
         )}
+      </Connection>
+      <Connection name="Gestor de contraseñas" on={Boolean(state?.vault)} state={state?.vault?.waiting ? `${state.vault.waiting} sin recoger` : undefined}>
+        {features.channels ? <VaultSetup vault={state?.vault} /> : <MissingAccount />}
       </Connection>
       <Connection name="Llamadas de teléfono" on={features.calls}>
         <p>

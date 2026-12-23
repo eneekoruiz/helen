@@ -56,14 +56,14 @@ export const DELETE = withCode(async ({ docs }, code, req) => {
 });
 
 const base64 = (min: number, max: number) => z.string().min(min).max(max).regex(/^[A-Za-z0-9+/]+={0,2}$/);
-const sealed = z.strictObject({ card: z.string().min(1).max(40), key: base64(344, 684), iv: base64(16, 16), data: base64(24, 12_000) });
+const sealed = z.strictObject({ card: z.string().min(1).max(40), since: z.iso.datetime(), key: base64(344, 684), iv: base64(16, 16), data: base64(24, 12_000) });
 
 /** From his own browser, already locked. */
 export const POST = route(async (req) => {
   requireSameOrigin(req);
-  const { card, ...packet } = await readJson(req, sealed, 16_000);
+  const { card, since, ...packet } = await readJson(req, sealed, 16_000);
   const { store, headers } = await open(req);
   if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
-  await leave(createContext(store), card, packet);
+  await leave(createContext(store), card, since, packet);
   return json({ ok: true }, { headers });
 });

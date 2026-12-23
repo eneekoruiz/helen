@@ -110,7 +110,7 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
 }
 
 /** Cards to read or fill in: Helen steps back to leave them room. */
-const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand', 'diet']);
+const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand', 'diet', 'secret']);
 
 export default function Conversation({ onAway }: { onAway(away: boolean): void }) {
   const { session, state } = useData();

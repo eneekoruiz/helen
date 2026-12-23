@@ -141,7 +141,8 @@ test('memoria: learns, corrects, forgets and refuses secrets', async () => {
   assert.match(situation(await open()), /Lo que sabes de él: Su hermana se llama Ane; No le gusta el pescado/);
   assert.deepEqual((await run('memoria', { olvidar: ['lo de mi hermana'] })).olvidado, ['Su hermana se llama Ane']);
   assert.match((await run('memoria', { olvidar: ['el fútbol'] })).error, /No sabes nada parecido/);
-  for (const secret of ['Mi contraseña es gato', 'La tarjeta 4111 1111 1111 1111']) assert.match((await run('memoria', { guardar: [secret] })).error, /no se guardan aquí/);
+  assert.equal((await run('memoria', { guardar: ['Mi contraseña es gato'] })).cards[0].kind, 'secret', 'a card to write it in his manager');
+  assert.match((await run('memoria', { guardar: ['La tarjeta 4111 1111 1111 1111'] })).error, /no se guardan aquí/);
   assert.equal(world.doc('memory').facts.length, 1);
 });
 

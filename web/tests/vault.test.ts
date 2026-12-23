@@ -36,7 +36,8 @@ const manager = async (method: 'GET' | 'PUT' | 'DELETE', code: string, body?: un
 };
 const newCode = async (): Promise<string> => ((await (await connect(request('/api/vault/link', 'POST', his), undefined)).json()) as { code: string }).code;
 const leave = async (body: object, headers = his) => {
-  const response = await POST(request('/api/vault', 'POST', headers, body), undefined);
+  const since = (world.doc('vault')?.link?.since as string | undefined) ?? new Date().toISOString();
+  const response = await POST(request('/api/vault', 'POST', headers, { since, ...body }), undefined);
   return { status: response.status, ...((await response.json()) as { message?: string }) };
 };
 const pair = async () => {
@@ -169,6 +170,10 @@ test('only he, from Helen, leaves something in it, and only something locked', a
   assert.equal((await leave(packet, { origin: VAULT_APP, cookie: his.cookie! })).status, 403);
   assert.ok((await leave(packet, { origin: ORIGIN })).status >= 401);
   for (const wrong of [{ ...packet, password: 'perro123' }, { ...packet, data: 'perro123' }, { ...packet, key: 'corta' }, { ...packet, iv: 'a b' }, { ...packet, data: 'A'.repeat(20_000) }]) assert.ok((await leave(wrong)).status >= 400);
+  assert.deepEqual(world.doc('vault').packets, []);
+  // Locked for a connection from before: nobody could open it.
+  const stale = await leave({ ...packet, since: '2026-01-01T00:00:00.000Z' });
+  assert.deepEqual([stale.status, stale.message], [409, 'Has vuelto a conectar tu gestor mientras tanto. Dale otra vez a guardar.']);
   assert.deepEqual(world.doc('vault').packets, []);
   // Fifty waiting are enough.
   for (let i = 0; i < 50; i += 1) assert.equal((await leave({ ...packet, card: `c${i}` })).status, 200);
