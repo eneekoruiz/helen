@@ -12,8 +12,9 @@ const STREAM = 'alt=sse';
 const LITE = 'gemini-3.5-flash-lite';
 const SPARE = 'gemini-3.1-flash-lite';
 const BIG = 'gemini-helium';
-export const MODELS = [LITE, SPARE, BIG, 'gemini-3.8-flash'] as const;
-const CHEAP: ReadonlySet<string> = new Set([LITE, SPARE]);
+/** Each one has its own allowance: when one runs out, the next is as good as new. The last is an open one, for when nothing else answers. */
+export const MODELS = [LITE, SPARE, 'gemini-3-flash-preview', BIG, 'gemini-3.8-flash', 'gemma-4-31b-it'] as const;
+const CHEAP: ReadonlySet<string> = new Set([LITE, SPARE, 'gemma-4-31b-it']);
 /** The rest answer with an error to `minimal`. */
 const QUICK: ReadonlySet<string> = new Set([BIG, LITE]);
 /** What Google documents for calls signed by another model. */
@@ -66,10 +67,21 @@ export interface Answer {
 
 class ModelError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** How long Google asks to wait before asking it again. */
+  readonly wait: number;
+  constructor(status: number, message: string, wait = 0) {
     super(message);
     this.status = status;
+    this.wait = wait;
   }
+}
+
+/** With the allowance of the day spent there is nothing to wait for; with the one of the minute, a few seconds. */
+const SPENT = 60 * MINUTE;
+function patienceOf(error: any): number {
+  const details: any[] = Array.isArray(error?.details) ? error.details : [];
+  const today = details.some(({ violations }) => violations?.some(({ quotaId }: any) => /PerDay/i.test(String(quotaId))));
+  return today ? SPENT : 1000 * (parseFloat(details.find(({ retryDelay }) => retryDelay)?.retryDelay) || 0);
 }
 
 /** The first model, or null without a key. */
@@ -86,7 +98,7 @@ function chain({ light, hard }: Prompt): string[] {
 }
 
 /** Milliseconds he waits for a model before another one is asked too. Tests make it shorter. */
-export const patience = { hurry: 1_500 };
+export const patience = { hurry: 1_500, most: 25_000 };
 
 interface Running {
   words: AsyncGenerator<string, Answer>;
@@ -99,7 +111,7 @@ interface Running {
  * Yields the words as they come and returns the whole turn. When a model takes too long the next one is asked as well,
  * and he hears the first that says something. Throws an `ApiError` written for him.
  */
-export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> {
+export async function* generate(prompt: Prompt, again = false): AsyncGenerator<string, Answer> {
   if (!env.geminiKey) throw new ApiError(503, 'no_model', 'Me falta la clave de Gemini. Añade GEMINI_API_KEY en las variables de Vercel y vuelve a desplegar.', { retry: false });
   const failures: ModelError[] = [];
   const waiting = chain(prompt);
@@ -114,7 +126,7 @@ export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> 
     const failure = error instanceof ModelError ? error : new ModelError(0, error instanceof Error ? error.message : 'unknown');
     failures.push(failure);
     console.warn(`[helen] ${model}: ${failure.status} ${redact(failure.message).slice(0, 200)}`);
-    resting.set(model, Date.now() + (failure.status === 404 ? 60 : failure.status === 429 ? 1 : 0.5) * MINUTE);
+    resting.set(model, Date.now() + Math.max(failure.wait, (failure.status === 404 ? 60 : failure.status === 429 ? 1 : 0.5) * MINUTE));
   };
   try {
     while (running.size || waiting.length) {
@@ -162,8 +174,17 @@ export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> 
   }
   if (failures.some(({ status, message }) => status === 403 || /api.key/i.test(message)))
     throw new ApiError(503, 'no_model', 'La clave de Gemini no vale: puede haber caducado o estar restringida. Crea otra en aistudio.google.com y cámbiala en Vercel.', { retry: false });
-  if (failures.every(({ status }) => status === 429))
-    throw new ApiError(429, 'quota', 'He gastado el límite de Google por ahora. Suele volver en un minuto; si no, es el cupo gratuito del día.');
+  // Too many things in a minute: a few seconds later there is room again, and he does not have to ask twice.
+  const soon = Math.min(...failures.filter(({ status, wait }) => status === 429 && wait > 0).map(({ wait }) => wait));
+  if (!again && soon <= patience.most) {
+    await new Promise((resolve) => setTimeout(resolve, soon));
+    prompt.signal?.throwIfAborted();
+    resting.clear();
+    return yield* generate(prompt, true);
+  }
+  if (failures.some(({ wait }) => wait >= SPENT))
+    throw new ApiError(429, 'quota', 'He gastado el cupo gratuito de Google por hoy. Para que no vuelva a pasar, activa la facturación de tu clave en aistudio.google.com: son unos 3 € por cada mil mensajes.');
+  if (failures.some(({ status }) => status === 429)) throw new ApiError(429, 'quota', 'He llegado al límite de Google por ahora. Suele volver en un minuto.');
   throw new ApiError(503, 'busy', 'Ahora mismo no consigo pensar: el modelo de Google no responde. Prueba en un momento.');
 }
 
@@ -180,13 +201,13 @@ export async function* attempt(model: string, { system, contents, tools, light, 
         systemInstruction: { parts: [{ text: system }] },
         contents: contents.map(({ role, parts, by }) => ({ role, parts: by && by !== model ? parts.map(unsigned) : parts })),
         ...(tools?.length ? { tools: [{ functionDeclarations: tools.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }] } : {}),
-        generationConfig: { thinkingConfig: { thinkingLevel: QUICK.has(model) && !think && (light || !hard) ? 'minimal' : 'low' }, maxOutputTokens: 8192, ...(json ? { responseMimeType: 'application/json', responseJsonSchema: json } : {}) },
+        generationConfig: { ...(model.startsWith('gemma') ? {} : { thinkingConfig: { thinkingLevel: QUICK.has(model) && !think && (light || !hard) ? 'minimal' : 'low' } }), maxOutputTokens: 8192, ...(json ? { responseMimeType: 'application/json', responseJsonSchema: json } : {}) },
       }),
       signal: signal ? AbortSignal.any([signal, silence.signal]) : silence.signal,
     });
     if (!response.ok) {
       const body: any = await response.json().catch(() => null);
-      throw new ModelError(response.status, String(body?.error?.message ?? response.statusText));
+      throw new ModelError(response.status, String(body?.error?.message ?? response.statusText), patienceOf(body?.error));
     }
 
     const parts: Part[] = [];

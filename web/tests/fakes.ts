@@ -18,7 +18,7 @@ const jsonb = (value: any): any =>
       ? Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : 1)).map(([k, v]) => [k, jsonb(v)]))
       : value;
 
-export type Reply = Part[] | { status: number; message?: string } | { parts: Part[]; finish?: string; usage?: object };
+export type Reply = Part[] | { status: number; message?: string; details?: object[] } | { parts: Part[]; finish?: string; usage?: object };
 
 export class World {
   tasks = new Map<string, Raw>();
@@ -146,7 +146,7 @@ export class World {
     signal?.throwIfAborted();
     const reply = this.replies.shift();
     if (!reply) throw new Error(`The model was asked once more than expected: ${JSON.stringify(body.contents.at(-1)).slice(0, 300)}`);
-    if ('status' in reply) return Response.json({ error: { code: reply.status, message: reply.message ?? 'no' } }, { status: reply.status });
+    if ('status' in reply) return Response.json({ error: { code: reply.status, message: reply.message ?? 'no', details: reply.details } }, { status: reply.status });
     const { parts, finish = 'STOP', usage = { promptTokenCount: 1000, candidatesTokenCount: 20 } } = Array.isArray(reply) ? { parts: reply } : reply;
     const chunks = parts.map((part) => ({ candidates: [{ content: { role: 'model', parts: [part] } }] }));
     const text = [...chunks, { candidates: [{ finishReason: finish }], usageMetadata: usage }].map((chunk) => `data: ${JSON.stringify(chunk)}\r\n\r\n`).join('');

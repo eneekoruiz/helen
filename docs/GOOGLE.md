@@ -4,20 +4,23 @@ Diez minutos, una sola vez. Con esto Helen lee y clasifica tu correo, te deja bo
 
 ## Pasos
 
-1. Entra en <https://console.cloud.google.com> **con la misma cuenta de Google que quieres conectar** y crea un proyecto nuevo, «Helen».
-2. «APIs y servicios» → «Biblioteca»: activa estas cuatro: **Gmail API**, **Google Calendar API**, **Google Drive API** y **Google Sheets API**. Si se te olvida una, Helen te dice cuál cuando le haga falta.
-3. «Google Auth Platform» → «Empezar». En tipo de usuario elige **Personal** (modo personal). Si no lo ves, mira «Quick setup for personal use» en <https://support.google.com/cloud/answer/15544987>. Solo se puede elegir al configurar el proyecto, por eso conviene uno nuevo.
-4. «Clientes» → «Crear cliente» → **Aplicación web**. En «URI de redireccionamiento autorizados» pon, tal cual:
+1. Entra en <https://console.cloud.google.com> y crea un proyecto nuevo, «Helen».
+2. «APIs y servicios» → «Biblioteca»: activa **Gmail API**, **Google Calendar API**, **Google Drive API**, **Google Sheets API** y **People API**. Si se te olvida una, Helen te dice cuál cuando le haga falta.
+3. «Google Auth Platform» → «Empezar», con público **Externo**. En «Información de la marca» pon la dirección de Helen, la de su página de privacidad (`/privacidad`) y el dominio autorizado: sin eso Google no deja publicar.
+4. «Público» → **Publicar la app**. En estado «Prueba» Google corta la conexión cada 7 días.
+5. «Clientes» → «Crear cliente» → **Aplicación web**. En «URI de redireccionamiento autorizados» pon, tal cual:
    `https://mi-coach-nutricional.vercel.app/api/google/callback`
-5. En Vercel → Settings → Environment Variables, añade `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` con los dos valores del cliente, y vuelve a desplegar.
-6. En Helen → Ajustes → «Conectar Google». Deja marcadas las cuatro casillas: calendario, leer correo, enviarlo y Drive.
+   Google enseña el secreto una sola vez; si lo pierdes, en el cliente se añade otro.
+6. Pega los dos valores en Helen: Ajustes → Google → «Guardar y conectar». Se comprueban con Google y se guardan cifrados. También valen como variables `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en Vercel, que mandan sobre las de Ajustes.
+7. Elige la cuenta y deja marcadas todas las casillas. Como la app no está verificada, sale un aviso: «Configuración avanzada» → «Ir a Helen».
 
-## Que no caduque a los 7 días
+## Varias cuentas
 
-- **Modo personal** (paso 3): sin caducidad de 7 días, sin verificación y sin el aviso de «app no verificada». Solo sirve para la cuenta que creó el proyecto.
-- Si tienes que usar el tipo **Externo**: en «Público» (Audience) pulsa **Publicar la app** (estado «En producción») y conecta después. En estado «Prueba» Google corta la conexión cada 7 días. Publicada sin verificar y para tu uso propio, te saldrá un aviso: «Configuración avanzada» → «Ir a Helen».
+En Ajustes → Google → «Añadir o renovar una cuenta», una vez por cada una (personal, universidad…). Ponles el nombre con el que las llamas y di desde cuál escribe: «desde la de la universidad». La principal es también la de tu calendario y tu Drive.
 
-La conexión también se corta si retiras el permiso en <https://myaccount.google.com/permissions>, cambias la contraseña de Google (afecta al correo) o cambia `HELEN_SECRET`. Helen lo dice y basta con volver a conectar.
+La universidad puede tener bloqueadas las apps de fuera. Si es así, Google lo dice al conectar; la alternativa es añadir esa dirección en Gmail → «Enviar como», y Helen la ofrece igual.
+
+La conexión se corta si retiras el permiso en <https://myaccount.google.com/permissions>, cambias la contraseña de Google (afecta al correo) o cambia `HELEN_SECRET`. Helen lo dice y basta con volver a conectar.
 
 ## Qué se guarda
 

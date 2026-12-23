@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import Link from 'next/link';
 
-import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
+import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, MessageCircle, Phone, Repeat, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import type { Card, Draft, EmergencyPlan, Errand, Proposal, RecipeSummary, TaskItem } from '@/lib/contract';
@@ -17,6 +17,7 @@ import Day from './comida/Day';
 import Eaten from './comida/Eaten';
 import Entries from './cuadernos/Entries';
 import DeviceCard from './DeviceCard';
+import DraftCard from './DraftCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
 import { useRecordatorios } from './Recordatorios';
@@ -40,59 +41,6 @@ export function Ask({ ask, said }: { ask: Proposal; said?: string }) {
         </button>
       </div>
     </div>
-  );
-}
-
-/** The same message in the app it belongs to, for when Helen cannot send it herself. */
-function outside({ via, to, subject, body }: Draft): string {
-  const text = encodeURIComponent(body);
-  if (via === 'whatsapp') return `https://wa.me/${to.replace(/\D/g, '')}?text=${text}`;
-  return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject ?? '')}&body=${text}`;
-}
-
-function DraftCard({ draft }: { draft: Draft }) {
-  const { act } = useData();
-  const [message, setMessage] = useState(draft);
-  const [state, setState] = useState<'draft' | 'sending' | 'queued' | 'sent'>(draft.status);
-  const mail = draft.via === 'gmail';
-  const who = [draft.toName, draft.to].filter(Boolean).join(', ');
-  const send = async () => {
-    setState('sending');
-    const done = await act({ action: 'send', draft: message });
-    setState(!done ? 'draft' : done.queued ? 'queued' : 'sent');
-  };
-  if (state === 'sent' || state === 'queued')
-    return (
-      <div className="letter letter--sent">
-        <Send aria-hidden="true" /> <p>{state === 'sent' ? `Enviado a ${draft.toName ?? draft.to}.` : `Lo está enviando tu ordenador a ${draft.toName ?? draft.to}. Si falla, te aviso.`}</p>
-      </div>
-    );
-  return (
-    <form
-      className="letter"
-      aria-label={mail ? 'Correo por enviar' : 'WhatsApp por enviar'}
-      onSubmit={(event) => {
-        event.preventDefault();
-        void send();
-      }}
-    >
-      <p className="letter__to">
-        {mail ? <Mail aria-hidden="true" /> : <MessageCircle aria-hidden="true" />} Para <strong>{who}</strong>
-      </p>
-      {mail && <input className="letter__subject" aria-label="Asunto" value={message.subject ?? ''} onChange={(event) => setMessage({ ...message, subject: event.target.value })} required />}
-      <textarea className="letter__body" aria-label="Mensaje" value={message.body} onChange={(event) => setMessage({ ...message, body: event.target.value })} required />
-      <div className="letter__foot">
-        {draft.direct ? (
-          <button type="submit" className="button button--main" disabled={state === 'sending'}>
-            <Send aria-hidden="true" /> {state === 'sending' ? 'Enviando…' : 'Enviar'}
-          </button>
-        ) : (
-          <a className="button button--main" href={outside(message)} target="_blank" rel="noreferrer">
-            <ExternalLink aria-hidden="true" /> Abrir en {mail ? 'el correo' : 'WhatsApp'}
-          </a>
-        )}
-      </div>
-    </form>
   );
 }
 

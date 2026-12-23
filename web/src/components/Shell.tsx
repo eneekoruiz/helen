@@ -38,7 +38,8 @@ function Frame({ children }: { children: ReactNode }) {
   const { session, state, offline, refresh } = useData();
   const path = usePathname();
   useVisibleHeight();
-  const out = session !== null && !session.signedIn && !session.demo;
+  // Google reads that page without a session.
+  const out = session !== null && !session.signedIn && !session.demo && path !== '/privacidad';
 
   return (
     <div className="shell" data-out={out || undefined}>

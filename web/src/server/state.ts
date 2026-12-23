@@ -8,9 +8,11 @@ import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
+import { accounts } from './google/accounts.ts';
 import { NO_GOOGLE } from './google/auth.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
+import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
@@ -63,6 +65,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
 
   const folder = docs.read('google', NO_GOOGLE).folders?.[''];
   const news = newRecap(ctx);
+  const { people, at: broughtAt } = docs.read('people', NO_PEOPLE);
 
   return {
     ...(ask ? { ask: view(ask) } : {}),
@@ -88,5 +91,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     policy,
     mode: modeOf(store, now),
     ...(news ? { recap: news } : {}),
+    ...(ctx.google === 'connected' && !ctx.demo ? { mail: accounts(docs) } : {}),
+    people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };
 }
