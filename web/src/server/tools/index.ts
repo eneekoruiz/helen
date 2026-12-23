@@ -53,6 +53,9 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
 
+/** They write down what has already happened to him, so for them it is still the moment he said it. */
+const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos']);
+
 async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   let check = checks.get(tool.name);
   if (!check) checks.set(tool.name, (check = z.fromJSONSchema(tool.parameters as never)));
@@ -60,7 +63,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promis
   if (!parsed.success)
     return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
   try {
-    return await tool.run(parsed.data, ctx);
+    return await tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx);
   } catch (error) {
     if (error instanceof ToolError) return failed(error.message);
     // Without a session nothing else is going to work: he has to sign in again.

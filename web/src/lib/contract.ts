@@ -609,6 +609,10 @@ export interface Attachment {
 
 /** POST /api/chat. The answer is an event stream of ChatEvent, one JSON per "data:" line. */
 export interface ChatRequest {
+  /** His own for this message. If it comes twice, the second time it only gets the answer it had. */
+  id?: string;
+  /** When he said it, if it has waited for the connection: what he calls "mañana" counts from there. */
+  at?: string;
   text?: string;
   /** Base64 without the data: prefix. Transcribed before answering. */
   audio?: { data: string; mime: string };
