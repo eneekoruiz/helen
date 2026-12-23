@@ -35,8 +35,8 @@ export function toCsv({ movements }: Pick<Money, 'movements'>): string {
 }
 
 /** On the phone it goes to the share sheet (Files, Excel, WhatsApp…); on a computer, to the downloads. */
-export async function save(content: string, name: string): Promise<void> {
-  const file = new File([content], name, { type: 'text/csv' });
+export async function save(content: BlobPart, name: string, type = 'text/csv'): Promise<void> {
+  const file = new File([content], name, { type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return void (await navigator.share({ files: [file] }).catch(() => {}));
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);

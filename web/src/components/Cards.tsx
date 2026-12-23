@@ -12,6 +12,7 @@ import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
 import { euros } from '@/lib/money';
 
+import Entries from './cuadernos/Entries';
 import DeviceCard from './DeviceCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
@@ -305,6 +306,16 @@ export default function CardView({ card }: { card: Card }) {
           )}
           <Link className="card__more" href="/finanzas">
             Ver en Finanzas
+          </Link>
+        </section>
+      );
+    case 'log':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          {card.entries.length > 0 && <Entries book={card.book} entries={card.entries} gone={card.gone} />}
+          <Link className="card__more" href={`/control#cuaderno=${encodeURIComponent(card.book.id)}`}>
+            Ver el cuaderno
           </Link>
         </section>
       );

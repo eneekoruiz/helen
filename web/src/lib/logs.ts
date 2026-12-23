@@ -2,7 +2,7 @@
  * His notebooks: how each thing is said, and everything that comes from adding up what he notes.
  * The server knows his time zone and the browser is in it, so here a day is already a key like 2026-12-23.
  */
-import { addDays, addMonths, daysBetween, mondayOf, sayDay } from '../server/time.ts';
+import { addDays, addMonths, daysBetween, longDay, mondayOf, sayDay } from '../server/time.ts';
 import type { LogBook, LogEntry, LogField, LogGoal } from './contract.ts';
 import { listed } from './money.ts';
 import type { Cell, Sheet } from './xlsx.ts';
@@ -256,6 +256,17 @@ function streak(book: Shape, entries: Dated[], today: string): number {
 
 export const NOW: Record<Per, string> = { day: 'Hoy', week: 'Esta semana', month: 'Este mes' };
 export const BEFORE: Record<Per, string> = { day: 'Ayer', week: 'La semana pasada', month: 'El mes pasado' };
+
+/** "Esta semana", "Del 7 al 13 de diciembre", "Noviembre". */
+export function periodName(per: Per, { from, to }: Stretch, today: string): string {
+  const now = around(per, today);
+  if (from === now.from) return NOW[per];
+  if (from === previous(now).from) return BEFORE[per];
+  const [first, last] = [from, addDays(to, -1)].map((day) => longDay(day, today).split(' ').slice(1)) as [string[], string[]];
+  if (per === 'day') return `El ${first.join(' ')}`;
+  if (per === 'month') return `${first[2]!.charAt(0).toUpperCase()}${first.slice(2).join(' ').slice(1)}`;
+  return `Del ${first[2] === last[2] ? first[0] : first.slice(0, 3).join(' ')} al ${last.join(' ')}`;
+}
 
 /** "Esta semana llevas 7 h 30 min de 10 h." */
 export function goalLine(book: Shape & { goal: LogGoal }, entries: Dated[], today: string): string {
