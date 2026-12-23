@@ -96,6 +96,8 @@ export function situation(context: ToolContext): string {
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);
   if (doc.summary) lines.push(`Hablado antes: ${doc.summary}`);
+  // Four turns later he is not talking about that any more.
+  if (doc.turns.slice(-4).some(({ id }) => id === doc.unknown?.turn)) add('Le preguntaste por esto y está sin hacer; si te contesta, hazlo', doc.unknown!.items.map(({ said, asked }) => `«${said}»: ${asked}`), 6);
   const before = doc.turns.at(-1);
   if (before && now.getTime() - Date.parse(before.at) > 2 * 3_600_000) lines.push(`Lo anterior se habló ${sayWhen(before.at, false, now, timeZone)}`);
   const question = doc.pending?.findLast((item) => item.turn === before?.id && item.until > now.toISOString());

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
-import { claimsDone, oneThing, talk, yesOrNo } from '../src/server/chat.ts';
+import { talk, yesOrNo } from '../src/server/chat.ts';
 import { docId } from '../src/server/docs.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { claimsDone, oneThing } from '../src/server/think.ts';
 import { all, call, NOW, read, say, token, World } from './fakes.ts';
 
 async function turn(request: Partial<ChatRequest>, options: { now?: Date; channel?: 'web' | 'alexa'; signal?: AbortSignal } = {}) {
@@ -157,9 +158,8 @@ test('deleting several waits for his yes, given by voice, and only once', async 
   assert.ok(!('run' in ask) && !('sign' in ask), 'the browser only gets the words');
   assert.ok([...world.tasks.values()].every((task) => !task.deleted_at));
 
-  world.replies = [say('Borradas las dos.')];
   const second = await turn({ text: 'Sí, bórralas' });
-  assert.equal(second.text, 'Borradas las dos.');
+  assert.equal(second.text, 'Borrado: Uno y Dos.');
   assert.ok([...world.tasks.values()].every((task) => task.deleted_at));
   assert.equal(world.asked.at(-1)!.model, 'gemini-3.5-flash-lite');
 
@@ -195,7 +195,6 @@ test('only a clear yes to what was just asked counts', async () => {
   assert.equal(alive(), 2);
 
   const good = await ask();
-  world.replies = [say('Borradas.')];
   await turn({ text: 'Sí, bórralas', confirm: { id: good.id, ok: true } });
   assert.equal(alive(), 0);
   assert.match((await turn({ text: 'Sí, bórralas', confirm: { id: good.id, ok: true } })).text, /ya no estaba pendiente/);
@@ -297,11 +296,12 @@ test('photos and PDF go to the model and only their names stay', async () => {
 test('past the daily budget she gets cheaper, and far past it she stops', async () => {
   const world = new World();
   process.env.HELEN_DAILY_TOKENS = '1000';
-  world.replies = [say('Uno.'), say('Dos.')];
+  const one = say('{"cosas":["una cosa larga de contar"]}');
+  world.replies = [one, say('Uno.'), one, say('Dos.')];
   const long = 'una cosa larga de contar '.repeat(20);
   await turn({ text: long });
   await turn({ text: long });
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-helium', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
   world.doc('chat').usage.tokens = 3001;
   await assert.rejects(turn({ text: 'tres' }), /mi tope de gasto/);
   world.replies = [say('Otro día.')];

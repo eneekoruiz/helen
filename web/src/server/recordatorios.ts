@@ -30,6 +30,10 @@ export interface Change {
   tasks?: Raw[];
   lists?: Raw[];
 }
+const KINDS = ['tasks', 'lists'] as const;
+type Rows = Record<(typeof KINDS)[number], Raw[]>;
+/** Runs again on fresh data for what someone else wrote first. */
+type Build = (data: Snapshot, lost: ReadonlySet<string>) => Change;
 
 export interface AppNotice {
   id: string;
@@ -48,7 +52,9 @@ export interface Store {
   /** `maxAge`: milliseconds the last copy is still good for, to answer without waiting for the database. */
   load(maxAge?: number): Promise<Snapshot>;
   /** Whole items with what changed. Version and date are set here. `build` runs again on fresh data for what it lost. */
-  write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void>;
+  write(build: Build): Promise<void>;
+  /** The writes inside `job` go out together when it ends: each trip to the database is time he waits. All of them or none. */
+  batch?(job: () => Promise<void>): Promise<void>;
   /** Tools the app already offers through its MCP server. */
   mcp(name: AppTool, args: Record<string, unknown>): Promise<any>;
   push(notice: AppNotice): Promise<boolean>;
@@ -155,6 +161,8 @@ export class RemoteStore implements Store {
   renewed = false;
   private loaded: Snapshot | null = null;
   private loadedAt = 0;
+  /** What a `batch` has changed here and has not gone out yet. */
+  private held: { builds: Build[]; rows: Map<string, Raw>[] } | null = null;
 
   constructor(token: string) {
     const who = claims(token);
@@ -226,35 +234,92 @@ export class RemoteStore implements Store {
     this.heard = await heard(this.email, Object.keys(this.data.lists.get(PC)?.helen?.devices ?? {}));
   }
 
-  write(build: (data: Snapshot, lost: ReadonlySet<string>) => Change): Promise<void> {
-    return inTurn(this.accountId, async () => {
+  async write(build: Build): Promise<void> {
+    if (this.held) {
+      const rows = this.rows(build, null);
+      this.held.builds.push(build);
+      for (const [i, kind] of KINDS.entries())
+        for (const item of rows[kind]) {
+          this.data[kind].set(item.id, item);
+          this.held.rows[i]!.set(item.id, item);
+        }
+      return;
+    }
+    await inTurn(this.accountId, async () => {
       // What another channel has written meanwhile comes back in `stale`; asking first is only worth it after a good while.
       if (Date.now() - this.loadedAt > 60_000) await this.load();
-      let lost: Set<string> | null = null;
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const change = build(this.data, lost ?? new Set());
-        const sent = { tasks: this.stamp('tasks', change.tasks, lost), lists: this.stamp('lists', change.lists, lost) };
-        if (!sent.tasks.length && !sent.lists.length) return;
-        const { ok, body } = await this.call('/api/sync/push', sent);
-        if (!ok || !body?.success) throw down();
-        this.mark = await changed(this.email, this.mark);
-        const copy = copies.get(this.accountId);
-        if (copy?.data === this.data) copy.mark = this.mark;
-        lost = new Set();
-        for (const kind of ['tasks', 'lists'] as const) {
-          for (const item of sent[kind]) this.data[kind].set(item.id, item);
-          for (const winner of (body.stale?.[kind] ?? []) as Raw[]) {
-            this.data[kind].set(winner.id, winner);
-            lost.add(winner.id);
-          }
-        }
-        if (lost.size === 0) return;
-      }
-      throw new ApiError(409, 'recordatorios', 'Otro dispositivo estaba cambiando lo mismo. Prueba otra vez.', { retry: true });
+      await this.deliver(this.rows(build, null), (lost) => this.rows(build, lost));
     });
   }
 
-  private stamp(kind: 'tasks' | 'lists', items: Raw[] = [], only: Set<string> | null): Raw[] {
+  async batch(job: () => Promise<void>): Promise<void> {
+    if (Date.now() - this.loadedAt > 60_000) await this.load();
+    const held = (this.held = { builds: [] as Build[], rows: [new Map<string, Raw>(), new Map<string, Raw>()] });
+    try {
+      await job();
+    } finally {
+      this.held = null;
+    }
+    if (!held.builds.length) return;
+    /** Every change again, in order, only on what was lost. */
+    const again = (lost: ReadonlySet<string>): Rows => {
+      const out = { tasks: new Map<string, Raw>(), lists: new Map<string, Raw>() };
+      for (const build of held.builds) {
+        const rows = this.rows(build, lost);
+        for (const kind of KINDS)
+          for (const item of rows[kind]) {
+            this.data[kind].set(item.id, item);
+            out[kind].set(item.id, item);
+          }
+      }
+      return { tasks: [...out.tasks.values()], lists: [...out.lists.values()] };
+    };
+    try {
+      await inTurn(this.accountId, async () => {
+        // Something newer may have come into this copy while the changes waited.
+        const mine = (i: 0 | 1) => [...held.rows[i]!.values()].filter((item) => this.data[KINDS[i]].get(item.id) === item);
+        const [tasks, lists] = [mine(0), mine(1)];
+        const kept = new Set([...tasks, ...lists]);
+        const lost = new Set(held.rows.flatMap((rows) => [...rows.values()]).filter((item) => !kept.has(item)).map(({ id }) => id));
+        const late = lost.size ? again(lost) : { tasks: [], lists: [] };
+        await this.deliver({ tasks: [...tasks, ...late.tasks], lists: [...lists, ...late.lists] }, again);
+      });
+    } catch (error) {
+      // This copy says things that were never saved: the next one starts from the database.
+      copies.delete(this.accountId);
+      throw error;
+    }
+  }
+
+  private rows(build: Build, lost: ReadonlySet<string> | null): Rows {
+    const change = build(this.data, lost ?? new Set());
+    return { tasks: this.stamp('tasks', change.tasks, lost), lists: this.stamp('lists', change.lists, lost) };
+  }
+
+  /** Sends the rows and builds again the ones that someone else wrote first. */
+  private async deliver(sent: Rows, again: (lost: ReadonlySet<string>) => Rows): Promise<void> {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (!sent.tasks.length && !sent.lists.length) return;
+      const { ok, body } = await this.call('/api/sync/push', sent);
+      if (!ok || !body?.success) throw down();
+      this.mark = await changed(this.email, this.mark);
+      const copy = copies.get(this.accountId);
+      if (copy?.data === this.data) copy.mark = this.mark;
+      const lost = new Set<string>();
+      for (const kind of KINDS) {
+        for (const item of sent[kind]) this.data[kind].set(item.id, item);
+        for (const winner of (body.stale?.[kind] ?? []) as Raw[]) {
+          this.data[kind].set(winner.id, winner);
+          lost.add(winner.id);
+        }
+      }
+      if (lost.size === 0) return;
+      sent = again(lost);
+    }
+    throw new ApiError(409, 'recordatorios', 'Otro dispositivo estaba cambiando lo mismo. Prueba otra vez.', { retry: true });
+  }
+
+  private stamp(kind: 'tasks' | 'lists', items: Raw[] = [], only: ReadonlySet<string> | null): Raw[] {
     const updated_at = new Date().toISOString();
     return items
       .filter((item) => !only || only.has(item.id))

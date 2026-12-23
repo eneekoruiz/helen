@@ -127,12 +127,11 @@ test('a spoken yes, heard after the question, does it once; anything earlier doe
 
   it.content({ outputTranscription: { text: '¿Borro las dos?' } });
   it.content({ turnComplete: true });
-  it.world.replies = [say('Borradas.')];
   // The transcription arrives after the call, as it can happen.
   ask('3', 'responder_pregunta', { si: true });
   setTimeout(() => it.content({ inputTranscription: { text: 'sí' } }), 100);
   await until(() => it.responses().length === 3, 'confirmed');
-  assert.equal(it.responses()[2].response.hecho, 'Borradas.');
+  assert.equal(it.responses()[2].response.hecho, 'Borrado: Leche vieja y Leche de avena.');
   assert.equal(alive(), 0);
   assert.equal(it.seen.answered!.length, 1);
   it.content({ outputTranscription: { text: 'Hecho, borradas.' } });
@@ -141,7 +140,7 @@ test('a spoken yes, heard after the question, does it once; anything earlier doe
   it.content({ outputTranscription: { text: 'Nada.' } });
   it.content({ turnComplete: true });
   await until(() => it.world.doc('chat').turns.at(-1)?.text === 'Nada.', 'saved');
-  assert.deepEqual(it.world.doc('chat').turns.map((t: any) => t.text), ['bórralas', '¿Borro las dos?', 'sí', 'Borradas.', 'gracias', 'Nada.']);
+  assert.deepEqual(it.world.doc('chat').turns.map((t: any) => t.text), ['bórralas', '¿Borro las dos?', 'sí', 'Borrado: Leche vieja y Leche de avena.', 'gracias', 'Nada.']);
   assert.deepEqual(it.seen.error, []);
   it.end();
 });

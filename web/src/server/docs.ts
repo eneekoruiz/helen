@@ -25,6 +25,8 @@ export interface ChatDoc {
   usage: { day: string; tokens: number };
   /** What she proposed and he has not answered. */
   pending?: Pending[];
+  /** What was left undone in one of her turns until he answers her questions. */
+  unknown?: { turn: string; items: Array<{ said: string; asked: string }> };
   /** The last turn that changed something, to take it back. */
   undo?: Array<Undo | DocUndo>;
 }

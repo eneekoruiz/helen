@@ -48,7 +48,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   };
 
   const chat = docs.read('chat', NO_CHAT);
-  const ask = alive(chat, ctx).findLast((item) => item.turn === chat.turns.at(-1)?.id);
+  const ask = alive(chat, ctx).find((item) => item.turn === chat.turns.at(-1)?.id);
 
   return {
     ...(ask ? { ask: view(ask) } : {}),

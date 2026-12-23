@@ -3,7 +3,7 @@ import { z } from 'zod';
 import type { Card } from '../lib/contract.ts';
 import { act } from './actions.ts';
 import { hear, type Heard } from './askRoute.ts';
-import { plain, type Talk } from './chat.ts';
+import type { Talk } from './chat.ts';
 import { createContext, type Context } from './context.ts';
 import { same } from './crypto.ts';
 import { env, redact } from './env.ts';
@@ -11,6 +11,7 @@ import { json, readJson, toApiError } from './http.ts';
 import { keyboard, NO_NUDGES } from './notices.ts';
 import { serviceStore } from './recordatorios.ts';
 import { telegram, telegramFile, webhookSecret } from './telegramApi.ts';
+import { plain } from './think.ts';
 import type { Notice } from './tool.ts';
 
 /** What fits in one question to the model. */

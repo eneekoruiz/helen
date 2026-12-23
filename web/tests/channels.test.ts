@@ -57,8 +57,7 @@ test('the terminal talks to the same Helen, and a yes with the id does it', asyn
   assert.match(second.text, /\?$/);
   assert.ok(second.ask.id.length <= 200);
   assert.ok(!world.titled('Uno')!.deleted_at);
-  world.replies = [say('Borradas las dos.')];
-  assert.equal((await ask({ text: 'sí', channel: 'whatsapp', confirm: { id: second.ask.id, ok: true } })).text, 'Borradas las dos.');
+  assert.equal((await ask({ text: 'sí', channel: 'whatsapp', confirm: { id: second.ask.id, ok: true } })).text, 'Borrado: Uno y Dos.');
   assert.ok(world.titled('Uno')!.deleted_at && world.titled('Dos')!.deleted_at);
 });
 
@@ -138,12 +137,11 @@ test('Telegram: a question brings its buttons, and they work once', async () => 
   const [{ buttons }] = world.messages as [any];
   assert.equal(buttons.length, 2);
   assert.ok(!world.titled('Uno')!.deleted_at);
-  world.replies = [say('Borradas.')];
   await writes({ data: buttons[0].callback_data });
   assert.ok(world.titled('Uno')!.deleted_at);
   await writes({ data: buttons[0].callback_data });
   await writes({ data: 'k:inventado' });
-  assert.deepEqual(world.messages.slice(1).map(({ text }) => text), ['Borradas.']);
+  assert.deepEqual(world.messages.slice(1).map(({ text }) => text), ['Borrado: Uno y Dos.']);
   assert.equal(world.telegram.filter(({ body }) => body.text === 'Ese botón ya no vale.').length, 2);
 });
 
@@ -275,8 +273,7 @@ test('Alexa: she asks, waits for his yes and does it', { skip }, async () => {
   world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
   const asked = await echo({ intent: 'Di_borra', texto: 'uno y dos' });
   assert.ok(asked.open && /\?$/.test(asked.text), asked.text);
-  world.replies = [say('Borradas.')];
-  assert.deepEqual(await echo({ intent: 'AMAZON.YesIntent' }).then(({ text, open }) => [text, open]), ['Borradas.', false]);
+  assert.deepEqual(await echo({ intent: 'AMAZON.YesIntent' }).then(({ text, open }) => [text, open]), ['Borrado: Uno y Dos.', false]);
   assert.ok(world.titled('Uno')!.deleted_at);
 });
 

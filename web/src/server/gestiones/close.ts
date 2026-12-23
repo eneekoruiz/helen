@@ -45,7 +45,7 @@ export async function askHim(ctx: ToolContext, errand: Gestion, ask: Ask): Promi
   const turn: Turn = { id: newId(), at: ctx.now.toISOString(), channel: 'cron', role: 'helen', text: ask.question };
   const user: Turn = { ...turn, id: newId(), role: 'user', text: '' };
   const pending = propose({ minutes: 24 * 60, ...ask }, turn.id, context);
-  await remember(context, { user, turn, pending, tokens: 0 });
+  await remember(context, { user, turn, pending: [pending], tokens: 0 });
   await tell(ctx, errand, ask.question, ask.detail ?? errand.detail, [
     { label: ask.confirm, confirm: { id: pending.id, ok: true } },
     { label: ask.cancel, confirm: { id: pending.id, ok: false } },

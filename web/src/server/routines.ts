@@ -101,7 +101,7 @@ export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | '
   if (!said) return null;
   const at = ctx.now.toISOString();
   const turn: Turn = { id: newId(), at, channel: 'cron', role: 'helen', text: said.text, ...(said.cards ? { cards: said.cards } : {}) };
-  await remember(ctx, { user: { id: newId(), at, channel: 'cron', role: 'user', text: '' }, turn, pending: null, tokens: 0 });
+  await remember(ctx, { user: { id: newId(), at, channel: 'cron', role: 'user', text: '' }, turn, tokens: 0 });
   return said;
 }
 
