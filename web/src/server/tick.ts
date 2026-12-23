@@ -11,6 +11,7 @@ import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
 import { redact } from './env.ts';
 import { tickExtras } from './extras/index.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
+import { record } from './history.ts';
 import { tickInbox } from './inbox.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
@@ -33,8 +34,13 @@ export async function tick(ctx: Context): Promise<void> {
     } catch (error) {
       console.error(`[helen] tick ${beat.name}:`, redact(error instanceof Error ? error.message : 'unknown'));
     }
+  // What she has decided by herself, because he had told her to, can be seen and taken back like the rest.
+  await record(ctx, 'sola', { only: ALONE });
   await ctx.store.rest?.(nextBeat(ctx));
 }
+
+/** Timers that end and pages that have been looked at are not things she has done with his. */
+const ALONE = new Set(['inbox', 'money']);
 
 /** When there will be something to do again. What is not here (pages she watches, errands, birthdays) can wait for the longest rest. */
 export function nextBeat(ctx: Context): number {

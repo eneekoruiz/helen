@@ -12,6 +12,7 @@ import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { readdress, sendDraft } from './google/send.ts';
+import { undoOne } from './history.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
@@ -54,7 +55,7 @@ const draft = z.object({
 });
 
 export const actionSchema = z.discriminatedUnion('action', [
-  z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
+  z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
   z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule']), id }),
@@ -226,6 +227,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await pc.cancel(request.id));
     case 'cancelErrand':
       return void (await cancelErrand(ctx, request.id));
+    case 'undo':
+      return void (await undoOne(ctx, request.id));
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
     case 'mailRule':

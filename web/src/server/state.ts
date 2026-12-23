@@ -10,6 +10,7 @@ import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { accounts } from './google/accounts.ts';
 import { NO_GOOGLE } from './google/auth.ts';
+import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -96,6 +97,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     mode: modeOf(store, now),
     ...(news ? { recap: news } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { mail: accounts(docs) } : {}),
+    history: readHistory(ctx),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx) } : {}),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };

@@ -23,7 +23,7 @@ export function liveWorld(options: { missing?: string[]; refuse?: number } = {})
   const cookie = sessionCookie(new Request('https://helen.test/'), token()).split(';')[0]!;
   const handlers: Record<string, (req: Request, context: unknown) => Promise<Response> | Response> = {
     '/api/live': liveTicket,
-    '/api/live/tool': liveTool,
+    '/api/live/tool': liveTool(undefined),
     '/api/live/turns': liveTurns(undefined),
   };
   /** What the browser does, straight into the handlers. */

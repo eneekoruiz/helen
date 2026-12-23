@@ -150,6 +150,7 @@ export type DocName =
   | 'study'
   | 'settings'
   | 'inbox'
+  | 'history'
   | 'vault';
 
 export interface Docs {

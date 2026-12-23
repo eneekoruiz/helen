@@ -1,4 +1,5 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
+import { createHash } from 'node:crypto';
 import type { AgentPolicy, Automation, Contact, Diet, Errand, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
@@ -114,7 +115,11 @@ export interface DocUndo {
   field: string;
   drop: string[];
   put: Item[];
+  /** How each of them was left, to know later whether something has changed it since. */
+  mark?: Record<string, string>;
 }
+/** Enough to tell two versions of the same thing apart. What there is in a notebook has its own. */
+const markOf = (item?: Item): string => (item ? createHash('sha1').update(canonical(item.entries ? { ...item, entries: [] } : item)).digest('base64url').slice(0, 10) : '');
 
 export class StoreDocs implements Docs {
   private readonly store: Store;
@@ -141,30 +146,58 @@ export class StoreDocs implements Docs {
         const [old, now] = [was, is].map((lists) => new Map((lists.get(field) ?? []).map((item) => [item.id, item]))) as [Map<string, Item>, Map<string, Item>];
         const drop = [...now.keys()].filter((id) => !old.has(id));
         const put = [...old.values()].filter((item) => canonical(item) !== canonical(now.get(item.id)));
-        return drop.length || put.length ? [{ id: newId(), doc, field, drop, put }] : [];
+        return drop.length || put.length ? [{ id: newId(), doc, field, drop, put, mark: Object.fromEntries([...drop, ...put.map((item) => item.id)].map((id) => [id, markOf(now.get(id))])) }] : [];
       });
     });
     return [...entries, ...lists];
   }
 
-  /** Puts his lists back as they were and says what has returned and what has gone. A notebook comes back before what there was in it. */
-  async revert(entries: DocUndo[]): Promise<{ back: string[]; gone: string[] }> {
-    const back: string[] = [];
-    const gone: string[] = [];
-    // With the columns it has now: a column may go before what was noted in it.
-    const books = items(this.read<Record<string, unknown>>('logs', {}).books);
-    for (const { doc, field, drop, put } of [...entries].reverse()) {
+  /** What this request has changed, by its name: what is new, what is no longer there and what is different. */
+  changes(entries: DocUndo[] = this.undo()): { made: string[]; gone: string[]; changed: string[] } {
+    const all = { made: [] as string[], gone: [] as string[], changed: [] as string[] };
+    for (const { doc, field, drop, put } of entries) {
       if (doc === 'journal') {
         const [was, is] = put as unknown as [JournalEntry, JournalEntry];
+        all[was.deleted ? 'made' : is.deleted ? 'gone' : 'changed'].push((is.deleted ? was : is).text);
+        continue;
+      }
+      const [name, id] = field.split(' ') as [string, string?];
+      const list = items(this.read<Record<string, unknown>>(doc, {})[name]);
+      const book = id ? list.find((item) => item.id === id) : undefined;
+      const now = new Map((id ? items(book?.entries) : list).map((item) => [item.id, item]));
+      const called = (item: Item) => (id && book ? [String(book.name), tellEntry(book as unknown as LogBook, item as unknown as LogEntry)].filter(Boolean).join(': ') : nameOf(item));
+      for (const one of drop) if (now.has(one)) all.made.push(called(now.get(one)!));
+      for (const item of put) all[now.has(item.id) ? 'changed' : 'gone'].push(called(now.get(item.id) ?? item));
+    }
+    return all;
+  }
+
+  /**
+   * Puts his lists back as they were and says what has returned and what has gone. A notebook comes back before what
+   * there was in it. What has been changed after that is newer, so it stays: `skipped` counts it.
+   */
+  async revert(entries: DocUndo[]): Promise<{ back: string[]; gone: string[]; skipped: number }> {
+    const back: string[] = [];
+    const gone: string[] = [];
+    let skipped = 0;
+    // With the columns it has now: a column may go before what was noted in it.
+    const books = items(this.read<Record<string, unknown>>('logs', {}).books);
+    for (const { doc, field, drop: dropped, put: before, mark } of [...entries].reverse()) {
+      if (doc === 'journal') {
+        const [was, is] = before as unknown as [JournalEntry, JournalEntry];
         // Just after that change: what he has changed since then, here or in the app, is newer and stays.
         if (await this.keep([{ ...was, updatedAt: new Date(Date.parse(is.updatedAt) + 1).toISOString() }], [is])) (was.deleted ? gone : back).push(was.text);
         continue;
       }
       const [name, id] = field.split(' ') as [string, string?];
       let out: Item[] = [];
+      let put = before;
       let book: Item | undefined;
       const swap = (list: Item[]): Item[] => {
-        out = list.filter((item) => drop.includes(item.id));
+        const now = new Map(list.map((item) => [item.id, item]));
+        const same = (id: string): boolean => !mark || mark[id] === markOf(now.get(id));
+        out = list.filter((item) => dropped.includes(item.id) && same(item.id));
+        put = before.filter((item) => same(item.id));
         const old = new Map(put.map((item) => [item.id, item]));
         const kept = list.filter((item) => !out.includes(item)).map((item) => {
           const before = old.get(item.id);
@@ -185,8 +218,9 @@ export class StoreDocs implements Docs {
       };
       gone.push(...said(out));
       back.push(...said(put));
+      skipped += dropped.length + before.length - out.length - put.length;
     }
-    return { back, gone };
+    return { back, gone, skipped };
   }
 
   read<T extends object>(name: DocName, empty: T): T {

@@ -789,6 +789,21 @@ export interface SessionInfo {
 }
 
 /** GET /api/state: everything the panels need, in one request. In demo mode, POST {demo} answers the view of that state. */
+/** Something she has changed of his. */
+export interface HistoryLine {
+  id: string;
+  at: string;
+  /** voz: he said it. boton: he touched it. sola: a routine or a rule of his. */
+  by: 'voz' | 'boton' | 'sola';
+  /** "Apuntado: leche y huevos." */
+  what: string;
+  /** His words. */
+  said?: string;
+  /** It can be taken back. */
+  can?: true;
+  undone?: true;
+}
+
 export interface HelenState {
   turns: Turn[];
   overdue: TaskItem[];
@@ -820,6 +835,8 @@ export interface HelenState {
   mail?: MailAccount[];
   /** What his mail asks him to decide, what is already decided and what she decides alone. Only when Google is connected. */
   inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
+  /** What she has changed of his, the newest first. */
+  history: HistoryLine[];
   /** How many people there are from his phone. */
   people?: { count: number; at?: string };
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
@@ -837,6 +854,8 @@ export interface HelenState {
 export type ActionRequest =
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
+  /** Takes back something of the history. */
+  | { action: 'undo'; id: string }
   | { action: 'emergency'; listId: string; active: boolean }
   | { action: 'cancelAgent'; id: string }
   /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */

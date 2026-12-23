@@ -11,6 +11,7 @@ import { ApiError } from './http.ts';
 import { archive } from './memory.ts';
 import { readMoney } from './money.ts';
 import { rules } from './prompt.ts';
+import { record } from './history.ts';
 import type { Store } from './recordatorios.ts';
 import { guardSecret } from './secrets.ts';
 import { shortcut } from './shortcuts.ts';
@@ -277,6 +278,7 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
 
 /** Once he has his answer: what was said goes to his journal, and what is about to be forgotten, to the summary. */
 export async function keep(ctx: Context, turns: Turn[]): Promise<void> {
+  await record(ctx, ctx.channel === 'cron' ? 'sola' : 'voz', { said: turns.find(({ role }) => role === 'user')?.text });
   await archive(ctx, turns);
   await summarize(ctx.store, ctx.now);
 }

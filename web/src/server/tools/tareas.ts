@@ -2,8 +2,10 @@
 import type { CalendarItem, Card, Repeats, TaskItem } from '../../lib/contract.ts';
 import { own, type Context } from '../context.ts';
 import { NO_CHAT, type DocUndo } from '../docs.ts';
+import { mentions } from '../extras/shared.ts';
+import { findDone, readHistory, undoneTurn, undoOne } from '../history.ts';
 import type { Undo } from '../tasks.ts';
-import { addDays, dayOf, instant, MINUTE, sayWhen, startOfDay, wall } from '../time.ts';
+import { addDays, DAY, dayOf, instant, MINUTE, sayWhen, startOfDay, wall } from '../time.ts';
 import { ToolError, type HelenTool, type TaskInput } from '../tool.ts';
 import { repeatsIn, understandSpan, understandWhen } from '../when.ts';
 
@@ -240,21 +242,46 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'deshacer',
-    description: 'Deshace lo último que cambiaste, sea lo que sea: «deshazlo», «no, recupérala», «déjalo como estaba».',
+    description: 'Deshace algo que cambiaste. Sin nada, lo último: «deshazlo», «no, recupérala», «déjalo como estaba». Con «cual», algo de antes: «deshaz lo del dentista de ayer».',
     status: 'Deshaciéndolo',
-    when: (ctx) => Boolean(ctx.docs.read('chat', NO_CHAT).undo?.length),
-    parameters: { type: 'object', properties: {} },
-    async run(_args, context) {
+    when: (ctx) => Boolean(ctx.docs.read('chat', NO_CHAT).undo?.length || readHistory(ctx).some(({ can }) => can)),
+    parameters: { type: 'object', properties: { cual: { type: 'string', description: 'Solo si no es lo último que hiciste: de qué era, con sus palabras' } } },
+    async run({ cual }: { cual?: string }, context) {
       const { tasks, docs } = own(context);
+      if (cual?.trim()) {
+        const line = findDone(own(context), cual);
+        if (!line) throw new ToolError('No encuentro nada de eso que se pueda deshacer. En Control, en Historial, está todo lo que has hecho.');
+        await undoOne(own(context), line.id);
+        return { result: { deshecho: line.what }, done: `Deshecho. Era esto: ${line.what}` };
+      }
       const last = docs.read('chat', NO_CHAT).undo ?? [];
+      if (!last.length) throw new ToolError('No hay nada reciente que deshacer. Pregúntale qué quiere deshacer.');
       const { items, skipped } = await tasks.revert(last.filter((entry): entry is Undo => !('doc' in entry)));
       const lists = await docs.revert(last.filter((entry): entry is DocUndo => 'doc' in entry));
       if (!items.length && !lists.back.length && !lists.gone.length) throw new ToolError('Eso ha cambiado después en otro sitio: ya no se puede deshacer sin pisar lo nuevo.');
+      await undoneTurn(own(context), last);
       const back = items.filter(({ id }) => !tasks.raw(id)?.deleted_at);
       const gone = items.filter(({ id }) => tasks.raw(id)?.deleted_at);
       return {
         result: { como_estaba: [...back.map((task) => tell(task, own(context))), ...lists.back], quitado: [...gone.map(({ title }) => title), ...lists.gone], ...(skipped ? { sin_tocar: skipped } : {}) },
         cards: [...(back.length ? [card('updated', back)] : []), ...(gone.length ? [card('deleted', gone)] : [])],
+      };
+    },
+  },
+  {
+    name: 'historial',
+    description: 'Lo que has hecho tú, Helen, con sus cosas: qué has apuntado, cambiado, borrado o decidido sola, y cuándo. Para «¿qué has hecho hoy?» o «¿quién ha borrado eso?».',
+    status: 'Mirando lo que he hecho',
+    when: (ctx) => mentions(ctx, /\bhas (?:hecho|apuntado|cambiado|borrado|movido|tocado|decidido)|historial|\bquien (?:ha|lo)|por tu cuenta|\bsola\b/),
+    readOnly: true,
+    parameters: { type: 'object', properties: { dia: { type: 'string', enum: ['hoy', 'ayer', 'todo'] } } },
+    async run({ dia = 'todo' }: { dia?: 'hoy' | 'ayer' | 'todo' }, context) {
+      const ctx = own(context);
+      const day = dia === 'todo' ? null : dayOf(new Date(ctx.now.getTime() - (dia === 'ayer' ? DAY : 0)), ctx.timeZone);
+      const lines = readHistory(ctx).filter(({ at }) => !day || dayOf(at, ctx.timeZone) === day);
+      return {
+        result: { hecho: lines.slice(0, 25).map(({ at, what, by, undone }) => ({ cuando: sayWhen(at, false, ctx.now, ctx.timeZone), que: what, ...(by === 'sola' ? { sola: true } : {}), ...(undone ? { deshecho: true } : {}) })), donde: 'Está todo en Control, en Historial, con un botón para deshacer cada cosa.' },
+        ...(lines.length ? {} : { done: dia === 'todo' ? 'Todavía no he cambiado nada.' : `${dia === 'hoy' ? 'Hoy' : 'Ayer'} no ${dia === 'hoy' ? 'he cambiado' : 'cambié'} nada.` }),
       };
     },
   },

@@ -48,7 +48,18 @@ export interface Done {
   draft?: Draft;
   people?: Found[];
   count?: number;
+  /** The line of the history that takes it back. */
+  undo?: string;
 }
+/** What goes away with one tap says so, with the way back at hand. The forms that say it themselves are not here. */
+const GONE: Partial<Record<ActionRequest['action'], string>> = {
+  delete: 'Borrado',
+  forgetContact: 'Contacto borrado',
+  deleteAutomation: 'Rutina borrada',
+  unwatch: 'Ya no la vigilo',
+  forgetMailRule: 'Te vuelvo a preguntar',
+  deleteLogBook: 'Cuaderno borrado',
+};
 
 interface Data {
   /** Null while it is being checked. */
@@ -605,6 +616,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     if (saved) setVoiceState((before) => ({ ...before, ...saved }));
   }, []);
 
+  /** So that what it leaves on screen can call it again. */
+  const again = useRef<Data['act']>(async () => null);
   const act = useCallback(
     async (request: ActionRequest, preview?: (state: HelenState) => HelenState, onError: (message: string) => void = toast.error) => {
       const before = latest.current.state;
@@ -626,7 +639,10 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
         if (request.action !== 'people') void refresh();
-        return { queued: reply.queued, recap: reply.recap, draft: reply.draft, people: reply.people, count: reply.count };
+        const { queued, recap, draft, people, count, undo } = reply;
+        const gone = GONE[request.action];
+        if (gone && undo) toast(gone, { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } });
+        return { queued, recap, draft, people, count, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);
@@ -636,6 +652,9 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     },
     [catchUp, lost, outbox, refresh],
   );
+  useEffect(() => {
+    again.current = act;
+  }, [act]);
 
   const complete = useCallback(
     (task: TaskItem) => {

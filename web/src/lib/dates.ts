@@ -39,11 +39,12 @@ export function when(iso: string, allDay: boolean | undefined, now: Date): strin
   return allDay ? dayName(iso, now) : `${dayName(iso, now)} ${clock(iso)}`;
 }
 
-/** Heading of a group of days: "Hoy", "Mañana", "Jueves 24", "Lunes 12 de enero". */
+/** Heading of a group of days: "Hoy", "Mañana", "Ayer", "Jueves 24", "Lunes 12 de enero". */
 export function dayHeading(iso: string, now: Date): string {
   const days = daysFrom(iso, now);
   if (days === 0) return 'Hoy';
   if (days === 1) return 'Mañana';
+  if (days === -1) return 'Ayer';
   const date = new Date(iso);
   return capital((date.getMonth() === now.getMonth() && days > 0 ? headingFormat : headingMonthFormat).format(date));
 }

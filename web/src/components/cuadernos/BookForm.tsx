@@ -70,7 +70,6 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
   const remove = async () => {
     if (!(await act({ action: 'deleteLogBook', id: book.id }, undefined, setProblem))) return;
     onDeleted();
-    toast(`Borrado el cuaderno ${book.name}`);
   };
 
   const count = book.entries.length;
@@ -177,7 +176,7 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
           {sure ? (
             <div className="note" role="alert">
               <p>
-                ¿Borro el cuaderno{count ? ` con ${count === 1 ? 'su único apunte' : `sus ${count} apuntes`}` : ''}? Desde aquí no se puede recuperar.
+                ¿Borro el cuaderno{count ? ` con ${count === 1 ? 'su único apunte' : `sus ${count} apuntes`}` : ''}?
               </p>
               <div className="chips">
                 <button type="button" className="button button--danger" onClick={() => void remove()}>
