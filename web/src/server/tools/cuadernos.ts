@@ -1,6 +1,6 @@
 /** Notebooks by voice: he says what he wants to keep track of, and she rules the columns, fills them in with what he tells her and adds them up. */
 import type { Card, LogBook, LogEntry, LogField, LogGoal } from '../../lib/contract.ts';
-import { adds, amount, around, BEFORE, comesTo, goalLine, goalName, groupings, inARow, inGoal, inOrder, isNumber, mainField, measure, NOW, often, previous, review, shares, summary, tellEntry, times, towards, valueOf, within, type Dated, type Per, type Stretch } from '../../lib/logs.ts';
+import { adds, amount, around, BEFORE, comesTo, goalLine, goalName, groupings, inARow, inGoal, inOrder, isNumber, lower, mainField, measure, NOW, often, previous, review, shares, summary, tellEntry, times, towards, valueOf, within, type Dated, type Per, type Stretch } from '../../lib/logs.ts';
 import { listed } from '../../lib/money.ts';
 import { NO_CHAT } from '../docs.ts';
 import { mentions } from '../extras/shared.ts';
@@ -36,8 +36,7 @@ interface Args {
 }
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
-const small = (name: string): string => (/^\p{Lu}(?!\p{Lu})/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name);
-const names = (items: Array<{ name: string }>): string => listed(items.map(({ name }) => small(name)));
+const names = (items: Array<{ name: string }>): string => listed(items.map(({ name }) => lower(name)));
 
 // ---------------------------------------------------------------- columns
 
@@ -239,7 +238,7 @@ function look(args: Args, books: LogBook[], ctx: ToolContext): ToolOutcome {
   const main = !cual && (!stretch || (per && per === book.goal?.per)) ? sentences[0]! : review(book, seen, label, !stretch || stretch.to > today);
   const [by] = cual ? [] : groupings(book, seen);
   const top = by && mainField(book) && shares(book, by, seen)[0];
-  const done = cual ? `${capital(cual)}: ${small(main)}` : [main, stretch ? (top ? `Sobre todo, ${top.name}: ${inGoal(book, top.value)}.` : '') : sentences.length > 1 ? sentences.at(-1) : ''].filter(Boolean).join(' ');
+  const done = cual ? `${capital(cual)}: ${lower(main)}` : [main, stretch ? (top ? `Sobre todo, ${top.name}: ${inGoal(book, top.value)}.` : '') : sentences.length > 1 ? sentences.at(-1) : ''].filter(Boolean).join(' ');
   const full = ctx.live || finer(ctx.said);
   return {
     result: { resumen: done, ...(full ? detail(book, seen, all, stretch, ctx) : {}) },
@@ -264,10 +263,10 @@ function detail(book: LogBook, seen: Dated[], all: Dated[], stretch: Stretch | n
       book.fields.flatMap((field): Array<[string, unknown]> => {
         const total = isNumber(field) ? measure(field, seen) : null;
         const say = (point: { value: number; day: string }) => `${amount(field, point.value)}, ${sayDay(point.day, today)}`;
-        if (total) return [[small(field.name), { ...(adds(field) ? { suma: amount(field, total.sum) } : { primera: say(total.first) }), media: amount(field, total.mean), mayor: say(total.max), menor: say(total.min), ultima: say(total.last) }]];
-        if (field.type === 'si_no') return [[small(field.name), `sí en ${seen.filter(({ values }) => values[field.key] === true).length} de ${seen.length}`]];
+        if (total) return [[lower(field.name), { ...(adds(field) ? { suma: amount(field, total.sum) } : { primera: say(total.first) }), media: amount(field, total.mean), mayor: say(total.max), menor: say(total.min), ultima: say(total.last) }]];
+        if (field.type === 'si_no') return [[lower(field.name), `sí en ${seen.filter(({ values }) => values[field.key] === true).length} de ${seen.length}`]];
         const some = shares(book, field, seen).slice(0, 10);
-        return some.length ? [[small(field.name), Object.fromEntries(some.map((share) => [share.name, mainField(book) ? `${inGoal(book, share.value)} en ${times(share.times)}` : times(share.times)]))]] : [];
+        return some.length ? [[lower(field.name), Object.fromEntries(some.map((share) => [share.name, mainField(book) ? `${inGoal(book, share.value)} en ${times(share.times)}` : times(share.times)]))]] : [];
       }),
     ),
     ultimos: seen.slice(-8).reverse().map((entry) => dated(book, entry, ctx)),
@@ -315,11 +314,11 @@ async function work(args: Args, books: LogBook[], ctx: ToolContext): Promise<Too
       const fresh = rule(old ? { ...column, tipo: old.type } : column, fields);
       const { sum, ...before } = old ?? fresh;
       fields = old ? fields.map((field) => (field === old ? { ...before, ...(sum === false && !column.se_suma ? { sum } : {}), ...fresh, key: old.key, type: old.type } : field)) : [...fields, fresh];
-      done.push(old ? (old.name === fresh.name ? `${small(old.name)}, al día` : `${small(old.name)} ahora es ${small(fresh.name)}`) : `columna nueva, ${small(fresh.name)}`);
+      done.push(old ? (old.name === fresh.name ? `${lower(old.name)}, al día` : `${lower(old.name)} ahora es ${lower(fresh.name)}`) : `columna nueva, ${lower(fresh.name)}`);
     }
     const goal = meta ? goalOf(meta, fields, ctx) : book.goal;
     const shape: Shape = { name: nombre?.trim() ? capital(nombre.trim()) : book.name, fields, ...(goal ? { goal } : {}) };
-    if (meta) done.push(goal ? `meta, ${small(goalName(shape, goal))}` : 'sin meta');
+    if (meta) done.push(goal ? `meta, ${lower(goalName(shape, goal))}` : 'sin meta');
     if (shape.name !== book.name) done.push(`ahora se llama ${shape.name}`);
     if (!done.length) throw new ToolError('Falta qué hay que cambiar: el nombre, una columna o la meta.');
     await saveLog(docs, now, book.id, { shape });

@@ -27,7 +27,8 @@ export interface Stretch {
 // ---------------------------------------------------------------- saying it
 
 const SPACE = '\u00a0';
-const lower = (name: string): string => (/^\p{Lu}(?!\p{Lu})/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name);
+/** "litros" inside a sentence; "TFG" stays. */
+export const lower = (name: string): string => (/^\p{Lu}(?!\p{Lu})/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name);
 /** "páginas", "flexiones" and "goles" when there is only one. */
 const single = (name: string): string => name.replace(/iones$/, 'ión').replace(/(?<=[aeiou][dlnr])es$/, '').replace(/(?<=[aeiouáéíóú])s$/, '');
 export const times = (count: number): string => (count === 1 ? 'una vez' : `${count} veces`);

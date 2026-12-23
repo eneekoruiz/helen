@@ -48,7 +48,7 @@ function bars(book: LogBook, field: LogField | undefined, entries: Dated[], toda
 }
 
 /** What goes up and down: a line through the last times. */
-function line(book: LogBook, field: LogField, entries: Dated[]) {
+function line(field: LogField, entries: Dated[]) {
   const seen = entries.flatMap(({ id, at, values }) => (typeof values[field.key] === 'number' ? [{ id, at, value: values[field.key] as number }] : [])).slice(-20);
   const [from, to] = [Date.parse(seen[0]!.at), Date.parse(seen.at(-1)!.at)];
   const values = seen.map(({ value }) => value);
@@ -70,7 +70,7 @@ export default function Chart({ book, entries, today }: { book: LogBook; entries
   const [touched, setTouched] = useState<string | null>(null);
   const field = numbers.find((item) => item.key === key);
   const level = field && !adds(field);
-  const { title, marks, high, low, goal, path } = { path: '', ...(level ? line(book, field, entries) : bars(book, field, entries, today)) };
+  const { title, marks, high, low, goal, path } = { path: '', ...(level ? line(field, entries) : bars(book, field, entries, today)) };
   const chosen = marks.find((mark) => mark.key === touched) ?? marks.at(-1)!;
   const place = ({ left, width, at, height }: Mark) => ({ '--left': `${left}%`, '--width': `${width}%`, '--at': `${at}%`, '--height': height / 100 }) as CSSProperties;
   return (
