@@ -5,6 +5,7 @@ import { newId } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { env } from './env.ts';
 import type { ToolContext, ToolOutcome } from './tool.ts';
+import { vaultState } from './vault.ts';
 import { fold } from './when.ts';
 
 type About = Omit<Secret, 'value'>;
@@ -59,7 +60,7 @@ export function guardSecret(said: string, { channel, docs, now }: Pick<ToolConte
   const sending = /\b(?:di|escribi|envia|manda|pasa)r{0,1}(?:se|le|les)(?:lo|la|)\b/.test(fold(said));
   const reply =
     channel === 'web'
-      ? `${sending ? 'Eso no lo mando yo, que tendría que leerlo. ' : ''}Te ${it} he puesto ${one ? 'en la tarjeta' : 'cada una en su tarjeta'}: dale a guardar y va${one ? '' : 'n'} a tu gestor. Yo no me ${it} quedo.`
+      ? `${sending ? 'Eso no lo mando yo, que tendría que leerlo. ' : ''}Te ${it} he puesto ${one ? 'en la tarjeta' : 'cada una en su tarjeta'}${vaultState(docs) ? `: dale a guardar y va${one ? '' : 'n'} a tu gestor` : `, para que ${it} lleves a tu gestor`}. Yo no me ${it} quedo.`
       : channel === 'alexa' || channel === 'siri'
         ? `Las contraseñas no me las digas en voz alta. ${ELSEWHERE}`
         : `Las contraseñas no me las escribas por aquí, que se quedan en el historial: borra ese mensaje. ${ELSEWHERE}`;

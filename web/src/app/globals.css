@@ -1028,39 +1028,6 @@ svg {
   padding: 14px 16px;
 }
 
-/* A password he writes for his manager. */
-.secret {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 12px 14px;
-  padding: 14px 16px 4px;
-}
-
-.secret__wide {
-  grid-column: 1 / -1;
-}
-
-.secret__key {
-  display: flex;
-  align-items: center;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
-  background: var(--sheet);
-}
-
-.secret__key:focus-within {
-  border-color: var(--ink);
-}
-
-.field .secret__key input {
-  flex: 1;
-  min-width: 0;
-  min-height: 47px;
-  border: 0;
-  background: none;
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-}
-
 .letter__foot p {
   padding-top: 10px;
   color: var(--soft);
@@ -1497,6 +1464,39 @@ svg {
 .field input[type='range'] {
   height: 44px;
   accent-color: var(--ink);
+}
+
+/* A password he writes for his manager. */
+.secret {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px 14px;
+  padding: 14px 16px 4px;
+}
+
+.secret__wide {
+  grid-column: 1 / -1;
+}
+
+.secret__key {
+  display: flex;
+  align-items: center;
+  border: 1.5px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+.secret__key:focus-within {
+  border-color: var(--ink);
+}
+
+.field .secret__key input {
+  flex: 1;
+  min-width: 0;
+  min-height: 47px;
+  border: 0;
+  background: none;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
 }
 
 .newjob {

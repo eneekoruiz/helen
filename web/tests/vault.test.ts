@@ -5,11 +5,14 @@ import { DELETE as disconnect, POST as connect } from '../src/app/api/vault/link
 import { DELETE, GET, OPTIONS, POST, PUT } from '../src/app/api/vault/route.ts';
 import { lock, makePassword, type Entry } from '../src/lib/client/vault.ts';
 import { VAULT_APP, type HelenState, type Packet, type VaultKey } from '../src/lib/contract.ts';
+import { createContext } from '../src/server/context.ts';
 import { sign } from '../src/server/crypto.ts';
 import { redact } from '../src/server/env.ts';
 import { resetLimits } from '../src/server/http.ts';
+import { RemoteStore } from '../src/server/recordatorios.ts';
+import { guardSecret } from '../src/server/secrets.ts';
 import { stateRoute } from '../src/server/stateRoute.ts';
-import { EMAIL, World } from './fakes.ts';
+import { EMAIL, token, World } from './fakes.ts';
 
 const ORIGIN = 'https://helen.example';
 const PASSWORD = 'una-clave-de-prueba';
@@ -59,6 +62,11 @@ test('what he saves in the browser is only read by his manager, and leaves no tr
   assert.match(code, /^hlv_[\w-]{75}$/);
   assert.equal((await manager('PUT', code, { key })).status, 200);
   assert.deepEqual((await manager('GET', code)).packets, []);
+
+  // From now on she tells him to save it, not to take it there.
+  const store = new RemoteStore(token());
+  await store.load();
+  assert.equal(guardSecret('la de Netflix es perro123', createContext(store))!.reply, 'Te la he puesto en la tarjeta: dale a guardar y va a tu gestor. Yo no me la quedo.');
 
   const packet = await lock(NETFLIX, key);
   world.lists.set('user_preferences_helen_chat', { id: 'user_preferences_helen_chat', version: 1, name: 'chat', helen: { turns: [{ id: 'a', at: new Date().toISOString(), channel: 'web', role: 'helen', text: 'Escríbela aquí.', cards: [{ kind: 'secret', id: 'tarjeta', what: 'contraseña', service: 'Netflix' }] }], usage: { day: '', tokens: 0 } } });

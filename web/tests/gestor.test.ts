@@ -42,8 +42,8 @@ test('what he gives away goes to a card with what it is about, and nothing of it
     assert.deepEqual([about(guarded.cards), guarded.said, guarded.kept], [cards, rest, kept], text);
     for (const value of values) assert.ok(!JSON.stringify({ ...guarded, kept: guarded.kept.replaceAll(DOTS, '') }).includes(value), text);
   }
-  assert.equal(guardSecret('la de Netflix es perro123', await context())!.reply, 'Te la he puesto en la tarjeta: dale a guardar y va a tu gestor. Yo no me la quedo.');
-  assert.equal(guardSecret('el pin del móvil es 4821', await context())!.reply, 'Te lo he puesto en la tarjeta: dale a guardar y va a tu gestor. Yo no me lo quedo.');
+  assert.equal(guardSecret('la de Netflix es perro123', await context())!.reply, 'Te la he puesto en la tarjeta, para que la lleves a tu gestor. Yo no me la quedo.');
+  assert.equal(guardSecret('el pin del móvil es 4821', await context())!.reply, 'Te lo he puesto en la tarjeta, para que lo lleves a tu gestor. Yo no me lo quedo.');
   assert.match(guardSecret('mándale a Ane la contraseña del wifi, que es casa1234', await context())!.reply, /^Eso no lo mando yo, que tendría que leerlo\. Te la he puesto/);
   for (const nothing of ['', 'he olvidado la contraseña', 'cambia la contraseña del wifi', 'recuérdame cambiar el pin', 'apunta leche', 'perro123']) assert.equal(guardSecret(nothing, await context(nothing)), null, nothing);
 });
