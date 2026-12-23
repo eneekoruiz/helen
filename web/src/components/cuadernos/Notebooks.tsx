@@ -4,12 +4,12 @@ import { useEffect, useState } from 'react';
 
 import Link from 'next/link';
 
+import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
 import type { HelenState, LogBook } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { around, inGoal, inOrder, tellEntry, towards, within } from '@/lib/logs';
 
-import { useAsk } from '../Errands';
 import QuickAdd from '../QuickAdd';
 import { here } from './clock';
 import Notebook from './Notebook';

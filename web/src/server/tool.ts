@@ -149,6 +149,7 @@ export type DocName =
   | 'intents'
   | 'study'
   | 'settings'
+  | 'inbox'
   | 'vault';
 
 export interface Docs {

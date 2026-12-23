@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { Card, ChatEvent, Draft, Found, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
+import type { Card, ChatEvent, Draft, Found, HelenState, LogBook, MailRule, Matter, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -97,6 +97,9 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
         if (body.action === 'saveAutomation') Object.assign(server.state.automations[0]!, body.automation);
+        if (body.action === 'matter') for (const matter of server.state.inbox!.matters) if (matter.id === body.id) Object.assign(matter, body.do === 'reabrir' ? { outcome: undefined, doneAt: undefined } : { outcome: 'Se queda como está', doneAt: new Date().toISOString() });
+        if (body.action === 'mailRule') server.state.inbox!.rules = [{ id: 'r1', ...(body.rule as Omit<MailRule, 'id'>), who: 'Netflix' }];
+        if (body.action === 'forgetMailRule') server.state.inbox!.rules = [];
         if (body.action === 'saveMeal') server.state.meals = [...server.state.meals, body.meal as Meal];
         if (body.action === 'deleteMeal') server.state.meals = server.state.meals.filter(({ id }) => id !== body.id);
       }
@@ -328,6 +331,35 @@ test('turns a routine off from Control', async ({ page }) => {
   await page.getByRole('switch', { name: /Buenos días/ }).click();
   await expect(page.getByRole('switch', { name: /Buenos días/ })).not.toBeChecked();
   expect(server.actions[0]).toMatchObject({ action: 'saveAutomation', automation: { id: 'am', on: false, at: '08:30' } });
+});
+
+test('decides about his mail from Control, and what he marks is done alone from then on', async ({ page }) => {
+  const matters: Matter[] = [
+    { id: 'a1', account: 'yo@example.com', kind: 'suscripcion', who: 'Netflix', address: 'info@account.netflix.com', what: 'Se renueva tu plan', amount: 1399, due: day(1, 12).slice(0, 10), link: 'https://www.netflix.com/account', at: day(0) },
+    { id: 'b2', account: 'yo@example.com', kind: 'respuesta', who: 'Nerea', address: 'nerea@example.com', what: 'Te pregunta si vienes el jueves', at: day(-1) },
+  ];
+  const server = await open(page, { state: { ...base(), inbox: { matters, rules: [], at: day(0) } }, answers: [says('¿Qué le digo?')] }, '/control#correo');
+  await expect(page.getByRole('link', { name: 'Control (1 por atender)' })).toBeVisible();
+
+  const netflix = page.getByRole('region', { name: 'Netflix: Se renueva tu plan' });
+  await expect(netflix).toContainText('Mañana');
+  await expect(netflix.getByRole('link', { name: 'Gestionarla en netflix.com' })).toHaveAttribute('href', 'https://www.netflix.com/account');
+  await netflix.getByRole('button', { name: 'Que siga' }).click();
+  await page.getByText('Ya decidido (1)').click();
+  await expect(netflix).toContainText('Se queda como está');
+  expect(server.actions.at(-1)).toEqual({ action: 'matter', id: 'a1', do: 'archivar' });
+
+  await netflix.getByRole('button', { name: 'Siempre así con Netflix' }).click();
+  await expect(page.getByRole('combobox', { name: 'Qué hago con lo de Netflix' })).toHaveValue('archivar');
+  expect(server.actions.at(-1)).toEqual({ action: 'mailRule', rule: { from: 'info@account.netflix.com', who: 'Netflix', kind: 'suscripcion', do: 'archivar' } });
+  await page.getByRole('button', { name: 'Volver a preguntarme por lo de Netflix' }).click();
+  await expect(page.getByText('Nada: te pregunto siempre.')).toBeVisible();
+
+  await netflix.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(netflix.getByRole('button', { name: 'Que siga' })).toBeVisible();
+  await page.getByRole('region', { name: /^Nerea/ }).getByRole('button', { name: 'Contestar' }).click();
+  await expect(page.getByText('¿Qué le digo?')).toBeVisible();
+  expect(server.asked[0]!.text).toBe('Contesta al correo de Nerea: Te pregunta si vienes el jueves');
 });
 
 const line = (id: string, kind: Movement['kind'], total: number, extra: Partial<Movement> = {}): Movement => ({ id, at: day(-3, 12), kind, total, ...extra });

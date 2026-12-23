@@ -46,6 +46,7 @@ const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^(?:hoy )?(?:peso|he pesado)(?: hoy)? (\d{2,3})(?: (?:(?:con|coma|y) )?(\d{1,2}|medio))?(?: ?(?:kg|kilos?))?(?: hoy)?$/, ([kilos, more = '0']) => ({ tool: 'cuerpo', args: { hacer: 'apuntar', peso: Number(`${kilos}.${more.replace('medio', '5')}`) } })],
   [/^que (series?|pelis?|peliculas?|libros?) (?:estoy (?:viendo|leyendo)|tengo (?:a medias|empezad[oa]s?))$/, ([what]) => SEE(what!, 'a_medias')],
   [/^que (series|pelis|peliculas|libros) (?:me quedan|tengo) (?:pendientes|por (?:ver|leer))$/, ([what]) => SEE(what!, 'pendiente')],
+  [/^(?:que (?:hay|tengo) (?:pendiente )?en la bandeja|(?:ensename|abre|dime|ver|mira) la bandeja)(?: del correo)?$|^(?:hay |tengo )?algo (?:importante|que decidir|pendiente) en (?:el|mi) correo$|^que me pide el correo$/, () => ({ tool: 'bandeja', args: { hacer: 'ver' } })],
   [/^por donde (?:iba|voy|me quede)(?: en| con| de)? (.+)$/, ([titulo]) => ({ tool: 'biblioteca', args: { hacer: 'ver', titulo: titulo! } })],
   // Without a diet the tool says so, and the model looks in the recipes.
   [/^(?:que como|que (?:me )?toca(?: hoy)? (?:de )?comer|(?:que|cual) (?:me toca|tengo|es|hay|dice)(?: hoy)? (?:de |en )?(?:la |mi )?dieta)(?: (?:de |para )?(hoy|manana))?$/, ([when]) => EAT('ver', when)],

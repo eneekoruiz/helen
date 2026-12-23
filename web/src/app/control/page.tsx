@@ -8,6 +8,7 @@ import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
 import Devices from '@/components/control/Devices';
+import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
 import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
@@ -15,6 +16,7 @@ import { useRecordatorios } from '@/components/Recordatorios';
 
 const TABS = [
   { id: 'gestiones', label: 'Gestiones', View: Chores },
+  { id: 'correo', label: 'Correo', View: Inbox },
   { id: 'cuadernos', label: 'Cuadernos', View: Notebooks },
   { id: 'auto', label: 'Rutinas', View: Automations },
   { id: 'equipos', label: 'Ordenadores', View: Devices },
@@ -27,8 +29,10 @@ export default function ControlPage() {
   const openApp = useRecordatorios();
   const [tab, setTab] = useState(TABS[0]!);
   useEffect(() => {
-    // The link of a card opens a notebook. The address has already changed when this runs, and not before.
-    if (window.location.hash.startsWith('#cuaderno=')) setTab(TABS.find(({ id }) => id === 'cuadernos')!);
+    // The link of a card or of a notice opens its place. The address has already changed when this runs, and not before.
+    const { hash } = window.location;
+    const there = TABS.find(({ id }) => hash === `#${id}` || (id === 'cuadernos' && hash.startsWith('#cuaderno=')));
+    if (there) setTab(there);
   }, []);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
   return (

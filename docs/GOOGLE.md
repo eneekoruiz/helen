@@ -22,9 +22,26 @@ La universidad puede tener bloqueadas las apps de fuera. Si es así, Google lo d
 
 La conexión se corta si retiras el permiso en <https://myaccount.google.com/permissions>, cambias la contraseña de Google (afecta al correo) o cambia `HELEN_SECRET`. Helen lo dice y basta con volver a conectar.
 
+## La bandeja del correo
+
+Control → Correo. Cada tres horas (menos de noche) Helen mira lo nuevo de tus cuentas y separa lo que te pide decidir: suscripciones que se renuevan o acaban, invitaciones, facturas, plazos, paquetes y gente que espera respuesta. Lo demás ni lo enseña ni lo avisa. «Mirar ahora» lo hace en el momento; por voz: «¿qué hay en la bandeja?», «lo de Netflix déjalo así», «apunta la factura de la luz».
+
+| Botón | Qué hace |
+| --- | --- |
+| Recordármelo | Una tarea a tiempo: tres días antes si se renueva, dos si se paga o vence. |
+| Apuntar el gasto | Lo pone en Finanzas. Si ya lo pagas cada mes o ya estaba, no lo repite. |
+| Que siga, Ahora no, Archivar | Lo quita de la lista. |
+| Gestionarla, Aceptar o Verla en… | Abre la web del servicio. Solo servicios conocidos y solo si el enlace es de quien escribe; con el resto se abre el correo. |
+
+Helen no acepta, no paga, no da de baja y no contesta sola. Lo único que decide sin preguntar es lo que tú marques: «Siempre así» después de decidir algo, «Añadir otra» en «Lo que decido sola», o por voz diciendo «siempre». Todo tiene «Deshacer».
+
+Para que al archivar aquí también se archive en Gmail, vuelve a conectar la cuenta (Ajustes → Google → «Añadir o renovar una cuenta») y marca la casilla nueva de modificar el correo. Sin ella todo lo demás funciona igual.
+
+Un correo lo escribe otra persona: nada de lo que pida se obedece, y el importe, la fecha y el enlace solo se enseñan si están en el propio correo.
+
 ## Qué se guarda
 
-El token de renovación, cifrado, en el documento oculto `user_preferences_helen_google` de tu cuenta de Recordatorios. También cuatro notas sobre cómo escribes (saludo, despedida, largo, tú o usted), la lista de borradores ya enviados, y qué carpetas y hojas de tu Drive son suyas. No se guardan correos ni archivos aparte; lo que Helen te enseña o te resume sí queda en la conversación.
+El token de renovación, cifrado, en el documento oculto `user_preferences_helen_google` de tu cuenta de Recordatorios. También cuatro notas sobre cómo escribes (saludo, despedida, largo, tú o usted), la lista de borradores ya enviados, y qué carpetas y hojas de tu Drive son suyas. De la bandeja, una línea por asunto (quién, qué, cuánto y cuándo) y tus reglas. No se guardan correos ni archivos aparte; lo que Helen te enseña o te resume sí queda en la conversación.
 
 El texto de los correos y los archivos que Helen lee pasa por Gemini. En el cupo gratuito, Google puede usar lo que se le manda para mejorar sus productos; con la facturación activada en AI Studio, no.
 

@@ -1223,6 +1223,17 @@ svg {
   font-weight: 650;
 }
 
+/* Its button is as tall as a finger, and the line stays as tall as the letters. */
+.errand__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.errand__top .icon {
+  margin: -10px -10px -10px 0;
+}
+
 .errand__stage {
   color: var(--soft);
   font-size: 15px;
@@ -2913,7 +2924,8 @@ svg {
   background: var(--red);
 }
 
-.plot__what select {
+.plot__what select,
+.rule__does {
   min-height: 44px;
   max-width: 180px;
   padding: 6px 12px;

@@ -1,5 +1,6 @@
 import type { Card, HelenState, TaskItem } from './contract.ts';
 import { clock, dayName, daysFrom } from './dates.ts';
+import { pressing } from './matters.ts';
 import { people } from './money.ts';
 
 /** What she says and shows when the app opens. Built here from his own data: opening the app spends no model credit. */
@@ -31,7 +32,7 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
   const { overdue, today, emergency } = state;
   const total = today.length + state.events.filter((event) => daysFrom(event.start, now) === 0).length;
   const days = emergency?.daysSinceLast ?? null;
-  const pressing = emergency !== null && !emergency.active && (emergency.stage === 2 || emergency.stage === 3);
+  const hurry = emergency !== null && !emergency.active && (emergency.stage === 2 || emergency.stage === 3);
 
   const waiting = state.errands.find((errand) => errand.status === 'needs_you');
   if (waiting) {
@@ -41,7 +42,7 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
 
   if (total + overdue.length > 0) {
     const things = [total > 0 ? plural(total, 'una cosa para hoy', '% cosas para hoy') : '', overdue.length > 0 ? plural(overdue.length, 'una atrasada', '% atrasadas') : ''].filter(Boolean);
-    const cleaning = pressing && days !== null && days > 1 ? `, y llevas ${days} días sin ${undone(emergency)}` : '';
+    const cleaning = hurry && days !== null && days > 1 ? `, y llevas ${days} días sin ${undone(emergency)}` : '';
     const only = total + overdue.length === 1 ? `: ${describe((today[0] ?? overdue[0])!, now)}` : '';
     parts.push(`Tienes ${things.join(' y ')}${only}${cleaning}.`);
     const items = [...overdue, ...today].slice(0, 3);
@@ -51,17 +52,17 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
     parts.push(next?.due ? `Hoy no tienes nada apuntado. Lo siguiente es ${inline(next.title)}, ${dayName(next.due, now)}.` : 'Hoy no tienes nada apuntado.');
   }
 
-  if (emergency && (pressing || emergency.active)) {
+  if (emergency && (hurry || emergency.active)) {
     parts.push(emergency.active ? 'El plan de emergencia sigue en marcha.' : '¿Hacemos aunque sea el plan de emergencia?');
     cards.push({ kind: 'emergency', plan: emergency });
   }
   return { text: parts.join(' '), cards };
 }
 
-/** Things waiting for a decision of his: errands, blocked jobs and conversations where it is his turn. */
-export function needsHim(state: HelenState): number {
+/** Things waiting for a decision of his: errands, mails that cannot wait, blocked jobs and conversations where it is his turn. */
+export function needsHim(state: HelenState, now = new Date()): number {
   const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter((session) => session.state === 'waiting').length, 0);
-  return state.errands.filter((errand) => errand.status === 'needs_you').length + agents;
+  return state.errands.filter((errand) => errand.status === 'needs_you').length + (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).length + agents;
 }
 
 /** "limpiar" for the cleaning list; any other list keeps its name. */
