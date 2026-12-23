@@ -290,6 +290,7 @@ test('photos and PDF go to the model and only their names stay', async () => {
   await turn({ text: 'qué es esto', files: [{ name: 'ticket.jpg', mime: 'image/jpeg', data: 'QUJD' }] });
   assert.deepEqual(world.asked[0]!.body.contents.at(-1).parts[1], { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } });
   assert.deepEqual(world.doc('chat').turns[0].files, ['ticket.jpg']);
+  assert.match(JSON.stringify(world.asked[0]!.body.tools), /"finanzas"/, 'a photo may be a receipt');
   assert.ok(!JSON.stringify(world.doc('chat')).includes('QUJD'));
 });
 

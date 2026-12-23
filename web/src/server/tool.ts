@@ -75,6 +75,8 @@ export interface ToolContext {
   readonly channel: Channel;
   /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */
   readonly said: string;
+  /** He has attached a photo or a PDF: it may be about anything. */
+  readonly files?: boolean;
   /** The real-time voice: its tools are declared once, before he has said anything, so all of them have to be there. */
   readonly live?: boolean;
   /** Demo mode: the data lives in the browser and nothing leaves the server. */
