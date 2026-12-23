@@ -6,7 +6,7 @@ import { DemoStore } from './demo.ts';
 import { env } from './env.ts';
 import { mainModel } from './gemini.ts';
 import { callsEnabled } from './gestiones/index.ts';
-import { NO_GOOGLE } from './google/auth.ts';
+import { googleState } from './google/auth.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, RemoteStore, type Store } from './recordatorios.ts';
 import { safeTimeZone } from './time.ts';
@@ -28,10 +28,10 @@ export function sessionCookie(req: Request, token: string | null): string {
 /** `sessionInfo`, looking in his data to see whether Google is connected. */
 export async function sessionStatus(req: Request): Promise<SessionInfo> {
   const info = sessionInfo(req);
-  if (!info.signedIn || info.features.google === 'off') return info;
+  if (!info.signedIn) return info;
   try {
     const { store } = await open(req);
-    if (new StoreDocs(store).read('google', NO_GOOGLE).refresh) info.features.google = 'connected';
+    info.features.google = googleState(new StoreDocs(store));
   } catch {
     // Who he is does not depend on his data loading.
   }

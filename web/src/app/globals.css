@@ -996,6 +996,136 @@ svg {
   color: var(--text);
 }
 
+.letter__to > span {
+  flex: 1;
+}
+
+.letter__to small {
+  display: block;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.letter__to .link {
+  align-self: start;
+}
+
+.letter__who {
+  border-bottom: 1px solid var(--rule);
+}
+
+.letter__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  color: var(--soft);
+}
+
+.letter__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+}
+
+.letter__search:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.letter__people {
+  max-height: 260px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.letter__people button {
+  display: grid;
+  width: 100%;
+  min-height: 48px;
+  align-content: center;
+  padding: 8px 16px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: var(--text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.letter__people button:hover {
+  background: var(--wash, color-mix(in srgb, var(--ink) 8%, transparent));
+}
+
+.letter__people small,
+.letter__foot small {
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.letter__none {
+  padding: 4px 16px 14px;
+  color: var(--soft);
+}
+
+.letter__from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--soft);
+}
+
+.letter__from select {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+
+.letter__foot small {
+  display: block;
+  margin-top: 10px;
+}
+
+.accounts {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.accounts legend {
+  padding: 0;
+  font-weight: 650;
+}
+
+.accounts__main {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.accounts .plain__two input {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-bottom: 1px dashed var(--rule);
+  background: none;
+  color: var(--text);
+  font-weight: 600;
+}
+
 .letter__subject,
 .letter__body {
   width: 100%;
@@ -2461,6 +2591,28 @@ svg {
   color: var(--soft);
   font-size: 15px;
   text-align: right;
+}
+
+.keys {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+.keys .field {
+  width: 100%;
+}
+
+.keys code {
+  overflow-wrap: anywhere;
+}
+
+.keys__wrong {
+  color: var(--red);
+}
+
+.connection--plain > summary {
+  display: block;
 }
 
 .connection__how {

@@ -391,8 +391,8 @@ async function askToBin(args: Args, ctx: Context): Promise<ToolOutcome> {
 
 async function askToShare(args: Args, ctx: Context): Promise<ToolOutcome> {
   if (!args.correo?.trim()) throw new ToolError('Falta con quién: su correo o el nombre de un contacto.');
-  const { to, toName } = await recipient(args.correo, 'gmail', ctx);
-  if (!to) throw new ToolError(`No sabes el correo de ${toName}. Pregúntaselo.`);
+  const { to, toName, options } = await recipient(args.correo, 'gmail', ctx);
+  if (!to) throw new ToolError(options ? `¿Con cuál? ${options.map(({ name, to: address }) => `${name} (${address})`).join(', ')}.` : `No sabes el correo de ${toName}. Pregúntaselo.`);
   const files = await pickAll(which(args), ctx, { folder: args.carpeta ? (await folderOf(args.carpeta, ctx)).id : undefined });
   const editar = args.editar ?? false;
   return {
