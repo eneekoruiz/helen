@@ -63,6 +63,8 @@ export interface PcDoc {
   jobs: StoredJob[];
   /** Tasks of his agents that were asked from here and have not finished. */
   asked?: string[];
+  /** What is known here of their conversations. `closed` and `sent`: when he did it. `since`: when it began to work. */
+  sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string }>;
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 

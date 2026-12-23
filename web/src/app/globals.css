@@ -1454,6 +1454,31 @@ svg {
   -webkit-line-clamp: 3;
 }
 
+/* What it wants to run, as it is written. */
+.job__asks {
+  max-height: 180px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--wash);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 15px;
+  line-height: 21px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+.job__moves {
+  margin-top: 10px;
+}
+
+.job__write {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 .quotas {
   display: flex;
   flex-direction: column;
@@ -1616,6 +1641,7 @@ svg {
 .field input:not([type='range']),
 .field textarea,
 .field select,
+.job__write textarea,
 .search {
   width: 100%;
   min-height: 50px;
@@ -1626,7 +1652,8 @@ svg {
   font-weight: 400;
 }
 
-.field textarea {
+.field textarea,
+.job__write textarea {
   field-sizing: content;
   resize: vertical;
 }

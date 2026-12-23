@@ -3,6 +3,7 @@ import type { AgentTask, PcAction, PcState } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import { NO_PC, type PcDoc, type StoredJob } from './docs.ts';
 import type { Store } from './recordatorios.ts';
+import { known } from './sessions.ts';
 import { likeness } from './tasks.ts';
 import { MINUTE } from './time.ts';
 import { ToolError, type Docs, type NewPcJob, type Pc } from './tool.ts';
@@ -20,7 +21,7 @@ export class StorePc implements Pc {
     this.store = store;
   }
 
-  state({ devices, jobs }: Pick<PcDoc, 'devices' | 'jobs'> = this.docs.read('pc', NO_PC)): PcState[] {
+  state({ devices, jobs, sessions: notes }: Pick<PcDoc, 'devices' | 'jobs' | 'sessions'> = this.docs.read('pc', NO_PC)): PcState[] {
     const latest = ([id, stored]: [string, PcDoc['devices'][string]]) => {
       const live = this.store.heard?.[id];
       return { id, ...stored, ...(live && live.at > stored.at ? live : {}) };
@@ -35,7 +36,7 @@ export class StorePc implements Pc {
       ...(report.load ? { load: report.load } : {}),
       repos: report.repos ?? [],
       tasks: (report.tasks ?? []).map((task) => ({ ...task, device: id })),
-      sessions: report.sessions ?? [],
+      sessions: known(report.sessions, notes),
       quotas: report.quotas ?? [],
       projects: report.projects ?? [],
       can: report.can ?? [],

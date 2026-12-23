@@ -56,6 +56,7 @@ const deps = (): SetupDeps => ({
   places: [repos],
   node: "C:\\node\\node.exe",
   cli: "C:\\helen\\dist\\cli.js",
+  claude: path.join(home, "claude-code", "settings.json"),
   listening: async () => true,
   exec: async (file, _args, env) => {
     if (file === "gh") return { code: 1, stdout: "" };
@@ -104,6 +105,8 @@ it("signs in, connects and leaves it running; repeating asks no password", async
     '--headless "C:\\node\\node.exe" "C:\\helen\\dist\\cli.js" assistant serve',
   );
   expect(summary.slice(0, 4)).toHaveLength(4);
+  // Without Claude Code on this computer there is nothing to put.
+  expect(asked.join()).not.toContain("Claude Code");
   expect(summary.join("\n")).toContain("gh con sesión");
   expect(summary.join("\n")).not.toContain("secreta");
 
@@ -139,4 +142,17 @@ it("changes what it allows without reconnecting", async () => {
     runAgentTasks: true,
   });
   expect(() => setCloudControl(home, "format")).toThrow("format");
+});
+
+it("lets him answer Claude from his phone, and stops when it may only look", async () => {
+  const settings = path.join(home, "claude-code", "settings.json");
+  fs.mkdirSync(path.dirname(settings));
+  fs.writeFileSync(settings, '{"model":"opus"}');
+  await setupComputer(undefined, {}, deps());
+  expect(asked.join()).toContain("contestas desde ahí");
+  expect(fs.readFileSync(settings, "utf8")).toContain("assistant permiso");
+  await setupComputer(undefined, { si: true, soloMirar: true }, deps());
+  expect(JSON.parse(fs.readFileSync(settings, "utf8"))).toEqual({
+    model: "opus",
+  });
 });

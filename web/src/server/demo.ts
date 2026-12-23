@@ -216,7 +216,10 @@ function invent(now: Date, timeZone: string): DemoState {
       { id: 'demo-ia-2', agent: 'codex', goal: 'Añadir pruebas al analizador de la práctica 2', project: 'practicas-so', status: 'done', runAt: null, answer: 'He añadido 14 pruebas y pasan todas.', finishedAt: ago(3 * HOUR) },
     ],
     sessions: [
-      { id: 'demo-sesion-1', agent: 'claude', project: 'tfg-robot', goal: 'Planificador de rutas con obstáculos', state: 'waiting', last: 'El planificador ya evita obstáculos fijos. ¿Sigo con los que se mueven o prefieres probarlo antes?', updatedAt: ago(25 * MINUTE) },
+{ id: 'demo-sesion-1', agent: 'claude', project: 'tfg-robot', goal: 'Planificador de rutas con obstáculos', state: 'waiting', why: 'question', ask: '¿Sigo con los obstáculos que se mueven o prefieres probarlo antes?', options: ['Sigue con ellos', 'Lo pruebo antes'], last: 'El planificador ya evita obstáculos fijos.', updatedAt: ago(25 * MINUTE) },
+      { id: 'demo-sesion-2', agent: 'claude', project: 'gestor-notas', goal: 'Pasar las notas a la base de datos nueva', state: 'waiting', why: 'permission', ask: 'Ejecutar: npm run db:migrate', permission: 'demo-permiso', last: 'La migración está lista.', updatedAt: ago(2 * MINUTE) },
+      { id: 'demo-sesion-3', agent: 'codex', project: 'practicas-so', goal: 'Documentar el analizador', state: 'stopped', why: 'quota', left: { done: 3, total: 7, next: 'Ejemplos de uso' }, resetsAt: new Date(now.getTime() + 3 * HOUR).toISOString(), last: 'Llevo la mitad de los módulos.', updatedAt: ago(70 * MINUTE) },
+      { id: 'demo-sesion-4', agent: 'claude', project: 'gestor-notas', goal: 'Arreglar el botón de exportar', state: 'waiting', why: 'done', last: 'Arreglado: exporta también las notas archivadas. He añadido una prueba.', updatedAt: ago(5 * HOUR) },
     ],
     quotas: [
       quota('claude', '5 horas', 81, 2), quota('claude', 'semana', 64, 60),

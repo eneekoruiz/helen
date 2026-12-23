@@ -4,6 +4,12 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { helenVersion } from "../core/version.js";
 import {
+  answerPermission,
+  pendingPermissions,
+  permissionStamp,
+  type PermissionAsk,
+} from "./agentPermissions.js";
+import {
   readAgentActivity,
   type AgentActivity,
   type AgentQuota,
@@ -143,6 +149,12 @@ const JobSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     id: JobId,
+    kind: z.literal("permission"),
+    request: z.string().max(80),
+    allow: z.boolean(),
+  }),
+  z.object({
+    id: JobId,
     kind: z.literal("cancel"),
     taskId: z.string().max(120),
   }),
@@ -278,6 +290,7 @@ export function buildReport(
   device: Device,
   now: Date,
   sources?: SessionSources,
+  asks: PermissionAsk[] = [],
 ): PcReport {
   const settings = automationSettings(config, "web");
   const recent = (task: OrcaTask): boolean => {
@@ -298,7 +311,19 @@ export function buildReport(
       : [],
     sessions: activity.sessions
       .slice(0, 20)
-      .map(({ cwd: _cwd, ...session }) => session),
+      .map(({ cwd: _cwd, ...session }) => {
+        const ask = asks.find((one) => one.session === session.id);
+        if (!ask) return session;
+        const { options: _options, resetsAt: _resetsAt, ...rest } = session;
+        return {
+          ...rest,
+          state: "waiting" as const,
+          why: "permission" as const,
+          ask: ask.what,
+          permission: ask.id,
+          updatedAt: ask.at,
+        };
+      }),
     quotas: activity.quotas,
     projects: settings
       ? listProjects(settings)
@@ -425,6 +450,13 @@ async function runJob(
   options: CloudOptions,
 ): Promise<JobResult> {
   if (job.kind === "queue") return runQueueJob(job, deps, options);
+  if (job.kind === "permission") {
+    if (!deps.config.cloud?.runAgentTasks)
+      return refuse("Este PC no deja contestar a las IA desde la nube.");
+    return answerPermission(deps.home, job.request, job.allow, deps.now)
+      ? { ok: true }
+      : refuse("Ese permiso ya no está pendiente en el ordenador.");
+  }
   if (job.kind === "cancel") {
     const settings = automationSettings(deps.config, "web");
     if (!deps.config.cloud?.runAgentTasks || !settings?.canQueue)
@@ -661,7 +693,13 @@ export function createCloudLink(options: CloudOptions): {
       );
       const { device, ...about } = await machine(config);
       const report: PcReport = {
-        ...buildReport(config, device, clock(), options.sources),
+        ...buildReport(
+          config,
+          device,
+          clock(),
+          options.sources,
+          pendingPermissions(home, clock()),
+        ),
         ...about,
         tools: await tools(deps(config)),
         ...(results.length ? { results } : {}),
@@ -759,16 +797,18 @@ export async function runCloudLink(options: CloudOptions): Promise<void> {
       }
       problem = reason;
     }
-    // Sleep in short steps: a change in the queue or a finished job is told at once.
+    // Sleep in short steps: a change in the queue, a finished job or somebody asking for permission is told at once.
     const until = Date.now() + seconds * 1000;
     const stamp = queueStamp();
+    const asks = permissionStamp(options.home);
     while (
       !options.signal?.aborted &&
       !wake.signal.aborted &&
       Date.now() < until &&
-      queueStamp() === stamp
+      queueStamp() === stamp &&
+      permissionStamp(options.home) === asks
     )
-      await delay(Math.min(5000, Math.max(50, until - Date.now())), undefined, {
+      await delay(Math.min(3000, Math.max(50, until - Date.now())), undefined, {
         signal: options.signal
           ? AbortSignal.any([options.signal, wake.signal])
           : wake.signal,

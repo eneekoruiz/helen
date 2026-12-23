@@ -28,7 +28,7 @@ Sin `--tareas`, `--archivos` o `--control` no se permite nada de eso. `--control
 ## Qué sale del ordenador
 
 - Nombre, tipo (por la batería), carga de CPU y memoria, dirección de la tarjeta de red (para poder encenderlo).
-- La cola de Orca, las últimas conversaciones de Claude Code, Codex y Antigravity (lo último que pediste y respondieron, recortado y sin claves) y las cuotas.
+- La cola de Orca, las últimas conversaciones de Claude Code, Codex y Antigravity (lo último que pediste y respondieron, si te preguntan o te piden permiso y qué les queda por hacer, recortado y sin claves) y las cuotas.
 - Si `gh` tiene sesión: CI de la rama principal, PR abiertas y alertas de tus repos con actividad en 30 días (cada 15 minutos).
 - Archivos: solo el que pidas, solo a tu chat privado de Telegram o a la carpeta común. Nunca ocultos, claves ni `.env`. Se busca en Escritorio, Documentos, Descargas y proyectos.
 - Las capturas de pantalla van a tu Telegram, no a la web.

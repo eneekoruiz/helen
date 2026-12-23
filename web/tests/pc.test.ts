@@ -19,6 +19,7 @@ const Reply = z.strictObject({
   jobs: z.array(
     z.discriminatedUnion('kind', [
       z.strictObject({ id, kind: z.literal('queue'), agent: z.enum(['claude', 'codex', 'antigravity']), goal, project: z.string().max(260).optional(), runAt: z.string().max(40), resume: z.string().max(80).optional() }),
+      z.strictObject({ id, kind: z.literal('permission'), request: z.string().max(80), allow: z.boolean() }),
       z.strictObject({ id, kind: z.literal('cancel'), taskId: z.string().max(120) }),
       z.strictObject({ id, kind: z.literal('do'), action: z.string(), arg: z.string().max(2000).optional() }),
       z.strictObject({ id, kind: z.literal('file'), query: z.string().min(2).max(200), to: z.enum(['telegram', 'shared']) }),

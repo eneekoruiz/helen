@@ -3,6 +3,11 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  hasPermissionHook,
+  permissionCommand,
+  setPermissionHook,
+} from "./agentPermissions.js";
 import { connectCloud, type CloudOptions } from "./cloudLink.js";
 import {
   PC_ACTIONS,
@@ -58,6 +63,8 @@ export interface SetupDeps {
   places?: string[];
   node?: string;
   cli?: string;
+  /** The settings of Claude Code. */
+  claude?: string;
   /** Whether something answers on the local port. */
   listening?: (port: number) => Promise<boolean>;
 }
@@ -293,6 +300,44 @@ Stop-ScheduledTask -TaskName '${TASK}'; Start-Sleep 1; Start-ScheduledTask -Task
   return false;
 }
 
+// ------------------------------------------------------------------------------ the permissions of Claude
+
+const claudeSettings = (deps: SetupDeps): string =>
+  deps.claude ??
+  path.join(
+    process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"),
+    "settings.json",
+  );
+
+/** What Claude Code asks on this computer reaches his phone, and he answers from there. The dialog stays here too. */
+async function askFromPhone(
+  deps: SetupDeps,
+  flags: SetupFlags,
+  allowed: boolean,
+): Promise<void> {
+  const settings = claudeSettings(deps);
+  const has = hasPermissionHook(settings);
+  const there = fs.existsSync(path.dirname(settings));
+  const wanted =
+    allowed &&
+    there &&
+    (flags.todo ||
+      (flags.si
+        ? has
+        : answered(
+            await deps.ui.confirm(
+              "Cuando Claude Code pida permiso aquí, ¿te aviso al móvil y contestas desde ahí?",
+              true,
+            ),
+          )));
+  if (!wanted && !has) return;
+  const cli = deps.cli ?? fileURLToPath(new URL("../cli.js", import.meta.url));
+  setPermissionHook(
+    settings,
+    wanted ? permissionCommand(deps.node ?? process.execPath, cli) : null,
+  );
+}
+
 // ----------------------------------------------------------------------------------------- all of it
 
 export async function setupComputer(
@@ -393,6 +438,15 @@ export async function setupComputer(
   if ((await exec("gh", ["auth", "status"])).code !== 0)
     missing.push("gh con sesión (winget install GitHub.cli; gh auth login)");
   if (!automation) missing.push("ai-ecosystem (la cola de tareas de IA)");
+
+  if (permissions.runAgentTasks || hasPermissionHook(claudeSettings(deps)))
+    try {
+      await askFromPhone(deps, flags, permissions.runAgentTasks);
+    } catch {
+      missing.push(
+        "arreglar ~/.claude/settings.json (no es JSON) y repetir helen conectar",
+      );
+    }
 
   let service: string;
   if (platform !== "win32")
