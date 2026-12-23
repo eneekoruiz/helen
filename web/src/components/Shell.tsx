@@ -10,6 +10,7 @@ import Bell from './Bell';
 import { HelenProvider, useData } from './HelenProvider';
 import Login from './Login';
 import Nav from './Nav';
+import Recordatorios from './Recordatorios';
 
 /** The iPhone does not shrink the page when the keyboard opens: follow the part that is really visible. */
 function useVisibleHeight() {
@@ -37,7 +38,8 @@ function Frame({ children }: { children: ReactNode }) {
   const { session, state, offline, refresh } = useData();
   const path = usePathname();
   useVisibleHeight();
-  const out = session !== null && !session.signedIn && !session.demo;
+  // Google reads that page without a session.
+  const out = session !== null && !session.signedIn && !session.demo && path !== '/privacidad';
 
   return (
     <div className="shell" data-out={out || undefined}>
@@ -62,7 +64,9 @@ function Frame({ children }: { children: ReactNode }) {
 export default function Shell({ children }: { children: ReactNode }) {
   return (
     <HelenProvider>
-      <Frame>{children}</Frame>
+      <Recordatorios>
+        <Frame>{children}</Frame>
+      </Recordatorios>
       <Toaster position="top-center" theme="system" toastOptions={{ className: 'toast' }} />
     </HelenProvider>
   );

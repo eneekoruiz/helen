@@ -11,13 +11,22 @@ export class ApiError extends Error {
 
 const OFFLINE = 'No hay conexión. Comprueba el wifi o los datos y vuelve a probar.';
 
-async function request(path: string, init?: RequestInit): Promise<Response> {
+/** With one bar of signal a request may hang for minutes: after this long it counts as no connection. Uploads get what a slow network needs. */
+const patience = ({ body }: RequestInit): number => (typeof body === 'string' ? 45_000 + body.length / 40 : 15_000);
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
   let response: Response;
+  const control = new AbortController();
+  const leave = () => control.abort();
+  init.signal?.addEventListener('abort', leave);
+  const tired = setTimeout(leave, patience(init));
   try {
-    response = await fetch(path, { ...init, headers: { 'content-type': 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+    response = await fetch(path, { ...init, signal: control.signal, headers: { 'content-type': 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    if (init.signal?.aborted) throw error;
     throw new ApiError(0, OFFLINE);
+  } finally {
+    clearTimeout(tired);
   }
   if (response.ok) return response;
   const body = (await response.json().catch(() => null)) as { message?: string } | null;
@@ -51,5 +60,10 @@ export async function* events<T>(stream: ReadableStream<Uint8Array>): AsyncGener
 export async function* chat(body: ChatRequest, signal: AbortSignal): AsyncGenerator<ChatEvent> {
   const response = await request('/api/chat', { method: 'POST', body: JSON.stringify(body), signal });
   if (!response.body) throw new ApiError(0, OFFLINE);
-  yield* events<ChatEvent>(response.body);
+  try {
+    yield* events<ChatEvent>(response.body);
+  } catch (error) {
+    // Cut in the middle: he is told the same as if it had not left, because it can be sent again.
+    throw signal.aborted ? error : new ApiError(0, OFFLINE);
+  }
 }

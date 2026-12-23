@@ -30,9 +30,11 @@ export const card = (action: Extract<Card, { kind: 'tasks' }>['action'], items: 
 
 /** The instant he means, or an error the model can act on. */
 export function moment(words: string, ctx: Context, from?: Date) {
-  const when = understandWhen(words, { now: ctx.now, timeZone: ctx.timeZone, from });
+  const when = understandWhen(words, { ...ctx, from });
   if (!when) throw new ToolError(`No se entiende la fecha «${words}». Pásala como «mañana a las 9», «el 3 de marzo» o AAAA-MM-DD HH:MM.`);
-  const late = when.allDay ? dayOf(when.at, ctx.timeZone) < dayOf(ctx.now, ctx.timeZone) : when.at.getTime() < ctx.now.getTime() - MINUTE;
+  // What was still to come when he said it is noted, even if by now it is gone: he is told that it is.
+  const then = ctx.saidAt ?? ctx.now;
+  const late = when.allDay ? dayOf(when.at, ctx.timeZone) < dayOf(then, ctx.timeZone) : when.at.getTime() < then.getTime() - MINUTE;
   if (late) throw new ToolError(`${sayWhen(when.at, when.allDay, ctx.now, ctx.timeZone)} ya ha pasado. Si es para otro día, dilo con el día; si no se sabe, pregúntale.`);
   return when;
 }
@@ -123,7 +125,7 @@ export const tareasTools: HelenTool[] = [
       const { now, timeZone, tasks } = ctx;
       const today = dayOf(now, timeZone);
       const past = solo === 'hechas';
-      const span = cuando ? understandSpan(cuando, { now, timeZone, past }) : null;
+      const span = cuando ? understandSpan(cuando, { ...ctx, past }) : null;
       if (cuando && !span) throw new ToolError(`No se entiende el periodo «${cuando}». Prueba con «hoy», «esta semana» o «enero».`);
       const list = lista ? tasks.list(lista) : null;
       if (lista && !list) throw new ToolError(`No hay ninguna lista «${lista}». Tiene: ${tasks.lists().map(({ name }) => name).join(', ')}.`);
@@ -147,7 +149,7 @@ export const tareasTools: HelenTool[] = [
         events = await ctx.calendar.between(startOfDay(today, timeZone), week);
       }
       found.sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9'));
-      const title = buscar ? `Con «${buscar}»` : list ? list.name : solo === 'atrasadas' ? 'Atrasadas' : solo === 'sin_fecha' ? 'Sin fecha' : past ? 'Hecho' : cuando ? cuando.charAt(0).toUpperCase() + cuando.slice(1) : 'Lo que viene';
+      const title = buscar ? `Con «${buscar}»` : list ? list.name : solo === 'atrasadas' ? 'Atrasadas' : solo === 'sin_fecha' ? 'Sin fecha' : past ? 'Hecho' : cuando && !ctx.saidAt ? cuando.charAt(0).toUpperCase() + cuando.slice(1) : 'Lo que viene';
       return {
         result: {
           tareas: found.slice(0, 20).map((task) => tell(task, ctx)),

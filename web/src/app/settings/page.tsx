@@ -5,7 +5,10 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Check, Copy, Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
+import Contacts from '@/components/Contacts';
+import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
+import MailAccounts from '@/components/MailAccounts';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
@@ -39,9 +42,9 @@ function CopyLine({ text }: { text: string }) {
   );
 }
 
-function Connection({ name, on, state, children }: { name: string; on: boolean; state?: string; children?: ReactNode }) {
+function Connection({ id, name, on, state, children }: { id?: string; name: string; on: boolean; state?: string; children?: ReactNode }) {
   return (
-    <details className="connection" data-on={on}>
+    <details id={id} className="connection" data-on={on}>
       <summary>
         <span className="connection__dot" aria-hidden="true" />
         <span className="connection__name">{name}</span>
@@ -155,6 +158,7 @@ function SiriSetup({ origin }: { origin: string }) {
       <p>Con un atajo del iPhone dices «Oye Siri, Helen», le hablas y te contesta en voz alta, sin abrir nada.</p>
       {fresh ? (
         <>
+          <h3>Para hablarle</h3>
           <ol>
             <li>En la app Atajos crea uno nuevo y llámalo Helen.</li>
             <li>Añade «Dictar texto», en español y que pare tras una pausa.</li>
@@ -171,6 +175,18 @@ function SiriSetup({ origin }: { origin: string }) {
             </li>
             <li>
               Añade «Obtener valor del diccionario» con la clave <code>speech</code> y, al final, «Leer texto».
+            </li>
+          </ol>
+          <h3>Para compartirle fotos, PDF y enlaces</h3>
+          <ol>
+            <li>Crea otro atajo, llámalo «A Helen» y, en su información (la «i»), activa «Mostrar en la hoja para compartir».</li>
+            <li>Añade «Solicitar entrada», de tipo texto, con la pregunta «¿Qué hago con esto?». La puedes dejar en blanco.</li>
+            <li>Añade «Obtener contenido de URL» con la misma dirección, el método POST y la misma cabecera Authorization.</li>
+            <li>
+              En Cuerpo elige Formulario y añade tres campos: <code>text</code>, de texto, con la entrada solicitada; <code>link</code>, de texto, y <code>file</code>, de archivo, los dos con «Entrada del atajo».
+            </li>
+            <li>
+              Añade «Obtener valor del diccionario» con la clave <code>speech</code> y, al final, «Mostrar resultado».
             </li>
           </ol>
         </>
@@ -350,25 +366,19 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
         <p>{whatsapp ? 'Puede escribir por ti desde tu número. Siempre te enseña antes el mensaje.' : 'Sin conectar te deja el mensaje escrito y lo envías tú. Para que lo envíe ella hace falta un ordenador encendido con WhatsApp vinculado:'}</p>
         {!whatsapp && <CopyLine text="helen assistant whatsapp start" />}
       </Connection>
-      <Connection name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
+      <Connection id="google" name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
         {features.google === 'off' ? (
-          <p>
-            En Vercel, añade <Var>GOOGLE_CLIENT_ID</Var> y <Var>GOOGLE_CLIENT_SECRET</Var>.
-          </p>
+          <GoogleKeys origin={origin} />
         ) : (
           <>
             <p>{features.google === 'connected' ? 'Lee tu correo y tu calendario cuando se lo pides, envía los correos que tú apruebas y busca, guarda y ordena cosas en tu Drive.' : 'Para mirar tu calendario, contarte el correo que importa, enviar los que tú apruebes y buscar, guardar y ordenar cosas en tu Drive.'}</p>
-            {state?.drive && <DriveKeeps drive={state.drive} />}
+            {state?.mail && <MailAccounts accounts={state.mail} />}
             <div className="chips">
               <a className="button" href="/api/google/connect">
-                {features.google === 'connected' ? 'Volver a conectar' : 'Conectar Google'}
+                {features.google === 'connected' ? 'Añadir o renovar una cuenta' : 'Conectar Google'}
               </a>
-              {features.google === 'connected' && (
-                <button type="button" className="button button--danger" onClick={() => void api('/api/google', undefined, 'DELETE').then(() => window.location.reload(), () => toast.error('No se ha podido desconectar.'))}>
-                  Desconectar
-                </button>
-              )}
             </div>
+            {state?.drive && <DriveKeeps drive={state.drive} />}
           </>
         )}
       </Connection>
@@ -414,6 +424,13 @@ export default function SettingsPage() {
     () => '',
   );
   const [sure, setSure] = useState(false);
+  const ready = session !== null;
+  // "Conecta tus cuentas" brings him to the part it is about, open.
+  useEffect(() => {
+    const part = ready && window.location.hash.length > 1 ? document.getElementById(window.location.hash.slice(1)) : null;
+    part?.setAttribute('open', '');
+    part?.scrollIntoView();
+  }, [ready]);
   if (!session) return <div className="page page--wait" aria-busy="true" />;
 
   return (
@@ -421,6 +438,7 @@ export default function SettingsPage() {
       <h1>Ajustes</h1>
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
+      <Contacts />
       {state && state.devices.length > 0 && (
         <section>
           <h2>Tus ordenadores</h2>

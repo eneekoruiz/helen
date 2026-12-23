@@ -23,5 +23,12 @@ export default function manifest(): MetadataRoute.Manifest {
       { name: 'Finanzas', url: '/finanzas' },
       { name: 'Control', url: '/control' },
     ],
+    // Android puts her among the apps to share with. The iPhone does it with a shortcut: Ajustes, Siri.
+    share_target: {
+      action: '/compartir',
+      method: 'POST',
+      enctype: 'multipart/form-data',
+      params: { title: 'title', text: 'text', url: 'url', files: [{ name: 'files', accept: ['image/*', 'application/pdf'] }] },
+    },
   };
 }

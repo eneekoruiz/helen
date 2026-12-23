@@ -44,13 +44,16 @@ export class StoreTasks implements Tasks {
   private readonly store: Store;
   private readonly now: Date;
   private readonly timeZone: string;
+  /** What he says he has done, he had done by then. */
+  private readonly saidAt: Date;
   private readonly touched = new Map<string, Raw | null>();
   private view: TaskItem[] | null = null;
 
-  constructor(store: Store, now: Date, timeZone: string) {
+  constructor(store: Store, now: Date, timeZone: string, saidAt = now) {
     this.store = store;
     this.now = now;
     this.timeZone = timeZone;
+    this.saidAt = saidAt;
   }
 
   all(): TaskItem[] {
@@ -157,6 +160,8 @@ export class StoreTasks implements Tasks {
     await this.write((data) =>
       this.family(ids.map((id) => this.need(id)), (child) => !child.deleted_at)
         .filter((raw) => ids.includes(raw.id) || this.item(raw).done !== done)
+        // A tick that comes twice, because the connection dropped before he knew, counts once.
+        .filter((raw) => !done || !stamps(raw.completionHistory).includes(this.saidAt.getTime()))
         .map((raw) => (done ? this.complete(raw, data) : this.reopen(raw, data))),
     );
     return this.items(ids);
@@ -184,11 +189,22 @@ export class StoreTasks implements Tasks {
 
   /** Id of the shopping list. An account without one gets the same the app would make. */
   async shoppingList(): Promise<string> {
-    const list = this.lists().find(({ kind }) => kind === 'shopping');
-    if (list) return list.id;
-    const made: Raw = { id: 'compras', name: 'Compras', color: '#ff9500', icon: 'shopping-cart' };
-    await this.store.write(() => ({ lists: [{ ...made, deleted_at: null }] }));
-    return made.id;
+    return this.lists().find(({ kind }) => kind === 'shopping')?.id ?? this.make({ id: 'compras', name: 'Compras', color: '#ff9500', icon: 'shopping-cart' });
+  }
+
+  /** One of the lists the app makes by itself, when his account does not have it. */
+  async make(list: Raw): Promise<string> {
+    await this.store.write(({ lists }) => (lists.get(list.id) && !lists.get(list.id)!.deleted_at ? {} : { lists: [{ ...list, deleted_at: null }] }));
+    return list.id;
+  }
+
+  /** Something the app changes by itself, with one of its own tools: the ones that are `mine` can be taken back like the rest. */
+  async through<T>(job: () => Promise<T>, mine: (raw: Raw, before: Raw | undefined, result: T) => boolean): Promise<T> {
+    const before = new Map(this.store.data.tasks);
+    const result = await job();
+    this.view = null;
+    for (const [id, raw] of this.store.data.tasks) if (raw.version !== before.get(id)?.version && !this.touched.has(id) && mine(raw, before.get(id), result)) this.touched.set(id, before.get(id) ?? null);
+    return result;
   }
 
   /** What this turn has changed, to be able to go back. */
@@ -324,7 +340,7 @@ export class StoreTasks implements Tasks {
   }
 
   private complete(raw: Raw, data: Snapshot): Raw {
-    const at = this.now.getTime();
+    const at = this.saidAt.getTime();
     const every = repeatsOf(raw, data);
     const cycle = customCycle(raw, data);
     const base: Raw = { ...raw, completionHistory: [...stamps(raw.completionHistory), at], completedAlerts: [], ...(raw.targetCount ? { currentCount: raw.targetCount } : {}) };
@@ -343,7 +359,7 @@ export class StoreTasks implements Tasks {
   /** The first date after today of something that repeats. */
   private shift(due: string, next: (day: string, times: number) => string): string {
     const { day, hh, mm } = wall(new Date(due), this.timeZone);
-    const today = dayOf(this.now, this.timeZone);
+    const today = dayOf(this.saidAt, this.timeZone);
     let times = 1;
     while (next(day, times) <= today && times < 1000) times += 1;
     return instant(next(day, times), hh, mm, this.timeZone).toISOString();
@@ -369,7 +385,8 @@ export class StoreTasks implements Tasks {
     };
   }
 
-  private async write(build: (data: Snapshot) => Raw[]): Promise<void> {
+  /** Whole tasks, with the fields that only some lists of the app have. It can be taken back like the rest. */
+  async write(build: (data: Snapshot) => Raw[]): Promise<void> {
     const before = new Map<string, Raw | null>();
     try {
       await this.store.write((data, lost) => {

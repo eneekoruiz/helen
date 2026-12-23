@@ -6,9 +6,11 @@ import { toast } from 'sonner';
 
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
+import { Outbox, type Fate } from '@/lib/client/outbox';
+import { drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
-import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Found, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
@@ -25,6 +27,8 @@ export interface Live {
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 export interface Outgoing {
+  /** The one it had the first time, when it is sent again. */
+  id?: string;
   text?: string;
   audio?: ChatRequest['audio'];
   files?: ChatRequest['files'];
@@ -41,6 +45,9 @@ export interface Problem {
 export interface Done {
   queued?: boolean;
   recap?: Recap;
+  draft?: Draft;
+  people?: Found[];
+  count?: number;
 }
 
 interface Data {
@@ -62,6 +69,12 @@ interface Data {
 
 interface Talk {
   live: Live | null;
+  /** What he has said or ticked without connection. It leaves by itself when there is one. */
+  waiting: Waiting[];
+  unsend(id: string): void;
+  /** What he has attached and not sent yet: it goes with the next thing he says, written or spoken. */
+  files: NonNullable<Outgoing['files']>;
+  setFiles(files: NonNullable<Outgoing['files']>): void;
   ask: Proposal | null;
   problem: Problem | null;
   phase: Phase;
@@ -100,7 +113,13 @@ export function useTalk(): Talk {
 }
 
 const STATE_KEY = 'helen:state';
+const SESSION_KEY = 'helen:session';
 const VOICE_KEY = 'helen:voice';
+const UNSEEN = 'Sin conexión: ves lo de la última vez. Lo que digas o marques sale solo en cuanto vuelva.';
+/** Without connection these wait: doing them later, or twice, comes to the same. */
+const CAN_WAIT: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'delete', 'restore', 'move']);
+/** While something waits, or what he sees is old, it is tried again this often. */
+const AGAIN_MS = 20_000;
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function stored<T>(key: string): T | null {
@@ -124,6 +143,12 @@ function store(key: string, value: unknown): void {
 function lastState(): HelenState | null {
   const last = stored<HelenState>(STATE_KEY);
   return last?.money?.fixed && last.diets && last.logs ? last : null;
+}
+
+/** Where the phone can (Android), what waits also leaves with the page closed. */
+function leaveLater(): void {
+  type Syncs = ServiceWorkerRegistration & { sync?: { register(tag: string): Promise<void> } };
+  void navigator.serviceWorker?.ready.then((worker) => (worker as Syncs).sync?.register('outbox')).catch(() => undefined);
 }
 
 /** Applies a change to a task wherever it is shown. */
@@ -155,23 +180,31 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const [hearing, setHearing] = useState('');
   const [open, setOpen] = useState(false);
   const [voice, setVoiceState] = useState<Talk['voice']>({ on: true, name: null, rate: 1.05, natural: true });
+  const [files, setFiles] = useState<Talk['files']>([]);
+  const [queue, setQueue] = useState<Waiting[]>([]);
+  /** The one that is on its way: it is already on screen as what is happening now. */
+  const [leaving, setLeaving] = useState<string | null>(null);
 
   const demo = useRef<unknown>(undefined);
   const running = useRef<AbortController | null>(null);
-  const latest = useRef({ state, voice, live: false });
+  const deliver = useRef<(item: Waiting) => Promise<Fate>>(async () => 'later');
+  const [outbox] = useState(() => new Outbox({ kept: () => kept('outbox'), keep: (item) => keep('outbox', item), drop: (id) => drop('outbox', id), empty: () => empty('outbox') }, (item) => deliver.current(item), setQueue));
+  /** Until then nothing that waits is tried again: she is there, but she cannot attend it. */
+  const patience = useRef(0);
+  const latest = useRef({ state, voice, files, live: false, who: null as string | null });
   const spoken = useRef<LiveSession | null>(null);
   const level = useRef(0);
   const viseme = useRef<Viseme>('sil');
   const speaker = useRef<Speaker | null>(null);
   const listener = useRef<Listener | null>(null);
   const secrets = useRef(new Map<string, Partial<Entry>>());
-  /** The passwords he has just said, until the card for each one comes. */
-  const given = useRef<string[]>([]);
+  /** The passwords in each message he has just said, until the card for each one comes. Never outside the memory of this page. */
+  const given = useRef(new Map<string, string[]>());
   /** The last message was spoken: if she answers with a question, she listens again by herself. */
   const byVoice = useRef(false);
 
   useEffect(() => {
-    latest.current = { state, voice, live: Boolean(session?.features.live) };
+    latest.current = { state, voice, files, live: Boolean(session?.features.live), who: session?.signedIn ? (session.email ?? '') : null };
   });
 
   const show = useCallback((next: HelenState) => {
@@ -184,6 +217,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const lost = useCallback((error: unknown): string => {
     if (error instanceof ApiError && error.status === 401) {
       store(STATE_KEY, null);
+      store(SESSION_KEY, null);
       setState(null);
       setSession((current) => current && { ...current, signedIn: false });
     }
@@ -197,7 +231,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       show(await (demo.current === undefined ? api<HelenState>('/api/state') : api<HelenState>('/api/state', { demo: demo.current })));
       setOffline(null);
     } catch (error) {
-      setOffline(lost(error));
+      setOffline(error instanceof ApiError && error.status === 0 ? UNSEEN : lost(error));
     }
   }, [lost, show]);
 
@@ -205,67 +239,79 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     if (Date.now() - fresh.current > 90_000 && !running.current) void refresh();
   }, [refresh]);
 
-  // Session first, with the last known state on screen meanwhile.
+  /** Who he is. If this phone already knew him, what he had on screen is back at once and is brought up to date meanwhile. */
+  const met = useRef(false);
+  const meet = useCallback(async () => {
+    const known = stored<SessionInfo>(SESSION_KEY);
+    if (known && !met.current) {
+      setSession(known);
+      setState((now) => now ?? lastState());
+    }
+    try {
+      const [info] = await Promise.all([api<SessionInfo>('/api/session'), known ? refresh() : undefined]);
+      met.current = true;
+      setSession(info);
+      store(SESSION_KEY, info.signedIn ? info : null);
+      if (!info.signedIn) store(STATE_KEY, null);
+      if ((info.signedIn && !known) || info.demo) await refresh();
+      if (info.signedIn) await outbox.load(info.email ?? '');
+    } catch (error) {
+      setState((now) => now ?? lastState());
+      setOffline(known ? UNSEEN : error instanceof Error ? error.message : 'No hay conexión.');
+      if (known) await outbox.load(known.email ?? '');
+    }
+  }, [outbox, refresh]);
+
+  /** What waited goes out, and then he sees how everything is. */
+  const catchUp = useCallback(async () => {
+    if (running.current || spoken.current || !navigator.onLine) return;
+    if (!met.current) await meet();
+    if (outbox.size && latest.current.who !== null && Date.now() > patience.current) await outbox.flush();
+    if (met.current && !running.current && !outbox.size) await refresh();
+  }, [meet, outbox, refresh]);
+
   useEffect(() => {
-    let gone = false;
-    void (async () => {
-      try {
-        const info = await api<SessionInfo>('/api/session');
-        if (gone) return;
-        if (info.signedIn || info.demo) {
-          if (!info.demo) setState(lastState());
-          setSession(info);
-          await refresh();
-        } else {
-          store(STATE_KEY, null);
-          setSession(info);
-        }
-      } catch (error) {
-        if (gone) return;
-        setState(lastState());
-        setOffline(error instanceof Error ? error.message : 'No hay conexión.');
-      }
-    })();
-    return () => {
-      gone = true;
-    };
-  }, [refresh]);
+    // Not in this very render: what this phone knew is drawn once the page is.
+    void Promise.resolve().then(meet).then(() => (outbox.size ? catchUp() : undefined));
+  }, [meet, catchUp, outbox]);
 
   // He may have talked to her from the Echo or Telegram meanwhile.
   const signedIn = Boolean(session?.signedIn);
   useEffect(() => {
     if (!signedIn) return;
     const onReturn = () => {
-      if (document.visibilityState === 'visible' && !running.current) void refresh();
+      if (document.visibilityState === 'visible') void catchUp();
     };
     document.addEventListener('visibilitychange', onReturn);
-    return () => document.removeEventListener('visibilitychange', onReturn);
-  }, [signedIn, refresh]);
+    window.addEventListener('online', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('online', onReturn);
+    };
+  }, [signedIn, catchUp]);
+  const behind = signedIn && (queue.length > 0 || offline !== null);
+  useEffect(() => {
+    if (!behind) return;
+    const again = setInterval(() => document.visibilityState === 'visible' && void catchUp(), AGAIN_MS);
+    return () => clearInterval(again);
+  }, [behind, catchUp]);
 
-  /** Takes a password out of what he says before it goes anywhere: from here on there are only dots in its place. */
-  const hide = useCallback((text: string) => {
+  /** Takes a password out of what he says before it goes anywhere, this phone included: from here on there are only dots in its place. */
+  const hide = useCallback((text: string, id: string) => {
     const found = secretSaid(text, latest.current.state?.turns ?? []);
-    // With the dots already there it is the same message sent again: they are the ones from before.
-    if (!found?.secrets.some(({ value }) => value === DOTS)) given.current = found?.secrets.map(({ value }) => value) ?? [];
+    // With the dots already there it is the same message on its way again: they are the ones from before.
+    if (found && !found.secrets.some(({ value }) => value === DOTS)) given.current.set(id, found.secrets.map(({ value }) => value));
     return found;
   }, []);
   /** Each one goes in its card, in the order he said them. */
-  const fill = useCallback((card: Card) => {
-    const password = card.kind === 'secret' && given.current.shift();
+  const fill = useCallback((card: Card, id: string) => {
+    const password = card.kind === 'secret' && given.current.get(id)?.shift();
     if (card.kind === 'secret' && password) secrets.current.set(card.id, { ...secrets.current.get(card.id), password });
   }, []);
 
-  const send = useCallback(
-    async (message: Outgoing, quiet = false): Promise<Turn | null> => {
-      const hidden = hide(message.confirm ? '' : (message.text ?? ''));
-      if (hidden) message = { ...message, text: hidden.covered };
-      const conversation = spoken.current;
-      if (conversation && !message.files && !message.audio && !hidden) {
-        if (message.confirm) await conversation.confirm(message.confirm.id, message.confirm.ok);
-        else if (message.text) conversation.send(message.text);
-        return null;
-      }
-      conversation?.close();
+  /** One message, from leaving to its answer. `lost`: it may not have got there, and sending it again does no harm. */
+  const transmit = useCallback(
+    async (message: Outgoing & { id: string; at?: string }, quiet: boolean): Promise<{ turn: Turn | null; problem: Problem | null; lost?: boolean }> => {
       running.current?.abort();
       const control = new AbortController();
       running.current = control;
@@ -274,13 +320,15 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       setProblem(null);
       setAsk(null);
       setHearing('');
+      setLeaving(message.id);
       setPhase('thinking');
-      const files = message.files?.map((file) => file.name);
+      const names = message.files?.map((file) => file.name);
       /** What goes out, and is sent again if it fails. */
       let words = message.text;
-      let current: Live = { said: hidden?.kept ?? words ?? '', files, status: message.audio ? 'Escuchando lo que has dicho' : '', text: '', cards: [] };
+      let current: Live = { said: hide(words ?? '', message.id)?.kept ?? words ?? '', files: names, status: message.audio ? 'Escuchando lo que has dicho' : '', text: '', cards: [] };
       let finished: Turn | null = null;
       let failed: Problem | null = null;
+      let lostIt = false;
       const update = (change: Partial<Live>) => {
         current = { ...current, ...change };
         setLive(current);
@@ -291,7 +339,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       try {
         for await (const event of chat({ ...message, timeZone: timeZone(), demo: demo.current }, control.signal)) {
           if (event.type === 'heard') {
-            const heard = hide(event.text);
+            const heard = hide(event.text, message.id);
             words = heard?.covered ?? event.text;
             update({ said: heard?.kept ?? words, status: '' });
           } else if (event.type === 'status') update({ status: event.label });
@@ -299,7 +347,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
             update({ text: current.text + event.delta, status: '' });
             aloud()?.say(event.delta);
           } else if (event.type === 'card') {
-            fill(event.card);
+            fill(event.card, message.id);
             update({ cards: [...current.cards, event.card] });
           } else if (event.type === 'ask') setAsk(event.ask);
           else if (event.type === 'demo') demo.current = event.state;
@@ -307,20 +355,23 @@ export function HelenProvider({ children }: { children: ReactNode }) {
           else failed = { message: event.message, ...(event.retry ? { retry: { ...message, ...(words ? { text: words, audio: undefined } : {}) } } : {}) };
         }
       } catch (error) {
-        if (control.signal.aborted) return null;
+        if (control.signal.aborted) return { turn: null, problem: null };
+        lostIt = error instanceof ApiError && error.status === 0;
         failed = { message: lost(error), retry: message };
       }
-      if (running.current !== control) return null;
+      if (running.current !== control) return { turn: null, problem: null };
       running.current = null;
+      setLeaving(null);
+      if (finished) given.current.delete(message.id);
 
       const at = new Date().toISOString();
       const added: Turn[] = [];
-      if (current.said || files?.length) added.push({ id: crypto.randomUUID(), at, channel: 'web', role: 'user', text: current.said, ...(files?.length ? { files } : {}) });
-      const answer = finished ?? (current.text ? { id: crypto.randomUUID(), at, channel: 'web' as const, role: 'helen' as const, text: current.text, cards: current.cards } : null);
+      // What did not get there is still among what waits.
+      if (!lostIt && (current.said || names?.length)) added.push({ id: message.id, at: message.at ?? at, channel: 'web', role: 'user', text: current.said, ...(names?.length ? { files: names } : {}) });
+      const answer = lostIt ? null : (finished ?? (current.text ? { id: crypto.randomUUID(), at, channel: 'web' as const, role: 'helen' as const, text: current.text, cards: current.cards } : null));
       if (answer) added.push(answer);
-      setState((before) => before && { ...before, turns: [...before.turns, ...added] });
+      setState((before) => before && { ...before, turns: [...before.turns.filter(({ id }) => !added.some((turn) => turn.id === id)), ...added] });
       setLive(null);
-      if (failed) setProblem(failed);
       aloud()?.end();
       setPhase((now) => (now === 'thinking' ? 'idle' : now));
       if (answer?.cards?.length) {
@@ -328,10 +379,73 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         setTimeout(() => setPleased(false), 2600);
       }
       if (answer) void refresh();
-      return answer;
+      return { turn: answer, problem: failed, lost: lostIt };
     },
     [lost, refresh, hide, fill],
   );
+
+  const send = useCallback(
+    async (message: Outgoing, quiet = false): Promise<Turn | null> => {
+      const id = message.id ?? crypto.randomUUID();
+      const hidden = message.confirm ? null : hide(message.text ?? '', id);
+      if (hidden) message = { ...message, text: hidden.covered };
+      const conversation = spoken.current;
+      // The live voice goes straight to the model: a password never does.
+      if (conversation && !message.files && !message.audio && !hidden) {
+        if (message.confirm) await conversation.confirm(message.confirm.id, message.confirm.ok);
+        else if (message.text) conversation.send(message.text);
+        return null;
+      }
+      conversation?.close();
+      const { who } = latest.current;
+      // His yes to something is for now: later it may not be what he wants.
+      const item: Waiting | null = who === null || message.confirm ? null : { id, at: new Date().toISOString(), who, say: { text: message.text, audio: message.audio, files: message.files } };
+      const wait = async () => {
+        await outbox.add(item!);
+        leaveLater();
+        if (quiet) toast('Sin conexión: se lo digo en cuanto vuelva.');
+      };
+      // Behind what was already waiting, so that it gets there in the order he said it.
+      if (item && (outbox.size || !navigator.onLine)) {
+        await wait();
+        setPhase((now) => (now === 'thinking' ? 'idle' : now));
+        void catchUp();
+        return null;
+      }
+      const { turn, problem, lost: lostIt } = await transmit({ ...message, id }, quiet);
+      if (lostIt && item) await wait();
+      else if (problem) setProblem(problem);
+      return turn;
+    },
+    [catchUp, hide, outbox, transmit],
+  );
+
+  useEffect(() => {
+    deliver.current = async ({ id, at, say, act: request }) => {
+      if (request) {
+        try {
+          await api('/api/actions', { ...request, at });
+          return 'sent';
+        } catch (error) {
+          const message = lost(error);
+          const { status } = error instanceof ApiError ? error : { status: 400 };
+          if (status >= 400 && status < 500 && ![401, 408, 429].includes(status)) {
+            toast.error(message);
+            return 'refused';
+          }
+          if (status) patience.current = Date.now() + 60_000;
+          return 'later';
+        }
+      }
+      // Of what he said a good while ago he only wants to see the answer.
+      const { problem, lost: lostIt } = await transmit({ ...say, id, at }, Date.now() - Date.parse(at) > 60_000);
+      if (lostIt) return 'later';
+      if (problem) setProblem(problem.retry ? { message: problem.message } : problem);
+      if (problem?.retry) patience.current = Date.now() + 60_000;
+      return problem?.retry ? 'later' : problem ? 'refused' : 'sent';
+    };
+  }, [lost, transmit]);
+  const unsend = useCallback((id: string) => void outbox.remove(id), [outbox]);
 
   /** The conversation in real time. It shows on screen like any other, and is kept like any other. */
   const converse = useCallback(() => {
@@ -358,13 +472,13 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       // The live voice is not available here: from now on, the way that always works.
       else if (failed) latest.current.live = false;
     });
-    conversation.on('heard', (text) => show({ said: hide(text)?.kept ?? text }));
+    conversation.on('heard', (text) => show({ said: hide(text, 'live')?.kept ?? text }));
     conversation.on('said', (text) => {
       heardHer = true;
       show({ text, status: '' });
     });
     conversation.on('card', (card) => {
-      fill(card);
+      fill(card, 'live');
       show({ cards: [...(now?.cards ?? []), card] });
     });
     conversation.on('turn', (turn) => {
@@ -396,7 +510,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     speaker.current?.stop();
     setProblem(null);
     setHearing('');
-    if (latest.current.live && latest.current.voice.natural && LiveSession.supported) return converse();
+    // What he has attached goes with his words, and the live voice cannot see it.
+    if (latest.current.live && latest.current.voice.natural && LiveSession.supported && navigator.onLine && !latest.current.files.length) return converse();
     setPhase('listening');
     byVoice.current = true;
     listener.current?.start();
@@ -412,6 +527,11 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     askRef.current = ask;
   });
   useEffect(() => {
+    const held = () => {
+      const { files } = latest.current;
+      if (files.length) setFiles([]);
+      return files.length ? { files } : {};
+    };
     const voiceOut = new Speaker(
       () => ({ voice: latest.current.voice.name, rate: latest.current.voice.rate }),
       (speaking) => {
@@ -424,8 +544,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     );
     const voiceIn = new Listener({
       onHearing: setHearing,
-      onText: (text) => void sendRef.current({ text }),
-      onAudio: (audio) => void sendRef.current({ audio }),
+      onText: (text) => void sendRef.current({ text, ...held() }),
+      onAudio: (audio) => void sendRef.current({ audio, ...held() }),
       onNothing: (reason) => {
         setPhase('idle');
         setHearing('');
@@ -488,20 +608,33 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const act = useCallback(
     async (request: ActionRequest, preview?: (state: HelenState) => HelenState, onError: (message: string) => void = toast.error) => {
       const before = latest.current.state;
-      if (preview && before) setState(preview(before));
+      const after = preview && before ? preview(before) : null;
+      if (after) setState(after);
+      const { who } = latest.current;
+      const wait = async () => {
+        if (after) store(STATE_KEY, after);
+        await outbox.add({ id: crypto.randomUUID(), at: new Date().toISOString(), who: who!, act: request });
+        leaveLater();
+        void catchUp();
+        return {};
+      };
+      const canWait = who !== null && CAN_WAIT.has(request.action);
+      if (canWait && (outbox.size || !navigator.onLine)) return wait();
       try {
         const reply = await api<Done & { ok: boolean; message?: string; demo?: unknown }>('/api/actions', demo.current === undefined ? request : { ...request, demo: demo.current });
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
-        void refresh();
-        return { queued: reply.queued, recap: reply.recap };
+        // Looking somebody up changes nothing.
+        if (request.action !== 'people') void refresh();
+        return { queued: reply.queued, recap: reply.recap, draft: reply.draft, people: reply.people, count: reply.count };
       } catch (error) {
-        if (preview && before) setState(before);
+        if (canWait && error instanceof ApiError && error.status === 0) return wait();
+        if (after) setState(before);
         onError(lost(error));
         return null;
       }
     },
-    [lost, refresh],
+    [catchUp, lost, outbox, refresh],
   );
 
   const complete = useCallback(
@@ -519,30 +652,36 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string, code?: string) => {
       const reply = await api<SessionInfo | { needsCode: true }>('/api/session', { email, password, ...(code ? { code } : {}) });
       if ('needsCode' in reply) return 'code';
+      met.current = true;
       setSession(reply);
+      store(SESSION_KEY, reply);
       void refresh();
+      void outbox.load(reply.email ?? '');
       return 'ok';
     },
-    [refresh],
+    [outbox, refresh],
   );
 
   const signOut = useCallback(async () => {
     stop();
     await api('/api/session', undefined, 'DELETE');
     store(STATE_KEY, null);
-    secrets.current.clear();
+    store(SESSION_KEY, null);
+    await outbox.clear();
+    await empty('shared').catch(() => undefined);
     demo.current = undefined;
     setState(null);
     setSession((current) => current && { ...current, signedIn: false });
-  }, [stop]);
+  }, [outbox, stop]);
 
   const data = useMemo<Data>(
     () => ({ session, state, offline, refresh, wake, signIn, signOut, act, complete, secrets }),
     [session, state, offline, refresh, wake, signIn, signOut, act, complete],
   );
+  const waiting = useMemo(() => queue.filter(({ id }) => id !== leaving), [queue, leaving]);
   const talk = useMemo<Talk>(
-    () => ({ live, ask, problem, phase, pleased, hearing, open, voice, setVoice, level, viseme, send, stop, listen, listenDone, listenCancel }),
-    [live, ask, problem, phase, pleased, hearing, open, voice, setVoice, send, stop, listen, listenDone, listenCancel],
+    () => ({ live, waiting, unsend, files, setFiles, ask, problem, phase, pleased, hearing, open, voice, setVoice, level, viseme, send, stop, listen, listenDone, listenCancel }),
+    [live, waiting, unsend, files, ask, problem, phase, pleased, hearing, open, voice, setVoice, send, stop, listen, listenDone, listenCancel],
   );
   return (
     <DataContext.Provider value={data}>

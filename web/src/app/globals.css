@@ -697,6 +697,24 @@ svg {
   outline-offset: 2px;
 }
 
+.waits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.waits li:has(.said) {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.waits .said {
+  min-width: 0;
+  opacity: 0.75;
+}
+
 .empty {
   color: var(--soft);
 }
@@ -753,6 +771,16 @@ svg {
   padding: 6px 14px 0;
   font-size: 15px;
   overflow-wrap: anywhere;
+}
+
+.composer__what {
+  flex: 1 0 100%;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding: 6px 8px 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 
 .composer__mic {
@@ -994,6 +1022,136 @@ svg {
 
 .letter__to strong {
   color: var(--text);
+}
+
+.letter__to > span {
+  flex: 1;
+}
+
+.letter__to small {
+  display: block;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.letter__to .link {
+  align-self: start;
+}
+
+.letter__who {
+  border-bottom: 1px solid var(--rule);
+}
+
+.letter__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  color: var(--soft);
+}
+
+.letter__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+}
+
+.letter__search:focus-within {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.letter__people {
+  max-height: 260px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+.letter__people button {
+  display: grid;
+  width: 100%;
+  min-height: 48px;
+  align-content: center;
+  padding: 8px 16px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: var(--text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.letter__people button:hover {
+  background: var(--wash, color-mix(in srgb, var(--ink) 8%, transparent));
+}
+
+.letter__people small,
+.letter__foot small {
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.letter__none {
+  padding: 4px 16px 14px;
+  color: var(--soft);
+}
+
+.letter__from {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--soft);
+}
+
+.letter__from select {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-overflow: ellipsis;
+}
+
+.letter__foot small {
+  display: block;
+  margin-top: 10px;
+}
+
+.accounts {
+  min-width: 0;
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+
+.accounts legend {
+  padding: 0;
+  font-weight: 650;
+}
+
+.accounts__main {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.accounts .plain__two input {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-bottom: 1px dashed var(--rule);
+  background: none;
+  color: var(--text);
+  font-weight: 600;
 }
 
 .letter__subject,
@@ -1366,7 +1524,8 @@ svg {
   padding: calc(24px + env(safe-area-inset-top, 0px)) 20px 48px;
 }
 
-.page > h1 {
+.page > h1,
+.page > .headed h1 {
   font-size: 34px;
   font-weight: 650;
   line-height: 40px;
@@ -1795,6 +1954,41 @@ svg {
 .over__head h2 {
   font-size: 20px;
   font-weight: 650;
+}
+
+/* His own app, as large as the screen: only the way out is hers. */
+.over.over--app {
+  width: 100%;
+  height: var(--visible, 100dvh);
+  max-height: none;
+  border-radius: 0;
+}
+
+.over--app h2 {
+  flex: 1;
+}
+
+.over--app a {
+  padding: 10px 12px;
+}
+
+.over__app {
+  position: relative;
+  flex: 1;
+  margin-bottom: var(--safe-b);
+}
+
+.over__app p {
+  padding: 20px;
+  color: var(--soft);
+}
+
+.over__app iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
 }
 
 .over__form {
@@ -2501,6 +2695,28 @@ svg {
   color: var(--soft);
   font-size: 15px;
   text-align: right;
+}
+
+.keys {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+.keys .field {
+  width: 100%;
+}
+
+.keys code {
+  overflow-wrap: anywhere;
+}
+
+.keys__wrong {
+  color: var(--red);
+}
+
+.connection--plain > summary {
+  display: block;
 }
 
 .connection__how {

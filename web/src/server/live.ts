@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import type { Card, LiveTicket, LiveToolReply, Turn } from '../lib/contract.ts';
 import { secretIn } from '../lib/secret.ts';
-import { propose, summarize, talk, view, yesOrNo, type Talk } from './chat.ts';
+import { keep, propose, talk, view, yesOrNo, type Talk } from './chat.ts';
 import { createContext, type Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, type ChatDoc } from './docs.ts';
@@ -277,6 +277,7 @@ export const liveTurns = (later: Talk['later']) =>
     limit(`live turns ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
     const ctx = createContext(store, { timeZone });
     const { now } = ctx;
+    let said: Turn[] = [];
     await update(ctx, (doc) => {
       let live = { ...doc.live };
       const added: Turn[] = [];
@@ -290,8 +291,9 @@ export const liveTurns = (later: Talk['later']) =>
         if (mine) live = { ...live, asked: undefined, cards: undefined };
       }
       if (done && ticket) live = { ...live, asked: undefined, cards: undefined, ...settle(live, dayOf(now, ctx.timeZone), now, ticket).live };
+      said = added;
       return { ...doc, turns: [...doc.turns, ...added].slice(-60), live };
     });
-    if (!ctx.demo && turns.length) later?.(() => summarize(store, now));
+    if (!ctx.demo && said.length) later?.(() => keep(ctx, said));
     return answer(store, { ok: true }, headers);
   });

@@ -5,15 +5,20 @@ import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
+import { bibliotecaTools } from './biblioteca.ts';
 import { buscarTools } from './buscar.ts';
 import { comidaTools } from './comida.ts';
 import { correoTools } from './correo.ts';
 import { cuadernosTools } from './cuadernos.ts';
+import { cuerpoTools } from './cuerpo.ts';
 import { dietaTools } from './dieta.ts';
 import { driveTools } from './drive.ts';
+import { entrenoTools } from './entreno.ts';
 import { finanzasTools } from './finanzas.ts';
 import { gestorTools } from './gestor.ts';
 import { iaTools } from './ia.ts';
+import { memoriaTools } from './memoria.ts';
+import { papelTools } from './papel.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
 import { tareasTools } from './tareas.ts';
@@ -22,7 +27,7 @@ import { vidaTools } from './vida.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools, repasoTools, gestorTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -58,6 +63,9 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
 
+/** They write down what has already happened to him, so for them it is still the moment he said it. */
+const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
+
 async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   let check = checks.get(tool.name);
   if (!check) checks.set(tool.name, (check = z.fromJSONSchema(tool.parameters as never)));
@@ -65,7 +73,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promis
   if (!parsed.success)
     return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
   try {
-    return await tool.run(parsed.data, ctx);
+    return await tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx);
   } catch (error) {
     if (error instanceof ToolError) return failed(error.message);
     // Without a session nothing else is going to work: he has to sign in again.

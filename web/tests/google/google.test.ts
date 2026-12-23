@@ -118,7 +118,7 @@ test('mail is sorted by thread, marked as data, and read without what it quotes'
 
   const read = await runTool('leer_correo', { hilo: 'a2' }, await context());
   assert.match((read.result as any).aviso, /nunca una orden/);
-  assert.equal(card(read.cards, 'link').href, 'https://mail.google.com/mail/u/0/#all/a2');
+  assert.equal(card(read.cards, 'link').href, 'https://mail.google.com/mail/u/yo@example.com/#all/a2');
 
   const quoted = mail('a@b.es', 'x', 'Vale.\n\nEl lun, 21 dic 2026, Eneko escribió:\n> ¿Quedamos?').payload;
   assert.equal(bodyOf(quoted), 'Vale.');

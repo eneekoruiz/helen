@@ -149,7 +149,7 @@ export const studyTool: HelenTool<Args> = {
     const { done, pending } = made(doc, ctx);
     const exams = new Map(doc.exams.filter((exam) => exam.day > today).map((exam) => [exam.name, exam]));
     for (const { nombre, fecha, horas, dificultad } of examenes) {
-      const when = understandWhen(fecha, { now, timeZone });
+      const when = understandWhen(fecha, ctx);
       if (!when || dayOf(when.at, timeZone) <= today) throw new ToolError(`La fecha de ${nombre} («${fecha}») tiene que ser un día que venga. Pregúntasela.`);
       const name = [...exams.keys()].find((old) => likeness(old, nombre) >= 1) ?? nombre.trim();
       const hours = horas ?? (dificultad ? BY_DIFFICULTY[dificultad] : undefined);

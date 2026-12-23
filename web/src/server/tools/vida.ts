@@ -13,8 +13,10 @@ import { understandWhen } from '../when.ts';
 import { moment } from './tareas.ts';
 
 const MAX_FACTS = 80;
-const SECRET = /contrase[ñn]a|password|\bpin\b|clave de/i;
+const PASSWORD = /contrase[ñn]a|password|\bpin\b|clave de/i;
 const CARD = /\bcvv\b|(?:\d[ -]?){12,}/i;
+/** What is never written anywhere of hers. */
+export const SECRET = new RegExp(`${PASSWORD.source}|${CARD.source}`, 'i');
 const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 
 const closest = <T>(items: T[], name: (item: T) => string, words: string): T | undefined =>
@@ -30,7 +32,7 @@ export const vidaTools: HelenTool[] = [
     parameters: { type: 'object', properties: { guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' }, olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } } } },
     async run({ guardar = [], olvidar = [] }: { guardar?: string[]; olvidar?: string[] }, ctx) {
       if (guardar.some((text) => CARD.test(text))) throw new ToolError('Los números de tarjeta y de cuenta no se guardan aquí. Díselo: eso lo apunta él en su gestor de contraseñas.');
-      if (guardar.some((text) => SECRET.test(text))) return secretCard({ what: 'contraseña' }, ctx);
+      if (guardar.some((text) => PASSWORD.test(text))) return secretCard({ what: 'contraseña' }, ctx);
       const gone: string[] = [];
       const doc = await ctx.docs.update('memory', NO_MEMORY, ({ facts }) => {
         gone.length = 0;
@@ -98,9 +100,11 @@ export const vidaTools: HelenTool[] = [
         return { result: { parado: chosen.map(({ label }) => label) }, done: 'Parado.' };
       }
       const end = duracion && understandWhen(`en ${duracion.replace(/^(?:en|dentro de)\s+/i, '')}`, ctx);
-      const minutes = end && !end.allDay ? Math.round((end.at.getTime() - ctx.now.getTime()) / MINUTE) : 0;
+      const from = ctx.saidAt ?? ctx.now;
+      const minutes = end && !end.allDay ? Math.round((end.at.getTime() - from.getTime()) / MINUTE) : 0;
       if (minutes < 1 || minutes > 24 * 60) throw new ToolError('Falta la duración, entre un minuto y un día: «10 minutos», «hora y media».');
-      const timer = await startTimer(ctx.docs, minutes, para?.trim().slice(0, 80) || `${minutes} minutos`, ctx.now);
+      if (end && end.at <= ctx.now) return { result: { ya_ha_pasado: clock(end.at, ctx.timeZone) }, done: `Lo de ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'} ya ha pasado: acababa a las ${clock(end.at, ctx.timeZone)}.` };
+      const timer = await startTimer(ctx.docs, minutes, para?.trim().slice(0, 80) || `${minutes} minutos`, from);
       return { result: { en_marcha: timer.label, suena_a_las: clock(new Date(timer.endsAt), ctx.timeZone) }, cards: [{ kind: 'timer', timer }], done: `Te aviso a las ${clock(new Date(timer.endsAt), ctx.timeZone)}.` };
     },
   },

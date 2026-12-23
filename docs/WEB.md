@@ -1,6 +1,6 @@
 # Helen en la web: ordenadores, canales y avisos
 
-La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [cuadernos](CUADERNOS.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
+La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [cuadernos](CUADERNOS.md), [Recordatorios dentro de Helen](RECORDATORIOS.md), [contraseñas y papeles](GESTOR.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
 
 | Para tener | Hace falta |
 |---|---|
@@ -56,6 +56,23 @@ De una vez también vale: «Alexa, pídele a asistente helen que me recuerde ma�
 - **Terminal y WhatsApp del ordenador.** `helen ask` y tu chat contigo mismo preguntan a la web sin hacer nada más.
 
 Es la misma conversación en todas partes: lo que te pregunta en el Echo lo puedes contestar en el móvil.
+
+## Sin cobertura
+
+Helen se abre igual, con lo que había la última vez. Lo que le escribes, le dictas o marcas se queda en el teléfono y sale solo en cuanto vuelve la conexión, en el orden en que lo hiciste; mientras tanto se ve encima de la conversación, con «Quitar» por si te arrepientes. En Android sale aunque hayas cerrado la app.
+
+- «Mañana» y «luego» cuentan desde que lo dijiste, no desde que llega. Si algo ya ha pasado, te lo dice.
+- Si se corta a medias, lo vuelve a pedir sin hacer nada dos veces.
+- El micrófono graba la nota y ella la escucha después. La voz en directo necesita conexión.
+- Los sí y los no a sus preguntas no se guardan: puede que luego ya no quieras. Tampoco lo que se rellena en un formulario.
+- Al salir de la cuenta se borra todo del teléfono.
+
+## Compartir con ella
+
+Desde otra app, dale a compartir y elige Helen: un enlace, una foto, un PDF o un texto. Se queda en la caja de escribir con tres ideas («Resúmemelo», «Guárdamelo para luego»…); también puedes decirle con el micrófono qué hacer con eso. De los enlaces lee la página y te la resume, si se puede leer sin entrar con una cuenta.
+
+- **Android.** Instala Helen desde el navegador («Añadir a pantalla de inicio») y ya sale en el menú de compartir.
+- **iPhone.** Apple no deja a las webs salir ahí, así que se hace con un atajo: los pasos están en Ajustes, «Siri en el iPhone», al crear la clave.
 
 ## Avisos
 

@@ -170,7 +170,7 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
         const outcome = await runTool(call.name, call.args ?? {}, ctx);
         if (!failed(outcome) && !onlyLooks(call) && !outcome.ask) confirmed = true;
         yield* show(reply, outcome.cards);
-        if (outcome.done) sayings.push(outcome.done);
+        if (outcome.done) sayings.push([outcome.done, missed(outcome.cards, ctx)].filter(Boolean).join(' '));
         let result = outcome.result;
         if (outcome.ask && reply.asked.length) result = { error: 'Ya hay otra pregunta en este turno. Haz solo esa y esto se lo propones después.' };
         else if (outcome.ask) reply.asked.push(outcome.ask);
@@ -283,6 +283,14 @@ export async function* several({ things, files, doc, reply, ctx, signal }: Omit<
   if (lost.length) yield* say(reply, `${reply.text ? '\n' : ''}Con esto no he podido: «${lost.map(({ said }) => said).join('», «')}». Dímelo otra vez en un momento.\n`);
   if (questions.length) yield* say(reply, `${reply.text ? '\n' : ''}${questions.map(({ asked }) => (questions.length > 1 ? dash : '') + asked).join('\n')}`);
   reply.open = questions;
+}
+
+/** What was still to come when he said it and has gone by while it waited for the connection. */
+function missed(cards: Card[] = [], { saidAt, now, timeZone }: Context): string {
+  if (!saidAt) return '';
+  const all = cards.flatMap((card) => (card.kind === 'tasks' && /^(?:created|updated)$/.test(card.action) ? card.items.map(({ title, due, allDay }) => ({ title, at: due, allDay })) : card.kind === 'events' && card.action === 'created' ? card.items.map(({ title, start, allDay }) => ({ title, at: start, allDay })) : []));
+  const gone = all.filter(({ at, allDay }) => at && (allDay ? dayOf(at, timeZone) < dayOf(now, timeZone) : Date.parse(at) < now.getTime()));
+  return !gone.length ? '' : gone.length === all.length ? 'Eso ya ha pasado.' : `De eso ya ha pasado: ${listed(gone.map(({ title }) => title))}.`;
 }
 
 export const failed = ({ result }: ToolOutcome): boolean => Boolean(result && typeof result === 'object' && 'error' in result);

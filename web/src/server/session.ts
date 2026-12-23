@@ -6,7 +6,7 @@ import { DemoStore } from './demo.ts';
 import { env } from './env.ts';
 import { mainModel } from './gemini.ts';
 import { callsEnabled } from './gestiones/index.ts';
-import { NO_GOOGLE } from './google/auth.ts';
+import { googleState } from './google/auth.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, RemoteStore, type Store } from './recordatorios.ts';
 import { safeTimeZone } from './time.ts';
@@ -28,10 +28,10 @@ export function sessionCookie(req: Request, token: string | null): string {
 /** `sessionInfo`, looking in his data to see whether Google is connected. */
 export async function sessionStatus(req: Request): Promise<SessionInfo> {
   const info = sessionInfo(req);
-  if (!info.signedIn || info.features.google === 'off') return info;
+  if (!info.signedIn) return info;
   try {
     const { store } = await open(req);
-    if (new StoreDocs(store).read('google', NO_GOOGLE).refresh) info.features.google = 'connected';
+    info.features.google = googleState(new StoreDocs(store));
   } catch {
     // Who he is does not depend on his data loading.
   }
@@ -52,19 +52,26 @@ export interface Access {
 /** In a conversation one message follows another: what he touches meanwhile in Recordatorios can wait this long to be seen. */
 export const RECENT = 45_000;
 
-/** His data, as recent as `maxAge` says. In a preview without a session, the demo in `sealed`. */
-export async function open(req: Request, sealed?: unknown, timeZone?: string, maxAge = 0): Promise<Access> {
+/** His account, without reading his data: for what only needs to know who he is. */
+export function account(req: Request): RemoteStore {
   const token = cookieToken(req);
-  if (!token) {
-    if (!env.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
-    limit(`demo ${clientIp(req)}`, 120, 600);
-    return { store: new DemoStore(sealed, new Date(), safeTimeZone(timeZone)), headers: {} };
-  }
+  if (!token) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
   requireOwner(token);
   const store = new RemoteStore(token);
   limit(`account ${store.accountId}`, 240, 60);
+  return store;
+}
+export const renewal = (req: Request, store: RemoteStore): Record<string, string> => (store.renewed ? { 'set-cookie': sessionCookie(req, store.token) } : {});
+
+/** His data, as recent as `maxAge` says. In a preview without a session, the demo in `sealed`. */
+export async function open(req: Request, sealed?: unknown, timeZone?: string, maxAge = 0): Promise<Access> {
+  if (!cookieToken(req) && env.demo) {
+    limit(`demo ${clientIp(req)}`, 120, 600);
+    return { store: new DemoStore(sealed, new Date(), safeTimeZone(timeZone)), headers: {} };
+  }
+  const store = account(req);
   await store.load(maxAge);
-  return { store, headers: store.renewed ? { 'set-cookie': sessionCookie(req, store.token) } : {} };
+  return { store, headers: renewal(req, store) };
 }
 
 export function sessionInfo(req: Request, signedInWith: string | null = cookieToken(req)): SessionInfo {

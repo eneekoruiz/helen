@@ -20,7 +20,7 @@ export const env = {
   /** Input-equivalent tokens a day before she moves to the cheap model. */
   get dailyTokens() {
     const value = Number(read('HELEN_DAILY_TOKENS'));
-    return value > 0 ? value : 300_000;
+    return value > 0 ? value : 1_500_000;
   },
   get recordatoriosUrl() {
     return (read('RECORDATORIOS_URL') ?? 'https://recordatorios-delta.vercel.app').replace(/\/+$/, '');

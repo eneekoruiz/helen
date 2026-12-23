@@ -25,9 +25,9 @@ export const repasoTools: HelenTool[] = [
     },
     async run({ de, cual }: { de: string; cual?: string }, context) {
       const ctx = own(context);
-      const { now, timeZone } = ctx;
+      const { timeZone } = ctx;
       const length = LENGTHS[de]!;
-      const span = cual ? understandSpan(cual, { now, timeZone, past: true }) : null;
+      const span = cual ? understandSpan(cual, { ...ctx, past: true }) : null;
       if (cual && !span) throw new ToolError(`No se entiende «${cual}». Prueba con «esta semana», «noviembre» o «este año».`);
       const { pages, ...of } = recap(ctx, span ? recapId(length, dayOf(span.from, timeZone)) : lastRecap(length, ctx));
       const facts = pages.flatMap(({ says }) => says ?? []);

@@ -1,6 +1,6 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
-import type { ActionRequest, Recap, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Draft, Found, Recap, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import type { Context } from './context.ts';
@@ -10,9 +10,11 @@ import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
-import { sendDraft } from './google/send.ts';
+import { changeAccount } from './google/accounts.ts';
+import { readdress, sendDraft } from './google/send.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
+import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { launchById } from './tick.ts';
@@ -34,6 +36,20 @@ const brand = optional(30);
 const moment = z.enum(['desayuno', 'media_manana', 'comida', 'merienda', 'cena', 'otro']);
 /** What something to eat is, in a meal and in a diet. */
 const food = { text: z.string().trim().min(1).max(300), kcal: z.int().min(0).max(10_000).optional(), protein: z.int().min(0).max(1000).optional() };
+
+const draft = z.object({
+  id,
+  via: z.enum(['gmail', 'whatsapp']),
+  to: z.string().trim().max(254),
+  from: optional(254),
+  toName: optional(120),
+  subject: optional(300),
+  body: z.string().min(1).max(10_000),
+  thread: optional(200),
+  direct: z.boolean(),
+  link: z.string().max(12_000),
+  status: z.enum(['draft', 'sent']),
+});
 
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
@@ -64,21 +80,7 @@ export const actionSchema = z.discriminatedUnion('action', [
     action: z.literal('saveContact'),
     contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500), birthday: z.string().regex(/^(?:\d{4}-)?\d{2}-\d{2}$/).optional() }),
   }),
-  z.object({
-    action: z.literal('send'),
-    draft: z.object({
-      id,
-      via: z.enum(['gmail', 'whatsapp']),
-      to: z.string().trim().min(3).max(254),
-      toName: optional(120),
-      subject: optional(300),
-      body: z.string().min(1).max(10_000),
-      thread: optional(200),
-      direct: z.boolean(),
-      link: z.string().max(12_000),
-      status: z.enum(['draft', 'sent']),
-    }),
-  }),
+  z.object({ action: z.literal('send'), draft: draft.extend({ to: z.string().trim().min(3).max(254) }) }),
   z.object({
     action: z.literal('saveMovements'),
     movements: z
@@ -152,6 +154,10 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
+  z.object({ action: z.literal('address'), draft, to: z.string().max(254).optional(), name: z.string().trim().max(120).optional(), from: z.string().max(254).optional() }),
+  z.object({ action: z.literal('people'), q: z.string().trim().max(80), via: z.enum(['gmail', 'whatsapp']) }),
+  z.object({ action: z.literal('importPeople'), people: z.array(z.object({ name: z.string().max(300), phones: z.array(z.string().max(60)).max(20).optional(), emails: z.array(z.string().max(254)).max(20).optional() })).min(1).max(10_000) }),
+  z.object({ action: z.literal('mailAccount'), email: z.string().max(254), name: z.string().trim().min(1).max(40).optional(), main: z.boolean().optional() }),
   z.object({ action: z.literal('recap'), id: z.string().regex(/^(?:semanal|mensual|anual|20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?)$/) }),
   z.object({
     action: z.literal('saveEntry'),
@@ -188,6 +194,9 @@ export interface Done {
   /** On its way, but a computer still has to do it. */
   queued?: true;
   recap?: Recap;
+  draft?: Draft;
+  people?: Found[];
+  count?: number;
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -265,6 +274,17 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await renamePerson(ctx, request.from, request.to));
     case 'keepBook':
       return switchBook(docs, request, request.on);
+    case 'address': {
+      const made = await readdress(ctx, request.draft, request);
+      if (request.to && made.toName) await remember(docs, { name: made.toName, [made.via === 'gmail' ? 'email' : 'phone']: made.to });
+      return { draft: made };
+    }
+    case 'people':
+      return { people: await findPeople(ctx, request.q, request.via) };
+    case 'importPeople':
+      return { count: await importPeople(docs, request.people, now) };
+    case 'mailAccount':
+      return changeAccount(docs, request);
     case 'recap': {
       const seen = recap(ctx, request.id);
       await sawRecap(docs, seen.id);

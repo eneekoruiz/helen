@@ -8,9 +8,11 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
+import { archive } from './memory.ts';
 import { readMoney } from './money.ts';
 import { rules } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
+import { guardSecret } from './secrets.ts';
 import { shortcut } from './shortcuts.ts';
 import { manyThings, split } from './split.ts';
 import { failed, history, plain, say, several, show, think, usedToday, VERBATIM, type Reply } from './think.ts';
@@ -22,18 +24,60 @@ import { fold } from './when.ts';
 const KEEP = 60;
 
 export interface Talk {
-  request: Pick<ChatRequest, 'text' | 'audio' | 'files' | 'confirm'>;
+  request: Pick<ChatRequest, 'id' | 'text' | 'audio' | 'files' | 'confirm'>;
   store: Store;
   channel: Channel;
   timeZone?: string;
   now?: Date;
+  /** When he said it, if it has waited for the connection. */
+  saidAt?: Date;
   signal?: AbortSignal;
   /** Runs something once he already has his answer. */
   later?: (job: () => Promise<void>) => void;
 }
 
+/** The messages being answered right now, by account and id. */
+const running = new Map<string, Promise<void>>();
+
 /** What he sees while it happens. The last event is always `done`, unless it throws an `ApiError`. */
-export async function* talk({ request, store, channel, timeZone, now = new Date(), signal, later }: Talk): AsyncGenerator<ChatEvent> {
+export async function* talk(given: Talk): AsyncGenerator<ChatEvent> {
+  const { request: { id }, store, now } = given;
+  if (!id) return yield* answer(given);
+  const key = `${store.accountId} ${id}`;
+  // The connection dropped and he has sent it again: the first time may still be on its way.
+  while (running.has(key)) {
+    await running.get(key);
+    await store.load();
+  }
+  const before = replay(id, createContext(store, { now }));
+  if (before) return yield* before;
+  let over!: () => void;
+  running.set(key, new Promise((resolve) => (over = resolve)));
+  try {
+    yield* answer(given);
+  } finally {
+    running.delete(key);
+    over();
+  }
+}
+
+/** Everything he got, or should have got, when that message arrived the first time. Null when it is new. */
+function replay(id: string, ctx: Context): ChatEvent[] | null {
+  const doc = ctx.docs.read('chat', NO_CHAT);
+  const said = doc.turns.findIndex((turn) => turn.id === id);
+  const turn = doc.turns[said + 1];
+  if (said < 0 || turn?.role !== 'helen') return null;
+  const ask = alive(doc, ctx).find((item) => item.turn === turn.id);
+  return [
+    { type: 'heard', text: doc.turns[said]!.text },
+    { type: 'text', delta: turn.text },
+    ...(turn.cards ?? []).map((card) => ({ type: 'card' as const, card })),
+    ...(ask ? [{ type: 'ask' as const, ask: view(ask) }] : []),
+    { type: 'done', turn },
+  ];
+}
+
+async function* answer({ request, store, channel, timeZone, now = new Date(), saidAt, signal, later }: Talk): AsyncGenerator<ChatEvent> {
   let said = (request.text ?? '').trim().slice(0, 4000);
   let spent = 0;
   if (request.audio) {
@@ -52,33 +96,43 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   }
   if (!said && !request.files?.length && !request.confirm) throw new ApiError(400, 'internal', 'No me has dicho nada.', { retry: false });
 
-  const ctx = createContext(store, { timeZone, channel, now, said, files: request.files });
+  // Before anyone reads it: a password goes to a card that only his browser fills in.
+  const guarded = request.confirm || channel === 'cron' ? null : guardSecret(said, createContext(store, { timeZone, channel, now }));
+  if (guarded) said = guarded.said;
+
+  const ctx = createContext(store, { timeZone, channel, now, saidAt, said, files: request.files });
   await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
   const answered = findPending(doc, request.confirm, said, ctx);
-  const at = now.toISOString();
+  const at = (saidAt ?? now).toISOString();
   const label = answered && (answered.ok ? answered.pending.confirm : answered.pending.cancel);
-  const user: Turn = { id: newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : said || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
+  const user: Turn = { id: request.id ?? newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : (guarded?.kept ?? said) || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
   const turn: Turn = { id: newId(), at: new Date(now.getTime() + 1).toISOString(), channel, role: 'helen', text: '' };
   const reply: Reply = { text: '', cards: [], tokens: spent, asked: [] };
   /** Of several questions, the ones he has not seen yet. */
   const next = answered && alive(doc, ctx).find((item) => item.turn === answered.pending.turn && item.id !== answered.pending.id);
 
+  if (guarded) {
+    yield* say(reply, `${guarded.reply}${said ? '\n' : ''}`);
+    yield* show(reply, guarded.cards);
+  }
   if (request.confirm && !answered) yield* say(reply, 'Eso ya no estaba pendiente. Si lo sigues queriendo, pídemelo otra vez.');
   else if (answered && !answered.ok) yield* say(reply, 'Vale, lo dejo.');
   else if (answered) yield* approved(answered.pending, reply, ctx, signal);
-  else {
+  else if (!guarded || said || request.files?.length) {
     const his = channel === 'cron' ? '' : said;
     const arrived = await arrivedAt(his, ctx);
     if (arrived) yield* say(reply, arrived);
     else {
       const due = await intentsFor(his, ctx);
       if (due.length) yield* say(reply, `Antes de que se me pase, me pediste que te recordara esto: ${due.join('; ').replace(/[.\s]+$/, '')}.`);
-      const quick = request.files?.length ? null : await shortcut(his, ctx);
+      // "Qué tengo hoy", if he said it yesterday, is for the model to explain.
+      const another = saidAt && dayOf(saidAt, ctx.timeZone) !== dayOf(now, ctx.timeZone);
+      const quick = request.files?.length || another ? null : await shortcut(his, ctx);
       if (quick) {
         yield* say(reply, quick.text);
         yield* show(reply, quick.cards);
-      } else if (sentAgain(his, doc, ctx)) yield* say(reply, 'Eso me lo acabas de mandar y ya está hecho. Si quieres que lo haga otra vez, dímelo con «otra vez» delante.');
+      } else if (sentAgain(user.text, doc, ctx)) yield* say(reply, 'Eso me lo acabas de mandar y ya está hecho. Si quieres que lo haga otra vez, dímelo con «otra vez» delante.');
       else {
         usedToday(doc, ctx);
         if (manyThings(said)) yield { type: 'status', label: 'Leyendo todo lo que me has dicho' };
@@ -102,13 +156,13 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open });
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
-  if (!ctx.demo) later?.(() => summarize(store, now));
+  if (!ctx.demo) later?.(() => keep(ctx, [user, turn]));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */
-function sentAgain(said: string, { turns }: ChatDoc, { now }: Context): boolean {
+function sentAgain(said: string, { turns }: ChatDoc, { now, saidAt = now }: Context): boolean {
   const [before, answer] = turns.slice(-2);
-  return said.length > 60 && before?.role === 'user' && before.text === said && Boolean(answer?.cards?.length) && now.getTime() - Date.parse(before.at) < 3 * MINUTE;
+  return said.length > 60 && before?.role === 'user' && before.text === said && Boolean(answer?.cards?.length) && saidAt.getTime() - Date.parse(before.at) < 3 * MINUTE;
 }
 
 // ---------------------------------------------------------------- his yes
@@ -221,8 +275,14 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
   }
 }
 
+/** Once he has his answer: what was said goes to his journal, and what is about to be forgotten, to the summary. */
+export async function keep(ctx: Context, turns: Turn[]): Promise<void> {
+  await archive(ctx, turns);
+  await summarize(ctx.store, ctx.now);
+}
+
 /** Joins the turns that are about to be forgotten to the summary of the conversation. */
-export async function summarize(store: Store, now: Date): Promise<void> {
+async function summarize(store: Store, now: Date): Promise<void> {
   const ctx = createContext(store, { now });
   const doc = ctx.docs.read('chat', NO_CHAT);
   const old = doc.turns.slice(0, -VERBATIM);

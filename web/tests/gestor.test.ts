@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import type { Card, Channel, HelenState, Turn } from '../src/lib/contract.ts';
+import type { Card, Channel, ChatEvent, ChatRequest, HelenState, Turn } from '../src/lib/contract.ts';
 import { DOTS } from '../src/lib/secret.ts';
+import { talk } from '../src/server/chat.ts';
 import { createContext } from '../src/server/context.ts';
 import { liveTurns } from '../src/server/live.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { guardSecret } from '../src/server/secrets.ts';
 import { stateRoute } from '../src/server/stateRoute.ts';
 import { findTool, runTool, toolDeclarations } from '../src/server/tools/index.ts';
-import { NOW, token, World } from './fakes.ts';
+import { all, call, NOW, read, say, token, World } from './fakes.ts';
 
 let world: World;
 beforeEach(() => {
@@ -112,4 +113,53 @@ test('what was said aloud is kept without it', async () => {
   assert.ok(demo);
   const { turns } = (await (await stateRoute(() => {})(new Request('https://helen.example/api/state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ demo }) }), undefined)).json()) as HelenState;
   assert.deepEqual(turns.slice(-2).map(({ text }) => text), [`la contraseña de netflix es ${DOTS}`, `Vale, la de Netflix es ${DOTS}.`]);
+});
+
+const turn = async (request: Partial<ChatRequest>, channel: Channel = 'web', now = NOW) => {
+  const store = new RemoteStore(token());
+  await store.load();
+  return read(await all<ChatEvent>(talk({ request, store, channel, timeZone: 'Europe/Madrid', now })));
+};
+/** Everything that is stored or that the model has been given. */
+const everywhere = () => JSON.stringify([world.asked, [...world.lists.values()], [...world.tasks.values()], world.pushed]);
+
+test('from what he says to the card, without the model, and without a trace of it anywhere', async () => {
+  const { text, of } = await turn({ text: 'Apúntame que la contraseña de Netflix es perro123' });
+  assert.equal(text, 'Te la he puesto en la tarjeta, para que la lleves a tu gestor. Yo no me la quedo.');
+  assert.deepEqual(about((of('card') as Array<{ card: Card }>).map(({ card }) => card)), [['contraseña', 'Netflix', undefined]]);
+  assert.equal(world.asked.length, 0);
+  const [his, hers] = world.doc('chat').turns;
+  assert.deepEqual([his.text, hers.cards[0].kind], ['Una contraseña de Netflix', 'secret']);
+
+  // Now a loose word: the card is still open.
+  const again = await turn({ text: 'gato456' }, 'web', new Date(NOW.getTime() + 60_000));
+  assert.equal((again.of('card') as any[])[0].card.id, hers.cards[0].id);
+  assert.equal(world.doc('chat').turns.at(-2).text, 'Una contraseña de Netflix');
+  assert.ok(!/perro123|gato456/.test(everywhere()));
+});
+
+test('in the middle of other things, she goes on with the rest', async () => {
+  world.list('compras', 'Compras');
+  world.replies = [[call('compra', { poner: ['leche'] })]];
+  const { text } = await turn({ text: 'apunta que la de Netflix es perro123, y leche' });
+  assert.equal(text.trim(), 'Te la he puesto en la tarjeta, para que la lleves a tu gestor. Yo no me la quedo.\nEn la compra: Leche.');
+  assert.equal(world.asked[0]!.body.contents.at(-1).parts.at(-1).text, 'apunta leche');
+  assert.equal(world.doc('chat').turns[0].text, `apunta que la de Netflix es ${DOTS}, y leche`);
+  assert.equal(world.doc('chat').turns[1].cards.length, 2);
+
+  // The next time she remembers what they talked about, it is not there either.
+  world.replies = [say('De nada.')];
+  await turn({ text: 'eres la mejor del mundo' }, 'web', new Date(NOW.getTime() + 60_000));
+  assert.ok(!everywhere().includes('perro123'));
+});
+
+test('dictated, or from any other place, it is not kept either', async () => {
+  world.replies = [say('la contraseña del wifi es casa1234')];
+  const { of } = await turn({ audio: { mime: 'audio/webm', data: 'AAAA' } });
+  // Only his browser gets it back, to put it in the card.
+  assert.equal((of('heard') as any[])[0].text, 'la contraseña del wifi es casa1234');
+  assert.equal(world.asked.length, 1);
+  for (const channel of ['telegram', 'alexa', 'siri', 'cli'] as const) assert.match((await turn({ text: 'la contraseña del wifi es casa1234' }, channel)).text, /en la web/);
+  assert.equal(world.asked.length, 1);
+  assert.ok(!everywhere().includes('casa1234'));
 });

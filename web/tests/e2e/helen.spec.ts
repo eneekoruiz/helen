@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
+import type { Card, ChatEvent, Draft, Found, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -44,6 +44,12 @@ interface Server {
   actionFails: boolean;
 }
 
+const PEOPLE: Found[] = [
+  { name: 'Nerea Etxebarria', to: 'nerea.e@example.com', note: 'universidad' },
+  { name: 'Nerea Lasa', to: 'alasa@example.com' },
+  { name: 'Javi', to: 'javi@example.com', note: 'peluquero' },
+];
+
 const RECAP: Recap = {
   id: '2026',
   title: 'Tu 2026',
@@ -78,6 +84,12 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'people') return route.fulfill({ json: { ok: true, people: PEOPLE.filter(({ name }) => name.toLowerCase().includes(String(body.q).toLowerCase())) } });
+      if (body.action === 'address') {
+        const { draft, action: _, ...change } = body as { draft: Draft; action: string; to?: string; name?: string; from?: string };
+        const { options: __, ...rest } = draft;
+        return route.fulfill({ json: { ok: true, draft: { ...rest, to: change.to ?? draft.to, toName: change.name ?? draft.toName, from: change.from ?? draft.from, direct: true } } });
+      }
       if (body.action === 'recap') {
         delete server.state.recap;
         return route.fulfill({ json: { ok: true, recap: RECAP } });
@@ -151,6 +163,51 @@ test('when the model is busy she says so and he can try again', async ({ page })
   expect(server.asked.map((body) => body.text)).toEqual(['hola', 'hola']);
 });
 
+test('without connection what he says and ticks waits, and it leaves in order when there is one', async ({ page, context }) => {
+  const before = await open(page);
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeVisible();
+  await context.setOffline(true);
+  const write = async (text: string) => {
+    await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill(text);
+    await page.getByRole('button', { name: 'Enviar' }).click();
+  };
+  await write('mañana dentista');
+  await write('esto no');
+  await page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first().click();
+  const waits = page.getByRole('list', { name: 'Por enviar' });
+  await expect(waits).toContainText('mañana dentista');
+  await expect(waits).toContainText('Sin enviar y un cambio por guardar. Sale solo en cuanto haya conexión.', { ignoreCase: true });
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeChecked();
+  await waits.getByRole('listitem').filter({ hasText: 'esto no' }).getByRole('button', { name: 'Quitar' }).click();
+  expect(before.asked).toHaveLength(0);
+
+  // Closing the app does not lose them.
+  await page.close();
+  await context.setOffline(false);
+  const again = await context.newPage();
+  const server = await open(again, { answers: [says('Apuntado para mañana.')] });
+  await expect(again.getByText('Apuntado para mañana.')).toBeVisible();
+  await expect.poll(() => server.actions.length).toBe(1);
+  expect(server.asked.map(({ text }) => text)).toEqual(['mañana dentista']);
+  expect(server.asked[0]).toMatchObject({ id: expect.stringMatching(/^[\w-]{36}$/), at: expect.stringMatching(/^20\d\d-/) });
+  expect(server.actions[0]).toMatchObject({ action: 'complete', id: 'rent', at: expect.any(String) });
+  await expect(again.getByRole('list', { name: 'Por enviar' })).toHaveCount(0);
+});
+
+test('an answer that is cut in the middle is asked for again, with the same id', async ({ page }) => {
+  const server = await open(page, { answers: [says('Aquí tienes.')] });
+  let cut = 0;
+  await page.route('**/api/chat', (route) => ((cut += 1) === 1 ? route.abort('connectionreset') : route.fallback()));
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('hola');
+  const first = page.waitForRequest('**/api/chat');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  const { id } = (await first).postDataJSON() as { id: string };
+  await expect(page.getByRole('list', { name: 'Por enviar' })).toContainText('hola');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText('Aquí tienes.')).toBeVisible();
+  expect(server.asked.map((body) => body.id)).toEqual([id]);
+});
+
 test('edits a message and sends exactly what is on the screen', async ({ page }) => {
   const server = await open(page, {
     answers: [says('Aquí lo tienes.', [{ type: 'card', card: { kind: 'draft', draft: { id: 'd', via: 'gmail', to: 'tutor@example.com', subject: 'TFG', body: 'Hola', direct: true, link: '', status: 'draft' } } }])],
@@ -167,6 +224,69 @@ test('edits a message and sends exactly what is on the screen', async ({ page })
   await letter.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByText('Enviado a tutor@example.com.')).toBeVisible();
   expect(server.actions[0]).toMatchObject({ action: 'send', draft: { to: 'tutor@example.com', subject: 'TFG', body: 'Hola, Mikel' } });
+});
+
+test('chooses on the card who a message goes to and from which account', async ({ page }) => {
+  const card = { id: 'd', via: 'gmail' as const, to: '', toName: 'Nerea', options: PEOPLE.slice(0, 2), from: 'yo@example.com', subject: 'Tutoría', body: 'Mañana no puedo ir.', direct: false, link: '', status: 'draft' as const };
+  const server = await open(page, {
+    state: { ...base(), mail: [{ email: 'yo@example.com', name: 'personal', main: true }, { email: 'yo@uni.example.com', name: 'universidad', main: false }] },
+    answers: [says('Escrito. ¿Para cuál de estas personas es?', [{ type: 'card', card: { kind: 'draft', draft: card } }])],
+  });
+  await page.getByLabel('Escribe a Helen').fill('correo a nerea');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  const letter = page.getByRole('form', { name: 'Correo por enviar' });
+  await expect(letter.getByRole('list', { name: 'Personas' }).getByRole('button')).toHaveCount(2);
+  await letter.getByLabel('A quién va el correo').fill('jav');
+  await expect(letter.getByRole('button', { name: /^Javi/ })).toBeVisible();
+  await expect(letter.getByRole('button', { name: /Nerea/ })).toHaveCount(0);
+  await letter.getByLabel('A quién va el correo').fill('otra@example.com');
+  await expect(letter.getByRole('button', { name: 'otra@example.com Guardarlo como Nerea' })).toBeVisible();
+  await letter.getByLabel('A quién va el correo').fill('');
+  await letter.getByRole('button', { name: /Lasa/ }).click();
+  await expect(letter.getByText('alasa@example.com')).toBeVisible();
+  await expect(letter.getByLabel('A quién va el correo')).toBeHidden();
+  await letter.getByLabel('Desde').selectOption('yo@uni.example.com');
+  await letter.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Enviado a Nerea Lasa.')).toBeVisible();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'send', draft: { to: 'alasa@example.com', from: 'yo@uni.example.com', body: 'Mañana no puedo ir.' } });
+});
+
+test('a password he writes goes to its card, and leaves the browser locked for his manager', async ({ page, context }) => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt']);
+  const { n, e } = await crypto.subtle.exportKey('jwk', publicKey);
+  const card: Card = { kind: 'secret', id: 'tarjeta', what: 'contraseña', service: 'Netflix' };
+  const server = await open(page, { state: { ...base(), vault: { key: { kty: 'RSA', n: n!, e: e! }, since: '2026-12-22T10:00:00.000Z', waiting: 0 } }, answers: [says('Te la he puesto en la tarjeta.', [{ type: 'card', card }])] });
+  const left: string[] = [];
+  page.on('request', (request) => left.push(`${request.url()} ${request.postData() ?? ''}`));
+
+  // Without connection it waits in the phone, and there it is covered too.
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await context.setOffline(true);
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('apunta que la contraseña de Netflix es Perro-123');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByRole('list', { name: 'Por enviar' })).toContainText('••••••••');
+  const kept = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((done) => (indexedDB.open('helen').onsuccess = (event) => done((event.target as IDBOpenDBRequest).result)));
+    const all = await new Promise((done) => (db.transaction('outbox').objectStore('outbox').getAll().onsuccess = (event) => done((event.target as IDBRequest).result)));
+    return JSON.stringify([all, { ...localStorage }]);
+  });
+  expect(kept).toContain('Netflix');
+  expect(kept).not.toContain('Perro-123');
+  await context.setOffline(false);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+  const form = page.getByRole('form', { name: 'Contraseña nueva de Netflix' });
+  await expect(form.getByLabel('Contraseña', { exact: true })).toHaveValue('Perro-123');
+  expect(server.asked[0]!.text).toBe('apunta que la contraseña de Netflix es ••••••••');
+  await form.getByRole('button', { name: 'Guardar en mi gestor' }).click();
+  await expect(page.getByText('va cifrada camino de tu gestor')).toBeVisible();
+  expect(left.join('\n')).not.toContain('Perro-123');
+
+  const sealed = JSON.parse(left.find((line) => line.includes('/api/vault'))!.replace(/^\S+ /, '')) as { key: string; iv: string; data: string; card: string };
+  const bytes = (text: string) => Buffer.from(text, 'base64');
+  const once = Buffer.from(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, bytes(sealed.key))).toString();
+  const opened = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(sealed.iv) }, await crypto.subtle.importKey('raw', bytes(once), 'AES-GCM', false, ['decrypt']), bytes(sealed.data));
+  expect(JSON.parse(Buffer.from(opened).toString())).toEqual({ what: 'contraseña', service: 'Netflix', user: '', password: 'Perro-123', note: '' });
 });
 
 test('ticks a task, and it goes back if the server says no', async ({ page }) => {
@@ -403,6 +523,43 @@ for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.body.scrollWidth <= document.body.clientWidth)).toBe(true);
   });
+
+test('his Recordatorios opens over her, and closing it brings what has changed in there', async ({ page }) => {
+  const server = await open(page, {}, '/control');
+  const asked: unknown[] = [];
+  const APP = 'https://recordatorios-delta.vercel.app/';
+  await page.route('**/api/recordatorios', (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: { url: `${APP}?en=helen#pase=x&ir=hoy`, inside: true } });
+  });
+  await page.route(`${APP}**`, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sus listas</h1>' }));
+  await page.getByRole('button', { name: 'Recordatorios' }).click();
+  const app = page.getByRole('dialog', { name: 'Recordatorios' });
+  await expect(app.frameLocator('iframe').getByText('Sus listas')).toBeVisible();
+  await expect(app.getByRole('link', { name: 'Abrir fuera' })).toHaveAttribute('href', APP.slice(0, -1));
+  expect(asked).toEqual([{ ir: 'hoy' }]);
+
+  server.state.today = [task('there', 'Apuntada allí', day(0, 23))];
+  await app.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(app).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Recordatorios' })).toBeFocused();
+  await page.getByRole('link', { name: 'Helen' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Apuntada allí' }).first()).toBeVisible();
+});
+
+test('when it cannot open inside it goes in a tab, and in the demo it is not offered', async ({ page }) => {
+  await open(page);
+  await page.context().route('https://recordatorios-delta.vercel.app/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sus listas</h1>' }));
+  await page.route('**/api/recordatorios', (route) => route.fulfill({ json: { url: 'https://recordatorios-delta.vercel.app', inside: false } }));
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('button', { name: 'Verlo en Recordatorios' }).first().click()]);
+  await expect(tab.getByText('Sus listas')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.route('**/api/session', (route) => route.fulfill({ json: { signedIn: false, demo: true, name: 'Eneko', features: { google: 'off' } } }));
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tienes una cosa para hoy');
+  await expect(page.getByRole('button', { name: 'Verlo en Recordatorios' })).toHaveCount(0);
+});
 
 test('his year, one thing per page: she says it is there until he looks at it', async ({ page }) => {
   await open(page, { state: { ...base(), recap: { id: '2026', title: 'Tu 2026' } } });

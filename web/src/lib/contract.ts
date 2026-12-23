@@ -288,12 +288,41 @@ export interface Errand {
 }
 
 /** A message he can retouch and send with one tap. What he sees is exactly what is sent. */
+/** Somebody of the address book of his phone. */
+export interface Person {
+  name: string;
+  phones?: string[];
+  emails?: string[];
+}
+/** Somebody it can go to, with the address or the number it would go to. */
+export interface Found {
+  name: string;
+  to: string;
+  /** What they are for him, or which of his accounts knows them. */
+  note?: string;
+}
+
+/** One of his mail accounts. */
+export interface MailAccount {
+  email: string;
+  /** What he calls it: "universidad". */
+  name: string;
+  /** The one she uses when he does not say which, and the one with his calendar and his Drive. */
+  main: boolean;
+  /** Other addresses it can sign with. */
+  aliases?: string[];
+}
+
 export interface Draft {
   id: string;
   via: 'gmail' | 'whatsapp';
-  /** E-mail address or E.164 number. Empty when only the name is known: he picks the person when it opens. */
+  /** E-mail address or E.164 number. Empty when it is not known: he chooses who on the card. */
   to: string;
   toName?: string;
+  /** Who it can be, when it is not clear. */
+  options?: Found[];
+  /** Which of his addresses it goes out from. */
+  from?: string;
   subject?: string;
   body: string;
   /** Answer inside this Gmail thread. */
@@ -599,6 +628,8 @@ export type Card =
   | { kind: 'log'; title: string; book: Omit<LogBook, 'entries'>; entries: LogEntry[]; gone?: string[] }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
   | { kind: 'recap'; recap: Pick<Recap, 'id' | 'title' | 'when'> }
+  /** Names and what there is to know of each one: the exercises of a day, how much he weighed. `place`: where that is in Recordatorios. */
+  | { kind: 'lines'; title: string; lines: Array<{ name: string; note?: string; value?: string }>; place?: string }
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** A password for his manager: he writes it here and it never goes with the card. `saved`: it is on its way. */
@@ -637,6 +668,10 @@ export interface Attachment {
 
 /** POST /api/chat. The answer is an event stream of ChatEvent, one JSON per "data:" line. */
 export interface ChatRequest {
+  /** His own for this message. If it comes twice, the second time it only gets the answer it had. */
+  id?: string;
+  /** When he said it, if it has waited for the connection: what he calls "mañana" counts from there. */
+  at?: string;
   text?: string;
   /** Base64 without the data: prefix. Transcribed before answering. */
   audio?: { data: string; mime: string };
@@ -711,6 +746,10 @@ export interface HelenState {
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
   /** There is a new one and he has not looked at it. */
   recap?: Pick<Recap, 'id' | 'title'>;
+  /** His mail accounts, when Google is connected. */
+  mail?: MailAccount[];
+  /** How many people there are from his phone. */
+  people?: { count: number; at?: string };
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
   drive?: { folder?: string; books: BookState[] };
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
@@ -758,6 +797,13 @@ export type ActionRequest =
   | { action: 'saveMeal'; meal: Omit<Meal, 'id'> & { id?: string } }
   | { action: 'saveDiet'; diet: Omit<Diet, 'id'> & { id?: string } }
   | { action: 'deleteMeal' | 'deleteDiet'; id: string }
+  /** Who a message goes to, or from where: answers {draft}, ready to be sent. */
+  | { action: 'address'; draft: Draft; to?: string; name?: string; from?: string }
+  /** Answers {people}: who it can be. */
+  | { action: 'people'; q: string; via: Draft['via'] }
+  /** The address book of his phone. Answers {count}. */
+  | { action: 'importPeople'; people: Person[] }
+  | { action: 'mailAccount'; email: string; name?: string; main?: boolean }
   /** Answers {recap}, and from then on she does not say that it is there. "semanal", "mensual" and "anual" are the last ones. */
   | { action: 'recap'; id: string }
   /** With the id of another, it changes that one. */
@@ -767,6 +813,12 @@ export type ActionRequest =
   | { action: 'saveLogBook'; book: Omit<LogBook, 'entries'> }
   | { action: 'deleteLogBook'; id: string }
   | { action: 'forgetChat' };
+
+/** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */
+export interface AppAddress {
+  url: string;
+  inside: boolean;
+}
 
 // ---------------------------------------------------------------- real-time voice
 

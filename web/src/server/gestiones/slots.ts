@@ -192,7 +192,7 @@ export interface Search {
 /** His free slots for a request in his words. The next two weeks unless he says otherwise. */
 export async function searchSlots(ctx: ToolContext, { duracion = 45, cuando, franja }: Search): Promise<Slot[]> {
   const { now, timeZone } = ctx;
-  const span = cuando ? understandSpan(cuando, { now, timeZone }) : { from: now, to: new Date(now.getTime() + 14 * DAY) };
+  const span = cuando ? understandSpan(cuando, ctx) : { from: now, to: new Date(now.getTime() + 14 * DAY) };
   if (!span) throw new ToolError(`No entiendo «${cuando}» como unos días. Pregúntale qué días quiere.`);
   const slots = freeSlots({ now, timeZone, ...span, busy: await busyTimes(ctx, span.from, span.to), duration: duracion, part: franja });
   if (!slots.length) throw new ToolError('No le veo ningún hueco libre en horario comercial para esos días. Pregúntale si mira otros.');

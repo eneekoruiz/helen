@@ -43,6 +43,30 @@ export interface AppNotice {
   kind: 'reminder' | 'briefing';
 }
 
+/** Something of his that has a date and is not a task: what was said, how much he weighs, how he was. */
+export interface JournalEntry {
+  /** Another one with the same id takes its place. */
+  id: string;
+  /** "talk", "body" or "mood". */
+  kind: string;
+  at: string;
+  text: string;
+  data: Record<string, any>;
+  /** The latest wins, whoever writes it: Helen or the app. */
+  updatedAt: string;
+  deleted?: boolean;
+}
+
+/** Now, and always after what it takes the place of: with two clocks that do not agree, the last change still wins. */
+export const after = (was?: string): string => new Date(Math.max(Date.now(), (Date.parse(was ?? '') || 0) + 1)).toISOString();
+
+export interface Journal {
+  /** How many it has kept: none when his Recordatorios has nowhere to keep them yet, or when what it has is newer. */
+  note(entries: JournalEntry[]): Promise<number>;
+  /** The latest first. Every word of `q` has to be in it, and `to` is not included. */
+  search(query: { kind?: string; q?: string; from?: Date; to?: Date; limit?: number }): Promise<JournalEntry[]>;
+}
+
 /** Where his data lives. The demo has its own. */
 export interface Store {
   readonly accountId: string;
@@ -58,6 +82,7 @@ export interface Store {
   /** Tools the app already offers through its MCP server. */
   mcp(name: AppTool, args: Record<string, unknown>): Promise<any>;
   push(notice: AppNotice): Promise<boolean>;
+  readonly journal: Journal;
   /** What each computer said last, often newer than its row. */
   readonly heard?: Record<string, Heard>;
   /** Nothing of his needs a look before `until`. */
@@ -70,6 +95,8 @@ export type AppTool = 'log_workout' | 'manage_app_mode' | 'manage_routine_status
 const AGENT = 'Helen-Web/1.0';
 const signedOut = () => new ApiError(401, 'signed_out', 'Tu sesión ha caducado. Vuelve a entrar.', { retry: false });
 const down = () => new ApiError(503, 'recordatorios', 'Recordatorios no responde ahora mismo. Prueba en un momento.');
+/** An older Recordatorios, or one that has not made the table yet. */
+const NO_JOURNAL = new Set([404, 503]);
 
 async function call(path: string, options: { token?: string; body?: unknown; onToken?: (token: string) => void } = {}) {
   let response: Response;
@@ -345,6 +372,30 @@ export class RemoteStore implements Store {
       text: notice.text.slice(0, 500),
     });
     return ok && Number(body?.delivered) > 0;
+  }
+
+  readonly journal: Journal = {
+    note: async (entries) => {
+      const { status, ok, body } = await this.call('/api/journal', { entries });
+      if (NO_JOURNAL.has(status)) return 0;
+      if (!ok) throw status === 413 ? new ApiError(413, 'recordatorios', String(body?.error), { retry: false }) : down();
+      return Number(body?.saved) || 0;
+    },
+    search: async ({ kind, q, from, to, limit = 100 }) => {
+      const query = new URLSearchParams({ limit: String(limit), ...(kind ? { kind } : {}), ...(q ? { q } : {}), ...(from ? { from: from.toISOString() } : {}), ...(to ? { to: new Date(to.getTime() - 1).toISOString() } : {}) });
+      const { status, ok, body } = await this.call(`/api/journal?${query}`);
+      if (NO_JOURNAL.has(status)) return [];
+      if (!ok || !Array.isArray(body?.entries)) throw down();
+      return body.entries;
+    },
+  };
+
+  /** What opens his app already signed in, for a minute. Null when that Recordatorios does not give it yet. */
+  async pass(): Promise<string | null> {
+    const { status, ok, body } = await this.call('/api/auth/handoff', {});
+    if (status === 404) return null;
+    if (!ok || typeof body?.code !== 'string') throw down();
+    return body.code;
   }
 
   rest(until: number): Promise<void> {
