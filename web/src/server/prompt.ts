@@ -93,7 +93,7 @@ export function situation(context: ToolContext): string {
   add('Contactos', docs.read('contacts', NO_CONTACTS).contacts.map(({ name, role }) => (role ? `${name}, ${role}` : name)), 20);
   add('Cuentas pendientes con', people(readMoney(docs).movements).filter(({ cents }) => cents).map(({ who }) => who), 12);
   const plates = lookOne(eatenAt(now, timeZone).day, readFood(docs), timeZone).slots.filter(({ options }) => options.length);
-  add('Hoy en su dieta', plates.map(({ moment, options, eaten }) => `${MOMENTS[moment].name.toLowerCase()}, ${either(options, 40)}${eaten.length ? ' (apuntado)' : ''}`), 6);
+  add('Hoy en su dieta', plates.map(({ moment, options, eaten }) => `${MOMENTS[moment].name.toLowerCase()}, ${either(options, true)}${eaten.length ? ' (apuntado)' : ''}`), 6);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);

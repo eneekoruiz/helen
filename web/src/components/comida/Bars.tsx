@@ -51,10 +51,11 @@ export default function Bars({ from, to }: { from: string; to: string }) {
   };
   const onKey = (event: KeyboardEvent) => {
     const next = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: days.length - 1 }[event.key];
-    if (event.key === 'Enter' && one.noted) setOpen(one.day);
-    if (next === undefined) return;
+    if (next === undefined && event.key !== 'Enter') return;
+    // Without this, the same Enter would press the button to close that gets the focus.
     event.preventDefault();
-    setPicked(Math.min(days.length - 1, Math.max(0, next)));
+    if (next !== undefined) setPicked(Math.min(days.length - 1, Math.max(0, next)));
+    else if (one.noted) setOpen(one.day);
   };
 
   return (

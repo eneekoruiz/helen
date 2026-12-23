@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Attachment, ChatEvent, Diet, DietMeal, Meal, Moment } from '../src/lib/contract.ts';
 import { dish, eatenAt, lookAt, lookOne, momentOf, sumUp, tell, timeOf } from '../src/lib/diet.ts';
+import { toXlsx, type Sheet } from '../src/lib/xlsx.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
+import { BOOKS, type Book } from '../src/server/books.ts';
 import { talk } from '../src/server/chat.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { situation } from '../src/server/prompt.ts';
@@ -234,10 +236,12 @@ test('what he is meant to eat today, tomorrow or for dinner', async () => {
   const world = new World();
   assert.match(await use('dieta', { hacer: 'ver' }), /No tiene ninguna dieta guardada.*recetas/);
   await use('dieta', { hacer: 'guardar', comidas: [...WEEKLY.slice(1), plate('desayuno', 'Tostada', 300, ['martes'])] });
-  assert.equal(await use('dieta', { hacer: 'ver' }), 'Hoy te toca: para desayunar, tostada; para comer, lentejas con verduras; para merendar, yogur con nueces; para cenar, tortilla francesa o merluza con patata.');
+  const aloud = async () => use('dieta', { hacer: 'ver' }, createContext((await open()).store, { now: NOW, timeZone: MADRID, said: 'qué me toca comer', channel: 'alexa' }));
+  assert.equal(await aloud(), 'Hoy te toca: para desayunar, tostada; para comer, lentejas con verduras; para merendar, yogur con nueces; para cenar, tortilla francesa o merluza con patata.');
+  assert.equal(await use('dieta', { hacer: 'ver' }), 'Hoy te toca: para comer, lentejas con verduras; para cenar, tortilla francesa o merluza con patata.', 'the rest is on the screen');
   await eat({ que: 'tostada', momento: 'desayuno' });
   await eat({ segun_dieta: true });
-  assert.equal(await use('dieta', { hacer: 'ver' }), 'Te queda: para merendar, yogur con nueces; para cenar, tortilla francesa o merluza con patata. Llevas 1.000 de 1.900.');
+  assert.equal(await use('dieta', { hacer: 'ver' }), 'Te queda: para cenar, tortilla francesa o merluza con patata. Llevas 1.000 de 1.900.');
   assert.equal(await use('dieta', { hacer: 'ver', momento: 'cena' }), 'Para cenar puedes elegir: tortilla francesa o merluza con patata.');
   assert.equal(await use('dieta', { hacer: 'ver', momento: 'comida', cuando: 'mañana' }), 'Mañana, para comer te toca lentejas con verduras, unas 700 kcal.');
   assert.equal(await use('dieta', { hacer: 'ver', momento: 'desayuno', cuando: 'mañana' }), 'Mañana tu dieta no tiene nada para desayunar.');
@@ -299,7 +303,7 @@ test('what he asks every day about eating is answered at once', async () => {
   };
   diets(world, diet(MENU));
   noted(world, [ate('2026-12-22', 'desayuno', 400), ...day('2026-12-21', 2500)]);
-  assert.equal(await ask('A ver Helen, ¿qué me toca comer hoy?'), 'Te queda: para comer, lentejas; para merendar, yogur; para cenar, tortilla o merluza. Llevas 400 de 2.000.');
+  assert.equal(await ask('A ver Helen, ¿qué me toca comer hoy?'), 'Te queda: para comer, lentejas; para cenar, tortilla o merluza. Llevas 400 de 2.000.');
   assert.equal(await ask('¿Qué ceno hoy?'), 'Para cenar puedes elegir: tortilla o merluza.');
   assert.equal(await ask('qué me toca desayunar mañana'), 'Mañana, para desayunar te toca avena, unas 400 kcal.');
   assert.equal(await ask('cuántas kcal llevo'), 'Hoy llevas unas 400 kcal de 2.000.');
@@ -339,4 +343,27 @@ test('in the good morning, what there is to eat; at the end of the day, how it w
   assert.equal(await night(day('2026-12-22', 2400)), 'Hoy has comido unas 2.400 kcal, 400 más de lo previsto. Te pasas sobre todo en la cena.');
   assert.equal(await night(day('2026-12-21', 2000)), 'Hoy no me has dicho qué has comido.');
   assert.equal(await night(day('2026-12-10', 2000)), '', 'he has stopped noting: she does not insist');
+});
+
+// ---------------------------------------------------------------- the Excel
+
+test('the Excel has the week, what he ate and how the two compare, with his dates and not those of the server', async () => {
+  const world = new World();
+  const meals = [...day('2026-12-14', 2600), ate('2026-12-15', 'comida', 700), { id: 'x', at: '2026-12-21T23:30:00.000Z', text: '=Pizza', kcal: 900, protein: 30, about: true as const }];
+  noted(world, meals);
+  const book = () => BOOKS.flatMap((make) => make(ctx)).filter(({ folder }) => folder === 'Dieta');
+  let ctx = await open();
+  assert.deepEqual(book(), [], 'without a diet nobody asked for one');
+  diets(world, diet(MENU));
+  ctx = await open();
+  const [{ name, always, sheets }] = (book()) as [Book];
+  assert.deepEqual([name, always, sheets.map((sheet) => [sheet.name, sheet.rows.length])], ['Dieta y comidas', true, [['Dieta', 35], ['Comidas', 6], ['Comparación', 3], ['Resumen', 3]]]);
+  const [menu, eaten, compared, summary] = sheets as [Sheet, Sheet, Sheet, Sheet];
+  assert.deepEqual(menu.rows[0], ['Lunes', 'Desayuno', 'avena', 400, 20]);
+  assert.deepEqual(eaten.rows.at(-1), [{ value: '2026-12-22', as: 'date' }, '0:30', 'Cena', '=Pizza', 900, 30, 'sí'], 'half past midnight in Madrid');
+  assert.deepEqual(compared.rows[0], [{ value: '2026-12-14', as: 'date' }, 'lunes', 2000, 2600, 600, '']);
+  assert.deepEqual(compared.rows[1]!.slice(2), [700, 700, 0, 'desayuno y cena']);
+  assert.deepEqual(summary.rows.map(([period, days, whole, kcal]) => [period, days, whole, kcal]), [['Diciembre de 2026', 3, 1, 2600], ['Semana del 21 de diciembre', 1, 0, 900], ['Semana del 14 de diciembre', 2, 1, 2600]]);
+  for (const sheet of sheets) for (const row of sheet.rows) assert.equal(row.length, sheet.head.length, sheet.name);
+  assert.ok((await toXlsx(sheets)).length > 1000);
 });

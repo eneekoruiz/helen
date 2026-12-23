@@ -1982,6 +1982,7 @@ svg {
 }
 
 .plates .headed > :first-child {
+  margin: 0;
   font-size: 18px;
   font-weight: 650;
 }
@@ -2018,11 +2019,13 @@ svg {
 
 .when .choice {
   flex: 1;
+  flex-wrap: nowrap;
+  max-width: 220px;
+  margin-right: auto;
 }
 
 .when .choice label {
-  flex: 0 1 auto;
-  min-width: 92px;
+  flex: 1 1 0;
   min-height: 44px;
 }
 
@@ -2093,6 +2096,7 @@ svg {
   color: var(--soft);
   font-size: 14px;
   line-height: 18px;
+  white-space: nowrap;
 }
 
 .bars__scale [data-goal] {

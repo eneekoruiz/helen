@@ -351,7 +351,9 @@ function look({ cuando, momento }: Args, food: Food, ctx: ToolContext): ToolOutc
   }
   const left = now ? planned.filter(({ eaten }) => !eaten.length) : planned;
   if (!left.length) return say(`Ya has comido todo lo de hoy. ${soFar(look)}`);
-  const parts = left.map(({ moment, options }) => `${MOMENTS[moment].to}, ${either(options, 60)}`);
+  // On the screen the whole menu is below: lunch and dinner are what he is asking for.
+  const main = left.filter(({ moment }) => ctx.channel !== 'web' || moment === 'comida' || moment === 'cena');
+  const parts = (main.length ? main : left).map(({ moment, options }) => `${MOMENTS[moment].to}, ${either(options, true)}`);
   return say(`${now && left.length < planned.length ? 'Te queda' : `${name} te toca`}: ${parts.join('; ')}.${look.ate.kcal ? ` ${soFar(look)}` : ''}`);
 }
 
@@ -474,7 +476,7 @@ export const dietaTools: HelenTool[] = [
 export function dietMorning(ctx: ToolContext): string {
   const { slots } = lookOne(today(ctx), { meals: [], diets: readFood(ctx.docs).diets }, ctx.timeZone);
   const mains = slots.filter(({ moment }) => moment === 'comida' || moment === 'cena');
-  return mains.length ? `${capital(mains.map(({ moment, options }) => `${MOMENTS[moment].to}, ${either(options, 60)}`).join('; '))}.` : '';
+  return mains.length ? `${capital(mains.map(({ moment, options }) => `${MOMENTS[moment].to}, ${either(options, true)}`).join('; '))}.` : '';
 }
 
 /** At the end of the day: how it went, or what he has not said. Nothing to somebody who has stopped noting. */

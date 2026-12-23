@@ -231,8 +231,13 @@ export function dish(text: string, max = 70): string {
     .trim();
   return `${clean.charAt(0).toLowerCase()}${clean.length > max ? `${clean.slice(1, max).replace(/[\s,;]+\S*$/, '')}…` : clean.slice(1)}`;
 }
+/** Only what it is: "tortilla francesa", "arroz con pollo". */
+const brief = (text: string): string => {
+  const [first = '', second = ''] = dish(text, 50).split(/(?= con | y |, | \+ )/);
+  return first.includes(' ') ? first : first + second;
+};
 /** "tortilla francesa o merluza con patata". */
-export const either = (options: DietMeal[], max?: number): string => new Intl.ListFormat('es', { type: 'disjunction' }).format(options.map(({ text }) => dish(text, max)));
+export const either = (options: DietMeal[], short = false): string => new Intl.ListFormat('es', { type: 'disjunction' }).format(options.map(({ text }) => (short ? brief(text) : dish(text))));
 /** "el sábado", or "el sábado 12" when there is more than one. */
 export const sayDate = (day: string, long = false): string => `el ${WEEK[weekday(day) - 1]}${long ? ` ${Number(day.slice(8))}` : ''}`;
 /** "110 más de lo previsto", after the word that says it is not exact. */
