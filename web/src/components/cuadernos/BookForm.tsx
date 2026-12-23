@@ -29,13 +29,15 @@ const MAX = 12;
 export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; onClose(): void; onDeleted(): void }) {
   const { act } = useData();
   const [fields, setFields] = useState(book.fields);
-  const [way, setWay] = useState<LogGoal['way'] | ''>(book.goal?.way ?? '');
+  const [chosen, setChosen] = useState<LogGoal['way'] | ''>(book.goal?.way ?? '');
   const [counted, setCounted] = useState(book.goal?.field ?? '');
   const [sure, setSure] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const summed = fields.filter(adds);
   const goalField = summed.find(({ key }) => key === counted);
+  // Without the column it was about, there is no goal.
+  const way = counted && !goalField ? '' : chosen;
   // A goal of time is in hours: nobody says 600 minutes.
   const hours = goalField?.type === 'minutos';
 
@@ -130,7 +132,13 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
             <legend>Meta</legend>
             <label className="field">
               <span className="sr">Qué clase de meta</span>
-              <select value={way} onChange={(event) => setWay(event.target.value as typeof way)}>
+              <select
+                value={way}
+                onChange={(event) => {
+                  setChosen(event.target.value as typeof way);
+                  if (!goalField) setCounted('');
+                }}
+              >
                 <option value="">Sin meta</option>
                 <option value="al_menos">Al menos</option>
                 <option value="como_mucho">Como mucho</option>

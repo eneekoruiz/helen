@@ -48,7 +48,7 @@ const TYPES: Record<LogField['type'], string> = { numero: 'number', euros: 'numb
 
 function checkEntry({ id, at, allDay, values, note }: Draft, fields: LogField[], now: Date): LogEntry {
   const when = new Date(at);
-  if (Number.isNaN(when.getTime()) || when.getTime() > now.getTime() + DAY) throw new ToolError('Esa fecha no puede ser: tiene que ser de hoy o de antes.');
+  if (!(when.getTime() > Date.UTC(2000, 0)) || when.getTime() > now.getTime() + DAY) throw new ToolError('Esa fecha no puede ser: tiene que ser de hoy o de antes.');
   const kept = fields.flatMap((field): Array<[string, LogEntry['values'][string]]> => {
     const value = values[field.key];
     if (value === undefined || value === '') return [];

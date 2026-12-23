@@ -232,7 +232,7 @@ function look(args: Args, books: LogBook[], ctx: ToolContext): ToolOutcome {
   const is = (other: Stretch) => stretch?.from === other.from && stretch.to === other.to;
   const per = (['day', 'week', 'month'] as const).find((name) => is(around(name, today)));
   const past = (['day', 'week', 'month'] as const).find((name) => is(previous(around(name, today))));
-  const label = !stretch ? 'En total' : per ? NOW[per] : past ? BEFORE[past] : /^(?:est[ea]|el|las?|los) /i.test(words) ? capital(words) : `En ${words}`;
+  const label = !stretch ? 'En total' : per ? NOW[per] : past ? BEFORE[past] : /^(?:(?:est[ea]|el|la) |anteayer)/i.test(words) ? capital(words) : `En ${words.replace(/^[uú]ltim[oa]s /i, (last) => `${/o/i.test(last) ? 'los' : 'las'} ${last}`)}`;
 
   const sentences = summary(book, all, today);
   // How the goal is going says it all, when he does not ask about another time.
@@ -360,15 +360,14 @@ const SPOKEN =
 /** Too common to mean one of his notebooks. */
 const COMMON = new Set('dato datos dia dias dinero duracion euros fecha gasto hora horas importe minutos nombre nota notas nuevo precio que quien rato tiempo tipo total veces cantidad coste'.split(' '));
 
-/** "He echado 40 litros", "cuánto llevo de Redes": the name of a notebook, a column, a unit or something noted in it is enough. */
-function named({ said, docs }: ToolContext): boolean {
-  const spoken = tokens(said);
-  if (!spoken.length) return false;
-  const his = readLogs(docs).flatMap(({ name, fields, entries }) => [name, ...fields.flatMap(({ name: column, unit = '' }) => [column, unit]), ...entries.slice(-200).flatMap(({ values }) => Object.values(values).filter((value) => typeof value === 'string'))]);
-  const words = new Set(his.flatMap((text) => tokens(text)).filter((word) => !COMMON.has(word)));
-  // "Estudio" is there in "he estudiado", and "gasolina" in "gasoil": the first letters are enough.
-  const starts = new Set([...words].filter((word) => word.length > 4).map((word) => word.slice(0, 4)));
-  return spoken.some((word) => words.has(word) || (word.length > 4 && starts.has(word.slice(0, 4))));
+/**
+ * The names of his notebooks, their columns, their units and what is noted in them, by the beginning of each word:
+ * "estudio" is there in "he estudiado", and "gasolina" in "gasoil". Null when he has none.
+ */
+function his({ docs }: ToolContext): RegExp | null {
+  const all = readLogs(docs).flatMap(({ name, fields, entries }) => [name, ...fields.flatMap(({ name: column, unit = '' }) => [column, unit]), ...entries.slice(-200).flatMap(({ values }) => Object.values(values).filter((value) => typeof value === 'string'))]);
+  const words = new Set(all.flatMap(tokens).filter((word) => /^[a-z]{2}/.test(word) && !COMMON.has(word)).map((word) => (word.length > 4 ? `${word.slice(0, 4)}[a-z]` : `${word}\\b`)));
+  return words.size ? new RegExp(`\\b(?:${[...words].join('|')})`) : null;
 }
 
 export const cuadernosTools: HelenTool[] = [
@@ -377,7 +376,7 @@ export const cuadernosTools: HelenTool[] = [
     description:
       'Cuadernos para llevar la cuenta de cualquier cosa que se repite (gasolina, horas de estudio, sueño, salir a correr, plantas, luz, cosas prestadas): los crea, apunta lo que va contando y saca estadísticas. Lo que ya tiene cuaderno va ahí, aunque lleve euros. No es para dinero y deudas (finanzas), comidas, tareas (apuntar), la compra ni datos sueltos sobre él (memoria), y si hay herramienta para el gimnasio, el peso, el ánimo o las series, tampoco para eso.',
     status: 'Con tus cuadernos',
-    when: (ctx) => mentions(ctx, SPOKEN) || named(ctx),
+    when: (ctx) => mentions(ctx, SPOKEN) || mentions(ctx, his(ctx) ?? /$^/),
     parameters: {
       type: 'object',
       properties: {
@@ -410,6 +409,7 @@ export const cuadernosTools: HelenTool[] = [
               valores: {
                 type: 'array',
                 maxItems: 12,
+                description: 'Solo lo que haya dicho',
                 items: { type: 'object', properties: { columna: { type: 'string' }, valor: { type: ['number', 'string', 'boolean'], description: 'Tal cual, con su unidad: «hora y media», «38,5 litros», «Redes»' } }, required: ['columna', 'valor'] },
               },
               nota: { type: 'string', maxLength: 200 },

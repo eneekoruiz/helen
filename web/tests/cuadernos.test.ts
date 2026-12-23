@@ -161,6 +161,7 @@ test('asking: the usual question is answered at once and a finer one gets the su
   assert.equal(await run({ hacer: 'ver', cuaderno: 'estudio', cuando: 'este mes', cual: 'redes' }), 'Redes: este mes llevas 4 h 30 min en 2 veces.');
   assert.equal(await run({ hacer: 'ver', cuando: 'el mes pasado' }), 'El mes pasado fueron 2 h en una vez.');
   assert.equal(await run({ hacer: 'ver', cuando: 'octubre' }), 'En octubre no hay nada apuntado.');
+  assert.equal(await run({ hacer: 'ver', cuando: 'últimos 10 días' }), 'En los últimos 10 días llevas 5 h 30 min en 3 veces. Sobre todo, Redes: 4 h 30 min.');
   assert.match(await run({ hacer: 'ver', cuando: 'cuando los romanos' }), /No se entiende el periodo/);
 
   const look = async (words: string, args: object) => {
@@ -190,7 +191,7 @@ test('without saying which notebook, it is the one whose columns he names or the
 });
 
 test('it is only offered when it is about his notebooks, and the model knows what he has', async () => {
-  void new World();
+  const world = new World();
   const offered = async (words: string) => toolDeclarations(await open({ said: words })).some(({ name }) => name === 'cuadernos');
   for (const words of ['quiero llevar las horas que estudio', 'apunta cada vez que echo gasolina', 'lleva la cuenta de las veces que salgo a correr', 'lleva un control de cuándo riego las plantas', 'cuántas veces he ido al cine', 'hazme un registro de la luz']) assert.ok(await offered(words), words);
   for (const words of ['qué tengo mañana', 'pon leche en la compra', 'he gastado 20 euros en la cena', 'avísame en 10 minutos']) assert.ok(!(await offered(words)), words);
@@ -198,6 +199,8 @@ test('it is only offered when it is about his notebooks, and the model knows wha
   await study({ apuntes: [said({ asignatura: 'Redes', tiempo: 90 })] });
   for (const words of ['he echado 40 litros', 'he estudiado hora y media', 'cuánto llevo de redes', 'hoy he gastado mucho gasoil']) assert.ok(await offered(words), words);
   for (const words of ['avísame en 10 minutos', 'he gastado 20 euros en la cena', 'qué tengo mañana']) assert.ok(!(await offered(words)), words);
+  world.lists.set('user_preferences_helen_chat', { id: 'user_preferences_helen_chat', version: 1, helen: { turns: [{ id: 'a', at: NOW.toISOString(), channel: 'web', role: 'user', text: 'he echado 40 litros' }], usage: { day: '', tokens: 0 } } });
+  assert.ok(await offered('no, eran 45'), 'he is still talking about it');
   assert.match(situation(await open()), /Cuadernos: Gasolina \(litros, euros, kilómetros\); Estudio \(asignatura, tiempo\)/);
 });
 
