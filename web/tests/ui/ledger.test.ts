@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
-import { fromCsv, guess, readTable, toCsv, understand } from '../../src/lib/client/ledger.ts';
+import { fromCsv, guess, readTable, understand } from '../../src/lib/client/ledger.ts';
 import type { Movement } from '../../src/lib/contract.ts';
 import { balanceOf, pots } from '../../src/lib/money.ts';
+import { moneySheets } from '../../src/lib/moneyBook.ts';
+import { toXlsx } from '../../src/lib/xlsx.ts';
+import { NO_MONEY } from '../../src/server/money.ts';
 
 const at = (day: number, month = 11) => new Date(2026, month, day, 12).toISOString();
 const movements: Movement[] = [
@@ -56,19 +59,18 @@ function workbook(rows: Array<Array<string | number>>): Buffer {
 }
 
 test('what goes out to Excel comes back the same', async () => {
-  const csv = toCsv({ movements });
-  assert.match(csv, /^\ufeffFecha;Tipo Operación;Persona Asociada;Cuenta\/Caja;Importe \(€\);Impacto Caja;Concepto;Tarjetas\r\n/);
-  assert.match(csv, /03\/12\/2026;Venta;Ane;Banco;45,00;20,00;;1x20 \+ 1x25 Steam/);
-  assert.match(csv, /;"a cuenta; ""por Bizum""";/);
-  assert.match(csv, /;'=SUMA\(A1\);/, 'a note is never a formula');
+  const sheets = moneySheets({ ...NO_MONEY, movements }, 'Europe/Madrid');
+  assert.deepEqual(sheets.map(({ name }) => name).slice(0, 3), ['Movimientos', 'Deudas', 'Por meses']);
+  assert.deepEqual(sheets[0]!.rows[2], [{ value: '2026-12-03', as: 'date' }, 'Venta', 'Ane', 'Banco', { value: 45, as: 'euros' }, { value: 20, as: 'euros' }, '', '1x20 + 1x25 Steam']);
 
-  const back = await understand(await readTable(file(csv, 'cuentas.csv')));
+  const made = async () => new File([await toXlsx(sheets)], 'cuentas.xlsx');
+  const back = await understand(await readTable(await made()));
   assert.deepEqual([back.unknown, back.bad], [[], []]);
   const accounts = ['Efectivo', 'Banco', 'Ahorros'];
   assert.deepEqual(pots({ accounts, movements: back.movements }).map(({ name, cents }) => [name, cents]), pots({ accounts, movements }).map(({ name, cents }) => [name, cents]));
   for (const who of ['Ane', 'Unai', 'Jon']) assert.equal(balanceOf(who, back.movements), balanceOf(who, movements), who);
   assert.deepEqual(back.movements.find(({ kind }) => kind === 'venta')!.cards, movements[2]!.cards);
-  const again = await understand(await readTable(file(csv, 'cuentas.csv')));
+  const again = await understand(await readTable(await made()));
   assert.deepEqual(again.movements.map(({ id }) => id), back.movements.map(({ id }) => id), 'twice the same file is the same history');
   assert.equal(new Set(back.movements.map(({ id }) => id)).size, back.movements.length);
 });

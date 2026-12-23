@@ -8,7 +8,7 @@ Mi asistente personal. Le hablo como me sale, desde el móvil, el Echo, Telegram
 
 **[Abrir Helen](https://mi-coach-nutricional.vercel.app)** · [Guía de la web](docs/WEB.md) · [Guía de la CLI](docs/GUIA.md) · [Conectar un ordenador](docs/ASSISTANT-CLOUD.md)
 
-![Helen en el móvil: el saludo del día, una cita por confirmar, las gestiones en marcha y el control de los ordenadores](docs/images/helen-movil.webp)
+![Helen en el móvil: el saludo del día, una cita por confirmar, las finanzas y el control de los ordenadores](docs/images/helen-movil.webp)
 
 ## Qué hace
 

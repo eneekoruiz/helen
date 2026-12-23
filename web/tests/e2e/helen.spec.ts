@@ -20,7 +20,7 @@ const base = (): HelenState => ({
   doneToday: 0,
   events: [],
   meals: [],
-  money: { movements: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] },
+  money: { movements: [], fixed: [], goals: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] },
   emergency: null,
   errands: [],
   contacts: [],

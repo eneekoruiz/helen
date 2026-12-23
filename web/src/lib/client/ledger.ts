@@ -1,42 +1,10 @@
-/**
- * His history to and from a spreadsheet. The first seven columns are those of the MOVIMIENTOS sheet he already used, so
- * it goes both ways. Everything happens in the browser: the file is not sent anywhere.
- */
+/** His history from a spreadsheet: his own, or the one that comes out of here (`moneyBook.ts`). It is read in the browser and sent nowhere. */
 import type { GiftCards, Money, Movement, MovementKind } from '../contract.ts';
 import { handed, tell } from '../money.ts';
 
-const HEAD = ['Fecha', 'Tipo Operación', 'Persona Asociada', 'Cuenta/Caja', 'Importe (€)', 'Impacto Caja', 'Concepto', 'Tarjetas'];
-/** What each kind is called in the file. Two of them say "Deuda" and cannot be told apart by their amount. */
-const NAME: Record<MovementKind, string> = { venta: 'Venta', compra: 'Compra', cobro: 'Cobro', pago: 'Pago', me_deben: 'Me deben', debo: 'Debo', presto: 'Préstamo dado', me_prestan: 'Préstamo recibido', gasto: 'Gasto', ingreso: 'Ingreso', traspaso: 'Traspaso', ajuste: 'Ajuste' };
-
-// ---------------------------------------------------------------- out
-
-const amount = (cents: number) => (cents / 100).toFixed(2).replace('.', ',');
-/** A cell that starts like a formula is run by the spreadsheet: with the quote it is only text. */
-const cell = (text: string) => {
-  const safe = /^[=+\-@\t\r]/.test(text) && !/^-?\d+,\d\d$/.test(text) ? `'${text}` : text;
-  return /[;"\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
-const dayOf = (iso: string) => {
-  const date = new Date(iso);
-  return [date.getDate(), date.getMonth() + 1].map((part) => String(part).padStart(2, '0')).join('/') + `/${date.getFullYear()}`;
-};
-
-/** Everything, the oldest first, the way Excel in Spanish opens it with a double click. */
-export function toCsv({ movements }: Pick<Money, 'movements'>): string {
-  const rows = [...movements]
-    .sort((a, b) => a.at.localeCompare(b.at))
-    .flatMap((m) => {
-      const row = (account = '', impact = 0) => [dayOf(m.at), NAME[m.kind], m.who ?? '', account, amount(m.total), amount(impact), m.what ?? (m.kind === 'gasto' ? m.category : '') ?? '', (m.cards ?? []).map(({ count, value, brand }) => `${count}x${value / 100}${brand ? ` ${brand}` : ''}`).join(' + ')];
-      // Moving money is two lines: what leaves one place and what comes into the other.
-      return m.kind === 'traspaso' ? [row(m.account, -m.total), row(m.to, m.total)] : [row(m.account, m.account ? (m.kind === 'ajuste' ? m.total : tell(m).way * handed(m)) : 0)];
-    });
-  return `\ufeff${[HEAD, ...rows].map((row) => row.map(cell).join(';')).join('\r\n')}\r\n`;
-}
-
 /** On the phone it goes to the share sheet (Files, Excel, WhatsApp…); on a computer, to the downloads. */
-export async function save(content: string, name: string): Promise<void> {
-  const file = new File([content], name, { type: 'text/csv' });
+export async function save(content: Uint8Array<ArrayBuffer>, name: string): Promise<void> {
+  const file = new File([content], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) return void (await navigator.share({ files: [file] }).catch(() => {}));
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
@@ -47,12 +15,13 @@ export async function save(content: string, name: string): Promise<void> {
 
 // ---------------------------------------------------------------- in: the file
 
-const text = (xml: string) => xml.replace(/<[^>]+>/g, '').replace(/&(?:#(\d+)|#x([\da-f]+)|(lt|gt|amp|quot|apos));/gi, (_, dec?: string, hex?: string, name?: string) => (name ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[name.toLowerCase()]! : String.fromCodePoint(dec ? Number(dec) : parseInt(hex!, 16))));
+/** What an XML says, without its tags. */
+export const text = (xml: string) => xml.replace(/<[^>]+>/g, '').replace(/&(?:#(\d+)|#x([\da-f]+)|(lt|gt|amp|quot|apos));/gi, (_, dec?: string, hex?: string, name?: string) => (name ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[name.toLowerCase()]! : String.fromCodePoint(dec ? Number(dec) : parseInt(hex!, 16))));
 const attribute = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 const MAX = 40_000_000;
 
-/** The parts of an .xlsx, which is a zip, by their name. */
-async function unzip(data: ArrayBuffer): Promise<(name: string) => Promise<string | null>> {
+/** The parts of an .xlsx or a .docx, which are zips, by their name. */
+export async function unzip(data: ArrayBuffer): Promise<(name: string) => Promise<string | null>> {
   const view = new DataView(data);
   let end = data.byteLength - 22;
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;

@@ -1,16 +1,43 @@
 /** His accounts, all in one document: reading them, checking what goes in and writing it down. */
-import type { Money, MoneySettings, Movement } from '../lib/contract.ts';
-import { balanceOf, handed, movesCash, movesDebt, onCredit } from '../lib/money.ts';
+import type { Fixed, Goal, Money, MoneySettings, Movement, MovementKind } from '../lib/contract.ts';
+import { balanceOf, categoryOf, handed, movesCash, movesDebt, onCredit } from '../lib/money.ts';
+import { moneySheets } from '../lib/moneyBook.ts';
+import type { Book } from './books.ts';
 import { newId } from './crypto.ts';
-import { DAY } from './time.ts';
-import { ToolError, type Docs, type ToolContext } from './tool.ts';
+import { addMonths, DAY, dayOf, instant, step } from './time.ts';
+import { ToolError, type ToolContext } from './tool.ts';
 import { fold } from './when.ts';
 
-export const NO_MONEY: Money = { movements: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] };
+type Ctx = Pick<ToolContext, 'docs' | 'now' | 'timeZone'>;
+
+export const NO_MONEY: Money = { movements: [], fixed: [], goals: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] };
 const MAX = 10_000;
 
-export const readMoney = (docs: Docs): Money => ({ ...NO_MONEY, ...docs.read<Partial<Money>>('money', {}) });
-const change = (docs: Docs, edit: (money: Money) => Money) => docs.update<Money>('money', NO_MONEY, () => edit(readMoney(docs)));
+/** With the lines of what repeats and whose day has come. */
+function upToDate(money: Money, { now, timeZone }: Ctx): Money {
+  const today = dayOf(now, timeZone);
+  const lines: Movement[] = [];
+  const fixed = money.fixed.map(({ every, from, times, ...line }) => {
+    let done = times;
+    for (let day = step(from, every, done); day <= today; day = step(from, every, done)) {
+      lines.push({ ...line, id: `${line.id}-${day}`, at: instant(day, 12, 0, timeZone).toISOString() });
+      done += 1;
+    }
+    return { ...line, every, from, times: done };
+  });
+  // Before the rest: "the last one" is the last he noted himself.
+  return lines.length ? { ...money, fixed, movements: [...lines, ...money.movements] } : money;
+}
+
+const stored = ({ docs }: Ctx): Money => ({ ...NO_MONEY, ...docs.read<Partial<Money>>('money', {}) });
+/** What repeats needs no clock: it is worked out on reading, always the same, and stays written with the next change. */
+export const readMoney = (ctx: Ctx): Money => upToDate(stored(ctx), ctx);
+async function change(ctx: Ctx, edit: (money: Money) => Money): Promise<void> {
+  const write = (next: () => Money, quiet?: boolean) => ctx.docs.update('money', NO_MONEY, next, quiet);
+  // On its own, so that taking back what he does now does not take it away.
+  if (readMoney(ctx).movements.length > stored(ctx).movements.length) await write(() => readMoney(ctx), true);
+  await write(() => edit(readMoney(ctx)));
+}
 
 /** The way he already writes each name, so "javi" and "Javi" are not two people. It learns the new ones. */
 export function spelling(names: Iterable<string | undefined>): (name: string) => string {
@@ -27,11 +54,22 @@ export const known = (name: string, names: Iterable<string | undefined>): string
 
 export type Line = Omit<Movement, 'id' | 'at'> & { id?: string; at?: string };
 
+/** What goes to his Drive when he asks for it. */
+export function moneyBook(ctx: Ctx): Book[] {
+  const money = readMoney(ctx);
+  return money.movements.length ? [{ folder: 'Finanzas', name: 'Cuentas', sheets: moneySheets(money, ctx.timeZone) }] : [];
+}
+
 interface Names {
   person(name: string): string;
   account(name: string): string;
   usual: string;
 }
+const namesOf = ({ supplier, movements, fixed, accounts, usual }: Money): Names => ({
+  person: spelling([supplier, ...[...movements, ...fixed].map(({ who }) => who)]),
+  account: spelling([...movements.flatMap(({ account, to }) => [account, to]), ...accounts]),
+  usual,
+});
 
 /** What goes into the history has to add up, whoever writes it: Helen, a form or a file of his. */
 function check(line: Line, names: Names, now: Date): Movement {
@@ -61,16 +99,16 @@ function check(line: Line, names: Names, now: Date): Movement {
     ...(onCredit(line) && cards?.length ? { cards } : {}),
     ...(from ? { account: from } : {}),
     ...(to ? { to } : {}),
-    ...(kind === 'gasto' ? { category: line.category ?? 'otros' } : {}),
+    ...(kind === 'gasto' ? { category: line.category ?? categoryOf(line.what) } : {}),
   };
 }
 
 /** Writes new lines, and changes the ones that come with the id of another. */
-export async function saveMovements(docs: Docs, lines: Line[], now: Date): Promise<Movement[]> {
+export async function saveMovements(ctx: Ctx, lines: Line[]): Promise<Movement[]> {
   let saved: Movement[] = [];
-  await change(docs, (money) => {
-    const names = { person: spelling([money.supplier, ...money.movements.map(({ who }) => who)]), account: spelling([...money.movements.flatMap(({ account, to }) => [account, to]), ...money.accounts]), usual: money.usual };
-    saved = lines.map((line) => check(line, names, now));
+  await change(ctx, (money) => {
+    const names = namesOf(money);
+    saved = lines.map((line) => check(line, names, ctx.now));
     const fresh = new Map(saved.map((m) => [m.id, m]));
     const kept = money.movements.map((m) => {
       const next = fresh.get(m.id) ?? m;
@@ -84,20 +122,68 @@ export async function saveMovements(docs: Docs, lines: Line[], now: Date): Promi
   return saved;
 }
 
-export async function deleteMovements(docs: Docs, ids: string[]): Promise<void> {
-  await change(docs, (money) => ({ ...money, movements: money.movements.filter(({ id }) => !ids.includes(id)) }));
+export const deleteMovements = (ctx: Ctx, ids: string[]): Promise<void> => change(ctx, (money) => ({ ...money, movements: money.movements.filter(({ id }) => !ids.includes(id)) }));
+
+export type FixedLine = Omit<Fixed, 'id' | 'times' | 'kind'> & { id?: string; times?: number; kind: MovementKind };
+
+/** Something that repeats, new or changed. What was already noted stays as it was. */
+export async function saveFixed(ctx: Ctx, items: FixedLine[]): Promise<Fixed[]> {
+  let saved: Fixed[] = [];
+  const today = dayOf(ctx.now, ctx.timeZone);
+  await change(ctx, (money) => {
+    const names = namesOf(money);
+    saved = items.map(({ every, from, times, ...line }) => {
+      const { at: _, kind, ...rest } = check(line, names, ctx.now);
+      if (kind === 'venta' || kind === 'compra' || kind === 'ajuste') throw new ToolError('Las ventas y las compras no se repiten solas: se apuntan cada vez.');
+      const old = money.fixed.find(({ id }) => id === rest.id);
+      const same = old?.every === every && old.from === from;
+      let done = times ?? (same ? old.times : 0);
+      if (!old && times === undefined && from < addMonths(today, -12)) throw new ToolError('Como mucho puede empezar hace un año.');
+      // With another day, it counts from now on: what is behind is already in the history.
+      if (old && !same) while (step(from, every, done) <= today) done += 1;
+      return { ...rest, kind, every, from, times: done };
+    });
+    const fixed = [...money.fixed.map((item) => saved.find(({ id }) => id === item.id) ?? item), ...saved.filter(({ id }) => !money.fixed.some((item) => item.id === id))];
+    if (fixed.length > 60) throw new ToolError('Ya hay 60 cosas fijas, que es lo que cabe.');
+    return { ...money, fixed };
+  });
+  return saved;
 }
 
-export async function setMoney(docs: Docs, { cap, aloud, ...settings }: MoneySettings): Promise<void> {
-  await change(docs, ({ movements }) => ({ ...settings, accounts: settings.accounts.includes(settings.usual) ? settings.accounts : [...settings.accounts, settings.usual], ...(cap ? { cap } : {}), ...(aloud ? { aloud } : {}), movements }));
+export const deleteFixed = (ctx: Ctx, id: string): Promise<void> => change(ctx, (money) => ({ ...money, fixed: money.fixed.filter((item) => item.id !== id) }));
+
+/** How much he wants to have in an account. Zero takes it away. */
+export async function setGoal(ctx: Ctx, { name, total, by }: Omit<Goal, 'id'>): Promise<Goal> {
+  let goal: Goal = { id: newId(), name, total };
+  await change(ctx, (money) => {
+    const account = namesOf(money).account(name);
+    const old = money.goals.find((item) => item.name === account);
+    goal = { id: old?.id ?? goal.id, name: account, total, ...(by ? { by } : {}) };
+    return { ...money, accounts: [...new Set([...money.accounts, account])], goals: [...money.goals.filter((item) => item !== old), ...(total ? [goal] : [])] };
+  });
+  return goal;
 }
+
+export const setMoney = (ctx: Ctx, { usual, accounts, supplier, prices, cap, aloud }: MoneySettings): Promise<void> =>
+  change(ctx, ({ movements, fixed, goals }) => ({
+    usual,
+    accounts: [...new Set([...accounts, usual])],
+    supplier,
+    prices,
+    ...(cap ? { cap } : {}),
+    ...(aloud ? { aloud } : {}),
+    movements,
+    fixed,
+    goals: goals.filter(({ name }) => accounts.includes(name)),
+  }));
 
 /** Also joins two people when the new name was already there. */
-export async function renamePerson(docs: Docs, from: string, to: string): Promise<string> {
+export async function renamePerson(ctx: Ctx, from: string, to: string): Promise<string> {
   let name = to;
-  await change(docs, (money) => {
+  await change(ctx, (money) => {
     name = known(to, money.movements.map(({ who }) => (who === from ? undefined : who)));
-    return { ...money, supplier: money.supplier === from ? name : money.supplier, movements: money.movements.map((m) => (m.who === from ? { ...m, who: name } : m)) };
+    const rename = <T extends { who?: string }>(item: T): T => (item.who === from ? { ...item, who: name } : item);
+    return { ...money, supplier: money.supplier === from ? name : money.supplier, movements: money.movements.map(rename), fixed: money.fixed.map(rename) };
   });
   return name;
 }
@@ -107,12 +193,18 @@ const REMINDERS = { him: (who: string) => `Cobrar a ${who}`, them: (who: string)
 export const reminder = (who: string, cents: number): string => (cents > 0 ? REMINDERS.him : REMINDERS.them)(who);
 
 /** What was to be collected or paid and no longer is: its reminder is done. */
-export async function closeReminders({ docs, tasks }: Pick<ToolContext, 'docs' | 'tasks'>, saved: Movement[]): Promise<void> {
-  const { movements } = readMoney(docs);
+export async function closeReminders(ctx: Ctx & Pick<ToolContext, 'tasks'>, saved: Movement[]): Promise<void> {
+  const { movements, supplier } = readMoney(ctx);
   const over = [...new Set(saved.flatMap(({ who }) => who ?? []))].flatMap((who) => {
     const cents = balanceOf(who, movements);
-    return [...(cents <= 0 ? [REMINDERS.him(who)] : []), ...(cents >= 0 ? [REMINDERS.them(who)] : [])];
+    const names = [who, ...(who === supplier ? ['proveedor'] : [])].flatMap((name) => [` a ${fold(name)} `, ` al ${fold(name)} `]);
+    /** "Cobrarle a Jon los 20 €", in his own words: only being paid closes that one. */
+    const paid = (kind: MovementKind, verb: string) => (title: string) => saved.some((m) => m.who === who && m.kind === kind) && title.startsWith(verb) && names.some((name) => `${title} `.includes(name));
+    return [
+      ...(cents <= 0 ? [(title: string) => title === fold(REMINDERS.him(who)), paid('cobro', 'cobrar')] : []),
+      ...(cents >= 0 ? [(title: string) => title === fold(REMINDERS.them(who)), paid('pago', 'pagar')] : []),
+    ];
   });
-  const done = tasks.all().filter((task) => !task.done && over.includes(task.title));
-  if (done.length) await tasks.setDone(done.map(({ id }) => id), true);
+  const done = ctx.tasks.all().filter((task) => !task.done && over.some((matches) => matches(fold(task.title))));
+  if (done.length) await ctx.tasks.setDone(done.map(({ id }) => id), true);
 }

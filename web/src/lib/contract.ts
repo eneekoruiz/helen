@@ -353,9 +353,32 @@ export interface MoneySettings {
   aloud?: boolean;
 }
 
+/** Something that repeats: a subscription, the rent, his pay. Helen notes it by herself each time its day comes. */
+export interface Fixed extends Pick<Movement, 'id' | 'total' | 'who' | 'account' | 'to' | 'what' | 'category'> {
+  /** Sales and purchases are different every time. */
+  kind: Exclude<MovementKind, 'venta' | 'compra' | 'ajuste'>;
+  every: Repeats;
+  /** Its first day, "2027-01-31". The rest are worked out from it: here, the last day of each month. */
+  from: string;
+  /** How many times it has been noted. */
+  times: number;
+}
+
+/** What he wants to have in an account. */
+export interface Goal {
+  id: string;
+  /** The account. */
+  name: string;
+  total: number;
+  /** Day he wants it by, "2027-07-01". */
+  by?: string;
+}
+
 export interface Money extends MoneySettings {
   /** In the order he noted them. */
   movements: Movement[];
+  fixed: Fixed[];
+  goals: Goal[];
 }
 
 // ---------------------------------------------------------------- what she does by herself, and its controls
@@ -398,6 +421,20 @@ export interface AgentPolicy {
   repos: 'preguntar' | 'solo' | 'no';
 }
 
+// ---------------------------------------------------------------- his Google Drive
+
+/** One of the spreadsheets she can keep up to date there: "Finanzas", "Cuentas". */
+export interface BookState {
+  folder: string;
+  name: string;
+  on: boolean;
+  /** Where it is and when it last went up. Neither until the first time. */
+  url?: string;
+  at?: string;
+  /** Why the last time did not work. */
+  problem?: string;
+}
+
 // ---------------------------------------------------------------- insistence (cleaning, emergency plan)
 
 export interface EmergencyPlan {
@@ -429,6 +466,8 @@ export type Card =
   /** Lines of his accounts, or names with what each one owes, has or has left. `gone`: ids that are no longer there and can come back. */
   | { kind: 'money'; title: string; movements?: Movement[]; gone?: string[]; lines?: Array<{ name: string; amount?: number; note?: string }> }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
+  /** What she has found in his Drive. `note`: which folder it is in and since when. */
+  | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -454,13 +493,20 @@ export interface Turn {
 
 // ---------------------------------------------------------------- HTTP
 
+/** A photo (JPEG, already shrunk by the browser) or a PDF. `data` in base64. */
+export interface Attachment {
+  name: string;
+  mime: string;
+  data: string;
+}
+
 /** POST /api/chat. The answer is an event stream of ChatEvent, one JSON per "data:" line. */
 export interface ChatRequest {
   text?: string;
   /** Base64 without the data: prefix. Transcribed before answering. */
   audio?: { data: string; mime: string };
-  /** Photos (JPEG, already shrunk by the browser) or PDF. Base64, 3 MB altogether. */
-  files?: Array<{ name: string; mime: string; data: string }>;
+  /** 3 MB altogether. */
+  files?: Attachment[];
   /** Answer to a Proposal. */
   confirm?: { id: string; ok: boolean };
   timeZone: string;
@@ -526,6 +572,8 @@ export interface HelenState {
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
+  drive?: { folder?: string; books: BookState[] };
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -558,7 +606,13 @@ export type ActionRequest =
   | { action: 'saveMovements'; movements: Array<Omit<Movement, 'id'> & { id?: string }> }
   | { action: 'deleteMovements'; ids: string[] }
   | { action: 'setMoney'; settings: MoneySettings }
+  | { action: 'saveFixed'; fixed: Omit<Fixed, 'id' | 'times'> & { id?: string; times?: number } }
+  | { action: 'deleteFixed'; id: string }
+  /** `total` 0 takes it away. */
+  | { action: 'setGoal'; goal: Omit<Goal, 'id'> }
   | { action: 'renamePerson'; from: string; to: string }
+  /** Whether that spreadsheet is kept up to date in his Drive. */
+  | { action: 'keepBook'; folder: string; name: string; on: boolean }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

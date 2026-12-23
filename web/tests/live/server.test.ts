@@ -94,9 +94,8 @@ test('what needs his yes only happens with a clear yes right after the question'
   assert.equal(alive(), 2);
 
   // The button still works, once.
-  world.replies = [say('Borradas.')];
   const done = await tool('responder_pregunta', {}, { confirm: { id: ask.ask.id, ok: true } });
-  assert.equal(done.result.hecho, 'Borradas.');
+  assert.equal(done.result.hecho, 'Borrado: Leche vieja y Leche de avena.');
   assert.equal(alive(), 0);
   assert.match((await tool('responder_pregunta', {}, { confirm: { id: ask.ask.id, ok: true } })).result.hecho, /ya no estaba pendiente/);
 });

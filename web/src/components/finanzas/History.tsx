@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { Download } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import { save, toCsv } from '@/lib/client/ledger';
+import { save } from '@/lib/client/ledger';
 import type { Money, Movement, MovementKind } from '@/lib/contract';
-import { dayMonth, monthName, monthOf } from '@/lib/dates';
+import { dayKey, dayMonth, monthName, monthOf } from '@/lib/dates';
 import { euros, sumUp, tell } from '@/lib/money';
+import { moneySheets } from '@/lib/moneyBook';
+import { toXlsx } from '@/lib/xlsx';
 
 import Lines from './Lines';
 
@@ -26,6 +28,7 @@ const about = (m: Movement) => fold([tell(m).title, tell(m).note, m.who, m.what,
 
 export default function History({ money, first }: { money: Money; first: string }) {
   const now = useNow();
+  const download = async () => save(await toXlsx(moneySheets(money)), `Cuentas ${dayKey()}.xlsx`);
   const [words, setWords] = useState(first);
   const [kind, setKind] = useState(KINDS[0]!);
   const wanted = fold(words).split(/\s+/).filter(Boolean);
@@ -70,8 +73,8 @@ export default function History({ money, first }: { money: Money; first: string 
           </section>
         );
       })}
-      <button type="button" className="button" onClick={() => void save(toCsv(money), `Cuentas ${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.csv`)}>
-        <Download aria-hidden="true" /> Descargar para Excel
+      <button type="button" className="button" onClick={() => void download()}>
+        <Download aria-hidden="true" /> Descargar en Excel
       </button>
     </>
   );

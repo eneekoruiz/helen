@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { ActionRequest, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
+import { switchBook } from './books.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
@@ -9,7 +10,7 @@ import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { sendDraft } from './google/send.ts';
-import { closeReminders, deleteMovements, renamePerson, saveMovements, setMoney } from './money.ts';
+import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -106,7 +107,26 @@ export const actionSchema = z.discriminatedUnion('action', [
       aloud: z.boolean().optional(),
     }),
   }),
+  z.object({
+    action: z.literal('saveFixed'),
+    fixed: z.object({
+      id: id.optional(),
+      kind: z.enum(['cobro', 'pago', 'me_deben', 'debo', 'presto', 'me_prestan', 'gasto', 'ingreso', 'traspaso']),
+      total: cents.min(1),
+      who: optional(60),
+      account: optional(40),
+      to: optional(40),
+      what: optional(120),
+      category: z.enum(CATEGORIES).optional(),
+      every: z.enum(['day', 'week', 'month', 'year']),
+      from: z.iso.date(),
+      times: z.int().min(0).max(100_000).optional(),
+    }),
+  }),
+  z.object({ action: z.literal('deleteFixed'), id }),
+  z.object({ action: z.literal('setGoal'), goal: z.object({ name: z.string().trim().min(1).max(40), total: cents, by: z.iso.date().optional() }) }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
+  z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
 
@@ -173,13 +193,21 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       }));
     }
     case 'saveMovements':
-      return closeReminders(ctx, await saveMovements(docs, request.movements, now));
+      return closeReminders(ctx, await saveMovements(ctx, request.movements));
     case 'deleteMovements':
-      return deleteMovements(docs, request.ids);
+      return deleteMovements(ctx, request.ids);
     case 'setMoney':
-      return setMoney(docs, request.settings);
+      return setMoney(ctx, request.settings);
+    case 'saveFixed':
+      return void (await saveFixed(ctx, [request.fixed]));
+    case 'deleteFixed':
+      return deleteFixed(ctx, request.id);
+    case 'setGoal':
+      return void (await setGoal(ctx, request.goal));
     case 'renamePerson':
-      return void (await renamePerson(docs, request.from, request.to));
+      return void (await renamePerson(ctx, request.from, request.to));
+    case 'keepBook':
+      return switchBook(docs, request, request.on);
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':

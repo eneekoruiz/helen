@@ -1,5 +1,5 @@
 /** Everything a tool can reach, built once per request from one copy of his data. */
-import type { Channel } from '../lib/contract.ts';
+import type { Attachment, Channel } from '../lib/contract.ts';
 import { StoreCalendar } from './calendar.ts';
 import { StoreDocs } from './docs.ts';
 import { env } from './env.ts';
@@ -19,7 +19,7 @@ export interface Context extends ToolContext {
   readonly pc: StorePc;
 }
 
-export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; live?: boolean; now?: Date } = {}): Context {
+export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; files?: Attachment[]; live?: boolean; now?: Date } = {}): Context {
   const now = options.now ?? new Date();
   const timeZone = safeTimeZone(options.timeZone ?? store.data.preferences.timeZone);
   const tasks = new StoreTasks(store, now, timeZone);
@@ -29,6 +29,7 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     timeZone,
     channel: options.channel ?? 'web',
     said: options.said ?? '',
+    ...(options.files?.length ? { files: options.files } : {}),
     ...(options.live ? { live: true } : {}),
     demo: store.demo,
     google: !env.googleClient ? 'off' : docs.read('google', NO_GOOGLE).refresh ? 'connected' : 'ready',

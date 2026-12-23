@@ -49,6 +49,10 @@ export interface Prompt {
   light?: boolean;
   /** Something long or with files: the big one gets a chance to answer first, and the rest think for a moment. */
   hard?: boolean;
+  /** The quick ones think for a moment too. */
+  think?: boolean;
+  /** Shape of the answer, when it has to be JSON. */
+  json?: object;
   signal?: AbortSignal;
 }
 
@@ -164,7 +168,7 @@ export async function* generate(prompt: Prompt): AsyncGenerator<string, Answer> 
 }
 
 /** An empty word is its first sign of life. */
-export async function* attempt(model: string, { system, contents, tools, light, hard, signal }: Prompt): AsyncGenerator<string, Answer> {
+export async function* attempt(model: string, { system, contents, tools, light, hard, think, json, signal }: Prompt): AsyncGenerator<string, Answer> {
   const silence = new AbortController();
   const wait = (ms: number) => setTimeout(() => silence.abort(new ModelError(504, 'no answer in time')), ms);
   let timer = wait(20_000);
@@ -176,7 +180,7 @@ export async function* attempt(model: string, { system, contents, tools, light, 
         systemInstruction: { parts: [{ text: system }] },
         contents: contents.map(({ role, parts, by }) => ({ role, parts: by && by !== model ? parts.map(unsigned) : parts })),
         ...(tools?.length ? { tools: [{ functionDeclarations: tools.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }] } : {}),
-        generationConfig: { thinkingConfig: { thinkingLevel: QUICK.has(model) && (light || !hard) ? 'minimal' : 'low' }, maxOutputTokens: 8192 },
+        generationConfig: { thinkingConfig: { thinkingLevel: QUICK.has(model) && !think && (light || !hard) ? 'minimal' : 'low' }, maxOutputTokens: 8192, ...(json ? { responseMimeType: 'application/json', responseJsonSchema: json } : {}) },
       }),
       signal: signal ? AbortSignal.any([signal, silence.signal]) : silence.signal,
     });

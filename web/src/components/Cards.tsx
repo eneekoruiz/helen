@@ -329,6 +329,22 @@ export default function CardView({ card }: { card: Card }) {
           </ul>
         </section>
       );
+    case 'files':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          <ul className="plain">
+            {card.items.map((file) => (
+              <li key={file.id}>
+                <a className="plain__two file" href={file.url} target="_blank" rel="noreferrer">
+                  <span className="link">{file.name}</span>
+                  <small>{file.note}</small>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
     case 'link':
       return (
         <a className="button button--main" href={card.href} target="_blank" rel="noreferrer">

@@ -1,8 +1,9 @@
-/** A Google in memory on top of `World`: only what Helen calls. */
+/** A Google in memory on top of `World`: only what Helen calls. What is in his Drive lives in `FakeDrive`. */
 import { resetGoogle } from '../../src/server/google/auth.ts';
 import { World } from '../fakes.ts';
+import { FakeDrive } from './fake-drive.ts';
 
-export const SCOPES = ['calendar.events', 'gmail.readonly', 'gmail.send'].map((s) => `https://www.googleapis.com/auth/${s}`).join(' ');
+export const SCOPES = ['calendar.events', 'gmail.readonly', 'gmail.send', 'drive'].map((s) => `https://www.googleapis.com/auth/${s}`).join(' ');
 const b64 = (text: string) => Buffer.from(text).toString('base64url');
 
 export function mail(from: string, subject: string, text: string, extra: { labels?: string[]; to?: string; headers?: Record<string, string> } = {}) {
@@ -17,6 +18,7 @@ export function mail(from: string, subject: string, text: string, extra: { label
 
 export class Google {
   world = new World();
+  drive = new FakeDrive();
   threads: Record<string, ReturnType<typeof mail>[]> = {};
   sentMail: ReturnType<typeof mail>[] = [];
   events: any[] = [];
@@ -41,6 +43,7 @@ export class Google {
         this.calls.push(url.pathname);
         return Response.json(this.search.body ?? { error: { message: 'no' } }, { status: this.search.status ?? 200 });
       }
+      if (url.hostname === 'sheets.googleapis.com' || /^\/(upload\/)?drive\//.test(url.pathname)) return this.drive.answer(url, init);
       if (!/^(oauth2|gmail|www)\.googleapis\.com$/.test(url.hostname)) return rest(input, init);
       return this.answer(url, init);
     }) as typeof fetch;

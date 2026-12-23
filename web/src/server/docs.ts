@@ -25,6 +25,8 @@ export interface ChatDoc {
   usage: { day: string; tokens: number };
   /** What she proposed and he has not answered. */
   pending?: Pending[];
+  /** What was left undone in one of her turns until he answers her questions. */
+  unknown?: { turn: string; items: Array<{ said: string; asked: string }> };
   /** The last turn that changed something, to take it back. */
   undo?: Array<Undo | DocUndo>;
 }
@@ -139,7 +141,7 @@ export class StoreDocs implements Docs {
     return row && !row.deleted_at && row.helen && typeof row.helen === 'object' ? (row.helen as T) : empty;
   }
 
-  async update<T extends object>(name: DocName, empty: T, change: (doc: T) => T): Promise<T> {
+  async update<T extends object>(name: DocName, empty: T, change: (doc: T) => T, quiet = false): Promise<T> {
     let result = empty;
     let current = empty;
     await this.store.write((data) => {
@@ -148,7 +150,7 @@ export class StoreDocs implements Docs {
       if (JSON.stringify(result) === JSON.stringify(current)) return {};
       return { lists: [{ ...data.lists.get(docId(name)), id: docId(name), deleted_at: null, helen: result }] };
     });
-    if (HIS.has(name) && !this.before.has(name)) this.before.set(name, current as Record<string, unknown>);
+    if (HIS.has(name) && !quiet && !this.before.has(name)) this.before.set(name, current as Record<string, unknown>);
     return result;
   }
 }

@@ -1154,6 +1154,10 @@ svg {
   overflow-wrap: anywhere;
 }
 
+.file {
+  text-decoration: none;
+}
+
 .plain [data-ci='failing'] svg,
 .plain [data-ci='failing'] small {
   color: var(--red);
@@ -1647,6 +1651,29 @@ svg {
 
 .ledger__sum[data-way='1'] {
   color: var(--ink);
+}
+
+/* How far what he saves for is. */
+.goal {
+  display: block;
+  max-width: 260px;
+  height: 8px;
+  margin: 6px 0 4px;
+  border-radius: 4px;
+  background: var(--wash);
+}
+
+.goal span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+}
+
+.plain__open {
+  align-self: stretch;
+  justify-content: center;
+  text-align: left;
 }
 
 .months {
@@ -2145,6 +2172,16 @@ svg {
   flex-direction: column;
   gap: 12px;
   padding: 0 0 18px 24px;
+}
+
+.connection__how h3 {
+  font-weight: 600;
+}
+
+/* The whole height of the line can be tapped, not only the letters. */
+.connection__how .plain__two a {
+  margin-block: -10px;
+  padding-block: 10px;
 }
 
 .connection__how ol {

@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 
-import { ArrowLeftRight, Check, HandCoins, MessageCircle, Pencil, Plus, ShoppingBasket, Wallet } from 'lucide-react';
+import { ArrowLeftRight, Check, HandCoins, MessageCircle, Pencil, Plus, Repeat, ShoppingBasket, Wallet } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useNow } from '@/hooks/useNow';
 import type { GiftCards, Money } from '@/lib/contract';
-import { monthName, monthOf, since } from '@/lib/dates';
-import { buyers, DECK, euros, people, pots, sameCard, stock, sumUp, type Person } from '@/lib/money';
+import { dayKey, monthName, monthOf, since } from '@/lib/dates';
+import { buyers, DECK, euros, goalWords, monthly, people, pots, rhythm, sameCard, stock, sumUp, tell, type Person, type Pot } from '@/lib/money';
 
 import { useAsk } from '../Errands';
 import { useData } from '../HelenProvider';
@@ -96,6 +96,62 @@ function Debt({ person, money, onOpen, onHistory }: { person: Person; money: Mon
         </div>
       </details>
     </li>
+  );
+}
+
+/** An account: how much there is, and how far what he wants to have there is. */
+function Place({ pot: { name, cents, counted }, money, onCount }: { pot: Pot; money: Money; onCount(name: string): void }) {
+  const goal = money.goals.find((item) => item.name === name);
+  const words = goal && goalWords(goal, { name, cents, counted }, dayKey());
+  return (
+    <li>
+      <span className="plain__two">
+        {name}
+        {goal && words ? (
+          <>
+            <span className="goal" aria-hidden="true">
+              <span style={{ width: `${Math.min(100, Math.max(0, (cents / goal.total) * 100))}%` }} />
+            </span>
+            <small>{words.charAt(0).toUpperCase() + words.slice(1)}</small>
+          </>
+        ) : (
+          !counted && cents !== 0 && <small>{cents < 0 ? 'es lo que has sacado de ahí' : 'es lo que ha entrado'}</small>
+        )}
+      </span>
+      <span>{!counted && cents === 0 ? '' : euros(Math.abs(cents))}</span>
+      <button type="button" className="icon" aria-label={`Decir cuánto hay en ${name}, o a cuánto quieres llegar`} onClick={() => onCount(name)}>
+        <Pencil aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
+/** What is noted by itself: subscriptions, the rent, his pay. */
+function Fixed({ money, onOpen }: { money: Money; onOpen(open: Open): void }) {
+  const out = Math.round(money.fixed.reduce((sum, item) => sum - Math.min(0, monthly(item)), 0));
+  return (
+    <section>
+      <div className="headed">
+        <h2>Se repite</h2>
+        {out > 0 && <p>{euros(out)} al mes</p>}
+      </div>
+      {money.fixed.length > 0 && (
+        <ul className="plain">
+          {money.fixed.map((item) => (
+            <li key={item.id}>
+              <button type="button" className="plain__two plain__open" onClick={() => onOpen({ start: item })}>
+                {tell({ ...item, at: '' }).title}
+                <small>{rhythm(item)}</small>
+              </button>
+              <span>{euros(item.total)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button type="button" className="button" onClick={() => onOpen({ start: { kind: 'gasto', every: 'month' } })}>
+        <Repeat aria-hidden="true" /> Añadir algo fijo
+      </button>
+    </section>
   );
 }
 
@@ -192,17 +248,8 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
         <section>
           <h2>Dónde está tu dinero</h2>
           <ul className="plain">
-            {where.map(({ name, cents, counted }) => (
-              <li key={name}>
-                <span className="plain__two">
-                  {name}
-                  {!counted && cents !== 0 && <small>{cents < 0 ? 'es lo que has sacado de ahí' : 'es lo que ha entrado'}</small>}
-                </span>
-                <span>{!counted && cents === 0 ? '' : euros(Math.abs(cents))}</span>
-                <button type="button" className="icon" aria-label={`Decir cuánto hay en ${name}`} onClick={() => setOpen({ count: name })}>
-                  <Pencil aria-hidden="true" />
-                </button>
-              </li>
+            {where.map((pot) => (
+              <Place key={pot.name} pot={pot} money={money} onCount={(name) => setOpen({ count: name })} />
             ))}
           </ul>
           <button type="button" className="button" onClick={() => start('traspaso')}>
@@ -210,6 +257,7 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
           </button>
         </section>
       )}
+      {money.movements.length > 0 && <Fixed money={money} onOpen={setOpen} />}
       <Months money={money} now={now} />
       {best.length > 2 && (
         <section>
@@ -226,7 +274,7 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
       )}
       {money.movements.length === 0 && (
         <p className="empty">
-          ¿Las llevabas en Excel?{' '}
+          Cuéntame cómo estás ahora y sigo desde ahí: «Javi me debe 20, Ane 15, y yo le debo 60 al proveedor». ¿Las llevabas en Excel?{' '}
           <button type="button" className="link" onClick={onSetup}>
             Tráetelas
           </button>

@@ -73,6 +73,12 @@ export const monthShort = (iso: string) => monthShortFormat.format(new Date(iso)
 export const monthOf = (at: string | Date): number => new Date(at).getFullYear() * 12 + new Date(at).getMonth();
 export const monthName = (month: number) => capital(monthFormat.format(new Date(2026, month, 15)));
 
+/** The day on his calendar, as date fields write it: "2026-12-23". Today without a date. */
+export function dayKey(iso?: string): string {
+  const date = iso ? new Date(iso) : new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+}
+
 /** Local midnight of a day, as the ISO instant the server expects. */
 export function dayAt(now: Date, plusDays: number, hours = 0): string {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + plusDays, hours).toISOString();

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ChatEvent, ChatRequest } from '../src/lib/contract.ts';
-import { claimsDone, talk, yesOrNo } from '../src/server/chat.ts';
+import { talk, yesOrNo } from '../src/server/chat.ts';
 import { docId } from '../src/server/docs.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { claimsDone, oneThing } from '../src/server/think.ts';
 import { all, call, NOW, read, say, token, World } from './fakes.ts';
 
 async function turn(request: Partial<ChatRequest>, options: { now?: Date; channel?: 'web' | 'alexa'; signal?: AbortSignal } = {}) {
@@ -50,9 +51,15 @@ test('a correction in the next message changes what was made, and knows what is 
   assert.equal(text, 'Cambiado: Llamar al dentista, el viernes a las 9:00.\n');
   assert.equal(world.tasks.size, 1);
   assert.equal(world.titled('Llamar al dentista')!.dueDate, '2026-12-25T08:00:00.000Z', 'the hour he did not mention stays');
-  const { contents } = world.asked[2]!.body;
+  assert.equal(world.asked.length, 2, 'one short sentence, one call to the model');
+  const { contents } = world.asked[1]!.body;
   assert.deepEqual(contents.map(({ role }: any) => role), ['user', 'model', 'user']);
   assert.match(contents.at(-1).parts[0].text, /En pantalla, por orden: Llamar al dentista/);
+});
+
+test('it is known when he has only asked for one thing', () => {
+  for (const said of ['apunta leche', 'Recuérdame llamar al dentista el jueves a las 9.', 'le he vendido a Ane una de 20', 'ya he hecho la colada']) assert.ok(oneThing(said), said);
+  for (const said of ['apunta leche y dime qué tengo', 'pon pan, huevos', 'apunta leche. ¿qué hora es?', 'recuérdame lo del coche pero mañana', 'una de 20 a Ane luego llama a Iker', '']) assert.ok(!oneThing(said), said);
 });
 
 test('she cannot say something is done when no tool did it', async () => {
@@ -114,7 +121,7 @@ test('when a model is full or gone the next one answers and he never knows', asy
   const world = new World();
   world.replies = [{ status: 429 }, [call('ver_tareas', { cuando: 'hoy' })], { status: 404 }, { status: 503 }, say('Hoy no tienes nada.')];
   // Step one: the first is full, the second calls a tool. Step two: the second is gone, the third is full, the fourth answers.
-  const { text, types } = await turn({ text: 'qué tengo hoy' });
+  const { text, types } = await turn({ text: 'qué tengo hoy de la uni' });
   assert.equal(text, 'Hoy no tienes nada.');
   assert.ok(!types.includes('error'));
   assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-helium', 'gemini-3.8-flash']);
@@ -151,9 +158,8 @@ test('deleting several waits for his yes, given by voice, and only once', async 
   assert.ok(!('run' in ask) && !('sign' in ask), 'the browser only gets the words');
   assert.ok([...world.tasks.values()].every((task) => !task.deleted_at));
 
-  world.replies = [say('Borradas las dos.')];
   const second = await turn({ text: 'Sí, bórralas' });
-  assert.equal(second.text, 'Borradas las dos.');
+  assert.equal(second.text, 'Borrado: Uno y Dos.');
   assert.ok([...world.tasks.values()].every((task) => task.deleted_at));
   assert.equal(world.asked.at(-1)!.model, 'gemini-3.5-flash-lite');
 
@@ -189,7 +195,6 @@ test('only a clear yes to what was just asked counts', async () => {
   assert.equal(alive(), 2);
 
   const good = await ask();
-  world.replies = [say('Borradas.')];
   await turn({ text: 'Sí, bórralas', confirm: { id: good.id, ok: true } });
   assert.equal(alive(), 0);
   assert.match((await turn({ text: 'Sí, bórralas', confirm: { id: good.id, ok: true } })).text, /ya no estaba pendiente/);
@@ -263,15 +268,15 @@ test('a shopping list of years is not bought in one go, and the newest goes firs
 test('listens to a recording, and asks again when there is nothing in it', async () => {
   const world = new World();
   world.list('uni', 'Universidad');
-  world.replies = [say('¿Qué tengo hoy?'), [call('ver_tareas', { cuando: 'hoy' })], say('Nada para hoy.')];
+  world.replies = [say('¿Qué tengo hoy de la uni?'), [call('ver_tareas', { cuando: 'hoy' })], say('Nada para hoy.')];
   const { of, text } = await turn({ audio: { data: 'AAAA', mime: 'audio/mp4;codecs=mp4a' } });
-  assert.equal(of('heard')[0]!.text, '¿Qué tengo hoy?');
+  assert.equal(of('heard')[0]!.text, '¿Qué tengo hoy de la uni?');
   assert.equal(text, 'Nada para hoy.');
   const [heard] = world.asked;
   assert.equal(heard!.model, 'gemini-3.5-flash-lite');
   assert.equal(heard!.body.contents[0].parts[0].inlineData.mimeType, 'audio/m4a');
   assert.match(heard!.body.systemInstruction.parts[0].text, /Universidad/);
-  assert.equal(world.doc('chat').turns[0].text, '¿Qué tengo hoy?');
+  assert.equal(world.doc('chat').turns[0].text, '¿Qué tengo hoy de la uni?');
 
   world.replies = [say('<nada>')];
   assert.match((await turn({ audio: { data: 'AAAA', mime: 'audio/webm' } })).text, /No te he oído bien/);
@@ -284,17 +289,19 @@ test('photos and PDF go to the model and only their names stay', async () => {
   await turn({ text: 'qué es esto', files: [{ name: 'ticket.jpg', mime: 'image/jpeg', data: 'QUJD' }] });
   assert.deepEqual(world.asked[0]!.body.contents.at(-1).parts[1], { inlineData: { mimeType: 'image/jpeg', data: 'QUJD' } });
   assert.deepEqual(world.doc('chat').turns[0].files, ['ticket.jpg']);
+  assert.match(JSON.stringify(world.asked[0]!.body.tools), /"finanzas"/, 'a photo may be a receipt');
   assert.ok(!JSON.stringify(world.doc('chat')).includes('QUJD'));
 });
 
 test('past the daily budget she gets cheaper, and far past it she stops', async () => {
   const world = new World();
   process.env.HELEN_DAILY_TOKENS = '1000';
-  world.replies = [say('Uno.'), say('Dos.')];
+  const one = say('{"cosas":["una cosa larga de contar"]}');
+  world.replies = [one, say('Uno.'), one, say('Dos.')];
   const long = 'una cosa larga de contar '.repeat(20);
   await turn({ text: long });
   await turn({ text: long });
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-helium', 'gemini-3.5-flash-lite']);
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
   world.doc('chat').usage.tokens = 3001;
   await assert.rejects(turn({ text: 'tres' }), /mi tope de gasto/);
   world.replies = [say('Otro día.')];

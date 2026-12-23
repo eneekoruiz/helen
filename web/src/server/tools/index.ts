@@ -7,6 +7,7 @@ import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '.
 import { buscarTools } from './buscar.ts';
 import { comidaTools } from './comida.ts';
 import { correoTools } from './correo.ts';
+import { driveTools } from './drive.ts';
 import { finanzasTools } from './finanzas.ts';
 import { iaTools } from './ia.ts';
 import { reposTools } from './repos.ts';
@@ -16,7 +17,7 @@ import { vidaTools } from './vida.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, finanzasTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, buscarTools, reposTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, finanzasTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

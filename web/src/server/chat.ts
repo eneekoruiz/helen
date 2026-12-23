@@ -4,23 +4,22 @@ import { people } from '../lib/money.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending } from './docs.ts';
-import { env } from './env.ts';
 import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
-import { ask as askModel, generate, transcribe, type Answer, type Content, type Part } from './gemini.ts';
-import { ApiError, toApiError } from './http.ts';
+import { ask as askModel, transcribe } from './gemini.ts';
+import { ApiError } from './http.ts';
 import { readMoney } from './money.ts';
-import { rules, situation } from './prompt.ts';
+import { rules } from './prompt.ts';
 import type { Store } from './recordatorios.ts';
-import { dayOf, MINUTE, sayWhen } from './time.ts';
-import type { Ask, ToolContext, ToolOutcome } from './tool.ts';
-import { findTool, runApproved, runTool, toolDeclarations } from './tools/index.ts';
+import { shortcut } from './shortcuts.ts';
+import { manyThings, split } from './split.ts';
+import { failed, history, plain, say, several, show, think, usedToday, VERBATIM, type Reply } from './think.ts';
+import { dayOf, MINUTE } from './time.ts';
+import type { Ask } from './tool.ts';
+import { findTool, runApproved } from './tools/index.ts';
 import { fold } from './when.ts';
 
 const KEEP = 60;
-/** Turns the model reads word by word; the older ones reach it as a summary. */
-const VERBATIM = 12;
-const MAX_STEPS = 8;
 
 export interface Talk {
   request: Pick<ChatRequest, 'text' | 'audio' | 'files' | 'confirm'>;
@@ -38,8 +37,8 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   let said = (request.text ?? '').trim().slice(0, 4000);
   let spent = 0;
   if (request.audio) {
-    const { tasks, docs } = createContext(store, { timeZone, now });
-    const names = [...new Set([...docs.read('contacts', NO_CONTACTS).contacts.map(({ name }) => name), ...people(readMoney(docs).movements).map(({ who }) => who), ...tasks.lists().map(({ name }) => name)])];
+    const his = createContext(store, { timeZone, now });
+    const names = [...new Set([...his.docs.read('contacts', NO_CONTACTS).contacts.map(({ name }) => name), ...people(readMoney(his).movements).map(({ who }) => who), ...his.tasks.lists().map(({ name }) => name)])];
     const heard = await transcribe(request.audio, names, signal);
     spent += heard.tokens;
     said = heard.text.slice(0, 4000);
@@ -53,7 +52,7 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   }
   if (!said && !request.files?.length && !request.confirm) throw new ApiError(400, 'internal', 'No me has dicho nada.', { retry: false });
 
-  const ctx = createContext(store, { timeZone, channel, now, said });
+  const ctx = createContext(store, { timeZone, channel, now, said, files: request.files });
   await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
   const answered = findPending(doc, request.confirm, said, ctx);
@@ -61,7 +60,9 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   const label = answered && (answered.ok ? answered.pending.confirm : answered.pending.cancel);
   const user: Turn = { id: newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : said || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
   const turn: Turn = { id: newId(), at: new Date(now.getTime() + 1).toISOString(), channel, role: 'helen', text: '' };
-  const reply: Reply = { text: '', cards: [], tokens: spent, asked: null };
+  const reply: Reply = { text: '', cards: [], tokens: spent, asked: [] };
+  /** Of several questions, the ones he has not seen yet. */
+  const next = answered && alive(doc, ctx).find((item) => item.turn === answered.pending.turn && item.id !== answered.pending.id);
 
   if (request.confirm && !answered) yield* say(reply, 'Eso ya no estaba pendiente. Si lo sigues queriendo, pídemelo otra vez.');
   else if (answered && !answered.ok) yield* say(reply, 'Vale, lo dejo.');
@@ -73,192 +74,41 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
     else {
       const due = await intentsFor(his, ctx);
       if (due.length) yield* say(reply, `Antes de que se me pase, me pediste que te recordara esto: ${due.join('; ').replace(/[.\s]+$/, '')}.`);
-      yield* think({ said, files: request.files, doc, reply, ctx, signal });
+      const quick = request.files?.length ? null : await shortcut(his, ctx);
+      if (quick) {
+        yield* say(reply, quick.text);
+        yield* show(reply, quick.cards);
+      } else if (sentAgain(his, doc, ctx)) yield* say(reply, 'Eso me lo acabas de mandar y ya está hecho. Si quieres que lo haga otra vez, dímelo con «otra vez» delante.');
+      else {
+        usedToday(doc, ctx);
+        if (manyThings(said)) yield { type: 'status', label: 'Leyendo todo lo que me has dicho' };
+        const { things, tokens } = await split(said, { files: request.files, history: history({ turns: doc.turns.slice(-4) }), signal });
+        reply.tokens += tokens;
+        const job = { files: request.files, doc, reply, ctx, signal };
+        yield* things ? several({ ...job, things }) : think({ ...job, said });
+      }
     }
   }
+  if (next && !reply.asked.length) reply.asked.push(next);
 
   // What needs his yes always ends in its question, with the details when he cannot see them.
-  const { asked } = reply;
+  const [asked] = reply.asked;
   if (asked && !signal?.aborted && !/\?\s*$/.test(reply.text)) yield* say(reply, channel === 'web' || !asked.detail ? asked.question : `${asked.detail}${/[.!?…»]$/.test(asked.detail) ? '' : '.'} ${asked.question}`);
   turn.text = reply.text.trim();
   if (reply.cards.length) turn.cards = reply.cards;
-  const pending = asked && propose(asked, turn.id, ctx);
+  const pending = reply.asked.map((item) => propose(item, turn.id, ctx));
   // Nothing was done and nobody is there any more: as if it had not been said.
   if (signal?.aborted && !reply.text && !reply.cards.length) return;
-  await remember(ctx, { user, turn, pending, answered: answered?.pending.id, tokens: reply.tokens });
-  if (pending) yield { type: 'ask', ask: view(pending) };
+  await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open });
+  if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
   if (!ctx.demo) later?.(() => summarize(store, now));
 }
 
-interface Reply {
-  text: string;
-  cards: Card[];
-  tokens: number;
-  asked: Ask | null;
-}
-
-function* say(reply: Reply, words: string): Generator<ChatEvent> {
-  if (!words) return;
-  const delta = reply.text && !/\s$/.test(reply.text) && !/^\s/.test(words) ? ` ${words}` : words;
-  reply.text += delta;
-  yield { type: 'text', delta };
-}
-
-function* show(reply: Reply, cards: Card[] = []): Generator<ChatEvent> {
-  for (const card of cards) {
-    reply.cards.push(card);
-    yield { type: 'card', card };
-  }
-}
-
-// ---------------------------------------------------------------- thinking
-
-const DID = '(?:apuntad|anotad|añadid|puest|borrad|quitad|cambiad|movid|marcad|guardad|enviad|mandad|pedid|cread|cancelad|programad|encargad|activad|completad|recuperad)[oa]s?';
-/** "Hecho", "Apuntado para el jueves", "te lo he puesto", "queda guardado", "te lo apunto", "te aviso a las cinco". */
-const CLAIM = new RegExp(
-  `^\\P{L}*(?:(?:vale|ok|perfecto|genial|bien)\\P{L}+)?(?:hecho|listo|ya está|${DID})(?!\\p{L})|(?<!\\p{L})(?:he|dejo|quedan?) ${DID}|(?<!\\p{L})(?:l[oa]s? (?:apunto|anoto|pongo|cambio|muevo|borro|quito|guardo|marco|mando|envío|añado|programo|encargo|recuerdo)|te (?:aviso|avisaré|recordaré|recuerdo))(?!\\p{L})`,
-  'iu',
-);
-/** She says something is done. Without a tool behind it, it is not true. */
-export const claimsDone = (text: string): boolean =>
-  text.split(/(?<=[.!?…\n])\s*/).some((sentence) => !sentence.includes('?') && !/^\P{L}*(?:no|si|cuando)(?!\p{L})/iu.test(sentence) && CLAIM.test(sentence));
-const NOT_DONE =
-  '<situacion>Todavía no has usado ninguna herramienta para eso, así que no está hecho. Si lo ha pedido ahora, hazlo con la herramienta. Si hablabas de algo anterior, contesta sin que parezca que lo acabas de hacer.</situacion>';
-
-async function* think({ said, files, doc, reply, ctx, signal }: { said: string; files: ChatRequest['files']; doc: ChatDoc; reply: Reply; ctx: Context; signal?: AbortSignal }): AsyncGenerator<ChatEvent> {
-  const today = dayOf(ctx.now, ctx.timeZone);
-  const usedToday = doc.usage.day === today ? doc.usage.tokens : 0;
-  if (usedToday > env.dailyTokens * 3)
-    throw new ApiError(429, 'quota', 'Hoy ya hemos hablado tanto que he llegado a mi tope de gasto. Mañana vuelvo a empezar; si te corre prisa, sube HELEN_DAILY_TOKENS en Vercel.', { retry: false });
-  const light = usedToday > env.dailyTokens;
-  const hard = said.length > 300 || Boolean(files?.length);
-
-  const mine: Part[] = [{ text: situation(ctx) }, ...(files ?? []).map(({ mime, data }): Part => ({ inlineData: { mimeType: mime, data } })), { text: said || 'Mira esto.' }];
-  const contents: Content[] = [...history(doc), { role: 'user', parts: mine }];
-  const tools = toolDeclarations(ctx);
-  let confirmed = false;
-  let corrected = false;
-  /** She has just told what she did. The model is still asked, in case there was something else in what he said. */
-  let told = false;
-  /** She did something a moment ago: "ya te lo he apuntado" may be about that. */
-  const recent = doc.turns.slice(-6).some((turn) => turn.cards?.length);
-  /** A reminder that came up with this: he cannot lose it because the model fails. */
-  const reminded = reply.text;
-
-  try {
-    for (let step = 0; step < MAX_STEPS; step += 1) {
-      const words = generate({ system: rules(ctx.channel), contents, tools, light, hard: hard || corrected, signal });
-      // The first sentence waits until it is known whether it claims something that no tool has done.
-      let held: string | null = confirmed || (corrected && recent) ? null : '';
-      let claims = false;
-      let answer: Answer;
-      let first = true;
-      for (;;) {
-        const next = await words.next();
-        if (next.done) {
-          answer = next.value;
-          break;
-        }
-        if (claims || told) continue;
-        if (held === null) {
-          if (first) yield* say(reply, next.value);
-          else {
-            reply.text += next.value;
-            yield { type: 'text', delta: next.value };
-          }
-          first = false;
-          continue;
-        }
-        held += next.value;
-        if (held.length < 100 && !(held.length > 25 && /[.!?…]\s|\n/.test(held))) continue;
-        claims = claimsDone(held);
-        if (!claims) {
-          yield* say(reply, held);
-          held = null;
-          first = false;
-        }
-      }
-      reply.tokens += answer.tokens;
-      if (held && !claims) claims = claimsDone(held);
-      if (held && !claims) yield* say(reply, held);
-      contents.push(answer.content);
-
-      if (!answer.calls.length) {
-        if (told) break;
-        if (claims && !corrected) {
-          corrected = true;
-          contents.push({ role: 'user', parts: [{ text: NOT_DONE }] });
-          continue;
-        }
-        if (claims) yield* say(reply, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
-        if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && reply.text === reminded && step < 2) {
-          contents.pop();
-          continue;
-        }
-        break;
-      }
-      const results: Part[] = [];
-      const sayings: string[] = [];
-      for (const call of answer.calls) {
-        const tool = findTool(call.name);
-        if (tool?.status) yield { type: 'status', label: tool.status };
-        const outcome = await runTool(call.name, call.args ?? {}, ctx);
-        // The ones that both look and change things say which with `hacer`.
-        if (!failed(outcome) && !tool?.readOnly && call.args?.hacer !== 'ver' && !outcome.ask) confirmed = true;
-        yield* show(reply, outcome.cards);
-        if (outcome.done) sayings.push(outcome.done);
-        let result = outcome.result;
-        if (outcome.ask && reply.asked) result = { error: 'Ya hay otra pregunta en este turno. Haz solo esa y esto se lo propones después.' };
-        else if (outcome.ask) reply.asked = outcome.ask;
-        results.push({ functionResponse: { id: call.id, name: call.name, response: result && typeof result === 'object' && !Array.isArray(result) ? result : { resultado: result } } });
-      }
-      contents.push({ role: 'user', parts: results });
-      // The question is already written: no need to pay for the model to say it again.
-      if (reply.asked && answer.calls.length === 1 && !confirmed && reply.text === reminded) break;
-      told = sayings.length === answer.calls.length && reply.text === reminded;
-      // The end of line lets the voice start: nothing else may come.
-      if (told) yield* say(reply, `${[...new Set(sayings)].join(' ')}\n`);
-      // The Echo and Siri wait for the whole answer, and not for long.
-      if (told && (ctx.channel === 'alexa' || ctx.channel === 'siri')) break;
-    }
-  } catch (error) {
-    if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) return yield* say(reply, toApiError(error).message);
-    // Words failed after doing things: he has to know what was done.
-    if (!(signal?.aborted || (error instanceof ApiError && (reply.cards.length || confirmed || reply.asked)))) throw error;
-  }
-  if (signal?.aborted) return;
-  if (reply.text === reminded && !reply.asked) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
-}
-
-const failed = ({ result }: ToolOutcome): boolean => Boolean(result && typeof result === 'object' && 'error' in result);
-
-/** The conversation as the model reads it: only words, joined when the same one spoke twice. */
-function history({ turns }: ChatDoc): Content[] {
-  const out: Content[] = [];
-  for (const { role, text, files } of turns.slice(-VERBATIM)) {
-    const words = `${files?.length ? `[Adjuntó ${files.join(', ')}] ` : ''}${text}`.trim().slice(0, 600);
-    if (!words) continue;
-    const who = role === 'user' ? 'user' : 'model';
-    if (out.at(-1)?.role === who) out.at(-1)!.parts[0]!.text += `\n${words}`;
-    else if (out.length || who === 'user') out.push({ role: who, parts: [{ text: words }] });
-  }
-  return out;
-}
-
-/** What was done, without the model: for when it is not there to say it. */
-export function plain(cards: Card[], { now, timeZone }: Pick<ToolContext, 'now' | 'timeZone'>): string {
-  const DID = { created: 'Apuntado', completed: 'Hecho', updated: 'Cambiado', deleted: 'Borrado', found: '' };
-  return cards
-    .flatMap((card) => {
-      if (card.kind === 'tasks') {
-        const names = card.items.slice(0, 5).map(({ title, due, allDay }) => (due && card.action !== 'completed' && card.action !== 'deleted' ? `${title}, ${sayWhen(due, allDay, now, timeZone)}` : title));
-        return [`${DID[card.action] || card.title}: ${names.join('; ')}${card.items.length > 5 ? ` y ${card.items.length - 5} más` : ''}.`];
-      }
-      if (card.kind === 'events') return [`${card.title}: ${card.items.slice(0, 5).map(({ title, start, allDay }) => `${title}, ${sayWhen(start, allDay, now, timeZone)}`).join('; ')}.`];
-      return [];
-    })
-    .join(' ');
+/** The connection drops and he sends it again: a long message done twice is a lot to undo. */
+function sentAgain(said: string, { turns }: ChatDoc, { now }: Context): boolean {
+  const [before, answer] = turns.slice(-2);
+  return said.length > 60 && before?.role === 'user' && before.text === said && Boolean(answer?.cards?.length) && now.getTime() - Date.parse(before.at) < 3 * MINUTE;
 }
 
 // ---------------------------------------------------------------- his yes
@@ -295,7 +145,7 @@ function findPending(doc: ChatDoc, confirm: ChatRequest['confirm'], said: string
     return pending ? { pending, ok: confirm.ok } : null;
   }
   const last = doc.turns.at(-1);
-  const pending = open.findLast((item) => item.turn === last?.id);
+  const pending = open.find((item) => item.turn === last?.id);
   const ok = pending ? yesOrNo(said) : null;
   return pending && ok !== null ? { pending, ok } : null;
 }
@@ -312,55 +162,61 @@ async function* approved(pending: Pending, reply: Reply, ctx: Context, signal?: 
   if (status) yield { type: 'status', label: status };
   const outcome = await runApproved(pending.run, ctx);
   yield* show(reply, outcome.cards);
-  if (outcome.ask) reply.asked = outcome.ask;
+  if (outcome.ask) reply.asked.push(outcome.ask);
+  // The model is only asked when what has happened cannot be told without it.
+  const known = failed(outcome) ? `No ha salido: ${(outcome.result as { error: string }).error}` : (outcome.done ?? plain(outcome.cards ?? [], ctx));
+  if (known) return yield* say(reply, known);
   try {
     const { text, tokens } = await askModel({
       light: true,
       signal,
       system: rules(ctx.channel),
-      contents: [{ role: 'user', parts: [{ text: `<situacion>Le preguntaste «${pending.question}»${pending.detail ? ` (${pending.detail})` : ''} y ha dicho que sí. Ya se ha ejecutado, con este resultado: ${JSON.stringify(outcome.result)}. Cuéntaselo en una frase corta. Si hay un error, dilo tal cual y di qué puede hacer.</situacion>` }] }],
+      contents: [{ role: 'user', parts: [{ text: `<situacion>Le preguntaste «${pending.question}»${pending.detail ? ` (${pending.detail})` : ''} y ha dicho que sí. Ya se ha ejecutado, con este resultado: ${JSON.stringify(outcome.result)}. Cuéntaselo en una frase corta.</situacion>` }] }],
     });
     reply.tokens += tokens;
     yield* say(reply, text);
   } catch (error) {
     if (!(error instanceof ApiError) && !signal?.aborted) throw error;
   }
-  if (!reply.text) yield* say(reply, failed(outcome) ? `No ha salido: ${(outcome.result as { error: string }).error}` : plain(reply.cards, ctx) || 'Hecho.');
+  if (!reply.text) yield* say(reply, 'Hecho.');
 }
 
 // ---------------------------------------------------------------- memory of the conversation
 
 /** Cards are drawn again with today's data, so the heavy ones only keep what they are about. */
 function slim(cards: Card[]): Card[] {
-  return cards.slice(0, 6).map((card) => (card.kind === 'agents' ? { ...card, devices: [] } : card.kind === 'tasks' ? { ...card, items: card.items.slice(0, 20) } : card));
+  return cards.slice(0, 10).map((card) => (card.kind === 'agents' ? { ...card, devices: [] } : card.kind === 'tasks' ? { ...card, items: card.items.slice(0, 20) } : card.kind === 'money' && card.movements ? { ...card, movements: card.movements.slice(0, 12) } : card));
 }
 
 interface Said {
   user: Turn;
   turn: Turn;
-  pending: Pending | null;
-  answered?: string;
+  pending?: Pending[];
+  /** What is no longer waiting for his answer. */
+  answered?: Array<string | undefined>;
   tokens: number;
+  open?: Reply['open'];
 }
 
-export async function remember(ctx: Context, { user, turn, pending, answered, tokens }: Said): Promise<void> {
+export async function remember(ctx: Context, { user, turn, pending = [], answered = [], tokens, open: unknown }: Said): Promise<void> {
   const day = dayOf(ctx.now, ctx.timeZone);
   const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
   const stored = turn.cards ? { ...turn, cards: slim(turn.cards) } : turn;
   try {
     await ctx.docs.update('chat', NO_CHAT, (doc) => {
-      const open = (doc.pending ?? []).filter((item) => item.id !== answered && item.until > ctx.now.toISOString());
+      const open = (doc.pending ?? []).filter((item) => !answered.includes(item.id) && item.until > ctx.now.toISOString());
       return {
         ...doc,
         turns: [...doc.turns, ...(user.text || user.files ? [user] : []), stored].slice(-KEEP),
         usage: { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens },
-        pending: [...open, ...(pending ? [pending] : [])].slice(-10),
+        pending: [...open, ...pending].slice(-10),
+        ...(unknown?.length ? { unknown: { turn: turn.id, items: unknown } } : {}),
         ...(undo.length ? { undo: undo.slice(0, 60) } : {}),
       };
     });
   } catch (error) {
     // He already has his answer; losing one line of the history is not worth an error on screen, unless it asks something.
-    if (pending) throw error;
+    if (pending.length) throw error;
     console.error('[helen] conversation not saved:', error instanceof Error ? error.message : 'unknown');
   }
 }

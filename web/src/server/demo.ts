@@ -183,6 +183,12 @@ function invent(now: Date, timeZone: string): DemoState {
       doc('money', {
         ...NO_MONEY,
         cap: 30_000,
+        fixed: [
+          { id: 'demo-fijo-1', kind: 'gasto', total: 599, what: 'Spotify', category: 'ocio', account: 'Banco', every: 'month', from: dayOf(now.getTime() - 40 * DAY, timeZone), times: 0 },
+          { id: 'demo-fijo-2', kind: 'ingreso', total: 2000, what: 'La paga', account: 'Efectivo', every: 'week', from: dayOf(now.getTime() - 9 * DAY, timeZone), times: 0 },
+        ],
+        goals: [{ id: 'demo-meta-1', name: 'Viaje', total: 50_000, by: addMonths(dayOf(now, timeZone), 6) }],
+        accounts: [...NO_MONEY.accounts, 'Viaje'],
         movements: [
           line('ajuste', 40, 0, { account: 'Efectivo', total: 6000 }),
           line('compra', 38, 8800, { who: 'Proveedor', cards: [{ value: 1000, count: 6 }, { value: 2000, count: 2 }], account: 'Ahorros' }),
@@ -193,6 +199,7 @@ function invent(now: Date, timeZone: string): DemoState {
           line('gasto', 3, 3890, { what: 'La compra de la semana', category: 'compra', account: 'Banco' }),
           line('venta', 2, 4500, { who: 'Ane', cards: [{ value: 2500, count: 1 }, { value: 2000, count: 1 }], paid: 2000, account: 'Efectivo' }),
           line('cobro', 1, 1000, { who: 'Jon', account: 'Efectivo' }),
+          line('traspaso', 5, 12_000, { account: 'Ahorros', to: 'Viaje' }),
           line('gasto', 1, 1250, { what: 'Menú del día', category: 'comida', account: 'Efectivo' }),
         ],
       } satisfies Money),
