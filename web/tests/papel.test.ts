@@ -25,7 +25,7 @@ test('an invoice is noted until its warranty ends, and the manager opens with it
   assert.deepEqual([raw.categoryId, raw.dueDate, raw.expirationType, raw.description.replaceAll('\u00a0', ' '), raw.alerts.map(({ type, offsetMinutes }: any) => [type, offsetMinutes])], ['caducidades', '2029-03-11T23:00:00.000Z', 'other', 'Eroski, 449,90 €, comprado el 12 de marzo', [['before', 21600]]]);
   assert.equal(world.lists.get('caducidades')!.listType, 'caducidades');
   assert.equal(world.titled('Último día para devolver: lavadora bosch')!.dueDate, '2027-01-01T23:00:00.000Z');
-  assert.equal(draft!.hash, '#/nueva?tipo=factura&titulo=Lavadora+Bosch&tienda=Eroski&importe=449.9&fecha=2026-03-12&caduca=2029-03-12');
+  assert.equal(draft!.hash, '#/nueva' + '?tipo=factura&titulo=Lavadora+Bosch&tienda=Eroski&importe=449.9&fecha=2026-03-12&caduca=2029-03-12');
   assert.equal(draft!.search, '', 'nothing of it goes to a server in the address');
 });
 

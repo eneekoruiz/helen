@@ -44,7 +44,7 @@ const KEPT = 60;
 
 /** Words that a mail of each kind has. They only save the model from reading what is clearly nothing. */
 const SIGNS =
-  /suscri|subscri|\brenov|\brenuev|\brenew|\bprueba (?:gratis|gratuita)|periodo de prueba|\btrial\b|membresia|membership|se (?:te )?cobrara|\binvit|te ha (?:anadido|compartido)|\bcolaborador|\bcollaborat|\bunete\b|\bfactura|\binvoice|\brecibo\b|\breceipt\b|\bimporte\b|\bpago\b|\bpayment\b|\bcargo\b|domiciliacion|\bplazo\b|fecha limite|hasta el (?:dia )?\d|\bantes del\b|\bvence|\bvencimiento|\bcaduca|ultimo dia|\bdeadline\b|\bdue\b|\bexpir|\bmatricula|\binscripcion|\bconvocatoria|\bbeca\b|\ben reparto\b|tu (?:paquete|pedido|envio)|\bentregar?a?\b|\brecoger|out for delivery|your (?:package|order)|\bshipped\b/;
+  /suscri|subscri|\brenov|\brenuev|\brenew|\bprueba (?:gratis|gratuita)|periodo de prueba|\btrial\b|membresia|membership|se (?:te )?cobrara|\binvit|te ha (?:anadido|compartido)|\bcolaborador|\bcollaborat|\bunete\b|\bfactura|\binvoice|\brecibo\b|\breceipt\b|\bimporte\b|\bpago\b|\bpayment\b|\bcargo\b|domiciliacion|\bplazo\b|fecha limite|hasta el (?:dia )?\d|\bantes del\b|\bvence|\bvencimiento|\bcaduca|ultimo dia|\bdeadline\b|\bdue\b|\bexpir|\bmatricula|\binscripcion|\bconvocatoria|\bbeca\b|\ben reparto\b|tu (?:paquete|pedido|envio)|\bentreg|\brecoger|out for delivery|your (?:package|order)|\bshipped\b/;
 
 function worthReading(found: Thread): boolean {
   const last = found.messages.at(-1)!;
