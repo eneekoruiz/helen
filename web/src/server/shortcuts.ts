@@ -27,6 +27,8 @@ const bare = (said: string): string =>
     .replace(/(?: (?:y eso|y tal|por favor|porfa|helen|elen|ellen|jelen|anda|eh))+$/, '');
 
 const MONEY = (que: string, more = {}): Request => ({ tool: 'finanzas', args: { hacer: 'ver', que, ...more } });
+const EAT = (hacer: 'ver' | 'comparar', when?: string, more = {}): Request => ({ tool: 'dieta', args: { hacer, ...(when ? { cuando: when.replace('manana', 'mañana') } : {}), ...more } });
+const RECAP = (de: string, cual?: string): Request => ({ tool: 'repaso', args: { de: de.replace('ano', 'año'), ...(cual ? { cual: cual.replace('ano', 'año') } : {}) } });
 const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
   [/^que (?:me )?(?:falta|queda|tengo) (?:por|de|que) comprar$|^que hay en la (?:lista de la )?compra$/, () => ({ tool: 'compra', args: {} })],
@@ -37,6 +39,12 @@ const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^(?:cuanto(?: dinero)?|en que) he gastado(?: (hoy|esta semana|este mes|este ano))?$/, ([when]) => MONEY('gastos', when ? { cuando: when.replace('ano', 'año') } : {})],
   [/^cuanto dinero tengo$/, () => MONEY('cuentas')],
   [/^que (?:pago|se me va) (?:cada mes|al mes|todos los meses)$|^(?:que|cuantas) suscripciones tengo$/, () => MONEY('fijos')],
+  [/^(?:(?:hazme|ensename|quiero ver|dame|ver) )?(?:el |mi |un )?(?:repaso|resumen|wrapped) (?:de |del )?(?:la |el |mi )?(est[ae] )?(semana|mes|ano)(?: pasad[ao])?$/, (words) => RECAP(words.at(-1)!, words[1] && words.join(''))],
+  // Without a diet the tool says so, and the model looks in the recipes.
+  [/^(?:que como|que (?:me )?toca(?: hoy)? (?:de )?comer|(?:que|cual) (?:me toca|tengo|es|hay|dice)(?: hoy)? (?:de |en )?(?:la |mi )?dieta)(?: (?:de |para )?(hoy|manana))?$/, ([when]) => EAT('ver', when)],
+  [/^que (?:me toca(?: hoy)? |toca(?: hoy)? )?(?:de |para )?(desayun|merend|meriend|cen)\w+(?: (?:para )?(hoy|manana|esta noche))?$/, ([what, when]) => EAT('ver', when === 'esta noche' ? undefined : when, { momento: { desayun: 'desayuno', cen: 'cena' }[what!] ?? 'merienda' })],
+  [/^cuantas (?:kcal|calorias) llevo(?: hoy)?$|^cuanto llevo comido(?: hoy)?$/, () => EAT('comparar', 'hoy')],
+  [/^(?:como (?:voy|llevo|va)(?: con)?|que tal(?: voy con| llevo)?) (?:la|mi) dieta(?: (hoy|esta semana|este mes))?$/, ([when]) => EAT('comparar', when)],
 ];
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

@@ -1,13 +1,11 @@
-/** Groceries, recipes and what he eats. */
-import type { Meal, TaskItem } from '../../lib/contract.ts';
+/** Groceries and recipes. What he eats is in `dieta.ts`. */
+import type { TaskItem } from '../../lib/contract.ts';
 import { own } from '../context.ts';
-import { newId } from '../crypto.ts';
 import { NO_MEALS } from '../docs.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness, tokens } from '../tasks.ts';
-import { DAY, dayOf, sayWhen } from '../time.ts';
+import { DAY } from '../time.ts';
 import { ToolError, type HelenTool, type ToolOutcome } from '../tool.ts';
-import { understandSpan, understandWhen } from '../when.ts';
 import { askToRemove, card } from './tareas.ts';
 
 const WORDS = (description: string) => ({ type: 'array', maxItems: 40, items: { type: 'string' }, description });
@@ -97,51 +95,6 @@ export const comidaTools: HelenTool[] = [
         },
         cards: [{ kind: 'recipe', recipe: found[0]! }],
       };
-    },
-  },
-  {
-    name: 'comidas',
-    description: 'Su diario de comidas. apuntar: lo que ha comido. ver: un periodo. Las calorías, solo si las dice o las pide.',
-    status: 'Con tu diario de comidas',
-    parameters: {
-      type: 'object',
-      properties: {
-        apuntar: {
-          type: 'array',
-          maxItems: 10,
-          items: { type: 'object', properties: { que: { type: 'string' }, cuando: { type: 'string', description: 'Sus palabras: «ayer por la noche». Sin él, ahora' }, kcal: { type: 'integer', minimum: 0, maximum: 10000 }, proteina_g: { type: 'integer', minimum: 0, maximum: 1000 } }, required: ['que'] },
-        },
-        ver: { type: 'string', description: 'Periodo con sus palabras: «hoy», «esta semana»' },
-        borrar: { type: 'string', description: 'Palabras de la que hay que quitar' },
-      },
-    },
-    async run({ apuntar = [], ver, borrar }: { apuntar?: Array<{ que: string; cuando?: string; kcal?: number; proteina_g?: number }>; ver?: string; borrar?: string }, ctx) {
-      const around = { now: ctx.now, timeZone: ctx.timeZone, past: true };
-      const say = (meal: Meal) => ({ que: meal.text, cuando: sayWhen(meal.at, false, ctx.now, ctx.timeZone), ...(meal.kcal ? { kcal: meal.kcal, proteina_g: meal.protein } : {}) });
-      if (borrar) {
-        const { meals } = ctx.docs.read('meals', NO_MEALS);
-        const gone = [...meals].reverse().find((meal) => likeness(meal.text, borrar) >= 1);
-        if (!gone) throw new ToolError(`No hay ninguna comida que se parezca a «${borrar}».`);
-        await ctx.docs.update('meals', NO_MEALS, (doc) => ({ meals: doc.meals.filter((meal) => meal.id !== gone.id) }));
-        return { result: { quitado: say(gone) }, done: `Quitado del diario: ${gone.text}.` };
-      }
-      if (apuntar.length) {
-        const fresh = apuntar.map(({ que, cuando, kcal, proteina_g }): Meal => {
-          const when = cuando ? understandWhen(cuando, around) : null;
-          if (cuando && !when) throw new ToolError(`No se entiende cuándo comió «${que}»: «${cuando}».`);
-          const recipe = RECIPES.find(({ name }) => likeness(name, que) >= 1.4);
-          const at = when && when.at < ctx.now ? when.at : ctx.now;
-          return { id: newId(), at: at.toISOString(), text: title(que).slice(0, 300), ...((kcal ?? recipe?.kcal) ? { kcal: kcal ?? recipe?.kcal, protein: proteina_g ?? recipe?.protein } : {}) };
-        });
-        const oldest = new Date(ctx.now.getTime() - 120 * DAY).toISOString();
-        await ctx.docs.update('meals', NO_MEALS, (doc) => ({ meals: [...doc.meals.filter((meal) => meal.at > oldest), ...fresh].sort((a, b) => a.at.localeCompare(b.at)) }));
-        return { result: { apuntado: fresh.map(say) }, cards: [{ kind: 'meals', title: 'Apuntado', items: fresh }], done: `En tu diario: ${new Intl.ListFormat('es').format(fresh.map(({ text }) => text))}.` };
-      }
-      const span = understandSpan(ver ?? 'hoy', around);
-      if (!span) throw new ToolError(`No se entiende el periodo «${ver}».`);
-      const items = ctx.docs.read('meals', NO_MEALS).meals.filter((meal) => new Date(meal.at) >= span.from && new Date(meal.at) < span.to);
-      const days = new Set(items.map((meal) => dayOf(meal.at, ctx.timeZone))).size;
-      return { result: { comidas: items.slice(-30).map(say), dias_con_algo_apuntado: days }, cards: items.length ? [{ kind: 'meals', title: title(ver ?? 'hoy'), items: items.slice(-30) }] : [] };
     },
   },
 ];

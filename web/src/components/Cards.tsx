@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import Link from 'next/link';
 
-import { AlarmClock, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
+import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary, type TaskItem } from '@/lib/contract';
@@ -12,6 +12,10 @@ import { ago, clock, dayHeading, when } from '@/lib/dates';
 import { undone } from '@/lib/greeting';
 import { euros } from '@/lib/money';
 
+import Bars from './comida/Bars';
+import Day from './comida/Day';
+import Eaten from './comida/Eaten';
+import Entries from './cuadernos/Entries';
 import DeviceCard from './DeviceCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
@@ -250,15 +254,26 @@ export default function CardView({ card }: { card: Card }) {
       return (
         <section className="card" aria-label={card.title}>
           <h3 className="card__title">{card.title}</h3>
-          <ul className="plain">
-            {card.items.map((meal) => (
-              <li key={meal.id}>
-                <span>{meal.text}</span>
-                <span className="plain__side">{meal.kcal ? `${meal.kcal} kcal` : clock(meal.at)}</span>
-              </li>
-            ))}
-          </ul>
+          <Eaten meals={card.items} />
         </section>
+      );
+    case 'diet':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          {card.from === card.to ? <Day day={card.from} only={card.moment} heading="h4" /> : <Bars from={card.from} to={card.to} />}
+          <Link className="card__more" href="/recipes">
+            Ver en Comida
+          </Link>
+        </section>
+      );
+    case 'recap':
+      return (
+        <Link className="card card--recap" href={`/repaso/${card.recap.id}`}>
+          <strong>{card.recap.title}</strong>
+          <span>{card.recap.when}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
       );
     case 'agents':
       return card.devices.map((device) => <DeviceCard key={device.id} device={device} brief />);
@@ -305,6 +320,16 @@ export default function CardView({ card }: { card: Card }) {
           )}
           <Link className="card__more" href="/finanzas">
             Ver en Finanzas
+          </Link>
+        </section>
+      );
+    case 'log':
+      return (
+        <section className="card" aria-label={card.title}>
+          <h3 className="card__title">{card.title}</h3>
+          {card.entries.length > 0 && <Entries book={card.book} entries={card.entries} gone={card.gone} />}
+          <Link className="card__more" href={`/control#cuaderno=${encodeURIComponent(card.book.id)}`}>
+            Ver el cuaderno
           </Link>
         </section>
       );

@@ -1,16 +1,19 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
-import type { ActionRequest, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Recap, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
+import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { sendDraft } from './google/send.ts';
+import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
+import { recap, sawRecap } from './recap.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -28,6 +31,9 @@ const optional = (max: number) => z.string().trim().max(max).optional();
 /** Cents, up to a hundred thousand euros. */
 const cents = z.int().min(0).max(10_000_000);
 const brand = optional(30);
+const moment = z.enum(['desayuno', 'media_manana', 'comida', 'merienda', 'cena', 'otro']);
+/** What something to eat is, in a meal and in a diet. */
+const food = { text: z.string().trim().min(1).max(300), kcal: z.int().min(0).max(10_000).optional(), protein: z.int().min(0).max(1000).optional() };
 
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore']), id }),
@@ -125,8 +131,50 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('deleteFixed'), id }),
   z.object({ action: z.literal('setGoal'), goal: z.object({ name: z.string().trim().min(1).max(40), total: cents, by: z.iso.date().optional() }) }),
+  z.object({
+    action: z.literal('saveMeal'),
+    meal: z.object({ id: id.optional(), at: z.iso.datetime({ offset: true }), moment: moment.optional(), ...food, about: z.literal(true).optional(), planned: id.optional() }),
+  }),
+  z.object({
+    action: z.literal('saveDiet'),
+    diet: z.object({
+      id: id.optional(),
+      name,
+      from: z.iso.date(),
+      until: z.iso.date().optional(),
+      kcal: food.kcal,
+      protein: food.protein,
+      meals: z.array(z.object({ id, days: z.array(z.int().min(1).max(7)).max(7), moment, ...food })).max(200),
+      notes: optional(1000),
+      file: z.object({ id, url: z.url({ protocol: /^https$/ }).max(500) }).optional(),
+    }),
+  }),
+  z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
+  z.object({ action: z.literal('recap'), id: z.string().regex(/^(?:semanal|mensual|anual|20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?)$/) }),
+  z.object({
+    action: z.literal('saveEntry'),
+    book: id,
+    entry: z.object({
+      id: id.optional(),
+      at: z.iso.datetime({ offset: true }),
+      allDay: z.literal(true).optional(),
+      values: z.record(z.string().max(40), z.union([z.number(), z.string().max(200), z.boolean()])),
+      note: optional(200),
+    }),
+  }),
+  z.object({ action: z.literal('deleteEntry'), book: id, id }),
+  z.object({
+    action: z.literal('saveLogBook'),
+    book: z.object({
+      id,
+      name: z.string().trim().min(1).max(60),
+      fields: z.array(z.object({ key: z.string().regex(/^[a-z0-9_]{1,40}$/), name: z.string().trim().min(1).max(40), type: z.enum(['numero', 'euros', 'minutos', 'texto', 'si_no']), unit: optional(12), sum: z.literal(false).optional() })).max(MAX_FIELDS),
+      goal: z.object({ field: z.string().max(40).optional(), amount: z.number().positive().max(1e6), per: z.enum(['day', 'week', 'month']), way: z.enum(['al_menos', 'como_mucho']) }).optional(),
+    }),
+  }),
+  z.object({ action: z.literal('deleteLogBook'), id }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
 
@@ -139,6 +187,7 @@ export interface Done {
   items?: TaskItem[];
   /** On its way, but a computer still has to do it. */
   queued?: true;
+  recap?: Recap;
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -204,10 +253,31 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return deleteFixed(ctx, request.id);
     case 'setGoal':
       return void (await setGoal(ctx, request.goal));
+    case 'saveMeal':
+      return void (await saveMeals(docs, [request.meal], now));
+    case 'saveDiet':
+      return void (await saveDiet(docs, request.diet));
+    case 'deleteMeal':
+      return deleteMeal(docs, request.id);
+    case 'deleteDiet':
+      return deleteDiet(docs, request.id);
     case 'renamePerson':
       return void (await renamePerson(ctx, request.from, request.to));
     case 'keepBook':
       return switchBook(docs, request, request.on);
+    case 'recap': {
+      const seen = recap(ctx, request.id);
+      await sawRecap(docs, seen.id);
+      return { recap: seen };
+    }
+    case 'saveEntry':
+      return void (await saveLog(docs, now, request.book, { entries: [request.entry] }));
+    case 'deleteEntry':
+      return void (await saveLog(docs, now, request.book, { drop: [request.id] }));
+    case 'saveLogBook':
+      return void (await saveLog(docs, now, request.book.id, { shape: request.book }));
+    case 'deleteLogBook':
+      return void (await deleteLog(docs, request.id));
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':

@@ -222,7 +222,7 @@ test('takes back everything of the last turn, what is not a task too, and nothin
   const world = new World();
   world.replies = [[call('apuntar', { cosas: [{ titulo: 'Renovar el DNI' }] })], say('Apuntado.')];
   await turn({ text: 'apunta renovar el dni' });
-  world.replies = [[call('comidas', { apuntar: [{ que: 'lentejas' }] })], say('Apuntadas.')];
+  world.replies = [[call('comidas', { apuntar: [{ que: 'lentejas', kcal: 450, proteina_g: 25 }] })], say('Apuntadas.')];
   await turn({ text: 'he comido lentejas' });
   world.replies = [[call('deshacer')], say('Quitadas.')];
   await turn({ text: 'deshaz eso' });

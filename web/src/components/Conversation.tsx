@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { Paperclip } from 'lucide-react';
+import Link from 'next/link';
+
+import { Paperclip, Sparkles } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import type { Card, Channel, Turn } from '@/lib/contract';
@@ -108,7 +110,7 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
 }
 
 /** Cards to read or fill in: Helen steps back to leave them room. */
-const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand']);
+const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand', 'diet']);
 
 export default function Conversation({ onAway }: { onAway(away: boolean): void }) {
   const { session, state } = useData();
@@ -192,6 +194,11 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
             {open && !live && phase !== 'thinking' && <p className="empty">Te oigo. Puedes cortarla cuando quieras.</p>}
             {phase === 'idle' && !live && !ask && !problem && state && (
               <div className="chips chips--scroll" role="group" aria-label="Ideas">
+                {state.recap && (
+                  <Link className="chip chip--new" href={`/repaso/${state.recap.id}`}>
+                    <Sparkles aria-hidden="true" /> {state.recap.title} ya está listo
+                  </Link>
+                )}
                 {suggestions(state, now).map((text) => (
                   <button key={text} type="button" className="chip" onClick={() => void send({ text })}>
                     {text}

@@ -222,10 +222,18 @@ export class StoreTasks implements Tasks {
     return [...tasks].sort((a, b) => born(b).localeCompare(born(a)));
   }
 
+  /** Each time he finished something between two instants. */
+  finishings(from: Date, to: Date): Array<{ task: TaskItem; at: number }> {
+    return [...this.store.data.tasks.values()].flatMap((raw) => {
+      const inside = this.visible(raw) ? stamps(raw.completionHistory).filter((at) => at >= from.getTime() && at < to.getTime()) : [];
+      const task = inside.length ? this.item(raw) : null;
+      return inside.map((at) => ({ task: task!, at }));
+    });
+  }
+
   /** What he finished between two instants. */
   finished(from: Date, to: Date): TaskItem[] {
-    const inside = (at: number) => at >= from.getTime() && at < to.getTime();
-    return [...this.store.data.tasks.values()].filter((raw) => this.visible(raw) && stamps(raw.completionHistory).some(inside)).map((raw) => this.item(raw));
+    return [...new Set(this.finishings(from, to).map(({ task }) => task))];
   }
 
   // ---------------------------------------------------------------- inside

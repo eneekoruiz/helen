@@ -8,6 +8,8 @@ import { morningExtras } from './extras/index.ts';
 import { ApiError } from './http.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
+import { logsMorning } from './tools/cuadernos.ts';
+import { dietMorning, dietNight } from './tools/dieta.ts';
 import { moneyMorning } from './tools/finanzas.ts';
 import { inline, join, nameEvent, nameTask, some } from './words.ts';
 
@@ -37,7 +39,7 @@ async function morning(ctx: Context): Promise<Said> {
   if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine.map((task) => nameTask(task, ctx)))}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
-  lines.push(await morningExtras(ctx), moneyMorning(ctx));
+  lines.push(await morningExtras(ctx), dietMorning(ctx), moneyMorning(ctx), logsMorning(ctx));
   const items = [...late, ...mine].slice(0, 12);
   return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), ...(late.length ? { buttons: [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] } : {}) };
 }
@@ -53,9 +55,10 @@ async function night(ctx: Context): Promise<Said> {
   const events = await ctx.calendar.between(tomorrow, after);
   const lines = [done ? `Hoy has quitado ${done === 1 ? 'una cosa' : `${done} cosas`} de en medio.` : 'Se acaba el día.'];
   if (left.length) lines.push(`${left.length === 1 ? 'Queda' : 'Quedan'} ${some(left.map((task) => nameTask(task, ctx)))}.`);
+  lines.push(dietNight(ctx));
   const plans = [...events.slice(0, 3).map((event) => nameEvent(event, ctx)), ...next.slice(0, 3).map((task) => nameTask(task, ctx))];
   lines.push(plans.length ? `Mañana: ${join(plans)}.` : 'Mañana no tienes nada apuntado.');
-  return { text: lines.join(' '), ...(left.length ? { cards: [{ kind: 'tasks', title: 'Lo que queda', action: 'found', items: left.slice(0, 12) }], buttons: [{ label: 'Pásalo a mañana', say: 'Pasa a mañana lo que me ha quedado de hoy' }] } : {}) };
+  return { text: lines.filter(Boolean).join(' '), ...(left.length ? { cards: [{ kind: 'tasks', title: 'Lo que queda', action: 'found', items: left.slice(0, 12) }], buttons: [{ label: 'Pásalo a mañana', say: 'Pasa a mañana lo que me ha quedado de hoy' }] } : {}) };
 }
 
 /** Null when there is nothing to insist on. */

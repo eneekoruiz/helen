@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, HelenState, Movement, TaskItem } from '../../src/lib/contract';
+import type { ChatEvent, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -21,6 +21,8 @@ const base = (): HelenState => ({
   events: [],
   meals: [],
   money: { movements: [], fixed: [], goals: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] },
+  diets: [],
+  logs: [],
   emergency: null,
   errands: [],
   contacts: [],
@@ -41,6 +43,14 @@ interface Server {
   actions: Array<Record<string, unknown>>;
   actionFails: boolean;
 }
+
+const RECAP: Recap = {
+  id: '2026',
+  title: 'Tu 2026',
+  when: 'De enero a diciembre',
+  pages: [{ big: '146', is: 'cosas hechas', bars: [{ name: 'E', value: 2, says: 'enero, 2 cosas' }, { name: 'F', value: 0, says: 'febrero, 0 cosas' }] }, { big: '84 €', is: 'ganados vendiendo', items: ['Una', 'Otra'] }],
+  others: [{ id: '2026-12-14', title: 'Tu semana' }],
+};
 
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
   const server: Server = { state: base(), signedIn: true, answers: [], asked: [], actions: [], actionFails: false, ...change };
@@ -68,9 +78,15 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'recap') {
+        delete server.state.recap;
+        return route.fulfill({ json: { ok: true, recap: RECAP } });
+      }
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
         if (body.action === 'saveAutomation') Object.assign(server.state.automations[0]!, body.automation);
+        if (body.action === 'saveMeal') server.state.meals = [...server.state.meals, body.meal as Meal];
+        if (body.action === 'deleteMeal') server.state.meals = server.state.meals.filter(({ id }) => id !== body.id);
       }
       return route.fulfill({ json: server.actionFails ? { ok: false, message: 'Recordatorios no contesta.' } : { ok: true } });
     }
@@ -257,6 +273,129 @@ test('brings his accounts from a file after showing what it has understood', asy
   expect(server.actions[0]).toMatchObject({ action: 'saveMovements', movements: [{ kind: 'venta', who: 'Javi', total: 2000, paid: 0 }, { kind: 'me_deben', who: 'Ane', total: 1500 }] });
 });
 
+/** A diet with a lunch and two dinners to choose from, every day. */
+const onDiet = (meals: Meal[] = []): HelenState => {
+  const dish = (id: string, moment: Moment, text: string, kcal: number) => ({ id, days: [], moment, text, kcal, protein: 30 });
+  return { ...base(), meals, diets: [{ id: 'd', name: 'Definición', from: '2020-01-01', meals: [dish('a', 'comida', 'Lentejas', 700), dish('b', 'cena', 'Tortilla', 500), dish('c', 'cena', 'Pavo', 700)] }] };
+};
+
+test('ticks what his diet had and the day adds up; the tick takes it back', async ({ page }) => {
+  const server = await open(page, { state: onDiet() }, '/recipes');
+  await expect(page.getByText('Hoy tocan 1.300 kcal')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Me lo he comido: Lentejas' }).click();
+  await expect(page.getByText('Llevas 700 de 1.300 kcal')).toBeVisible();
+  expect(server.actions[0]).toMatchObject({ action: 'saveMeal', meal: { moment: 'comida', text: 'Lentejas', kcal: 700, about: true, planned: 'a' } });
+  await page.getByRole('checkbox', { name: 'Me lo he comido: Pavo' }).click();
+  await expect(page.getByText('Llevas 1.400 de 1.400 kcal')).toBeVisible();
+  await expect(page.getByText('Tortilla')).toBeHidden();
+  await page.getByRole('checkbox', { name: 'Comido: Pavo' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Me lo he comido: Tortilla' })).toBeVisible();
+  await expect(page.getByText('Llevas 700 de 1.300 kcal')).toBeVisible();
+});
+
+test('the photo of his diet goes to her with its words', async ({ page }) => {
+  const server = await open(page, { answers: [says('Guardada tu dieta, desde hoy.')] }, '/recipes');
+  await page.getByRole('tab', { name: 'Mi dieta' }).click();
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await page.getByLabel('Mandar una foto o un PDF').setInputFiles({ name: 'dieta.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+  await expect(page.getByText('Guardada tu dieta, desde hoy.')).toBeVisible();
+  expect(server.asked[0]).toMatchObject({ text: 'Esta es mi dieta nueva, guárdala', files: [{ name: 'dieta.png', mime: 'image/jpeg' }] });
+});
+
+test('another dish for one day only: the other days keep theirs', async ({ page }) => {
+  const server = await open(page, { state: onDiet() }, '/recipes');
+  await page.getByRole('tab', { name: 'Mi dieta' }).click();
+  await page.getByRole('button', { name: 'Cambiar Lentejas' }).click();
+  const form = page.getByRole('dialog', { name: 'Cambiar' });
+  await form.getByLabel('Qué se come').fill('Paella');
+  for (const name of ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']) await form.getByRole('button', { name }).click();
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  const [{ diet }] = server.actions as [{ diet: { meals: Array<{ id: string; text: string; days: number[] }> } }];
+  expect(diet.meals.slice(0, 2).map(({ text, days }) => [text, days])).toEqual([['Lentejas', [1, 2, 3, 4, 5, 6]], ['Paella', [7]]]);
+  expect(diet.meals[1]!.id).not.toBe('a');
+});
+
+test('how the week goes: the figures of each bar, and the day behind it', async ({ page }) => {
+  const at = new Date().toISOString();
+  const state = onDiet([{ id: 'x', at, moment: 'comida', text: 'Lentejas', kcal: 700, planned: 'a' }, { id: 'y', at, moment: 'cena', text: 'Pizza', kcal: 1100 }]);
+  await open(page, { state }, '/recipes');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole('tab', { name: 'Cómo voy' }).click();
+  const chart = page.getByRole('slider', { name: 'Día' });
+  await expect(chart).toHaveAttribute('aria-valuetext', /: 1\.800 kcal, 500 más de lo previsto$/);
+  await expect(page.getByText('+500 kcal')).toBeVisible();
+  await chart.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Comido: Pizza' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  for (const tab of ['Hoy', 'Cómo voy', 'Mi dieta']) {
+    await page.getByRole('tab', { name: tab }).click();
+    expect(await page.evaluate(() => document.querySelector('.view')!.scrollWidth <= document.querySelector('.view')!.clientWidth), tab).toBe(true);
+  }
+});
+
+const notebook: LogBook = {
+  id: 'estudio',
+  name: 'Estudio',
+  fields: [{ key: 'asignatura', name: 'Asignatura', type: 'texto' }, { key: 'tiempo', name: 'Tiempo', type: 'minutos' }],
+  entries: [{ id: 'a', at: day(-1, 12), values: { asignatura: 'Redes', tiempo: 90 } }, { id: 'b', at: day(0, 0), values: { asignatura: 'TFG', tiempo: 60 } }],
+};
+
+test('a card takes him to its notebook, and going back closes it', async ({ page }) => {
+  const { entries, ...book } = notebook;
+  const card = { kind: 'log' as const, title: 'Apuntado en Estudio', book, entries: entries.slice(0, 1) };
+  await open(page, { state: { ...base(), logs: [notebook] }, answers: [says('Apuntado en Estudio.', [{ type: 'card', card }])] });
+  await page.getByLabel('Escribe a Helen').fill('he estudiado hora y media de redes');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await page.getByRole('link', { name: 'Ver el cuaderno' }).click();
+  await expect(page.getByRole('heading', { name: 'Estudio' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cuadernos' }).click();
+  await page.getByRole('button', { name: /Estudio/ }).click();
+  await expect(page.getByRole('heading', { name: 'Estudio' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('list', { name: 'Tus cuadernos' })).toBeVisible();
+});
+
+test('corrects what is in a notebook, and what does not fit is not saved', async ({ page }) => {
+  const server = await open(page, { state: { ...base(), logs: [notebook] } }, '/control');
+  await page.getByRole('tab', { name: 'Cuadernos' }).click();
+  await page.getByRole('button', { name: /Estudio/ }).click();
+  await expect(page.getByRole('button', { name: /: .*h.* en / }).last()).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Redes/ }).click();
+  const form = page.getByRole('dialog', { name: 'Cambiar' });
+  await form.getByLabel('Tiempo').fill('mucho');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form.getByRole('alert')).toContainText('No entiendo «mucho» en Tiempo');
+  expect(server.actions).toHaveLength(0);
+  await form.getByLabel('Tiempo').fill('2 h 15');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'saveEntry', book: 'estudio', entry: { id: 'a', at: day(-1, 12), values: { asignatura: 'Redes', tiempo: 135 } } });
+  await page.getByRole('button', { name: /^TFG/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  expect(server.actions.slice(-2)).toMatchObject([{ action: 'deleteEntry', id: 'b' }, { action: 'saveEntry', entry: { id: 'b' } }]);
+});
+
+test('a goal of hours is kept in minutes, and tearing up a notebook asks first', async ({ page }) => {
+  const server = await open(page, { state: { ...base(), logs: [notebook] } }, '/control#cuaderno=estudio');
+  await page.getByRole('button', { name: 'Cambiar' }).click();
+  const form = page.getByRole('dialog', { name: 'Estudio' });
+  await form.getByLabel('Qué clase de meta').selectOption('Al menos');
+  await form.getByLabel('De qué').selectOption('horas (tiempo)');
+  await form.getByLabel('Cuántas horas').fill('10');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'saveLogBook', book: { id: 'estudio', goal: { field: 'tiempo', amount: 600, per: 'week', way: 'al_menos' } } });
+  await page.getByRole('button', { name: 'Cambiar' }).click();
+  await form.getByRole('button', { name: 'Borrar el cuaderno' }).click();
+  await expect(form.getByRole('alert')).toContainText('con sus 2 apuntes');
+  expect(server.actions).toHaveLength(1);
+  await form.getByRole('button', { name: 'Sí, bórralo' }).click();
+  await expect(page.getByRole('list', { name: 'Tus cuadernos' })).toBeVisible();
+  expect(server.actions.at(-1)).toEqual({ action: 'deleteLogBook', id: 'estudio' });
+});
+
 for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
   test(`nothing sticks out sideways on a small phone: ${path}`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
@@ -264,3 +403,23 @@ for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.body.scrollWidth <= document.body.clientWidth)).toBe(true);
   });
+
+test('his year, one thing per page: she says it is there until he looks at it', async ({ page }) => {
+  await open(page, { state: { ...base(), recap: { id: '2026', title: 'Tu 2026' } } });
+  await page.getByRole('link', { name: 'Tu 2026 ya está listo' }).click();
+  const story = page.getByRole('dialog', { name: 'Tu 2026' });
+  await expect(story.getByRole('heading', { name: 'Tu 2026' })).toBeInViewport();
+  await page.keyboard.press('ArrowRight');
+  await expect(story.getByRole('heading', { name: '146 cosas hechas' })).toBeInViewport({ ratio: 0.9 });
+  // A tap on the right side turns the page, and on the left it goes back.
+  const { width, height } = page.viewportSize()!;
+  await page.waitForTimeout(400);
+  await page.mouse.click(width * 0.8, height * 0.85);
+  await expect(story.getByRole('heading', { name: '84 € ganados vendiendo' })).toBeInViewport({ ratio: 0.9 });
+  await page.waitForTimeout(400);
+  await page.mouse.click(width * 0.1, height * 0.85);
+  await expect(story.getByRole('heading', { name: '146 cosas hechas' })).toBeInViewport({ ratio: 0.9 });
+  await page.keyboard.press('Escape');
+  await expect(story).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Tu 2026 ya está listo' })).toBeHidden();
+});

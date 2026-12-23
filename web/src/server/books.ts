@@ -1,12 +1,15 @@
 /** The spreadsheets Helen keeps in his Drive: one for each thing, always whole and always up to date. */
 import type { BookState } from '../lib/contract.ts';
+import { dietSheets } from '../lib/dietBook.ts';
 import { toXlsx, type Sheet } from '../lib/xlsx.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical, sign } from './crypto.ts';
+import { readFood } from './diet.ts';
 import { redact } from './env.ts';
 import { NO_GOOGLE } from './google/auth.ts';
 import { herFolder, inFolder, put, SHEET, still, XLSX, type DriveFile } from './google/drive.ts';
 import { ApiError } from './http.ts';
+import { notebooks } from './logs.ts';
 import { moneyBook } from './money.ts';
 import { dayOf, MINUTE } from './time.ts';
 import type { Docs } from './tool.ts';
@@ -22,7 +25,11 @@ export interface Book {
 }
 
 /** Each module adds here what it has to keep right now; nothing when there is nothing yet. */
-export const BOOKS: Array<(ctx: Context) => Book[]> = [moneyBook];
+export const BOOKS: Array<(ctx: Context) => Book[]> = [
+  moneyBook,
+  ({ docs, now, timeZone }) => (readFood(docs).diets.length ? [{ folder: 'Dieta', name: 'Dieta y comidas', sheets: dietSheets(readFood(docs), now, timeZone), always: true }] : []),
+  notebooks,
+];
 
 /** What is remembered of one, in the document `google`. */
 export interface Kept {
