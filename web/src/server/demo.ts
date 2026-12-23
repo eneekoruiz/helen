@@ -31,6 +31,9 @@ export const searchEntries = (entries: JournalEntry[], { kind, q = '', from, to,
     .slice(0, limit);
 };
 
+/** What the app takes of what it is sent: the latest change wins. */
+export const newer = (kept: JournalEntry[], sent: JournalEntry[]): JournalEntry[] => sent.filter(({ id, updatedAt }) => !kept.some((old) => old.id === id && old.updatedAt > updatedAt));
+
 /** What `log_workout` does in the app, also for when there is none: each set goes into its exercise, and what is in no routine, into «Qué he hecho». */
 export function logWorkout(tasks: Map<string, Raw>, { date, entries }: { date: string; entries: Array<{ exercise: string; taskId?: string; sets: Array<{ weightKg?: number; reps?: number }>; notes?: string }> }) {
   const at = Date.parse(date);
@@ -95,9 +98,9 @@ export class DemoStore implements Store {
 
   readonly journal: Journal = {
     note: async (entries) => {
-      const fresh = new Set(entries.map(({ id }) => id));
-      this.entries = [...this.entries.filter(({ id }) => !fresh.has(id)), ...entries];
-      return true;
+      const fresh = newer(this.entries, entries);
+      this.entries = [...this.entries.filter(({ id }) => !fresh.some((entry) => entry.id === id)), ...fresh];
+      return fresh.length;
     },
     search: async (query) => searchEntries(this.entries, query),
   };
@@ -271,6 +274,11 @@ function invent(now: Date, timeZone: string): DemoState {
     .filter((days) => days % 7 !== 3 && days % 5 !== 4)
     .map((days): LogEntry => ({ id: `demo-estudio-${days}`, at: time(-days, 19), values: { asignatura: SUBJECTS[((days * 7) % 11) % 4]!, tiempo: 45 + ((days * 13) % 7) * 15 } }))
     .reverse();
+  /** Something of a day in his journal, as the app keeps it. */
+  const dated = (kind: string, days: number, text: string, data: object): JournalEntry => ({ id: `${kind}-${addDays(today, -days)}`, kind, at: time(-days, 12), text, data: { date: addDays(today, -days), ...data }, updatedAt: time(-days, 12) });
+  const weigh = (days: number, weight: number, waist?: number) => dated('body', days, `Peso ${String(weight).replace('.', ',')} kg${waist ? ` · Cintura ${waist} cm` : ''}`, { weight, ...(waist ? { waist } : {}) });
+  const felt = (days: number, score: number, label: string, factors: string[] = [], note = '') => dated('mood', days, [`Ánimo: ${label}`, ...factors, note].filter(Boolean).join(' · '), { score, label, factors, ...(note ? { note } : {}) });
+  const talked = (days: number, him: string, her: string): JournalEntry[] => [dated('talk', days, him, { role: 'user', channel: 'web' }), { ...dated('talk', days, her, { role: 'helen', channel: 'web' }), id: `talk-demo-${days}` }];
   const doc = (name: Parameters<typeof docId>[0], helen: object): Raw => ({ id: docId(name), version: 1, helen });
   const list = (id: string, name: string, extra: Partial<Raw> = {}): Raw => ({ id, name, version: 1, ...extra });
 
@@ -355,6 +363,11 @@ function invent(now: Date, timeZone: string): DemoState {
       { id: 'demo-gym-inf', listId: 'gimnasio', name: 'Día 2: Tren inferior', order: 1 },
     ],
     preferences: { timeZone },
-    journal: [],
+    journal: [
+      weigh(42, 75.9, 84), weigh(37, 75.7), weigh(33, 75.6), weigh(30, 75.5, 83), weigh(24, 75.3), weigh(19, 75.1), weigh(14, 75), weigh(10, 74.9), weigh(7, 74.8, 82), weigh(3, 74.5), weigh(0, 74.3),
+      felt(12, 4, 'Bien'), felt(11, 3, 'Tranquilo'), felt(9, 1, 'Regular', ['Trabajo'], 'dos entregas el mismo día'), felt(8, 4, 'Bien', ['Social']), felt(6, 4, 'Bien', ['Ejercicio']), felt(5, 2, 'Cansado', ['Sueño'], 'he dormido poco'), felt(4, 4, 'Bien'), felt(2, 5, 'Increíble', ['Familia'], 'cena en casa'), felt(1, 3, 'Tranquilo'),
+      ...talked(26, 'he quedado con iker el jueves a las cinco para lo del piso', 'Apuntado: el jueves a las cinco, con Iker.'),
+      ...talked(47, 'el dentista me ha dicho que vuelva dentro de seis meses', 'Vale, te aviso en seis meses para que pidas hora.'),
+    ],
   };
 }

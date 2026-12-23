@@ -14,7 +14,7 @@ interface Quick {
 }
 interface Request {
   tool: string;
-  args: Record<string, string>;
+  args: Record<string, string | number>;
 }
 
 /** Without greetings, her name or the tails of speech: "a ver elen qué tengo hoy y eso". */
@@ -41,6 +41,8 @@ const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^que (?:pago|se me va) (?:cada mes|al mes|todos los meses)$|^(?:que|cuantas) suscripciones tengo$/, () => MONEY('fijos')],
   [/^(?:(?:hazme|ensename|quiero ver|dame|ver) )?(?:el |mi |un )?(?:repaso|resumen|wrapped) (?:de |del )?(?:la |el |mi )?(est[ae] )?(semana|mes|ano)(?: pasad[ao])?$/, (words) => RECAP(words.at(-1)!, words[1] && words.join(''))],
   [/^que (?:dia |entreno |ejercicios )?(?:me )?toca(?: hoy)?(?: (?:en|de|del|para) (?:el |la )?(?:gym|gimnasio|entreno|entrenamiento)| entrenar)(?: hoy)?$|^que entreno (?:me )?toca(?: hoy)?$/, () => ({ tool: 'entreno', args: { hacer: 'que_toca' } })],
+  [/^cuanto peso(?: ahora| hoy)?$|^(?:cual es |dime )?mi peso$/, () => ({ tool: 'cuerpo', args: { hacer: 'ver' } })],
+  [/^(?:hoy )?(?:peso|he pesado)(?: hoy)? (\d{2,3})(?: (?:(?:con|coma|y) )?(\d{1,2}|medio))?(?: ?(?:kg|kilos?))?(?: hoy)?$/, ([kilos, more = '0']) => ({ tool: 'cuerpo', args: { hacer: 'apuntar', peso: Number(`${kilos}.${more.replace('medio', '5')}`) } })],
   // Without a diet the tool says so, and the model looks in the recipes.
   [/^(?:que como|que (?:me )?toca(?: hoy)? (?:de )?comer|(?:que|cual) (?:me toca|tengo|es|hay|dice)(?: hoy)? (?:de |en )?(?:la |mi )?dieta)(?: (?:de |para )?(hoy|manana))?$/, ([when]) => EAT('ver', when)],
   [/^que (?:me toca(?: hoy)? |toca(?: hoy)? )?(?:de |para )?(desayun|merend|meriend|cen)\w+(?: (?:para )?(hoy|manana|esta noche))?$/, ([what, when]) => EAT('ver', when === 'esta noche' ? undefined : when, { momento: { desayun: 'desayuno', cen: 'cena' }[what!] ?? 'merienda' })],
@@ -79,7 +81,7 @@ export async function shortcut(said: string, ctx: Context): Promise<Quick | null
     const cards = outcome.cards ?? [];
     // Something went wrong: the model knows what to do with it.
     if (outcome.result && typeof outcome.result === 'object' && 'error' in outcome.result) return null;
-    const text = tool === 'ver_tareas' ? sayDay(args.cuando!, cards, ctx) : tool === 'compra' ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
+    const text = tool === 'ver_tareas' ? sayDay(String(args.cuando), cards, ctx) : tool === 'compra' ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
     return text ? { text, cards } : null;
   }
   return null;

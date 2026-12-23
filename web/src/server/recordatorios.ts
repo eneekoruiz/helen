@@ -57,9 +57,12 @@ export interface JournalEntry {
   deleted?: boolean;
 }
 
+/** Now, and always after what it takes the place of: with two clocks that do not agree, the last change still wins. */
+export const after = (was?: string): string => new Date(Math.max(Date.now(), (Date.parse(was ?? '') || 0) + 1)).toISOString();
+
 export interface Journal {
-  /** False when his Recordatorios has nowhere to keep them yet. */
-  note(entries: JournalEntry[]): Promise<boolean>;
+  /** How many it has kept: none when his Recordatorios has nowhere to keep them yet, or when what it has is newer. */
+  note(entries: JournalEntry[]): Promise<number>;
   /** The latest first. Every word of `q` has to be in it, and `to` is not included. */
   search(query: { kind?: string; q?: string; from?: Date; to?: Date; limit?: number }): Promise<JournalEntry[]>;
 }
@@ -374,9 +377,9 @@ export class RemoteStore implements Store {
   readonly journal: Journal = {
     note: async (entries) => {
       const { status, ok, body } = await this.call('/api/journal', { entries });
-      if (NO_JOURNAL.has(status)) return false;
+      if (NO_JOURNAL.has(status)) return 0;
       if (!ok) throw status === 413 ? new ApiError(413, 'recordatorios', String(body?.error), { retry: false }) : down();
-      return true;
+      return Number(body?.saved) || 0;
     },
     search: async ({ kind, q, from, to, limit = 100 }) => {
       const query = new URLSearchParams({ limit: String(limit), ...(kind ? { kind } : {}), ...(q ? { q } : {}), ...(from ? { from: from.toISOString() } : {}), ...(to ? { to: new Date(to.getTime() - 1).toISOString() } : {}) });

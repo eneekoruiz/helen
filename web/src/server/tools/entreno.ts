@@ -48,12 +48,14 @@ export function hisNumbers(ctx: ToolContext): (value: number) => boolean {
   const before = ctx.docs.read('chat', NO_CHAT).turns.slice(-6).filter(({ role }) => role === 'user');
   const text = digits(fold([...before.map((turn) => turn.text), ctx.said].join(' ')));
   if (/\b(?:cien|ciento|doscient\w+)\b/.test(text)) return () => true;
-  const heard = new Set(text.match(/\d+/g)?.map(Number));
-  return (value) => heard.has(Math.floor(value));
+  const heard = text.match(/\d+/g) ?? [];
+  /** What goes after the comma is his too: "74 con 3", "74 kilos y 300 gramos", "22 y medio". */
+  const decimals = (value: number) => Number.isInteger(value) || /\bmedi[oa]\b|\bcuarto/.test(text) || heard.some((part) => part.replace(/0+$/, '') === String(value).split('.')[1]);
+  return (value) => heard.some((part) => Number(part) === Math.floor(value)) && decimals(value);
 }
 
 /** The day he says it was. At noon it is still that day wherever it is looked at from. */
-function dayThen(words: string, { now, timeZone }: Context): string {
+export function dayThen(words: string, { now, timeZone }: Context): string {
   const when = understandWhen(words, { now, timeZone, past: true });
   const day = when && dayOf(when.at, timeZone);
   if (!when || !day || day > dayOf(now, timeZone)) throw new ToolError(`No entiendo «${words}» como un día que ya ha pasado.`);

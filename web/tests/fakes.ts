@@ -1,5 +1,5 @@
 /** A Recordatorios and a Gemini that live in memory, so the tests go through the same code as in production. */
-import { logWorkout, searchEntries } from '../src/server/demo.ts';
+import { logWorkout, newer, searchEntries } from '../src/server/demo.ts';
 import { resetLimits } from '../src/server/http.ts';
 import { wakeModels, type Part } from '../src/server/gemini.ts';
 import { resetCopies, resetService, type JournalEntry, type Raw } from '../src/server/recordatorios.ts';
@@ -123,7 +123,7 @@ export class World {
     if (url.pathname === '/api/journal' && this.journal) {
       const { from, to, limit, ...query } = Object.fromEntries(url.searchParams);
       if (!body) return Response.json({ entries: searchEntries(this.journal, { ...query, limit: Number(limit), ...(from ? { from: new Date(from) } : {}), ...(to ? { to: new Date(Date.parse(to) + 1) } : {}) }), serverTime: 0 });
-      const fresh = (body.entries as JournalEntry[]).filter(({ id, updatedAt }) => !this.journal!.some((old) => old.id === id && old.updatedAt > updatedAt));
+      const fresh = newer(this.journal, body.entries);
       this.journal = [...this.journal.filter(({ id }) => !fresh.some((entry) => entry.id === id)), ...fresh.map(jsonb)];
       return Response.json({ saved: fresh.length, stale: [] });
     }

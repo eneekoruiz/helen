@@ -4,7 +4,7 @@ import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { canonical, newId } from './crypto.ts';
 import { HIDDEN } from './lists.ts';
-import type { Store } from './recordatorios.ts';
+import type { JournalEntry, Store } from './recordatorios.ts';
 import type { Undo } from './tasks.ts';
 import type { Ask, DocName, Docs } from './tool.ts';
 
@@ -106,7 +106,8 @@ function listsOf(doc: Record<string, unknown>): Map<string, Item[]> {
 /** One list as it was before a turn: what appeared in it and what it had. */
 export interface DocUndo {
   id: string;
-  doc: DocName;
+  /** In his journal, `put` is what there was and what took its place. */
+  doc: DocName | 'journal';
   /** "movements", or "books" and the id of a notebook for what there is in it. */
   field: string;
   drop: string[];
@@ -116,13 +117,23 @@ export interface DocUndo {
 export class StoreDocs implements Docs {
   private readonly store: Store;
   private readonly before = new Map<DocName, Record<string, unknown>>();
+  /** What this request has changed in his journal, by its id: what there was and what there is. */
+  private readonly entries = new Map<string, [JournalEntry, JournalEntry]>();
   constructor(store: Store) {
     this.store = store;
   }
 
-  /** What this request has changed in his lists. */
+  /** Something of his with a date, in the journal that the app shows too. `old`: what there was. False when it could not be kept. */
+  async keep(entries: JournalEntry[], old: JournalEntry[]): Promise<boolean> {
+    if (!(await this.store.journal.note(entries))) return false;
+    for (const entry of entries) this.entries.set(entry.id, [this.entries.get(entry.id)?.[0] ?? old.find(({ id }) => id === entry.id) ?? { ...entry, deleted: true }, entry]);
+    return true;
+  }
+
+  /** What this request has changed in his lists and in his journal. */
   undo(): DocUndo[] {
-    return [...this.before].flatMap(([doc, before]) => {
+    const entries = [...this.entries.values()].map(([was, is]): DocUndo => ({ id: newId(), doc: 'journal', field: is.kind, drop: [], put: [{ ...was }, { ...is }] }));
+    const lists = [...this.before].flatMap(([doc, before]) => {
       const [was, is] = [listsOf(before), listsOf(this.read<Record<string, unknown>>(doc, {}))];
       return [...new Set([...was.keys(), ...is.keys()])].flatMap((field) => {
         const [old, now] = [was, is].map((lists) => new Map((lists.get(field) ?? []).map((item) => [item.id, item]))) as [Map<string, Item>, Map<string, Item>];
@@ -131,6 +142,7 @@ export class StoreDocs implements Docs {
         return drop.length || put.length ? [{ id: newId(), doc, field, drop, put }] : [];
       });
     });
+    return [...entries, ...lists];
   }
 
   /** Puts his lists back as they were and says what has returned and what has gone. A notebook comes back before what there was in it. */
@@ -140,6 +152,12 @@ export class StoreDocs implements Docs {
     // With the columns it has now: a column may go before what was noted in it.
     const books = items(this.read<Record<string, unknown>>('logs', {}).books);
     for (const { doc, field, drop, put } of [...entries].reverse()) {
+      if (doc === 'journal') {
+        const [was, is] = put as unknown as [JournalEntry, JournalEntry];
+        // Just after that change: what he has changed since then, here or in the app, is newer and stays.
+        if (await this.keep([{ ...was, updatedAt: new Date(Date.parse(is.updatedAt) + 1).toISOString() }], [is])) (was.deleted ? gone : back).push(was.text);
+        continue;
+      }
       const [name, id] = field.split(' ') as [string, string?];
       let out: Item[] = [];
       let book: Item | undefined;

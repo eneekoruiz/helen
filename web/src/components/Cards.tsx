@@ -370,12 +370,13 @@ export default function CardView({ card }: { card: Card }) {
         <section className="card" aria-label={card.title}>
           <h3 className="card__title">{card.title}</h3>
           <ul className="plain">
-            {card.lines.map(({ name, note }, index) => (
+            {card.lines.map(({ name, note, value }, index) => (
               <li key={index}>
                 <span className="plain__two">
                   {name}
                   {note && <small>{note}</small>}
                 </span>
+                {value && <span>{value}</span>}
               </li>
             ))}
           </ul>
