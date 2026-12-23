@@ -1,11 +1,13 @@
 /** Everything the screens show, in one go. */
 import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
+import { bookStates } from './books.ts';
 import type { Context } from './context.ts';
 import { alive, view } from './chat.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEALS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
+import { NO_GOOGLE } from './google/auth.ts';
 import { readMoney } from './money.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
@@ -50,8 +52,11 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const chat = docs.read('chat', NO_CHAT);
   const ask = alive(chat, ctx).find((item) => item.turn === chat.turns.at(-1)?.id);
 
+  const folder = docs.read('google', NO_GOOGLE).folders?.[''];
+
   return {
     ...(ask ? { ask: view(ask) } : {}),
+    ...(ctx.google === 'connected' && !ctx.demo ? { drive: { ...(folder ? { folder: `https://drive.google.com/drive/folders/${folder}` } : {}), books: bookStates(ctx) } } : {}),
     turns: chat.turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(refresh) } : turn)),
     overdue: dated.filter((task) => new Date(task.due!) < from),
     today: dated.filter((task) => new Date(task.due!) >= from && new Date(task.due!) < tomorrow),

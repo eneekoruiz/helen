@@ -47,12 +47,13 @@ export async function save(content: string, name: string): Promise<void> {
 
 // ---------------------------------------------------------------- in: the file
 
-const text = (xml: string) => xml.replace(/<[^>]+>/g, '').replace(/&(?:#(\d+)|#x([\da-f]+)|(lt|gt|amp|quot|apos));/gi, (_, dec?: string, hex?: string, name?: string) => (name ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[name.toLowerCase()]! : String.fromCodePoint(dec ? Number(dec) : parseInt(hex!, 16))));
+/** What an XML says, without its tags. */
+export const text = (xml: string) => xml.replace(/<[^>]+>/g, '').replace(/&(?:#(\d+)|#x([\da-f]+)|(lt|gt|amp|quot|apos));/gi, (_, dec?: string, hex?: string, name?: string) => (name ? { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" }[name.toLowerCase()]! : String.fromCodePoint(dec ? Number(dec) : parseInt(hex!, 16))));
 const attribute = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
 const MAX = 40_000_000;
 
-/** The parts of an .xlsx, which is a zip, by their name. */
-async function unzip(data: ArrayBuffer): Promise<(name: string) => Promise<string | null>> {
+/** The parts of an .xlsx or a .docx, which are zips, by their name. */
+export async function unzip(data: ArrayBuffer): Promise<(name: string) => Promise<string | null>> {
   const view = new DataView(data);
   let end = data.byteLength - 22;
   while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) end -= 1;

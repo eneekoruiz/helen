@@ -1,16 +1,16 @@
-# Conectar Google (correo y calendario)
+# Conectar Google (correo, calendario y Drive)
 
-Diez minutos, una sola vez. Con esto Helen lee y clasifica tu correo, te deja borradores que envías con un botón y usa tu Google Calendar.
+Diez minutos, una sola vez. Con esto Helen lee y clasifica tu correo, te deja borradores que envías con un botón, usa tu Google Calendar y busca, guarda y ordena cosas en tu [Drive](DRIVE.md).
 
 ## Pasos
 
 1. Entra en <https://console.cloud.google.com> **con la misma cuenta de Google que quieres conectar** y crea un proyecto nuevo, «Helen».
-2. «APIs y servicios» → «Biblioteca»: activa **Gmail API** y **Google Calendar API**.
+2. «APIs y servicios» → «Biblioteca»: activa estas cuatro: **Gmail API**, **Google Calendar API**, **Google Drive API** y **Google Sheets API**. Si se te olvida una, Helen te dice cuál cuando le haga falta.
 3. «Google Auth Platform» → «Empezar». En tipo de usuario elige **Personal** (modo personal). Si no lo ves, mira «Quick setup for personal use» en <https://support.google.com/cloud/answer/15544987>. Solo se puede elegir al configurar el proyecto, por eso conviene uno nuevo.
 4. «Clientes» → «Crear cliente» → **Aplicación web**. En «URI de redireccionamiento autorizados» pon, tal cual:
    `https://mi-coach-nutricional.vercel.app/api/google/callback`
 5. En Vercel → Settings → Environment Variables, añade `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` con los dos valores del cliente, y vuelve a desplegar.
-6. En Helen → Ajustes → «Conectar Google». Deja marcadas las tres casillas.
+6. En Helen → Ajustes → «Conectar Google». Deja marcadas las cuatro casillas: calendario, leer correo, enviarlo y Drive.
 
 ## Que no caduque a los 7 días
 
@@ -21,11 +21,11 @@ La conexión también se corta si retiras el permiso en <https://myaccount.googl
 
 ## Qué se guarda
 
-El token de renovación, cifrado, en el documento oculto `user_preferences_helen_google` de tu cuenta de Recordatorios. También cuatro notas sobre cómo escribes (saludo, despedida, largo, tú o usted) y la lista de borradores ya enviados. No se guardan correos aparte; lo que Helen te enseña o te resume sí queda en la conversación.
+El token de renovación, cifrado, en el documento oculto `user_preferences_helen_google` de tu cuenta de Recordatorios. También cuatro notas sobre cómo escribes (saludo, despedida, largo, tú o usted), la lista de borradores ya enviados, y qué carpetas y hojas de tu Drive son suyas. No se guardan correos ni archivos aparte; lo que Helen te enseña o te resume sí queda en la conversación.
 
-El texto de los correos que Helen lee pasa por Gemini. En el cupo gratuito, Google puede usar lo que se le manda para mejorar sus productos; con la facturación activada en AI Studio, no.
+El texto de los correos y los archivos que Helen lee pasa por Gemini. En el cupo gratuito, Google puede usar lo que se le manda para mejorar sus productos; con la facturación activada en AI Studio, no.
 
-Para desconectar: `DELETE /api/google` (o retira el permiso en tu cuenta de Google).
+Para desconectar: Ajustes → Google → «Desconectar» (o retira el permiso en tu cuenta de Google). Lo que haya creado en tu Drive se queda ahí.
 
 ## Buscar en internet: cupo y precio (diciembre de 2026)
 

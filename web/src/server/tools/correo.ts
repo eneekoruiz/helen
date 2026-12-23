@@ -33,7 +33,7 @@ function brief(t: Thread, ctx: Context) {
 }
 
 /** Who he means: an address or a number as said, one of his contacts, or someone from his mail. */
-async function recipient(who: string, via: Draft['via'], ctx: Context): Promise<{ to: string; toName?: string }> {
+export async function recipient(who: string, via: Draft['via'], ctx: Context): Promise<{ to: string; toName?: string }> {
   const said = who.trim();
   if (via === 'gmail' && said.includes('@')) {
     const { name, address } = person(said);

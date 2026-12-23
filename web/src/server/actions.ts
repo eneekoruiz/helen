@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { ActionRequest, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
+import { switchBook } from './books.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
@@ -125,6 +126,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deleteFixed'), id }),
   z.object({ action: z.literal('setGoal'), goal: z.object({ name: z.string().trim().min(1).max(40), total: cents, by: z.iso.date().optional() }) }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
+  z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
 
@@ -204,6 +206,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await setGoal(ctx, request.goal));
     case 'renamePerson':
       return void (await renamePerson(ctx, request.from, request.to));
+    case 'keepBook':
+      return switchBook(docs, request, request.on);
     case 'forgetContact':
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     case 'send':
