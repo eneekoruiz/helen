@@ -18,13 +18,14 @@ export interface Context extends ToolContext {
   readonly pc: StorePc;
 }
 
-export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; files?: Attachment[]; live?: boolean; now?: Date } = {}): Context {
+export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; files?: Attachment[]; live?: boolean; now?: Date; saidAt?: Date } = {}): Context {
   const now = options.now ?? new Date();
   const timeZone = safeTimeZone(options.timeZone ?? store.data.preferences.timeZone);
-  const tasks = new StoreTasks(store, now, timeZone);
+  const tasks = new StoreTasks(store, now, timeZone, options.saidAt);
   const docs = new StoreDocs(store);
   const ctx: Context = {
     now,
+    ...(options.saidAt ? { saidAt: options.saidAt } : {}),
     timeZone,
     channel: options.channel ?? 'web',
     said: options.said ?? '',

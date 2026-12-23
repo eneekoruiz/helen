@@ -163,6 +163,49 @@ test('when the model is busy she says so and he can try again', async ({ page })
   expect(server.asked.map((body) => body.text)).toEqual(['hola', 'hola']);
 });
 
+test('without connection what he says and ticks waits, and it leaves in order when there is one', async ({ page, context }) => {
+  const server = await open(page, { answers: [says('Apuntado para mañana.'), says('Hecho.')] });
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeVisible();
+  await context.setOffline(true);
+  const write = async (text: string) => {
+    await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill(text);
+    await page.getByRole('button', { name: 'Enviar' }).click();
+  };
+  await write('mañana dentista');
+  await write('esto no');
+  await page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first().click();
+  const waits = page.getByRole('list', { name: 'Por enviar' });
+  await expect(waits).toContainText('mañana dentista');
+  await expect(waits).toContainText('Sin enviar y un cambio por guardar. Sale solo en cuanto haya conexión.', { ignoreCase: true });
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeChecked();
+  await waits.getByRole('listitem').filter({ hasText: 'esto no' }).getByRole('button', { name: 'Quitar' }).click();
+  expect(server.asked).toHaveLength(0);
+
+  // Closing the app does not lose them.
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.getByText('Apuntado para mañana.')).toBeVisible();
+  await expect.poll(() => server.actions.length).toBe(1);
+  expect(server.asked.map(({ text }) => text)).toEqual(['mañana dentista']);
+  expect(server.asked[0]).toMatchObject({ id: expect.stringMatching(/^[\w-]{36}$/), at: expect.stringMatching(/^20\d\d-/) });
+  expect(server.actions[0]).toMatchObject({ action: 'complete', id: 'rent', at: expect.any(String) });
+  await expect(waits).toHaveCount(0);
+});
+
+test('an answer that is cut in the middle is asked for again, with the same id', async ({ page }) => {
+  const server = await open(page, { answers: [says('Aquí tienes.')] });
+  let cut = 0;
+  await page.route('**/api/chat', (route) => ((cut += 1) === 1 ? route.abort('connectionreset') : route.fallback()));
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('hola');
+  const first = page.waitForRequest('**/api/chat');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  const { id } = (await first).postDataJSON() as { id: string };
+  await expect(page.getByRole('list', { name: 'Por enviar' })).toContainText('hola');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText('Aquí tienes.')).toBeVisible();
+  expect(server.asked.map((body) => body.id)).toEqual([id]);
+});
+
 test('edits a message and sends exactly what is on the screen', async ({ page }) => {
   const server = await open(page, {
     answers: [says('Aquí lo tienes.', [{ type: 'card', card: { kind: 'draft', draft: { id: 'd', via: 'gmail', to: 'tutor@example.com', subject: 'TFG', body: 'Hola', direct: true, link: '', status: 'draft' } } }])],

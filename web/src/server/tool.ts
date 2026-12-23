@@ -62,6 +62,8 @@ export { understandSpan, understandWhen } from './when.ts';
 /** Reads come from one copy of his data taken when the request starts; writes go out at once and update it. */
 export interface ToolContext {
   readonly now: Date;
+  /** When he said it, if it has waited for the connection. What he calls "mañana" counts from there; the rest, from `now`. */
+  readonly saidAt?: Date;
   readonly timeZone: string;
   readonly channel: Channel;
   /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */

@@ -14,6 +14,8 @@ export interface When {
 
 export interface Around {
   now: Date;
+  /** When he said it, if it was not now: his words count from there. */
+  saidAt?: Date;
   timeZone: string;
   /** What is being moved: "a las 10" keeps its day, "una hora antes" counts from it. */
   from?: Date;
@@ -94,7 +96,7 @@ const FILLER =
   /\b(?:en punto|mas o menos|y pico|a partir|el|la|los|las|lo|a|al|de|del|en|por|para|y|o|que|sobre|hacia|eso|dia|dias|este|esta|hora|horas|h|como|antes|desde|bueno|pues|asi|mejor|proxim[oa]|siguiente|cada|todos|todas|semanas?|meses|mes|anos?|mananas?|tardes?|noches?|diari[oa]|diario|semanal|mensual|anual|mismo|misma|justo|vez)\b/g;
 
 /** Null when some of the words are not a date: better to ask than to guess. */
-export function understandWhen(text: string, { now, timeZone, from, past = false }: Around): When | null {
+export function understandWhen(text: string, { now: here, saidAt: now = here, timeZone, from, past = false }: Around): When | null {
   const iso = parseWhen(text, timeZone);
   if (iso) return { ...iso, hasDay: true };
 
@@ -319,7 +321,7 @@ export interface Span {
 
 /** A day or a stretch of days: "hoy", "esta semana", "el finde", "en enero", "los próximos 10 días". */
 export function understandSpan(text: string, around: Around): Span | null {
-  const { now, timeZone } = around;
+  const { now: here, saidAt: now = here, timeZone } = around;
   const words = digits(fold(text));
   const today = dayOf(now, timeZone);
   const span = (first: string, days: number): Span => ({ from: startOfDay(first, timeZone), to: startOfDay(addDays(first, days), timeZone) });

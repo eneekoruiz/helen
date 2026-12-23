@@ -23,7 +23,8 @@ const RECORDER_ONLY = 'helen:recorder';
 function canDictate(): boolean {
   const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
   const installedApple = 'standalone' in navigator && navigator.standalone === true;
-  return Boolean(Recognition) && !installedApple && sessionStorage.getItem(RECORDER_ONLY) === null;
+  // The dictation of the browser needs the network: without it, what he says is recorded and waits.
+  return Boolean(Recognition) && navigator.onLine && !installedApple && sessionStorage.getItem(RECORDER_ONLY) === null;
 }
 
 function toBase64(blob: Blob): Promise<string> {
@@ -105,7 +106,7 @@ export class Listener {
       const code = (event as Event & { error?: string }).error;
       if (code === 'no-speech' || code === 'aborted') return close(text ? 'send' : 'silence');
       // Blocked, no network or no Spanish here: the recorder also tells a denied microphone apart.
-      sessionStorage.setItem(RECORDER_ONLY, '1');
+      if (code !== 'network') sessionStorage.setItem(RECORDER_ONLY, '1');
       close(text ? 'send' : 'record');
     };
     recognition.onend = () => close('send');

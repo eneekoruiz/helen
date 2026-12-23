@@ -96,9 +96,11 @@ export const vidaTools: HelenTool[] = [
         return { result: { parado: chosen.map(({ label }) => label) }, done: 'Parado.' };
       }
       const end = duracion && understandWhen(`en ${duracion.replace(/^(?:en|dentro de)\s+/i, '')}`, ctx);
-      const minutes = end && !end.allDay ? Math.round((end.at.getTime() - ctx.now.getTime()) / MINUTE) : 0;
+      const from = ctx.saidAt ?? ctx.now;
+      const minutes = end && !end.allDay ? Math.round((end.at.getTime() - from.getTime()) / MINUTE) : 0;
       if (minutes < 1 || minutes > 24 * 60) throw new ToolError('Falta la duración, entre un minuto y un día: «10 minutos», «hora y media».');
-      const timer = await startTimer(ctx.docs, minutes, para?.trim().slice(0, 80) || `${minutes} minutos`, ctx.now);
+      if (end && end.at <= ctx.now) return { result: { ya_ha_pasado: clock(end.at, ctx.timeZone) }, done: `Lo de ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'} ya ha pasado: acababa a las ${clock(end.at, ctx.timeZone)}.` };
+      const timer = await startTimer(ctx.docs, minutes, para?.trim().slice(0, 80) || `${minutes} minutos`, from);
       return { result: { en_marcha: timer.label, suena_a_las: clock(new Date(timer.endsAt), ctx.timeZone) }, cards: [{ kind: 'timer', timer }], done: `Te aviso a las ${clock(new Date(timer.endsAt), ctx.timeZone)}.` };
     },
   },

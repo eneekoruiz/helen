@@ -96,7 +96,7 @@ export const weatherTool: HelenTool<{ lugar?: string; cuando?: string; vive_alli
     const { place, days } = await forecast(wanted, ctx);
     if (lugar && (vive_alli || !known) && !ctx.demo) await remember(place, ctx);
     const today = dayOf(ctx.now, ctx.timeZone);
-    const span = cuando ? understandSpan(cuando, { now: ctx.now, timeZone: ctx.timeZone }) : null;
+    const span = cuando ? understandSpan(cuando, ctx) : null;
     const chosen = span ? days.filter((d) => d.date >= dayOf(span.from, ctx.timeZone) && d.date <= dayOf(new Date(span.to.getTime() - 1), ctx.timeZone)) : days.slice(0, 3);
     if (!chosen.length) throw new ToolError('Solo tengo el tiempo de los próximos siete días.');
     return {

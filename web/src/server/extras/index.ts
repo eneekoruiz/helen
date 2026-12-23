@@ -9,6 +9,7 @@ import type { HelenTool, ToolContext } from '../tool.ts';
 import { arriveTool } from './arrive.ts';
 import { birthdayTool, tickBirthdays, upcoming } from './birthdays.ts';
 import { intentTool } from './intents.ts';
+import { linkTool } from './link.ts';
 import { studyOkTool, studyTool } from './study.ts';
 import { tickWatches, watchTool } from './watch.ts';
 import { cityOf, forecast, weatherTool } from './weather.ts';
@@ -17,7 +18,7 @@ export { arrivedAt } from './arrive.ts';
 export { intentNumbers, intentsFor, noticeIntents, type ExtraEvent } from './intents.ts';
 export { publicWatches, removeWatch } from './watch.ts';
 
-export const extraTools: HelenTool[] = [watchTool, studyTool, studyOkTool, birthdayTool, weatherTool, arriveTool, intentTool];
+export const extraTools: HelenTool[] = [watchTool, studyTool, studyOkTool, birthdayTool, weatherTool, arriveTool, intentTool, linkTool];
 
 /** Safe to call as often as wanted: each thing is marked before it is told. One failing does not stop the other. */
 export async function tickExtras(ctx: ToolContext): Promise<void> {

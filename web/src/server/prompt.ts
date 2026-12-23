@@ -9,7 +9,7 @@ import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
-import { addDays, clock, dayOf, longDay, sayWhen } from './time.ts';
+import { addDays, clock, dayOf, longDay, MINUTE, sayWhen } from './time.ts';
 import type { ToolContext } from './tool.ts';
 
 const RULES = `Eres Helen, la asistente personal de Eneko. Eres una sola en la web, el móvil, el Echo, Telegram y la terminal: misma conversación y mismos datos.
@@ -90,6 +90,8 @@ export function situation(context: ToolContext): string {
 
   const week = Array.from({ length: 7 }, (_, i) => longDay(addDays(today, i + 1), today).split(' ').slice(0, 2).join(' '));
   lines.push(`Ahora: ${longDay(today, '')}, ${clock(now, timeZone)}. Siguientes días: ${week.join(', ')}`);
+  if (ctx.saidAt && now.getTime() - ctx.saidAt.getTime() > 5 * MINUTE)
+    lines.push(`Esto lo dijo sin conexión ${sayWhen(ctx.saidAt, false, now, timeZone)} y te llega ahora. Su «hoy», «mañana» o «luego» son de entonces, y las herramientas ya lo saben: pásales sus palabras tal cual. Tú cuéntalo desde ahora y, si algo ya ha pasado, díselo`);
   const open = tasks.all().filter((task) => !task.done && task.due && tasks.kind(task.listId) !== 'shopping' && tasks.kind(task.listId) !== 'gym');
   const day = (task: TaskItem) => dayOf(task.due!, timeZone);
   const byDate = (a: TaskItem, b: TaskItem) => a.due!.localeCompare(b.due!);

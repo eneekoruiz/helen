@@ -44,13 +44,16 @@ export class StoreTasks implements Tasks {
   private readonly store: Store;
   private readonly now: Date;
   private readonly timeZone: string;
+  /** What he says he has done, he had done by then. */
+  private readonly saidAt: Date;
   private readonly touched = new Map<string, Raw | null>();
   private view: TaskItem[] | null = null;
 
-  constructor(store: Store, now: Date, timeZone: string) {
+  constructor(store: Store, now: Date, timeZone: string, saidAt = now) {
     this.store = store;
     this.now = now;
     this.timeZone = timeZone;
+    this.saidAt = saidAt;
   }
 
   all(): TaskItem[] {
@@ -157,6 +160,8 @@ export class StoreTasks implements Tasks {
     await this.write((data) =>
       this.family(ids.map((id) => this.need(id)), (child) => !child.deleted_at)
         .filter((raw) => ids.includes(raw.id) || this.item(raw).done !== done)
+        // A tick that comes twice, because the connection dropped before he knew, counts once.
+        .filter((raw) => !done || !stamps(raw.completionHistory).includes(this.saidAt.getTime()))
         .map((raw) => (done ? this.complete(raw, data) : this.reopen(raw, data))),
     );
     return this.items(ids);
@@ -333,7 +338,7 @@ export class StoreTasks implements Tasks {
   }
 
   private complete(raw: Raw, data: Snapshot): Raw {
-    const at = this.now.getTime();
+    const at = this.saidAt.getTime();
     const every = repeatsOf(raw, data);
     const cycle = customCycle(raw, data);
     const base: Raw = { ...raw, completionHistory: [...stamps(raw.completionHistory), at], completedAlerts: [], ...(raw.targetCount ? { currentCount: raw.targetCount } : {}) };
@@ -352,7 +357,7 @@ export class StoreTasks implements Tasks {
   /** The first date after today of something that repeats. */
   private shift(due: string, next: (day: string, times: number) => string): string {
     const { day, hh, mm } = wall(new Date(due), this.timeZone);
-    const today = dayOf(this.now, this.timeZone);
+    const today = dayOf(this.saidAt, this.timeZone);
     let times = 1;
     while (next(day, times) <= today && times < 1000) times += 1;
     return instant(next(day, times), hh, mm, this.timeZone).toISOString();

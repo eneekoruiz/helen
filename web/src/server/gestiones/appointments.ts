@@ -191,7 +191,7 @@ const followTool: HelenTool<Follow> = {
   },
   async run({ gestion, accion, cuando, mensaje }, ctx) {
     const errand = pick(ctx, gestion);
-    const when = cuando ? understandWhen(cuando, { now: ctx.now, timeZone: ctx.timeZone }) : null;
+    const when = cuando ? understandWhen(cuando, ctx) : null;
     if (cuando && (!when || when.allDay)) throw new ToolError(`No saco el día y la hora de «${cuando}». Pregúntaselo.`);
     if (accion === 'cancelar') {
       await cancelErrand(ctx, errand.id);

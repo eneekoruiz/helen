@@ -4,6 +4,8 @@ import { withSentryConfig } from '@sentry/nextjs';
 const withSerwist = withSerwistInit({
   swSrc: 'src/app/sw.ts',
   swDest: 'public/sw.js',
+  // The page notices by itself that there is connection again; reloading would throw away what he was writing.
+  reloadOnOnline: false,
   // A cached page while developing only hides the change you have just made.
   disable: process.env.NODE_ENV === 'development',
 });

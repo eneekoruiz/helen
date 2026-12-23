@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Paperclip, Sparkles } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
+import type { Waiting } from '@/lib/client/shelf';
 import type { Card, Channel, Turn } from '@/lib/contract';
 import { ago, dayName, daysFrom } from '@/lib/dates';
 import { greet, suggestions } from '@/lib/greeting';
@@ -109,12 +110,31 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
   );
 }
 
+/** What has not left the phone yet. He can think better of it. */
+function Waits({ waiting, onDrop }: { waiting: Waiting[]; onDrop(id: string): void }) {
+  const said = waiting.filter((item) => item.say);
+  const ticks = waiting.length - said.length;
+  return (
+    <ul className="waits" aria-label="Por enviar">
+      {said.map(({ id, say }) => (
+        <li key={id}>
+          <Said text={say!.text || (say!.audio ? 'Nota de voz' : '')} files={say!.files?.map(({ name }) => name)} />
+          <button type="button" className="link" onClick={() => onDrop(id)}>
+            Quitar
+          </button>
+        </li>
+      ))}
+      <li className="empty">{[said.length > 0 && 'Sin enviar', ticks > 0 && `${ticks === 1 ? 'Un cambio' : `${ticks} cambios`} por guardar`].filter(Boolean).join(' y ')}. Sale solo en cuanto haya conexión.</li>
+    </ul>
+  );
+}
+
 /** Cards to read or fill in: Helen steps back to leave them room. */
 const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand', 'diet']);
 
 export default function Conversation({ onAway }: { onAway(away: boolean): void }) {
   const { session, state } = useData();
-  const { live, ask, problem, phase, hearing, open, send } = useTalk();
+  const { live, waiting, unsend, ask, problem, phase, hearing, open, send } = useTalk();
   const now = useNow();
   const scroller = useRef<HTMLDivElement>(null);
   const present = useRef<HTMLElement>(null);
@@ -125,7 +145,8 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
   const greeting = useMemo(() => (state && !talking ? greet(state, session?.name ?? '', now) : null), [state, talking, session?.name, now]);
   const listening = phase === 'listening' && !open;
   const past = useMemo(() => exchanges(turns), [turns]);
-  const current: Exchange | undefined = live ? { id: 'live', at: '', channel: 'web', ...live } : talking ? past.at(-1) : undefined;
+  // What has not left yet is the last thing he said: what came before it goes up with the rest.
+  const current: Exchange | undefined = live ? { id: 'live', at: '', channel: 'web', ...live } : talking && !waiting.length ? past.at(-1) : undefined;
   const history = current && !live ? past.slice(0, -1) : past;
   const roomy = !listening && (ask !== null || Boolean(current?.cards.some((card) => ROOMY.has(card.kind))));
   const [scrolledUp, setScrolledUp] = useState(false);
@@ -136,7 +157,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
   useEffect(() => {
     const box = scroller.current;
     if (box && !scrolledUp) box.scrollTop = home(box);
-  }, [turns.length, live, ask, problem, greeting, listening, roomy, scrolledUp]);
+  }, [turns.length, live, waiting.length, ask, problem, greeting, listening, roomy, scrolledUp]);
 
   return (
     <div
@@ -165,6 +186,7 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
           <p className="hearing">{hearing || 'Te escucho. Habla como te salga.'}</p>
         ) : (
           <>
+            {waiting.length > 0 && !live && <Waits waiting={waiting} onDrop={unsend} />}
             {greeting && (
               <div className="turn">
                 <h1 className="words">{greeting.text}</h1>
