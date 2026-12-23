@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, HelenState, Movement, TaskItem } from '../../src/lib/contract';
+import type { ChatEvent, HelenState, Meal, Moment, Movement, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -21,6 +21,7 @@ const base = (): HelenState => ({
   events: [],
   meals: [],
   money: { movements: [], fixed: [], goals: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] },
+  diets: [],
   emergency: null,
   errands: [],
   contacts: [],
@@ -71,6 +72,8 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
         if (body.action === 'saveAutomation') Object.assign(server.state.automations[0]!, body.automation);
+        if (body.action === 'saveMeal') server.state.meals = [...server.state.meals, body.meal as Meal];
+        if (body.action === 'deleteMeal') server.state.meals = server.state.meals.filter(({ id }) => id !== body.id);
       }
       return route.fulfill({ json: server.actionFails ? { ok: false, message: 'Recordatorios no contesta.' } : { ok: true } });
     }
@@ -255,6 +258,67 @@ test('brings his accounts from a file after showing what it has understood', asy
   await seen.getByRole('button', { name: 'Traerlos' }).click();
   await expect(page.getByText('Traídos 2 movimientos')).toBeVisible();
   expect(server.actions[0]).toMatchObject({ action: 'saveMovements', movements: [{ kind: 'venta', who: 'Javi', total: 2000, paid: 0 }, { kind: 'me_deben', who: 'Ane', total: 1500 }] });
+});
+
+/** A diet with a lunch and two dinners to choose from, every day. */
+const onDiet = (meals: Meal[] = []): HelenState => {
+  const dish = (id: string, moment: Moment, text: string, kcal: number) => ({ id, days: [], moment, text, kcal, protein: 30 });
+  return { ...base(), meals, diets: [{ id: 'd', name: 'Definición', from: '2020-01-01', meals: [dish('a', 'comida', 'Lentejas', 700), dish('b', 'cena', 'Tortilla', 500), dish('c', 'cena', 'Pavo', 700)] }] };
+};
+
+test('ticks what his diet had and the day adds up; the tick takes it back', async ({ page }) => {
+  const server = await open(page, { state: onDiet() }, '/recipes');
+  await expect(page.getByText('Hoy tocan 1.300 kcal')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'Me lo he comido: Lentejas' }).click();
+  await expect(page.getByText('Llevas 700 de 1.300 kcal')).toBeVisible();
+  expect(server.actions[0]).toMatchObject({ action: 'saveMeal', meal: { moment: 'comida', text: 'Lentejas', kcal: 700, about: true, planned: 'a' } });
+  await page.getByRole('checkbox', { name: 'Me lo he comido: Pavo' }).click();
+  await expect(page.getByText('Llevas 1.400 de 1.400 kcal')).toBeVisible();
+  await expect(page.getByText('Tortilla')).toBeHidden();
+  await page.getByRole('checkbox', { name: 'Comido: Pavo' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Me lo he comido: Tortilla' })).toBeVisible();
+  await expect(page.getByText('Llevas 700 de 1.300 kcal')).toBeVisible();
+});
+
+test('the photo of his diet goes to her with its words', async ({ page }) => {
+  const server = await open(page, { answers: [says('Guardada tu dieta, desde hoy.')] }, '/recipes');
+  await page.getByRole('tab', { name: 'Mi dieta' }).click();
+  const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  await page.getByLabel('Mandar una foto o un PDF').setInputFiles({ name: 'dieta.png', mimeType: 'image/png', buffer: Buffer.from(pixel, 'base64') });
+  await expect(page.getByText('Guardada tu dieta, desde hoy.')).toBeVisible();
+  expect(server.asked[0]).toMatchObject({ text: 'Esta es mi dieta nueva, guárdala', files: [{ name: 'dieta.png', mime: 'image/jpeg' }] });
+});
+
+test('another dish for one day only: the other days keep theirs', async ({ page }) => {
+  const server = await open(page, { state: onDiet() }, '/recipes');
+  await page.getByRole('tab', { name: 'Mi dieta' }).click();
+  await page.getByRole('button', { name: 'Cambiar Lentejas' }).click();
+  const form = page.getByRole('dialog', { name: 'Cambiar' });
+  await form.getByLabel('Qué se come').fill('Paella');
+  for (const name of ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']) await form.getByRole('button', { name }).click();
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  await expect(form).toBeHidden();
+  const [{ diet }] = server.actions as [{ diet: { meals: Array<{ id: string; text: string; days: number[] }> } }];
+  expect(diet.meals.slice(0, 2).map(({ text, days }) => [text, days])).toEqual([['Lentejas', [1, 2, 3, 4, 5, 6]], ['Paella', [7]]]);
+  expect(diet.meals[1]!.id).not.toBe('a');
+});
+
+test('how the week goes: the figures of each bar, and the day behind it', async ({ page }) => {
+  const at = new Date().toISOString();
+  const state = onDiet([{ id: 'x', at, moment: 'comida', text: 'Lentejas', kcal: 700, planned: 'a' }, { id: 'y', at, moment: 'cena', text: 'Pizza', kcal: 1100 }]);
+  await open(page, { state }, '/recipes');
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole('tab', { name: 'Cómo voy' }).click();
+  const chart = page.getByRole('slider', { name: 'Día' });
+  await expect(chart).toHaveAttribute('aria-valuetext', /: 1\.800 kcal, 500 más de lo previsto$/);
+  await expect(page.getByText('+500 kcal')).toBeVisible();
+  await chart.press('Enter');
+  await expect(page.getByRole('dialog').getByRole('checkbox', { name: 'Comido: Pizza' })).toBeVisible();
+  await page.getByRole('button', { name: 'Cerrar' }).click();
+  for (const tab of ['Hoy', 'Cómo voy', 'Mi dieta']) {
+    await page.getByRole('tab', { name: tab }).click();
+    expect(await page.evaluate(() => document.querySelector('.view')!.scrollWidth <= document.querySelector('.view')!.clientWidth), tab).toBe(true);
+  }
 });
 
 for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])

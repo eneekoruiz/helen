@@ -132,6 +132,7 @@ export type DocName =
   | 'chat'
   | 'memory'
   | 'meals'
+  | 'diet'
   | 'pc'
   | 'nudges'
   | 'devices'

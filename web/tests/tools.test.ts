@@ -125,12 +125,11 @@ test('recetas and comidas', async () => {
   assert.equal(found.cards[0].kind, 'recipe');
   assert.ok((await run('recetas', { momento: 'cena' })).recetas.length > 0);
   assert.equal((await run('recetas', { buscar: 'unicornio' })).recetas.length, 0);
-  const noted = await run('comidas', { apuntar: [{ que: 'lentejas', cuando: 'ayer a las 3' }, { que: found.recetas[0].nombre }] });
-  assert.deepEqual(noted.apuntado.map(({ cuando }: any) => cuando), ['ayer a las 15:00', 'hoy a las 14:20']);
-  assert.equal(noted.apuntado[1].kcal, found.recetas[0].kcal, 'the numbers of his own recipe');
-  assert.equal(noted.apuntado[0].kcal, undefined, 'nobody asked for an estimate');
-  assert.equal((await run('comidas', { ver: 'esta semana' })).comidas.length, 2);
-  await run('comidas', { borrar: 'lentejas' });
+  const eat = async (args: object) => run('comidas', args, await open(NOW, 'he comido'));
+  const noted = await eat({ apuntar: [{ que: 'lentejas', cuando: 'ayer a las 3', kcal: 450, proteina_g: 25 }, { que: found.recetas[0].nombre, kcal: 1, proteina_g: 1 }] });
+  assert.deepEqual(noted.apuntado.map(({ cuando, kcal }: any) => [cuando, kcal]), [['ayer a las 15:00', 450], ['hoy a las 14:20', found.recetas[0].kcal]], 'the numbers of his own recipe');
+  assert.equal((await eat({ ver: 'esta semana' })).comidas.length, 2);
+  await eat({ borrar: 'lentejas' });
   assert.equal(world.doc('meals').meals.length, 1);
 });
 

@@ -1,5 +1,5 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
-import type { AgentPolicy, Automation, Contact, Errand, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import type { AgentPolicy, Automation, Contact, Diet, Errand, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { euros, tell } from '../lib/money.ts';
 import { canonical, newId } from './crypto.ts';
 import { HIDDEN } from './lists.ts';
@@ -41,6 +41,7 @@ export interface MealsDoc {
   meals: Meal[];
 }
 export const NO_MEALS: MealsDoc = { meals: [] };
+export const NO_DIET: { diets: Diet[] } = { diets: [] };
 
 export type StoredJob = PcJob & {
   createdAt: string;
@@ -80,7 +81,7 @@ export const NO_WATCHES: { watches: Watch[] } = { watches: [] };
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
 /** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
-const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'money', 'contacts', 'watches', 'memory', 'places', 'settings']);
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'money', 'contacts', 'watches', 'memory', 'places', 'settings']);
 type Item = { id: string } & Record<string, unknown>;
 const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
 /** What he would call it: a meal, a contact, a timer, a line of his accounts… */
