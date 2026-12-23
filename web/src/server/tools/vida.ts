@@ -4,6 +4,7 @@ import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
 import { NO_MEMORY } from '../docs.ts';
 import { emergencyPlan, modeOf, setEmergency } from '../emergency.ts';
+import { secretCard } from '../secrets.ts';
 import { deleteAutomation, readSettings, saveAutomation, startTimer, stopTimer } from '../settings.ts';
 import { likeness } from '../tasks.ts';
 import { clock, MINUTE, sayWhen } from '../time.ts';
@@ -12,7 +13,8 @@ import { understandWhen } from '../when.ts';
 import { moment } from './tareas.ts';
 
 const MAX_FACTS = 80;
-const SECRET = /contrase[ñn]a|password|\bpin\b|\bcvv\b|clave de|(?:\d[ -]?){12,}/i;
+const SECRET = /contrase[ñn]a|password|\bpin\b|clave de/i;
+const CARD = /\bcvv\b|(?:\d[ -]?){12,}/i;
 const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 
 const closest = <T>(items: T[], name: (item: T) => string, words: string): T | undefined =>
@@ -27,7 +29,8 @@ export const vidaTools: HelenTool[] = [
     status: 'Guardándolo',
     parameters: { type: 'object', properties: { guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' }, olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } } } },
     async run({ guardar = [], olvidar = [] }: { guardar?: string[]; olvidar?: string[] }, ctx) {
-      if (guardar.some((text) => SECRET.test(text))) throw new ToolError('Las contraseñas y los números de tarjeta no se guardan aquí. Díselo: para eso, un gestor de contraseñas.');
+      if (guardar.some((text) => CARD.test(text))) throw new ToolError('Los números de tarjeta y de cuenta no se guardan aquí. Díselo: eso lo apunta él en su gestor de contraseñas.');
+      if (guardar.some((text) => SECRET.test(text))) return secretCard({ what: 'contraseña' }, ctx);
       const gone: string[] = [];
       const doc = await ctx.docs.update('memory', NO_MEMORY, ({ facts }) => {
         gone.length = 0;

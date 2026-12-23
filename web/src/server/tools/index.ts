@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { extraTools } from '../extras/index.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
+import { secretCard, secretInside } from '../secrets.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { buscarTools } from './buscar.ts';
 import { comidaTools } from './comida.ts';
@@ -11,6 +12,7 @@ import { cuadernosTools } from './cuadernos.ts';
 import { dietaTools } from './dieta.ts';
 import { driveTools } from './drive.ts';
 import { finanzasTools } from './finanzas.ts';
+import { gestorTools } from './gestor.ts';
 import { iaTools } from './ia.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
@@ -20,7 +22,7 @@ import { vidaTools } from './vida.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools, repasoTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, driveTools, buscarTools, reposTools, repasoTools, gestorTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -42,6 +44,9 @@ export function toolDeclarations(ctx: ToolContext): Array<{ name: string; descri
 export async function runTool(name: string, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = byName.get(name);
   if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) return failed(`No existe la herramienta ${name}.`);
+  // Heard in the live voice, or read in a photo or a mail: it is neither written nor looked for anywhere.
+  const secret = secretInside(args);
+  if (secret) return secretCard(secret, ctx);
   return execute(tool, args, ctx);
 }
 
