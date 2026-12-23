@@ -20,6 +20,7 @@ const MESSY = 'a ver ellen que hoy ha sido un lío he vendido dos de 20 a javi m
 test('it is known when a message may have many things in it', () => {
   assert.ok(manyThings(MESSY));
   assert.ok(manyThings('mañana dentista a las 10 y luego comprar pan y leche, ah y dile a Iker que no voy a poder ir a lo del jueves'));
+  assert.ok(!manyThings('mira es que llevo todo el día fatal y mañana tengo el examen y encima he discutido con mi madre y la verdad es que no quiero vivir así y no sé qué hacer'), 'then nothing else matters');
   for (const said of ['apunta leche', 'recuérdame el jueves a las 9 llamar al dentista para cambiar la cita', 'qué tengo mañana y pasado']) assert.ok(!manyThings(said), said);
 });
 

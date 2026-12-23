@@ -34,8 +34,12 @@ EJEMPLO
 
 const SHAPE = { type: 'object', properties: { cosas: { type: 'array', items: { type: 'string' } } }, required: ['cosas'] };
 
+/** When this is in it, nothing else in the message matters: it is answered whole. */
+const SERIOUS = /\b(?:no quiero (?:seguir )?(?:viv|estar aqui)|no puedo seguir vivi|quitarme la vida|suicid|matarme|hacerme dano|autolesi)/;
+
 /** Whether it is worth looking for more than one thing in it. Most messages are short and go straight to be done. */
 export function manyThings(said: string): boolean {
+  if (SERIOUS.test(fold(said))) return false;
   const joints = fold(said).match(/[.;:?!\n]\s*\S|\b(?:y|e|ademas|tambien|luego|despues|aparte|encima|bueno|ah|vale|otra cosa)\b/g)?.length ?? 0;
   return said.length > 260 || (said.length > 100 && joints >= 2);
 }
