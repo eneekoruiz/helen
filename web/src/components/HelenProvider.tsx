@@ -118,7 +118,7 @@ function store(key: string, value: unknown): void {
 /** What was on screen last time, unless it is from a version that knew less. */
 function lastState(): HelenState | null {
   const last = stored<HelenState>(STATE_KEY);
-  return last?.money ? last : null;
+  return last?.money?.fixed ? last : null;
 }
 
 /** Applies a change to a task wherever it is shown. */

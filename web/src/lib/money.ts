@@ -1,5 +1,5 @@
 /** His accounts: what each line of the history does, and everything that comes from adding the lines up. Always in cents. */
-import type { CardPrice, GiftCards, Money, Movement, MovementKind } from './contract.ts';
+import type { CardPrice, Fixed, GiftCards, Goal, Money, Movement, MovementKind, Repeats } from './contract.ts';
 
 /** Which way a line pushes the money and the debt: 1 is money coming in, or someone owing him more. */
 const WAY: Record<MovementKind, [cash: number, debt: number]> = {
@@ -145,6 +145,8 @@ export interface Sums {
   earned: number;
   /** Sales out of `earned`, because what they cost him is not known. */
   blind: number;
+  /** What he has bought to sell. */
+  bought: number;
   spent: number;
   /** Largest first. */
   categories: Array<[string, number]>;
@@ -152,7 +154,7 @@ export interface Sums {
 
 /** What some of the lines come to. */
 export function sumUp(lines: Movement[], money: Pick<Money, 'movements' | 'prices'>): Sums {
-  const sums: Sums = { sold: 0, cards: 0, earned: 0, blind: 0, spent: 0, categories: [] };
+  const sums: Sums = { sold: 0, cards: 0, earned: 0, blind: 0, bought: 0, spent: 0, categories: [] };
   const spent = new Map<string, number>();
   const costOf = costs(money);
   for (const m of lines) {
@@ -160,6 +162,7 @@ export function sumUp(lines: Movement[], money: Pick<Money, 'movements' | 'price
       sums.spent += m.total;
       spent.set(m.category ?? 'otros', (spent.get(m.category ?? 'otros') ?? 0) + m.total);
     }
+    if (m.kind === 'compra') sums.bought += m.total;
     if (m.kind !== 'venta') continue;
     sums.sold += m.total;
     let cost = m.cost ?? (m.cards?.length ? 0 : undefined);
@@ -179,6 +182,36 @@ export function buyers(movements: Movement[]): Array<{ who: string; cents: numbe
   const all = new Map<string, number>();
   for (const m of movements) if (m.kind === 'venta' && m.who) all.set(m.who, (all.get(m.who) ?? 0) + m.total);
   return [...all].map(([who, cents]) => ({ who, cents })).sort((a, b) => b.cents - a.cents);
+}
+
+// ---------------------------------------------------------------- what repeats, and what he saves for
+
+const A_MONTH: Record<Repeats, number> = { day: 365 / 12, week: 52 / 12, month: 1, year: 1 / 12 };
+/** What it comes to in a month: below zero, what goes out. Moving money from one place to another is neither. */
+export const monthly = ({ kind, total, every }: Fixed): number => (kind === 'traspaso' ? 0 : WAY[kind][0] * total * A_MONTH[every]);
+
+const dayWords = (day: string, options: Intl.DateTimeFormatOptions): string => new Date(`${day}T12:00:00Z`).toLocaleDateString('es-ES', { timeZone: 'UTC', ...options });
+/** "el día 1 de cada mes", "cada lunes", "el 3 de marzo de cada año". */
+export function rhythm({ every, from }: Pick<Fixed, 'every' | 'from'>): string {
+  if (every === 'day') return 'cada día';
+  if (every === 'week') return `cada ${dayWords(from, { weekday: 'long' })}`;
+  return every === 'month' ? `el día ${Number(from.slice(8))} de cada mes` : `el ${dayWords(from, { day: 'numeric', month: 'long' })} de cada año`;
+}
+
+/** How far an account is from what he wants to have there. Null while nobody knows how much there is. */
+export function goalLeft(goal: Goal, pot: Pot | undefined): number | null {
+  return pot && (pot.counted || pot.cents > 0) ? Math.max(0, goal.total - pot.cents) : null;
+}
+/** "te faltan 380 € para los 500 €, unos 55 € al mes hasta julio". */
+export function goalWords(goal: Goal, pot: Pot | undefined, today: string): string {
+  const left = goalLeft(goal, pot);
+  if (left === null) return `quieres llegar a ${euros(goal.total)}; dime cuánto llevas y voy contando`;
+  if (left === 0) return `ya tienes los ${euros(goal.total)} que querías`;
+  const days = goal.by ? (Date.parse(goal.by) - Date.parse(today)) / 86_400_000 : 0;
+  const until = goal.by && dayWords(goal.by, { ...(goal.by.endsWith('-01') ? {} : { day: 'numeric' }), month: 'long', ...(days > 330 ? { year: 'numeric' } : {}) });
+  // Less than two months away, what is missing says it all.
+  const each = days > 45 ? `, unos ${euros(Math.ceil(left / (days / 30.4) / 100) * 100)} al mes hasta ${/^\d/.test(until!) ? 'el ' : ''}${until}` : '';
+  return `${left === 100 ? 'te falta' : 'te faltan'} ${euros(left)} para los ${euros(goal.total)}${each}`;
 }
 
 // ---------------------------------------------------------------- saying it

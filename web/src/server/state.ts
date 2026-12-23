@@ -35,7 +35,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     .map((errand) => errandCard(errand).errand);
   const { automations, timers, policy } = readSettings(docs, now, timeZone);
   const current = new Map(tasks.all().map((task) => [task.id, task]));
-  const money = readMoney(docs);
+  const money = readMoney(ctx);
   const lines = new Map(money.movements.map((m) => [m.id, m]));
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {

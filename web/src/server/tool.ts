@@ -147,8 +147,8 @@ export type DocName =
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;
-  /** `change` gets the current document and returns the new one. It runs again when someone else wrote first. */
-  update<T extends object>(name: DocName, empty: T, change: (doc: T) => T): Promise<T>;
+  /** `change` gets the current document and returns the new one. It runs again when someone else wrote first. `quiet`: he has nothing to take back. */
+  update<T extends object>(name: DocName, empty: T, change: (doc: T) => T, quiet?: boolean): Promise<T>;
 }
 
 type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never;

@@ -1649,6 +1649,29 @@ svg {
   color: var(--ink);
 }
 
+/* How far what he saves for is. */
+.goal {
+  display: block;
+  max-width: 260px;
+  height: 8px;
+  margin: 6px 0 4px;
+  border-radius: 4px;
+  background: var(--wash);
+}
+
+.goal span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+}
+
+.plain__open {
+  align-self: stretch;
+  justify-content: center;
+  text-align: left;
+}
+
 .months {
   width: 100%;
   border-collapse: collapse;

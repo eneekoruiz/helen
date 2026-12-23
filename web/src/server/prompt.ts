@@ -88,7 +88,10 @@ export function situation(context: ToolContext): string {
   if (plan?.active) lines.push(`Plan de emergencia de limpieza en marcha: le faltan ${plan.essentials.filter((task) => !task.done).length} de ${plan.essentials.length}`);
   add('Sus listas', tasks.lists().map(({ name }) => name), 20);
   add('Contactos', docs.read('contacts', NO_CONTACTS).contacts.map(({ name, role }) => (role ? `${name}, ${role}` : name)), 20);
-  add('Cuentas pendientes con', people(readMoney(docs).movements).filter(({ cents }) => cents).map(({ who }) => who), 12);
+  const money = readMoney(ctx);
+  add('Cuentas pendientes con', people(money.movements).filter(({ cents }) => cents).map(({ who }) => who), 12);
+  add('En sus cuentas se repite', money.fixed.map((item) => tell({ ...item, at: '' }).title), 8);
+  add('Ahorra para', money.goals.map(({ name }) => name), 5);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);

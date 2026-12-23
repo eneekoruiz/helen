@@ -353,9 +353,32 @@ export interface MoneySettings {
   aloud?: boolean;
 }
 
+/** Something that repeats: a subscription, the rent, his pay. Helen notes it by herself each time its day comes. */
+export interface Fixed extends Pick<Movement, 'id' | 'total' | 'who' | 'account' | 'to' | 'what' | 'category'> {
+  /** Sales and purchases are different every time. */
+  kind: Exclude<MovementKind, 'venta' | 'compra' | 'ajuste'>;
+  every: Repeats;
+  /** Its first day, "2027-01-31". The rest are worked out from it: here, the last day of each month. */
+  from: string;
+  /** How many times it has been noted. */
+  times: number;
+}
+
+/** What he wants to have in an account. */
+export interface Goal {
+  id: string;
+  /** The account. */
+  name: string;
+  total: number;
+  /** Day he wants it by, "2027-07-01". */
+  by?: string;
+}
+
 export interface Money extends MoneySettings {
   /** In the order he noted them. */
   movements: Movement[];
+  fixed: Fixed[];
+  goals: Goal[];
 }
 
 // ---------------------------------------------------------------- what she does by herself, and its controls
@@ -565,6 +588,10 @@ export type ActionRequest =
   | { action: 'saveMovements'; movements: Array<Omit<Movement, 'id'> & { id?: string }> }
   | { action: 'deleteMovements'; ids: string[] }
   | { action: 'setMoney'; settings: MoneySettings }
+  | { action: 'saveFixed'; fixed: Omit<Fixed, 'id' | 'times'> & { id?: string; times?: number } }
+  | { action: 'deleteFixed'; id: string }
+  /** `total` 0 takes it away. */
+  | { action: 'setGoal'; goal: Omit<Goal, 'id'> }
   | { action: 'renamePerson'; from: string; to: string }
   | { action: 'forgetChat' };
 

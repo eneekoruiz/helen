@@ -39,8 +39,8 @@ export async function* talk({ request, store, channel, timeZone, now = new Date(
   let said = (request.text ?? '').trim().slice(0, 4000);
   let spent = 0;
   if (request.audio) {
-    const { tasks, docs } = createContext(store, { timeZone, now });
-    const names = [...new Set([...docs.read('contacts', NO_CONTACTS).contacts.map(({ name }) => name), ...people(readMoney(docs).movements).map(({ who }) => who), ...tasks.lists().map(({ name }) => name)])];
+    const his = createContext(store, { timeZone, now });
+    const names = [...new Set([...his.docs.read('contacts', NO_CONTACTS).contacts.map(({ name }) => name), ...people(readMoney(his).movements).map(({ who }) => who), ...his.tasks.lists().map(({ name }) => name)])];
     const heard = await transcribe(request.audio, names, signal);
     spent += heard.tokens;
     said = heard.text.slice(0, 4000);

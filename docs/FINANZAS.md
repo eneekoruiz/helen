@@ -14,16 +14,22 @@ Está en la web, en **Finanzas**, y en cualquier sitio donde hables con Helen. T
 | «He pagado 60 de la cena, a medias con Iker y Jon» | 20 € de gasto tuyo; Iker y Jon te deben 20 € cada uno |
 | «Tengo 120 en efectivo y 300 en ahorros» | Las dos cuentas, puestas al día |
 | «Me quedan cinco de 10 y tres de 20» | Desde ahí las cuenta ella |
+| «Se me ha roto una de 10» o «he usado una yo» | Una menos, sin venta ni dinero |
+| «Cada día 1 pago 10 euros de Spotify» | Lo apunta ella sola cada mes |
+| «Iker me debe 5 al mes por el Netflix» | Cada mes te debe 5 € más |
+| «Spotify ahora son 12» o «ya no pago el gimnasio» | Cambia o deja de apuntarse; lo anterior se queda |
+| «Quiero juntar 500 para el viaje, para julio» | Una meta: cuánto falta y cuánto es al mes |
+| «Jon ya está en paz conmigo» | Pagado lo que hubiera |
 | «Me lo paga el viernes» | Un recordatorio para cobrarle, que se cierra solo cuando paga |
 | «No, eran tres» o «borra lo último de Javi» | Lo cambia o lo quita. «Deshazlo» también vale |
 
-Y puedes preguntar quién te debe, cuánto debes, qué has vendido o ganado este mes, en qué se te va el dinero, cuántas tarjetas quedan o qué se llevó alguien.
+Y puedes preguntar quién te debe, cuánto debes, qué has vendido o ganado este mes, en qué se te va el dinero, cuánto en comida, qué pagas cada mes, cuánto te falta para el viaje, cuántas tarjetas quedan o qué se llevó alguien.
 
 Si no dices algo, elige lo razonable y te lo cuenta: la tarjeta se vende por su valor, la has cobrado entera y en efectivo. Lo que no puede saber, como lo que te ha costado una compra, lo pregunta. Una foto de un tique también sirve.
 
 ## En la pantalla
 
-- **Cuentas.** Quién te debe y a quién debes, con un toque para decir que está pagado o pedírselo por WhatsApp (te deja el mensaje escrito). Las tarjetas se venden tocándolas. Debajo, dónde está tu dinero y cómo ha ido cada mes.
+- **Cuentas.** Quién te debe y a quién debes, con un toque para decir que está pagado o pedírselo por WhatsApp (te deja el mensaje escrito). Las tarjetas se venden tocándolas. Debajo, dónde está tu dinero y cuánto falta para tus metas, lo que se repite y cómo ha ido cada mes.
 - **Historial.** Cada movimiento con su día. Se busca, se cambia, se borra y se descarga para Excel.
 - **Ajustes.** Lo que te cuesta y a cuánto vendes cada tarjeta, el nombre de tu proveedor, otras cuentas, un tope de gasto al mes y si el Echo puede decir tus cuentas en voz alta. De fábrica no las dice: por el altavoz solo apunta, y si preguntas te lo manda al móvil.
 
@@ -36,6 +42,7 @@ En Ajustes, «Elegir archivo». Lee tu libro con la hoja `MOVIMIENTOS` (Fecha, T
 - Los saldos no se guardan: salen siempre de sumar el historial. Si corriges un movimiento de hace un mes, cuadra todo.
 - Lo que ganas es lo que cobras menos lo que te costó esa tarjeta, de media. Si no sabe lo que costó, esa venta no entra en lo ganado y te lo dice.
 - «Es lo que has sacado de ahí» significa que nunca le has dicho cuánto había en esa cuenta. Díselo y pasa a ser el saldo.
+- Lo que se repite se apunta el día que toca, aunque no abras nada. Quitarlo no borra lo que ya se apuntó.
 - Solo apunta: no paga, no cobra y no se conecta a ningún banco.
 - Avisos: el primer día del mes te cuenta cómo fue el anterior; los lunes, lo que te deben desde hace más de dos semanas.
 

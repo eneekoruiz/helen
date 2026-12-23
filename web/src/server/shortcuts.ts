@@ -36,6 +36,7 @@ const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^cuanto(?: dinero)? he (?:vendido|ganado)(?: (hoy|esta semana|este mes|este ano))?$|^como van las ventas$/, ([when]) => MONEY('ventas', when ? { cuando: when.replace('ano', 'año') } : {})],
   [/^(?:cuanto(?: dinero)?|en que) he gastado(?: (hoy|esta semana|este mes|este ano))?$/, ([when]) => MONEY('gastos', when ? { cuando: when.replace('ano', 'año') } : {})],
   [/^cuanto dinero tengo$/, () => MONEY('cuentas')],
+  [/^que (?:pago|se me va) (?:cada mes|al mes|todos los meses)$|^(?:que|cuantas) suscripciones tengo$/, () => MONEY('fijos')],
 ];
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
