@@ -328,3 +328,40 @@ for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.body.scrollWidth <= document.body.clientWidth)).toBe(true);
   });
+
+test('his Recordatorios opens over her, and closing it brings what has changed in there', async ({ page }) => {
+  const server = await open(page, {}, '/control');
+  const asked: unknown[] = [];
+  const APP = 'https://recordatorios-delta.vercel.app/';
+  await page.route('**/api/recordatorios', (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: { url: `${APP}?en=helen#pase=x&ir=hoy`, inside: true } });
+  });
+  await page.route(`${APP}**`, (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sus listas</h1>' }));
+  await page.getByRole('button', { name: 'Recordatorios' }).click();
+  const app = page.getByRole('dialog', { name: 'Recordatorios' });
+  await expect(app.frameLocator('iframe').getByText('Sus listas')).toBeVisible();
+  await expect(app.getByRole('link', { name: 'Abrir fuera' })).toHaveAttribute('href', APP.slice(0, -1));
+  expect(asked).toEqual([{ ir: 'hoy' }]);
+
+  server.state.today = [task('there', 'Apuntada allí', day(0, 23))];
+  await app.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(app).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Recordatorios' })).toBeFocused();
+  await page.getByRole('link', { name: 'Helen' }).click();
+  await expect(page.getByRole('checkbox', { name: 'Apuntada allí' }).first()).toBeVisible();
+});
+
+test('when it cannot open inside it goes in a tab, and in the demo it is not offered', async ({ page }) => {
+  await open(page);
+  await page.context().route('https://recordatorios-delta.vercel.app/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sus listas</h1>' }));
+  await page.route('**/api/recordatorios', (route) => route.fulfill({ json: { url: 'https://recordatorios-delta.vercel.app', inside: false } }));
+  const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('button', { name: 'Verlo en Recordatorios' }).first().click()]);
+  await expect(tab.getByText('Sus listas')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.route('**/api/session', (route) => route.fulfill({ json: { signedIn: false, demo: true, name: 'Eneko', features: { google: 'off' } } }));
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Tienes una cosa para hoy');
+  await expect(page.getByRole('button', { name: 'Verlo en Recordatorios' })).toHaveCount(0);
+});

@@ -2,12 +2,15 @@
 
 import { useState } from 'react';
 
+import { ListChecks } from 'lucide-react';
+
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
 import Devices from '@/components/control/Devices';
 import Repos from '@/components/control/Repos';
 import { useData } from '@/components/HelenProvider';
+import { useRecordatorios } from '@/components/Recordatorios';
 
 const TABS = [
   { id: 'gestiones', label: 'Gestiones', View: Chores },
@@ -19,11 +22,19 @@ const TABS = [
 
 export default function ControlPage() {
   const { state } = useData();
+  const openApp = useRecordatorios();
   const [tab, setTab] = useState(TABS[0]!);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
   return (
     <div className="page">
-      <h1>Control</h1>
+      <div className="headed">
+        <h1>Control</h1>
+        {openApp && (
+          <button type="button" className="chip" onClick={() => openApp('hoy')}>
+            <ListChecks aria-hidden="true" /> Recordatorios
+          </button>
+        )}
+      </div>
       <div className="tabs" role="tablist" aria-label="Apartados de Control">
         {TABS.map((item) => (
           <button key={item.id} type="button" role="tab" id={`tab-${item.id}`} aria-selected={item.id === tab.id} aria-controls="panel" onClick={() => setTab(item)}>

@@ -657,6 +657,12 @@ export type ActionRequest =
   | { action: 'deleteMeal' | 'deleteDiet'; id: string }
   | { action: 'forgetChat' };
 
+/** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */
+export interface AppAddress {
+  url: string;
+  inside: boolean;
+}
+
 // ---------------------------------------------------------------- real-time voice
 
 /** POST /api/live: what the browser needs to talk to the model directly, without ever seeing the key. */

@@ -7,9 +7,10 @@ import { eatenAt, lookOne, timeOf } from '../lib/diet.ts';
 import { seal, unseal } from './crypto.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import { NO_MONEY } from './money.ts';
-import { emptySnapshot, type AppNotice, type AppTool, type Change, type Raw, type Snapshot, type Store } from './recordatorios.ts';
+import { emptySnapshot, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { addDays, addMonths, DAY, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
+import { fold } from './when.ts';
 
 const WEEK_SECONDS = 7 * 86_400;
 
@@ -17,16 +18,28 @@ interface DemoState {
   tasks: Raw[];
   lists: Raw[];
   preferences: Record<string, any>;
+  journal: JournalEntry[];
 }
+
+/** What the app finds in his journal, for when there is no app. */
+export const searchEntries = (entries: JournalEntry[], { kind, q = '', from, to, limit = 100 }: Parameters<Journal['search']>[0]): JournalEntry[] => {
+  const words = fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return entries
+    .filter((entry) => !entry.deleted && (!kind || kind.split(',').includes(entry.kind)) && (!from || new Date(entry.at) >= from) && (!to || new Date(entry.at) < to) && words.every((word) => fold(entry.text).includes(word)))
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .slice(0, limit);
+};
 
 export class DemoStore implements Store {
   readonly accountId = 'demo';
   readonly demo = true;
   readonly data: Snapshot;
+  private entries: JournalEntry[];
 
   /** From what the browser sends back; anything else starts again. */
   constructor(sealed: unknown, now: Date, timeZone: string) {
-    const { tasks, lists, preferences } = unseal<DemoState>('demo', typeof sealed === 'string' ? sealed : undefined) ?? invent(now, timeZone);
+    const { tasks, lists, preferences, journal = [] } = unseal<DemoState>('demo', typeof sealed === 'string' ? sealed : undefined) ?? invent(now, timeZone);
+    this.entries = journal;
     this.data = { ...emptySnapshot(), preferences, tasks: new Map(tasks.map((task) => [task.id, task])), lists: new Map(lists.map((list) => [list.id, list])) };
     // The computer at home is always on in the demo.
     const pc = this.data.lists.get(docId('pc'))?.helen as PcDoc | undefined;
@@ -34,7 +47,7 @@ export class DemoStore implements Store {
   }
 
   seal(): string {
-    return seal('demo', { tasks: [...this.data.tasks.values()], lists: [...this.data.lists.values()], preferences: this.data.preferences } satisfies DemoState, WEEK_SECONDS);
+    return seal('demo', { tasks: [...this.data.tasks.values()], lists: [...this.data.lists.values()], preferences: this.data.preferences, journal: this.entries } satisfies DemoState, WEEK_SECONDS);
   }
 
   async load(): Promise<Snapshot> {
@@ -56,6 +69,15 @@ export class DemoStore implements Store {
   async push(_notice: AppNotice): Promise<boolean> {
     return false;
   }
+
+  readonly journal: Journal = {
+    note: async (entries) => {
+      const fresh = new Set(entries.map(({ id }) => id));
+      this.entries = [...this.entries.filter(({ id }) => !fresh.has(id)), ...entries];
+      return true;
+    },
+    search: async (query) => searchEntries(this.entries, query),
+  };
 }
 
 function invent(now: Date, timeZone: string): DemoState {
@@ -252,5 +274,6 @@ function invent(now: Date, timeZone: string): DemoState {
       doc('pc', { devices: { 'demo-casa': { report: home, at: now.toISOString() }, 'demo-portatil': { report: laptop, at: ago(5 * HOUR) } }, jobs: [] } satisfies PcDoc),
     ],
     preferences: { timeZone },
+    journal: [],
   };
 }

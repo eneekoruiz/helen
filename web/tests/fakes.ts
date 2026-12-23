@@ -1,7 +1,8 @@
 /** A Recordatorios and a Gemini that live in memory, so the tests go through the same code as in production. */
+import { searchEntries } from '../src/server/demo.ts';
 import { resetLimits } from '../src/server/http.ts';
 import { wakeModels, type Part } from '../src/server/gemini.ts';
-import { resetCopies, resetService, type Raw } from '../src/server/recordatorios.ts';
+import { resetCopies, resetService, type JournalEntry, type Raw } from '../src/server/recordatorios.ts';
 
 export const NOW = new Date('2026-12-22T13:20:00Z'); // Tuesday, 14:20 in Madrid
 export const EMAIL = 'eneko@example.com';
@@ -40,6 +41,10 @@ export class World {
   /** Runs before each push, to be someone else writing at the same time. */
   meanwhile?: () => void;
   needsCode = false;
+  /** What it answers to who wants to open it already signed in; without it, it is a version that does not know how. */
+  pass: string | null = 'pase.de.un-minuto';
+  /** Without it, the version from before it had one. */
+  journal: JournalEntry[] | null = [];
 
   constructor() {
     resetCopies();
@@ -113,6 +118,14 @@ export class World {
           else this[kind].set(item.id, jsonb(item));
         }
       return Response.json({ success: true, stale });
+    }
+    if (url.pathname === '/api/auth/handoff' && this.pass) return Response.json({ code: this.pass });
+    if (url.pathname === '/api/journal' && this.journal) {
+      const { from, to, limit, ...query } = Object.fromEntries(url.searchParams);
+      if (!body) return Response.json({ entries: searchEntries(this.journal, { ...query, limit: Number(limit), ...(from ? { from: new Date(from) } : {}), ...(to ? { to: new Date(Date.parse(to) + 1) } : {}) }), serverTime: 0 });
+      const fresh = (body.entries as JournalEntry[]).filter(({ id, updatedAt }) => !this.journal!.some((old) => old.id === id && old.updatedAt > updatedAt));
+      this.journal = [...this.journal.filter(({ id }) => !fresh.some((entry) => entry.id === id)), ...fresh.map(jsonb)];
+      return Response.json({ saved: fresh.length, stale: [] });
     }
     if (url.pathname === '/api/push/helen') {
       this.pushed.push(body);
