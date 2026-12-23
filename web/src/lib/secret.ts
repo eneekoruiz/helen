@@ -23,9 +23,10 @@ export const DOTS = '••••••••';
 export const nameSecret = ({ what, service }: Pick<Secret, 'what' | 'service'>): string => `${what === 'contraseña' ? 'Una' : 'Un'} ${what}${service ? ` de ${service}` : ''}`;
 
 /** The card of her last answer, while it waits for him to write in it. */
-export function openCard(turns: Turn[], now: Date): Extract<Card, { kind: 'secret' }> | undefined {
+function openCard(turns: Turn[], now: Date) {
   const last = turns.at(-1);
-  return last && now.getTime() - Date.parse(last.at) < 30 * 60_000 ? last.cards?.find((card) => card.kind === 'secret' && !card.saved) as Extract<Card, { kind: 'secret' }> | undefined : undefined;
+  if (!last || now.getTime() - Date.parse(last.at) > 30 * 60_000) return undefined;
+  return last.cards?.find((card): card is Extract<Card, { kind: 'secret' }> => card.kind === 'secret' && !card.saved);
 }
 
 const fold = (text: string): string => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -40,7 +41,7 @@ const JOIN = set('y e pero aunque porque que ah ademas tambien luego despues pue
 const AND = /^(?:y|e|pero|ah|luego|ademas|tambien)$/;
 const ASK = /^(?:recuerda|compra|dime|manda|llama|busca|borra|quita|pide|avisa|abre|haz|escribe|cuanto|cuando|cuantos|como|donde|quien|he|tengo|hay|manana|hoy|ponme|ponle)(?:me|le|les|nos)?(?:lo|la)?$/;
 /** Neither the name of a service nor part of it. */
-const NOT_NAME = set('a al por con sin se me te le les nos ha he han hay no si ya cada hasta desde hoy manana ayer antes cuando como donde ahora tiene tengo caduca funciona va vale pasa gracias porfa');
+const NOT_NAME = set('mejor a al por con sin se me te le les nos ha he han hay no si ya cada hasta desde hoy manana ayer antes cuando como donde ahora tiene tengo caduca funciona va vale pasa gracias porfa');
 const NEW = /^(?:nuev[oa]|actual)$/;
 /** «La contraseña es muy larga», «es la de siempre», «es de ocho letras»: talks about it, does not say it. */
 const NOT_VALUE = set(
@@ -97,7 +98,7 @@ function wordsOf(text: string): Word[] {
       add(head, from, start);
       return add(raw.slice(head.length), from + head.length, false);
     }
-    const sign = /^[:=→>–—|-]+$/.test(raw);
+    const sign = /^[:=→>–—|-]+$/.test(raw) || (raw === '/' && EMAIL.test(trim(words.at(-1)?.raw ?? '')));
     words.push({ raw, flat: sign ? ':' : fold(raw).replace(/^[^a-z0-9•]+|[^a-z0-9•]+$/g, ''), from, to: from + raw.length, ends: /[.;!?…]["'»”)]*$/.test(raw) && !/^\d+[.]$/.test(raw) && !(/[!?]$/.test(raw) && odd(raw)), line: false, colon: !sign && /[:=]$/.test(raw), used: false });
   };
   for (const { 0: raw, index } of text.matchAll(/\S+/g)) add(raw, index, index === 0 || /\n\s*$/.test(text.slice(0, index)));
@@ -449,8 +450,14 @@ class Reader {
     return value && this.around({ what: 'contraseña' }, value, i);
   }
 
-  next(): Hit | null {
-    for (const look of [this.announced, this.implied, this.paired, this.known, this.dotted])
+  /** With the card open: «ponle mejor perro123 y apunta leche», «la nueva es 4321». */
+  private awaited(i: number): Hit | null {
+    const value = this.value(i, 'contraseña', { digits: LINK.has(this.flat(i - 1)) || THE.has(this.flat(i - 1)) });
+    return value && value.value.length >= 4 ? this.around({ what: 'contraseña' }, value, i) : null;
+  }
+
+  next(expected = false): Hit | null {
+    for (const look of [this.announced, this.implied, this.paired, this.known, this.dotted, ...(expected ? [this.awaited] : [])])
       for (let i = 0; i < this.words.length; i += 1) {
         const hit = this.words[i]!.used ? null : look.call(this, i);
         if (!hit) continue;
@@ -486,19 +493,19 @@ class Reader {
 
 /** Words that answer something and are not a password, however alone they are. */
 const REPLY = set(
-  'si no vale ok okay okey gracias hecho hecha listo lista ya bien perfecto genial claro venga dale nada dejalo dejala cancela cancelar cancelalo espera adios hola helen guarda guardar guardala guardalo guardada guardado copia copiar copiada copiado genera generar generala borra borrar borralo borrala quita quitala abre abrir abrelo abrela deshazlo otra otro repite ayuda luego despues manana hoy ahora nunca que como cual quien donde cuando por para mensaje',
+  'si no vale ok okay okey gracias hecho hecha listo lista ya bien perfecto genial claro venga dale nada dejalo dejala cancela cancelar cancelalo espera adios hola helen guarda guardar guardala guardalo guardada guardado copia copiar copiada copiado genera generar generala borra borrar borralo borrala quita quitala abre abrir abrelo abrela deshazlo otra otro repite ayuda luego despues manana hoy ahora nunca que como cual quien donde cuando por para mensaje larga largo corta corto facil dificil segura seguro fuerte sencilla cualquiera ninguna',
 );
 
 /** What he answers to an open card without any other word: «perro123», «es perro 123». */
-function loose(text: string): Value | null {
-  const [lead] = /^\s*(?:(?:es|pon|ponle|que sea|mejor)\s+)?/i.exec(text)!;
+function loose(text: string): (Value & Pick<Secret, 'user'>) | null {
+  const [lead, user] = /^\s*(?:(?:es|pon|ponle|que sea|mejor|pues|venga|vale|a ver)[\s,:]+)*(?:([\w.+-]+@[\w.-]+)[\s,:/]+)?/i.exec(text)!;
   const value = text.slice(lead.length).trim();
   const words = value.split(/\s+/);
   const [only, last] = [fold(trim(value)), fold(trim(words.at(-1)!))];
   if (value.length < 4 || words.length > 3 || EMAIL.test(value) || /[?¿]/.test(value)) return null;
   const one = words.length === 1 && !REPLY.has(only) && !KNOWN.test(only) && !SPOTS.test(only);
   const several = words.length > 1 && /\d/.test(last) && !SPOTS.test(last) && !USER.has(fold(words[0]!)) && !THE.has(fold(words[0]!)) && !OF.has(fold(words[0]!)) && fold(words[0]!) !== 'a';
-  return one || several ? { value, from: lead.length, to: lead.length + value.length, next: 0 } : null;
+  return one || several ? { value, from: lead.length, to: lead.length + value.length, next: 0, ...(user ? { user } : {}) } : null;
 }
 
 /** What he gives away in a message, or null. `expected`: the card to write one is on the screen, so a loose word may be it. */
@@ -506,11 +513,28 @@ export function secretIn(text: string, expected = false): Found | null {
   const reader = new Reader(text);
   while (reader.hits.length < 10 && reader.next());
   const alone = expected && !reader.hits.length ? loose(text) : null;
+  while (expected && !alone && reader.hits.length < 10 && reader.next(true));
   const hits: Array<Secret & Pick<Value, 'from' | 'to'>> = alone ? [{ what: 'contraseña', ...alone }] : reader.hits.sort((a, b) => a.from - b.from);
   if (!hits.length) return null;
+  const rest = alone ? '' : reader.rest();
   return {
     secrets: hits.map(({ what, value, service, user }) => ({ what, value, ...(service ? { service } : {}), ...(user ? { user } : {}) })),
-    rest: alone ? '' : reader.rest(),
+    // «para Netflix es perro123»: what is left of an answer to the card is not another request.
+    rest: expected && rest.split(' ').length < 5 && !rest.split(' ').some((word) => ASK.test(fold(word)) || NOTE.test(fold(word))) ? '' : rest,
     covered: hits.reduceRight((all, { from, to }) => all.slice(0, from) + DOTS + all.slice(to), text),
   };
+}
+
+const NAMES = new Intl.ListFormat('es');
+
+/** The same, seen from the conversation. With the card open, what he writes is what goes in it. */
+export function secretSaid(text: string, turns: Turn[], now = new Date()): (Found & { kept: string; open?: string }) | null {
+  const open = openCard(turns, now);
+  const found = secretIn(text, Boolean(open));
+  if (!found) return null;
+  const [one, more] = found.secrets;
+  const same = open && !more && (!one!.service || one!.service === open.service) ? open : undefined;
+  const secrets = same ? [{ ...one!, what: same.what, service: same.service, user: one!.user ?? same.user }] : found.secrets;
+  const names = NAMES.format(secrets.map((secret, i) => (i ? nameSecret(secret).replace(/^U/, 'u') : nameSecret(secret))));
+  return { ...found, secrets, kept: found.rest ? found.covered : names, ...(same ? { open: same.id } : {}) };
 }

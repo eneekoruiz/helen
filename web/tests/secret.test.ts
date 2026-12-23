@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DOTS, nameSecret, secretIn } from '../src/lib/secret.ts';
+import type { Turn } from '../src/lib/contract.ts';
+import { DOTS, nameSecret, secretIn, secretSaid } from '../src/lib/secret.ts';
 
 /** What he says, and then: value, service and user. */
 const GIVEN: Array<[string, string, string?, string?]> = [
@@ -121,7 +122,22 @@ test('with dots in its place the same is understood, and nothing of the value is
 });
 
 test('with the card open, a loose word is the password; an answer or something else is not', () => {
-  for (const [said, value] of [['perro123', 'perro123'], ['es perro123', 'perro123'], ['Perro', 'Perro'], ['pon perro 123', 'perro 123'], ['la contraseña es gato', 'gato']]) assert.equal(secretIn(said!, true)?.secrets[0]!.value, value, said);
-  for (const said of ['vale', 'gracias', 'guárdala', 'mañana', 'Spotify', 'de Spotify', 'el usuario es ane', '¿y ahora qué?', 'qué tengo hoy', 'apunta leche', 'genera una', 'a las 20:30', 'ane@example.com', 'para ane@example.com']) assert.equal(secretIn(said, true), null, said);
+  for (const [said, value] of [['perro123', 'perro123'], ['es perro123', 'perro123'], ['Perro', 'Perro'], ['pon perro 123', 'perro 123'], ['la contraseña es gato', 'gato'], ['es el 4321', '4321'], ['para netflix es perro123', 'perro123'], ['vale, pues ponle Gato_77', 'Gato_77'], ['¿vale con perro123?', 'perro123'], ['ane@example.com / perro', 'perro']]) assert.equal(secretIn(said!, true)?.secrets[0]!.value, value, said);
+  for (const said of ['vale', 'gracias', 'guárdala', 'mañana', 'Spotify', 'de Spotify', 'el usuario es ane', '¿y ahora qué?', 'qué tengo hoy', 'apunta leche', 'genera una', 'a las 20:30', 'ane@example.com', 'para ane@example.com', 'la de siempre', 'que sea larga', 'el lunes', 'apunta 20 euros de gasolina']) assert.equal(secretIn(said, true), null, said);
+  assert.equal(secretIn('perro123 y apunta leche', true)!.rest, 'apunta leche');
   assert.equal(secretIn('perro123'), null, 'without the card it can be anything');
+});
+
+test('what he writes with the card open goes in that card, and only what it is about is kept', () => {
+  const card = { kind: 'secret' as const, id: 'tarjeta', what: 'PIN' as const, service: 'Móvil' };
+  const asked = (extra = {}): Turn[] => [{ id: 'a', at: '2026-12-22T13:00:00Z', channel: 'web', role: 'helen', text: 'Escríbelo aquí.', cards: [{ ...card, ...extra }] }];
+  const now = new Date('2026-12-22T13:10:00Z');
+  const { open, kept, secrets } = secretSaid('4321', asked(), now)!;
+  assert.deepEqual([open, kept, secrets], ['tarjeta', 'Un PIN de Móvil', [{ what: 'PIN', value: '4321', service: 'Móvil', user: undefined }]]);
+  // Saved already, too long ago, or about something else.
+  assert.equal(secretSaid('4321', asked({ saved: true }), now), null);
+  assert.equal(secretSaid('4321', asked(), new Date('2026-12-22T14:00:00Z')), null);
+  assert.deepEqual(secretSaid('la de Netflix es perro123', asked(), now), { secrets: [{ what: 'contraseña', value: 'perro123', service: 'Netflix' }], rest: '', covered: `la de Netflix es ${DOTS}`, kept: 'Una contraseña de Netflix' });
+  assert.equal(secretSaid('la contraseña de netflix es perro123, la de spotify gato456', [], now)!.kept, 'Una contraseña de Netflix y una contraseña de Spotify');
+  assert.equal(secretSaid('la de Netflix es perro123, y apunta leche', [], now)!.kept, `la de Netflix es ${DOTS}, y apunta leche`);
 });
