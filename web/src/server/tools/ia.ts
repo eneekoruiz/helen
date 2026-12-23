@@ -1,7 +1,9 @@
 /** His AI agents: how they are doing on each computer, and new work for them. */
-import type { AgentName, AgentPolicy, PcState } from '../../lib/contract.ts';
+import type { AgentName, AgentPolicy, AgentSession, PcState, SessionDo } from '../../lib/contract.ts';
+import { how, inTurn, progress, yours } from '../../lib/sessions.ts';
 import { own, type Context } from '../context.ts';
 import { AGENTS, chooseAgent, quotaOf, type Purpose } from '../devices.ts';
+import { answerSession } from '../sessions.ts';
 import { readSettings, setPolicy } from '../settings.ts';
 import { likeness } from '../tasks.ts';
 import { sayWhen } from '../time.ts';
@@ -10,7 +12,6 @@ import { understandWhen } from '../when.ts';
 
 const AGENTE = { type: 'string', enum: Object.keys(AGENTS), description: 'Solo si lo nombra. ChatGPT es codex' };
 const STATUS = { requested: 'pedida, sin empezar', waiting: 'esperando su hora', blocked: 'parada, le necesita', running: 'en marcha', done: 'terminada', failed: 'ha fallado' };
-const SESSION = { working: 'trabajando', waiting: 'esperando su respuesta', stopped: 'cortada a medias' };
 
 const describe = (device: PcState, ctx: Context) => {
   const when = (iso: string | null) => (iso ? sayWhen(iso, false, ctx.now, ctx.timeZone) : undefined);
@@ -19,7 +20,7 @@ const describe = (device: PcState, ctx: Context) => {
     encendido: device.online,
     ...(device.online ? {} : { visto: when(device.at) }),
     encargos: device.tasks.slice(0, 8).map((task) => ({ ia: AGENTS[task.agent], que: task.goal.slice(0, 160), proyecto: task.project, estado: STATUS[task.status], ...(task.answer ? { respuesta: task.answer.slice(0, 300) } : {}), ...(task.reason ? { motivo: task.reason } : {}) })),
-    sesiones: device.sessions.slice(0, 6).map((session) => ({ ia: AGENTS[session.agent], proyecto: session.project, que: session.goal.slice(0, 160), estado: SESSION[session.state], ultimo: session.last.slice(0, 300) })),
+    sesiones: inTurn(device.sessions).slice(0, 8).map((session) => ({ ia: AGENTS[session.agent], proyecto: session.project, que: session.goal.slice(0, 160), estado: how(session), ...(session.ask ? { pide: session.ask.slice(0, 300) } : {}), ...(session.options ? { opciones: session.options } : {}), ...(progress(session) ? { lleva: progress(session) } : {}), ultimo: session.last.slice(0, 300) })),
     cuota_usada: device.quotas.map((quota) => `${AGENTS[quota.agent]}, ${quota.window}: ${quota.usedPercent ?? '?'} %${quota.resetsAt ? `, vuelve ${when(quota.resetsAt)}` : ''}`),
     repos_con_algo: device.repos.filter((repo) => repo.ci === 'failing' || repo.prs > 0 || (repo.alerts ?? 0) > 0).map((repo) => ({ repo: repo.name, ...(repo.ci === 'failing' ? { ci_en_rojo_desde: when(repo.since ?? null) ?? 'hace poco' } : {}), pr_abiertas: repo.prs, alertas: repo.alerts ?? 0 })),
   };
@@ -37,7 +38,82 @@ interface Job {
   sesion?: string;
 }
 
+const all = (ctx: Context) => inTurn(ctx.pc.state().flatMap((device) => device.sessions));
+/** The conversation he means. If only one waits for him and he does not say which, that one. */
+function meant(ctx: Context, words = '', only: (session: AgentSession) => boolean): AgentSession {
+  const sessions = all(ctx).filter(only);
+  if (!sessions.length) throw new ToolError('No hay ninguna conversación a la que se le pueda hacer eso.');
+  const named = words && sessions.map((session) => ({ session, score: likeness(`${AGENTS[session.agent]} ${session.project} ${session.goal}`, words) })).sort((a, b) => b.score - a.score)[0];
+  const session = named && named.score >= 0.5 ? named.session : sessions.length === 1 ? sessions[0] : undefined;
+  if (!session) throw new ToolError(`¿Cuál? Hay: ${sessions.slice(0, 5).map((one) => `${AGENTS[one.agent]} en ${one.project} (${one.goal.slice(0, 60)})`).join('; ')}.`);
+  return session;
+}
+const DOES: Record<SessionDo, (name: string) => string> = {
+  seguir: (name) => `Le digo a ${name} que siga. Sale en un minuto.`,
+  contestar: (name) => `Se lo digo a ${name}. Sale en un minuto.`,
+  permitir: (name) => `${name} ya tiene tu permiso.`,
+  denegar: (name) => `Le digo a ${name} que no lo haga.`,
+  cerrar: (name) => `Cerrada la conversación con ${name}.`,
+};
+
 export const iaTools: HelenTool[] = [
+  {
+    name: 'sesion_ia',
+    description: 'Una conversación que ya tiene con una de sus IA: que siga, contestarle, darle o negarle el permiso que pide, o cerrarla. Para algo nuevo, encargar_ia.',
+    status: 'Hablando con tu IA',
+    when: (ctx) => ctx.pc.state().some(({ sessions }) => sessions.length > 0),
+    parameters: {
+      type: 'object',
+      properties: {
+        hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir', 'denegar', 'cerrar'] },
+        cual: { type: 'string', description: 'De qué iba, la IA o el proyecto, si lo dice' },
+        texto: { type: 'string', maxLength: 1800, description: 'Con contestar: lo que ha dicho él, tal cual, sin añadir nada' },
+      },
+      required: ['hacer'],
+    },
+    async run({ hacer, cual, texto }: { hacer: SessionDo; cual?: string; texto?: string }, context) {
+      const ctx = own(context);
+      const can: Record<SessionDo, (session: AgentSession) => boolean> = {
+        permitir: ({ permission, sent }) => Boolean(permission) && !sent,
+        denegar: ({ permission, sent }) => Boolean(permission) && !sent,
+        contestar: (session) => session.state !== 'working' && session.why !== 'permission' && !session.sent,
+        seguir: ({ state, why, sent }) => state !== 'working' && why !== 'permission' && !sent,
+        cerrar: ({ state }) => state !== 'working',
+      };
+      // "Dile que sí": the one that asks, before the ones that have finished.
+      const waiting = all(ctx).filter((session) => can[hacer](session) && yours(session));
+      const session = meant(ctx, cual, waiting.length && !cual ? yours : can[hacer]);
+      const name = `${AGENTS[session.agent]}${session.project ? `, en ${session.project}` : ''}`;
+      if (hacer === 'cerrar' || hacer === 'denegar') {
+        await answerSession(ctx, session.id, hacer);
+        return { result: { ok: true }, done: DOES[hacer](name) };
+      }
+      if (hacer === 'contestar' && !texto?.trim()) throw new ToolError('Falta qué le digo. Pregúntaselo.');
+      // It runs on his computer: he sees exactly what goes out, or what is going to be done, before it is.
+      return {
+        result: { pendiente: 'Se lo he preguntado.' },
+        ask: {
+          question: hacer === 'permitir' ? `¿Le das permiso a ${name}?` : hacer === 'seguir' ? `¿Le digo a ${name} que siga?` : `¿Se lo digo a ${name}?`,
+          detail: hacer === 'permitir' ? session.ask : hacer === 'seguir' ? `${session.goal}${progress(session) ? `\n${progress(session)}` : ''}` : `${session.why === 'question' && session.ask ? `${session.ask}\n` : ''}«${texto!.trim()}»`,
+          confirm: hacer === 'permitir' ? 'Permitir' : hacer === 'seguir' ? 'Que siga' : 'Díselo',
+          cancel: 'No',
+          run: { tool: 'sesion_ia_ok', args: { id: session.id, hacer, ...(texto ? { texto } : {}) } },
+          // Later it may be asking for something else.
+          minutes: 30,
+        },
+      };
+    },
+  },
+  {
+    name: 'sesion_ia_ok',
+    description: 'Lo que ha aprobado decirle a una de sus IA.',
+    approvedOnly: true,
+    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir'] }, texto: { type: 'string' } }, required: ['id', 'hacer'] },
+    async run({ id, hacer, texto }: { id: string; hacer: SessionDo; texto?: string }, context) {
+      const session = await answerSession(own(context), id, hacer, texto);
+      return { result: { ok: true }, done: DOES[hacer](AGENTS[session.agent]) };
+    },
+  },
   {
     name: 'estado_ia',
     description: 'Cómo van sus IA (Claude, Codex, Antigravity) y sus ordenadores: encargos, sesiones que esperan respuesta, cuota y repositorios.',

@@ -119,6 +119,14 @@ export interface AgentTask {
   device?: string;
 }
 
+/**
+ * permission: it wants to do something and needs his yes. question: it asks him. done: it finished. half: it stopped
+ * with things to do. quota: its limit is over. failed: an error. stopped: he stopped it.
+ */
+export type SessionWhy = 'permission' | 'question' | 'done' | 'half' | 'quota' | 'failed' | 'stopped';
+
+export type SessionDo = 'seguir' | 'contestar' | 'permitir' | 'denegar' | 'cerrar';
+
 export interface AgentSession {
   id: string;
   agent: AgentName;
@@ -127,6 +135,19 @@ export interface AgentSession {
   goal: string;
   /** working: writing right now. waiting: finished its turn, it is Eneko's move. stopped: cut half way. */
   state: 'working' | 'waiting' | 'stopped';
+  /** What there is behind it. A computer with an older program does not say. */
+  why?: SessionWhy;
+  /** What it asks him, or what went wrong. */
+  ask?: string;
+  options?: string[];
+  /** Its own list of things to do. */
+  left?: { done: number; total: number; next?: string };
+  /** With `quota`: when it can go on. */
+  resetsAt?: string;
+  /** With `permission`: the question that can be answered from here. Without it, only at the computer. */
+  permission?: string;
+  /** When he answered from here, until the conversation goes on. */
+  sent?: string;
   /** Beginning of the last answer. */
   last: string;
   updatedAt: string;
@@ -217,6 +238,8 @@ export interface PcReport {
 export type PcJob =
   | { id: string; kind: 'queue'; agent: AgentName; goal: string; project?: string; /** ISO instant, or "quota": as soon as the quota returns. */ runAt: string; /** Session id to continue. */ resume?: string }
   | { id: string; kind: 'cancel'; taskId: string }
+  /** His answer to an agent that asks for permission on that computer. */
+  | { id: string; kind: 'permission'; request: string; allow: boolean }
   /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
   | { id: string; kind: 'do'; action: PcAction; arg?: string }
   /** From Eneko's own number, with a text he approved. `to` is E.164. */
@@ -570,6 +593,8 @@ export interface AgentPolicy {
   reserve: number;
   /** preguntar: proposes and waits. solo: sends it to the queue by herself. no: only when he asks. */
   repos: 'preguntar' | 'solo' | 'no';
+  /** What he hears of their conversations. todo: also when one finishes. preguntas: only when it needs him. */
+  tell?: 'todo' | 'preguntas' | 'nada';
 }
 
 // ---------------------------------------------------------------- his Google Drive
@@ -814,6 +839,8 @@ export type ActionRequest =
   | { action: 'move'; id: string; due: string | null }
   | { action: 'emergency'; listId: string; active: boolean }
   | { action: 'cancelAgent'; id: string }
+  /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */
+  | { action: 'session'; id: string; do: SessionDo; text?: string }
   | { action: 'cancelErrand'; id: string }
   /** Something of his mail: what he has decided, or «reabrir» to think again. */
   | { action: 'matter'; id: string; do: MatterDo | 'reabrir' }

@@ -14,6 +14,7 @@ import { offerFor, tickErrands } from './gestiones/index.ts';
 import { tickInbox } from './inbox.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
+import { nextSession, tickSessions } from './sessions.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -26,7 +27,7 @@ const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limp
 
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo) return;
-  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickInbox, syncBooks])
+  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickSessions, tickInbox, syncBooks])
     try {
       await beat(ctx);
     } catch (error) {
@@ -42,6 +43,7 @@ export function nextBeat(ctx: Context): number {
   const lastTurn = Date.parse(docs.read('chat', NO_CHAT).turns.at(-1)?.at ?? '');
   const coming = [
     nextTimer(ctx) ?? Infinity,
+    nextSession(ctx) ?? Infinity,
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),

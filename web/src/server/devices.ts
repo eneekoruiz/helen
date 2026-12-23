@@ -3,7 +3,7 @@ import type { AgentName, AgentPolicy, PcState } from '../lib/contract.ts';
 import type { StoredJob } from './docs.ts';
 import { HOUR, MINUTE, sayWhen } from './time.ts';
 
-export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
+export { AGENTS } from '../lib/sessions.ts';
 
 // ---------------------------------------------------------------- agents
 
@@ -72,6 +72,8 @@ export function canDo(job: StoredJob, device: PcState): boolean {
       // A conversation only goes on where it lives.
       if (job.resume) return device.sessions.some(({ id }) => id === job.resume);
       return job.project ? device.projects.includes(job.project) : device.projects.length > 0;
+    case 'permission':
+      return device.sessions.some(({ permission }) => permission === job.request);
     case 'cancel':
       return device.tasks.some(({ id }) => id === job.taskId);
     case 'do':
@@ -97,9 +99,9 @@ export function chooseDevice(job: StoredJob, devices: PcState[]): PcState | null
 }
 
 /** Something that reaches other people or the outside is never done twice by mistake. */
-const ONCE = new Set<StoredJob['kind']>(['whatsapp', 'browse', 'do']);
+const ONCE = new Set<StoredJob['kind']>(['whatsapp', 'browse', 'do', 'permission']);
 /** "Sube el volumen" makes no sense ten minutes later, nor "llego en diez minutos" tomorrow. */
-const lasts = (job: StoredJob): number => (job.kind === 'do' ? 5 * MINUTE : job.kind === 'whatsapp' && job.tell ? HOUR : Infinity);
+const lasts = (job: StoredJob): number => (job.kind === 'do' || job.kind === 'permission' ? 5 * MINUTE : job.kind === 'whatsapp' && job.tell ? HOUR : Infinity);
 
 /** Until when the jobs can be left alone. 0: one is under way, or a computer that is on is about to take it. */
 export const settled = (jobs: StoredJob[], devices: PcState[]): number =>

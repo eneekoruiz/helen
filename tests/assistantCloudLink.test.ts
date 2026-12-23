@@ -182,3 +182,51 @@ it("asks the cloud, and answers here only when it surely did nothing", async () 
   expect((await ask(503)).via).toBe("local");
   expect((await ask(500)).text).toMatch(/compruébalo/);
 });
+
+it("tells that Claude asks for permission, and takes his answer back only if he allowed it", async () => {
+  const request = "0d2c5b7e-1111-4222-8333-444455556666";
+  const session = "00893aaf-19fa-41d2-8238-13269b9b3ca0";
+  const transcripts = path.join(eco, "-helen");
+  fs.mkdirSync(transcripts);
+  fs.writeFileSync(
+    path.join(transcripts, `${session}.jsonl`),
+    JSON.stringify({ type: "user", message: { content: "instala todo" } }),
+  );
+  const asks = path.join(home, "permissions");
+  const ask = path.join(asks, `${request}.json`);
+  const at = NOW.toISOString();
+  const leave = () => {
+    fs.mkdirSync(asks, { recursive: true });
+    fs.writeFileSync(
+      ask,
+      JSON.stringify({ id: request, session, what: "Ejecutar: npm i", at }),
+    );
+    fs.utimesSync(ask, NOW, NOW);
+    fs.utimesSync(path.join(transcripts, `${session}.jsonl`), NOW, NOW);
+  };
+  const answer = async (job: string) => {
+    leave();
+    jobs = [{ id: job, kind: "permission", request, allow: true }];
+    const link = createCloudLink(options());
+    await link.pass();
+    expect(sent.at(-1)!.body.sessions[0]).toMatchObject({
+      state: "waiting",
+      why: "permission",
+      ask: "Ejecutar: npm i",
+      permission: request,
+      updatedAt: at,
+    });
+    await link.settled();
+    jobs = [];
+    await link.pass();
+    return sent.at(-1)!.body.results[0];
+  };
+  await connect({});
+  expect(await answer("p1")).toMatchObject({ job: "p1", ok: false });
+  expect(fs.existsSync(path.join(asks, `${request}.answer`))).toBe(false);
+  await connect({ runAgentTasks: true });
+  expect(await answer("p2")).toMatchObject({ job: "p2", ok: true });
+  expect(fs.readFileSync(path.join(asks, `${request}.answer`), "utf8")).toBe(
+    "allow",
+  );
+});

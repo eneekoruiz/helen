@@ -6,11 +6,13 @@ import { useNow } from '@/hooks/useNow';
 import type { HelenState } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { pressing } from '@/lib/matters';
+import { yours } from '@/lib/sessions';
 
 import { ErrandCard } from './Cards';
-import { AgentLine, SessionLine } from './DeviceCard';
+import { AgentLine } from './DeviceCard';
 import { useData } from './HelenProvider';
 import MatterCard from './MatterCard';
+import SessionLine from './SessionLine';
 
 /** What waits for him, what she is on and what she has just finished: errands, mails that cannot wait, watched pages and the AIs, together. */
 export default function Errands({ state, brief = false }: { state: HelenState; brief?: boolean }) {
@@ -22,7 +24,7 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
     matters: (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)),
     errands: state.errands.filter((errand) => errand.status === 'needs_you'),
     tasks: tasks.filter((task) => task.status === 'blocked'),
-    sessions: sessions.filter((session) => session.state === 'waiting'),
+    sessions: sessions.filter(yours),
   };
   const hers = {
     errands: state.errands.filter((errand) => errand.status === 'active' || errand.status === 'waiting'),

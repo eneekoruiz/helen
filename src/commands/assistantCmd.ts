@@ -14,6 +14,7 @@ import {
 } from "../assistant/finance.js";
 import { Command } from "commander";
 import { executeSaleAndTask } from "../assistant/orchestrate.js";
+import { permissionHook } from "../assistant/agentPermissions.js";
 import { createAlexaVerifier, interactionModel } from "../assistant/alexa.js";
 import {
   buildAgenda,
@@ -1632,6 +1633,22 @@ function registerAssistantAdmin(program: Command): void {
 
   registerCloud(assistant);
   registerWhatsApp(assistant);
+
+  assistant
+    .command("permiso", { hidden: true })
+    .description("The hook Claude Code runs when it asks for permission")
+    .action(async () => {
+      // Whatever goes wrong here, the dialog of the computer is still there to be answered.
+      try {
+        if (!config().cloud?.runAgentTasks) return;
+        const chunks: Buffer[] = [];
+        for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+        const input: unknown = JSON.parse(Buffer.concat(chunks).toString());
+        process.stdout.write(await permissionHook(home(), input));
+      } catch {
+        // Nothing to say: Claude Code reads the output.
+      }
+    });
 
   assistant
     .command("oye <action>")

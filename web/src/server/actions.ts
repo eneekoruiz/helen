@@ -17,6 +17,7 @@ import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
+import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -60,6 +61,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
   z.object({ action: z.literal('lookAtMail') }),
+  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional() }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
   z.object({
@@ -78,7 +80,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
-    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']) }),
+    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional() }),
   }),
   z.object({
     action: z.literal('saveContact'),
@@ -230,6 +232,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return { count: (await always(ctx, request.rule)).done.length };
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
+    case 'session':
+      return void (await answerSession(ctx, request.id, request.do, request.text));
     case 'lookAtMail':
       return { count: (await lookAtMail(ctx, true))?.fresh.length ?? 0 };
     case 'unwatch':

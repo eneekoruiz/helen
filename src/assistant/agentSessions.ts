@@ -5,6 +5,7 @@ import {
   getAntigravityBrainDir,
   listRecentCodexSessions,
 } from "./codexBridge.js";
+import { describeTool } from "./agentPermissions.js";
 import { AGENT_LABEL, clip, projectName, shortWhen } from "./orcaBridge.js";
 
 /**
@@ -22,10 +23,28 @@ export interface AgentSession {
   goal: string;
   /** working: writing right now. waiting: finished its turn. stopped: cut half way. */
   state: "working" | "waiting" | "stopped";
+  /** What there is behind a turn that is not going on. */
+  why?: SessionWhy;
+  /** What it asks him, or what went wrong. */
+  ask?: string;
+  /** The answers it offers, when it asks him to choose. */
+  options?: string[];
+  /** Its own list of things to do. */
+  left?: { done: number; total: number; next?: string };
+  /** With `quota`: when it can go on. */
+  resetsAt?: string;
+  /** With `permission`: the question he can answer from the web. */
+  permission?: string;
   /** Beginning of the last answer. */
   last: string;
   updatedAt: string;
 }
+/**
+ * permission: it wants to do something and needs his yes. question: it asks him. done: it finished. half: it stopped
+ * with things to do. quota: its limit is over. failed: an error. stopped: he stopped it.
+ */
+export type SessionWhy =
+  "permission" | "question" | "done" | "half" | "quota" | "failed" | "stopped";
 export interface AgentQuota {
   agent: SessionAgent;
   window: string;
@@ -44,6 +63,9 @@ const MAX_LINE = 256 * 1024;
 const MAX_AGE_MS = 14 * 86_400_000;
 /** Writing stops while a long command runs, so a turn without an end counts as alive for a while. */
 const ALIVE_MS = 15 * 60_000;
+/** Changing a file takes no time: if it has not happened yet, it is waiting for his permission. */
+const INSTANT = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
+const INSTANT_MS = 30_000;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export function sessionSources(
@@ -76,6 +98,106 @@ function entries(dir: string): fs.Dirent[] {
   } catch {
     return [];
   }
+}
+
+type Ending = Pick<
+  AgentSession,
+  "state" | "why" | "ask" | "options" | "left" | "resetsAt"
+>;
+
+/** What it asks him in its last words, if it ends asking: the question may have its options below or a line after it. */
+export function lastQuestion(said: string): string | undefined {
+  const lines = said
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  let options = 0;
+  for (const line of lines.reverse()) {
+    if (/^(?:[-*•]|\d+[.)]|[a-d]\))\s/i.test(line) && !line.includes("?")) {
+      if ((options += 1) > 8) return undefined;
+      continue;
+    }
+    const found = [...line.matchAll(/[^.!?¿]*¿[^?]*\?|[^.!?¿]+\?/g)].at(-1);
+    if (!found) return undefined;
+    // "¿Lo subo? Dímelo y sigo." asks; a question in the middle of an explanation does not.
+    if (line.length - (found.index + found[0].length) > 120) return undefined;
+    return found[0].replace(/\*\*|`/g, "").trim();
+  }
+  return undefined;
+}
+
+/** Things to do, however each program writes them down. */
+class Plan {
+  private items = new Map<string, { title: string; status: string }>();
+  /** One left over from something he asked before says nothing about how this went. */
+  private current = false;
+  newTurn(): void {
+    this.current = false;
+  }
+  replace(items: Array<{ title: string; status: string }>): void {
+    this.items = new Map(items.map((item, i) => [String(i), item]));
+    this.current = true;
+  }
+  set(id: string, change: { title?: string; status?: string }): void {
+    this.current = true;
+    if (change.status === "deleted") {
+      this.items.delete(id);
+      return;
+    }
+    const known = this.items.get(id) ?? { title: "", status: "pending" };
+    this.items.set(id, {
+      title: change.title || known.title,
+      status: change.status || known.status,
+    });
+  }
+  left(): AgentSession["left"] {
+    const all = [...this.items.values()];
+    const open = all.filter(({ status }) => status !== "completed");
+    if (!all.length || !this.current) return undefined;
+    const next = open.find(({ status }) => status === "in_progress") ?? open[0];
+    return {
+      done: all.length - open.length,
+      total: all.length,
+      ...(next?.title ? { next: clip(next.title, 120) } : {}),
+    };
+  }
+}
+
+/** A question with its options, as both programs ask it. */
+function chosen(input: Json): Pick<AgentSession, "ask" | "options"> {
+  const questions = (
+    Array.isArray(input.questions) ? input.questions : [input]
+  ).map(record);
+  const [first] = questions;
+  const options = (Array.isArray(first?.options) ? first.options : [])
+    .map((option) => text(record(option).label) || text(option))
+    .filter(Boolean)
+    .map((label) => clip(label, 80));
+  return {
+    ask: clip(
+      questions
+        .map((one) => text(one.question))
+        .filter(Boolean)
+        .join(" / "),
+      400,
+    ),
+    // Only one question can be answered with one tap.
+    ...(questions.length === 1 && first?.multiSelect !== true && options.length
+      ? { options: options.slice(0, 6) }
+      : {}),
+  };
+}
+
+/** How a turn that ended well leaves things. */
+function finished(said: string, left: AgentSession["left"]): Ending {
+  const ask = lastQuestion(said);
+  const open = left && left.done < left.total;
+  return {
+    state: "waiting",
+    why: ask ? "question" : open ? "half" : "done",
+    ...(ask ? { ask: clip(ask, 400) } : {}),
+    ...(open ? { left } : {}),
+  };
 }
 
 interface Transcript {
@@ -141,18 +263,19 @@ function readLines(file: string): { head: Json[]; tail: Json[] } {
 
 // ------------------------------------------------------------------------------------------ Claude Code
 
+const blocks = (content: unknown): Json[] =>
+  Array.isArray(content) ? content.map(record) : [];
+const wordsOf = (content: unknown): string =>
+  typeof content === "string"
+    ? content
+    : blocks(content)
+        .filter((block) => block.type === "text")
+        .map((block) => text(block.text))
+        .join("\n");
+
 /** The words of a message, without what the program adds to it (commands, reminders, tool results). */
 function plainText(content: unknown): string {
-  const raw =
-    typeof content === "string"
-      ? content
-      : Array.isArray(content)
-        ? content
-            .map(record)
-            .filter((block) => block.type === "text")
-            .map((block) => text(block.text))
-            .join("\n")
-        : "";
+  const raw = wordsOf(content);
   if (/^\s*(?:<command-|<local-command|Caveat: )/.test(raw)) return "";
   return raw
     .replace(/<([a-z][a-z_-]*)>[\s\S]*?<\/\1>/gi, " ")
@@ -186,27 +309,111 @@ function claudeSession(
   const { head, tail } = readLines(file);
   let goal = "";
   let last = "";
+  let whole = "";
   let limit: Date | undefined;
+  let error = "";
   let ending: "answer" | "open" | "cut" = "open";
+  const plan = new Plan();
+  /** What it has asked its tools to do and has no result yet. */
+  const pending = new Map<string, { tool: string; input: Json }>();
+  /** The titles of the new things to do, until the result says their number. */
+  const titles = new Map<string, string>();
   for (const line of tail) {
     if (line.isSidechain === true) continue;
     const message = record(line.message);
     const said = plainText(message.content);
     if (line.type === "user") {
-      if (/^\[Request interrupted/.test(said)) ending = "cut";
-      else {
+      for (const block of blocks(message.content)) {
+        if (block.type !== "tool_result") continue;
+        const id = text(block.tool_use_id);
+        pending.delete(id);
+        const made = /#(\d+)/.exec(wordsOf(block.content))?.[1];
+        if (made && titles.has(id)) plan.set(made, { title: titles.get(id) });
+      }
+      if (/^\[Request interrupted/.test(said)) {
+        ending = "cut";
+        error = "";
+        limit = undefined;
+        pending.clear();
+      } else {
         ending = "open";
-        if (said && line.isMeta !== true) goal = said;
+        if (said && line.isMeta !== true) {
+          goal = said;
+          pending.clear();
+          plan.newTurn();
+        }
       }
     } else if (line.type === "assistant") {
       if (said) last = said;
+      for (const block of blocks(message.content)) {
+        if (block.type !== "tool_use") continue;
+        const [id, tool] = [text(block.id), text(block.name)];
+        const input = record(block.input);
+        pending.set(id, { tool, input });
+        if (tool === "TodoWrite")
+          plan.replace(
+            blocks(input.todos).map((todo) => ({
+              title: text(todo.content),
+              status: text(todo.status),
+            })),
+          );
+        else if (tool === "TaskCreate") titles.set(id, text(input.subject));
+        else if (tool === "TaskUpdate")
+          plan.set(text(input.taskId), {
+            title: text(input.subject),
+            status: text(input.status),
+          });
+      }
       if (line.isApiErrorMessage === true) {
         ending = "cut";
-        limit =
-          claudeReset(said, new Date(text(line.timestamp) || updated)) ?? limit;
-      } else ending = message.stop_reason === "end_turn" ? "answer" : "open";
+        error = said;
+        limit = claudeReset(said, new Date(text(line.timestamp) || updated));
+      } else {
+        ending = message.stop_reason === "end_turn" ? "answer" : "open";
+        if (said) whole = wordsOf(message.content);
+      }
     }
   }
+  const quiet = now.getTime() - updated;
+  const waiting = [...pending.values()];
+  const asks = waiting.find(({ tool }) => tool === "AskUserQuestion");
+  const change = waiting.find(({ tool }) => INSTANT.has(tool));
+  const left = plan.left();
+  const how: Ending = asks
+    ? { state: "waiting", why: "question", ...chosen(asks.input) }
+    : waiting.some(({ tool }) => tool === "ExitPlanMode")
+      ? {
+          state: "waiting",
+          why: "question",
+          ask: "Tiene un plan hecho. ¿Empieza?",
+          options: ["Adelante con el plan"],
+        }
+      : ending === "answer"
+        ? finished(whole, left)
+        : ending === "cut"
+          ? {
+              state: "stopped",
+              ...(!error
+                ? { why: "stopped" as const }
+                : limit || /limit|quota/i.test(error)
+                  ? {
+                      why: "quota" as const,
+                      ...(limit && limit > now
+                        ? { resetsAt: limit.toISOString() }
+                        : {}),
+                    }
+                  : { why: "failed" as const, ask: clip(error, 200) }),
+              ...(left ? { left } : {}),
+            }
+          : change && quiet > INSTANT_MS
+            ? {
+                state: "waiting",
+                why: "permission",
+                ask: describeTool(change.tool, change.input),
+              }
+            : quiet < ALIVE_MS
+              ? { state: "working", ...(left ? { left } : {}) }
+              : { state: "stopped", why: "half", ...(left ? { left } : {}) };
   const field = (name: string): string =>
     text([...tail].reverse().find((line) => text(line[name]))?.[name]) ||
     text(head.find((line) => text(line[name]))?.[name]);
@@ -225,12 +432,7 @@ function claudeSession(
       project: projectName(cwd ?? path.basename(path.dirname(file))),
       cwd,
       goal: clip(goal, 200),
-      state:
-        ending === "answer"
-          ? "waiting"
-          : ending === "open" && now.getTime() - updated < ALIVE_MS
-            ? "working"
-            : "stopped",
+      ...how,
       last: clip(last, 400),
       updatedAt: new Date(updated).toISOString(),
     },
@@ -306,15 +508,46 @@ function codexSession(
   let last = "";
   let quotas: AgentQuota[] = [];
   let quotaAt = 0;
+  let error = "";
   let ending: "answer" | "open" | "cut" = "open";
+  const plan = new Plan();
+  const pending = new Map<string, { tool: string; input: Json }>();
   for (const line of [...(head === tail ? [] : head), ...tail]) {
-    if (line.type !== "event_msg") continue;
     const payload = record(line.payload);
+    if (line.type === "response_item") {
+      const id = text(payload.call_id);
+      if (/_output$/.test(text(payload.type))) pending.delete(id);
+      if (payload.type !== "function_call") continue;
+      let input: Json = {};
+      try {
+        input = record(JSON.parse(text(payload.arguments)));
+      } catch {
+        // Cut half way.
+      }
+      const tool = text(payload.name);
+      if (tool === "update_plan")
+        plan.replace(
+          blocks(input.plan).map((step) => ({
+            title: text(step.step),
+            status: text(step.status),
+          })),
+        );
+      else pending.set(id, { tool, input });
+      continue;
+    }
+    if (line.type !== "event_msg") continue;
     switch (payload.type) {
+      case "error":
+        error = text(payload.message);
+        ending = "cut";
+        break;
       case "user_message": {
         const said = plainText(payload.message);
         if (said && !said.startsWith("# AGENTS.md")) goal = said;
         ending = "open";
+        error = "";
+        pending.clear();
+        plan.newTurn();
         break;
       }
       case "agent_message":
@@ -331,6 +564,7 @@ function codexSession(
         break;
       case "turn_aborted":
         ending = "cut";
+        if (payload.reason === "interrupted") error = "";
         break;
       case "token_count": {
         const at = Date.parse(text(line.timestamp)) || updated;
@@ -346,6 +580,48 @@ function codexSession(
   const cwd = text(meta.cwd) || undefined;
   // Helpers that another session started are not the owner's conversations.
   const helper = Boolean(record(meta.source).subagent);
+  const waiting = [...pending.values()];
+  const asks = waiting.find(({ tool }) => tool === "request_user_input");
+  const wants = waiting.find(
+    ({ input }) =>
+      input.sandbox_permissions === "require_escalated" ||
+      input.with_escalated_permissions === true,
+  );
+  const quiet = now.getTime() - updated;
+  const left = plan.left();
+  const full = quotas.find(
+    ({ usedPercent, resetsAt }) => usedPercent === 100 && resetsAt,
+  );
+  const how: Ending = asks
+    ? { state: "waiting", why: "question", ...chosen(asks.input) }
+    : ending === "answer"
+      ? finished(last, left)
+      : ending === "cut"
+        ? {
+            state: "stopped",
+            ...(/usage limit|quota/i.test(error) || (error && full)
+              ? {
+                  why: "quota" as const,
+                  ...(full ? { resetsAt: full.resetsAt! } : {}),
+                }
+              : error
+                ? { why: "failed" as const, ask: clip(error, 200) }
+                : { why: "stopped" as const }),
+            ...(left ? { left } : {}),
+          }
+        : wants && quiet > INSTANT_MS
+          ? {
+              state: "waiting",
+              why: "permission",
+              ask: clip(
+                text(wants.input.justification) ||
+                  `Ejecutar: ${[wants.input.cmd ?? wants.input.command].flat().map(String).join(" ")}`,
+                400,
+              ),
+            }
+          : quiet < ALIVE_MS
+            ? { state: "working", ...(left ? { left } : {}) }
+            : { state: "stopped", why: "half", ...(left ? { left } : {}) };
   return {
     quotas,
     quotaAt,
@@ -357,12 +633,7 @@ function codexSession(
             project: projectName(cwd ?? ""),
             cwd,
             goal: clip(goal, 200),
-            state:
-              ending === "answer"
-                ? ("waiting" as const)
-                : ending === "open" && now.getTime() - updated < ALIVE_MS
-                  ? ("working" as const)
-                  : ("stopped" as const),
+            ...how,
             last: clip(last, 400),
             updatedAt: new Date(updated).toISOString(),
           },
@@ -486,19 +757,44 @@ export function describeSessions(
     waiting: es ? "te toca a ti" : "your turn",
     stopped: es ? "se quedó a medias" : "cut half way",
   };
+  const reason: Record<SessionWhy, string> = es
+    ? {
+        permission: "te pide permiso",
+        question: "te pregunta",
+        done: "ha terminado",
+        half: "se quedó a medias",
+        quota: "se quedó sin cupo",
+        failed: "falló",
+        stopped: "la paraste tú",
+      }
+    : {
+        permission: "asks for permission",
+        question: "asks you",
+        done: "finished",
+        half: "stopped half way",
+        quota: "ran out of quota",
+        failed: "failed",
+        stopped: "you stopped it",
+      };
+  const how = (session: AgentSession): string =>
+    session.why ? reason[session.why] : label[session.state];
   // Asking about one thing deserves the whole answer; asking about everything, one line each.
   const detailed = sessions.length === 1 || Boolean(about);
   const shown = sessions.slice(0, detailed ? 3 : 8);
   const lines = shown.map((session) => {
-    const head = `• ${AGENT_LABEL[session.agent]}${session.project ? ` · ${session.project}` : ""} — ${label[session.state]} (${shortWhen(new Date(session.updatedAt), options.now, options.timezone, options.locale)})`;
+    const head = `• ${AGENT_LABEL[session.agent]}${session.project ? ` · ${session.project}` : ""} — ${how(session)} (${shortWhen(new Date(session.updatedAt), options.now, options.timezone, options.locale)})`;
     const goal = session.goal
       ? `\n  ${es ? "Le pediste" : "You asked"}: ${clip(session.goal, detailed ? 200 : 90)}`
       : "";
+    const asks =
+      session.ask && session.state === "waiting"
+        ? `\n  ${session.ask}${session.options ? ` (${session.options.join(", ")})` : ""}`
+        : "";
     const last =
-      detailed && session.last
+      detailed && session.last && !asks
         ? `\n  ${es ? "Lo último que dijo" : "Its last words"}: ${session.last}`
         : "";
-    return `${head}${goal}${last}`;
+    return `${head}${goal}${asks}${last}`;
   });
   const quotas = activity.quotas
     .filter((quota) => !options.agent || quota.agent === options.agent)
@@ -511,11 +807,17 @@ export function describeSessions(
             : ""
         }`,
     );
-  const count = (state: AgentSession["state"]): number =>
-    sessions.filter((session) => session.state === state).length;
+  const count = (is: (session: AgentSession) => boolean): number =>
+    sessions.filter(is).length;
+  const working = count(({ state }) => state === "working");
+  const over = count(({ why }) => why === "done");
+  const yours = count(
+    ({ state, why }) => state === "waiting" && why !== "done",
+  );
+  const half = count(({ state }) => state === "stopped");
   const speech = es
-    ? `${count("working")} trabajando, ${count("waiting")} esperándote y ${count("stopped")} a medias.`
-    : `${count("working")} working, ${count("waiting")} waiting for you, ${count("stopped")} cut half way.`;
+    ? `${working} trabajando, ${yours} esperándote, ${over} ${over === 1 ? "terminada" : "terminadas"} y ${half} a medias.`
+    : `${working} working, ${yours} waiting for you, ${over} finished, ${half} cut half way.`;
   return {
     text: [
       ...lines,

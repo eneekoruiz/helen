@@ -1,0 +1,137 @@
+/**
+ * His conversations with the AIs on his computers: what each one waits for, what he answers from here and when he
+ * hears about it. The computer only tells how they are; what he has closed or answered is kept here.
+ */
+import type { AgentSession, AgentTask, PcState, SessionDo, SessionWhy } from '../lib/contract.ts';
+import { moves, progress, WHY } from '../lib/sessions.ts';
+import type { Context } from './context.ts';
+import { AGENTS } from './devices.ts';
+import { NO_PC, type PcDoc } from './docs.ts';
+import { env } from './env.ts';
+import { NO_NUDGES } from './notices.ts';
+import { FACTORY } from './settings.ts';
+import { DAY, MINUTE, sayWhen } from './time.ts';
+import { ToolError, type Notice } from './tool.ts';
+
+type Notes = NonNullable<PcDoc['sessions']>;
+
+/** The ones he has not put away, with what he has answered. One that goes on after that is again as the computer says. */
+export const known = (sessions: AgentSession[] = [], notes: Notes = []): AgentSession[] =>
+  sessions.flatMap((session) => {
+    const note = notes.find(({ id }) => id === session.id);
+    if (note?.closed && session.updatedAt <= note.closed) return [];
+    return [note?.sent && session.updatedAt <= note.sent ? { ...session, sent: note.sent } : session];
+  });
+
+/** Since when each one works, to know if what has just ended was long. The same list when nothing changes: then nothing is written. */
+export function followed(notes: Notes | undefined, before: AgentSession[] = [], now: AgentSession[] = [], at: Date): Notes | undefined {
+  const starting = now.filter(({ id, state }) => state === 'working' && before.find((old) => old.id === id)?.state !== 'working');
+  if (!starting.length) return notes;
+  const since = at.toISOString();
+  return [...(notes ?? []).filter(({ id, at: last }) => at.getTime() - Date.parse(last) < 30 * DAY && !starting.some((one) => one.id === id)), ...starting.map(({ id }) => ({ ...notes?.find((note) => note.id === id), id, at: since, since }))].slice(-80);
+}
+
+/** A conversation that she began: its task tells the same. */
+export const ofTask = ({ agent, goal }: AgentSession, task: Pick<AgentTask, 'agent' | 'goal'>): boolean => agent === task.agent && goal.slice(0, 80) === task.goal.slice(0, 80);
+
+const GO_ON = 'Sigue por donde lo dejaste hasta terminarlo. Si algo te impide seguir, dímelo al final.';
+
+/** What he says to one of them from a button, or with his words. */
+export async function answerSession(ctx: Context, id: string, what: SessionDo, text = ''): Promise<AgentSession> {
+  const device = ctx.pc.state().find(({ sessions }) => sessions.some((session) => session.id === id));
+  const session = device?.sessions.find((one) => one.id === id);
+  if (!device || !session) throw new ToolError('Esa conversación ya no está.');
+  const at = ctx.now.toISOString();
+  const note = (change: Partial<Notes[number]>) => ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, sessions: [...(doc.sessions ?? []).filter((one) => one.id !== id), { ...doc.sessions?.find((one) => one.id === id), id, at, ...change }].slice(-80) }));
+  if (what === 'cerrar') {
+    await note({ closed: at });
+    return session;
+  }
+  if (session.sent) throw new ToolError('Ya le has contestado: sale en un minuto.');
+  if (what === 'permitir' || what === 'denegar') {
+    if (!session.permission) throw new ToolError(`Ese permiso solo se puede dar en ${device.name}.`);
+    if (!device.online) throw new ToolError(`${device.name} no contesta ahora mismo.`);
+    await ctx.pc.enqueue({ kind: 'permission', request: session.permission, allow: what === 'permitir' }, { device: device.id, tell: true });
+  } else {
+    if (session.agent === 'antigravity') throw new ToolError('Con Antigravity no se puede seguir desde aquí: solo en el ordenador.');
+    if (session.state === 'working') throw new ToolError('Está trabajando: espera a que termine.');
+    if (session.why === 'permission') throw new ToolError(`Está esperando un permiso${session.permission ? ': dáselo o dile que no' : ` en ${device.name}`}.`);
+    if (what === 'contestar' && !text.trim()) throw new ToolError('Falta qué le digo.');
+    const goal = what === 'seguir' ? GO_ON : session.ask && session.why === 'question' ? `A «${session.ask}» contesto: ${text.trim()}` : `Contesto: ${text.trim()}`;
+    await ctx.pc.enqueue({ kind: 'queue', agent: session.agent, goal: goal.slice(0, 1990), project: session.project, runAt: session.why === 'quota' ? 'quota' : at, resume: session.id }, { device: device.id });
+  }
+  await note({ sent: at });
+  return { ...session, sent: at };
+}
+
+// ---------------------------------------------------------------- when he hears about it
+
+/** At the computer he sees it himself: only when it goes on waiting is it for the phone. */
+const WAIT: Partial<Record<SessionWhy, number>> = { permission: MINUTE, question: 2 * MINUTE, half: 3 * MINUTE, quota: 0, failed: MINUTE, done: 0 };
+/** What ended long ago is not news, for instance the first time a computer connects. */
+const OLD = 45 * MINUTE;
+/** He was not going to wait looking at it. */
+const LONG = 5 * MINUTE;
+
+const idOf = ({ id, why, updatedAt }: AgentSession): string => `session-${id}-${why}-${updatedAt}`;
+
+interface News {
+  device: PcState;
+  session: AgentSession;
+  /** When it is told. */
+  at: number;
+}
+function news(ctx: Context): News[] {
+  const { tell = 'todo' } = ctx.docs.read('settings', FACTORY).policy;
+  if (tell === 'nada') return [];
+  const { sessions: notes = [] } = ctx.docs.read('pc', NO_PC);
+  const { told } = ctx.docs.read('nudges', NO_NUDGES);
+  return ctx.pc.state().flatMap((device) =>
+    device.sessions.flatMap((session): News[] => {
+      const { why, sent, updatedAt } = session;
+      const wait = why && WAIT[why];
+      if (wait === undefined || sent || told[idOf(session)]) return [];
+      if (tell === 'preguntas' && why !== 'permission' && why !== 'question') return [];
+      const ended = Date.parse(updatedAt);
+      if (why === 'done') {
+        const since = notes.find(({ id }) => id === session.id)?.since;
+        if (!since || ended - Date.parse(since) < LONG || device.tasks.some((task) => ofTask(session, task))) return [];
+      }
+      return ctx.now.getTime() - ended > OLD ? [] : [{ device, session, at: ended + wait }];
+    }),
+  );
+}
+
+/** When the next one has to be told, to be there on time. */
+export function nextSession(ctx: Context): number | null {
+  const all = news(ctx).map(({ at }) => at);
+  return all.length ? Math.min(...all) : null;
+}
+
+function notice(ctx: Context, { device, session }: News): Notice {
+  const { id, agent, why, project, goal, ask, last, resetsAt } = session;
+  const name = AGENTS[agent];
+  const where = `${project || device.name}: `;
+  const text =
+    why === 'permission' ? ask
+    : why === 'question' ? ask
+    : why === 'done' ? `${goal}\n${last}`
+    : why === 'quota' ? `${goal}${resetsAt ? `\nVuelve ${sayWhen(resetsAt, false, ctx.now, ctx.timeZone)}.` : ''}`
+    : why === 'failed' ? `${goal}\n${ask ?? ''}`
+    : `${goal}\n${progress(session)}`;
+  return {
+    id: idOf(session),
+    title: `${name} ${WHY[why!]}`,
+    text: `${where}${text}`.trim().slice(0, 900),
+    buttons: [
+      ...moves(session).filter((move) => why !== 'done' || move.do !== 'cerrar').slice(0, 5).map(({ do: what, label, text }) => ({ label, act: { action: 'session' as const, id, do: what, ...(text ? { text } : {}) } })),
+      ...(env.address ? [{ label: 'Verlo', url: `${env.address}/control#ia` }] : []),
+    ],
+    sensitive: true,
+  };
+}
+
+/** Part of the heartbeat. `notify` remembers what has been told. */
+export async function tickSessions(ctx: Context): Promise<void> {
+  for (const one of news(ctx)) if (one.at <= ctx.now.getTime()) await ctx.notify(notice(ctx, one));
+}

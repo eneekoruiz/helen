@@ -1,14 +1,14 @@
 'use client';
 
-import { Check, CircleDashed, CirclePause, Laptop, LoaderCircle, Monitor, TriangleAlert, X } from 'lucide-react';
+import { Check, CircleDashed, Laptop, LoaderCircle, Monitor, TriangleAlert, X } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import type { AgentName, AgentSession, AgentTask, PcState } from '@/lib/contract';
+import type { AgentTask, PcState } from '@/lib/contract';
 import { ago, when } from '@/lib/dates';
+import { AGENTS, inTurn } from '@/lib/sessions';
 
 import { useData } from './HelenProvider';
-
-export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
+import SessionLine from './SessionLine';
 
 const STATUS: Record<AgentTask['status'], { label: string; Icon: typeof Check }> = {
   requested: { label: 'Esperando a un ordenador', Icon: CircleDashed },
@@ -44,35 +44,12 @@ export function AgentLine({ task }: { task: AgentTask }) {
   );
 }
 
-const SESSION: Record<AgentSession['state'], { label: string; Icon: typeof Check }> = {
-  working: { label: 'Escribiendo', Icon: LoaderCircle },
-  waiting: { label: 'Te toca a ti', Icon: TriangleAlert },
-  stopped: { label: 'Se quedó a medias', Icon: CirclePause },
-};
-
-export function SessionLine({ session }: { session: AgentSession }) {
-  const now = useNow();
-  const { label, Icon } = SESSION[session.state];
-  return (
-    <li className="job" data-status={session.state === 'waiting' ? 'yours' : session.state}>
-      <Icon className="job__mark" aria-hidden="true" />
-      <div className="job__body">
-        <p className="job__goal">{session.goal}</p>
-        <p className="job__meta">
-          {label}, {AGENTS[session.agent]} en {session.project}, {ago(session.updatedAt, now)}
-        </p>
-        {session.last && <p className="job__said">{session.last}</p>}
-      </div>
-    </li>
-  );
-}
-
 /** One of his computers and what the AIs are doing on it. */
 export default function DeviceCard({ device, brief = false }: { device: PcState; brief?: boolean }) {
   const now = useNow();
   const Icon = device.kind === 'portatil' ? Laptop : Monitor;
   const tasks = brief ? device.tasks.filter((task) => task.status !== 'done').slice(0, 4) : device.tasks;
-  const sessions = brief ? device.sessions.filter((session) => session.state !== 'stopped').slice(0, 3) : device.sessions;
+  const sessions = inTurn(device.sessions).filter((session) => !brief || (session.state !== 'stopped' && session.why !== 'done')).slice(0, brief ? 3 : 20);
   const load = device.load;
   return (
     <section className="device" data-online={device.online} aria-label={device.name}>

@@ -10,9 +10,10 @@ import { toast } from 'sonner';
 import { useNow } from '@/hooks/useNow';
 import type { AgentPolicy, AgentQuota, HelenState } from '@/lib/contract';
 import { when } from '@/lib/dates';
+import { AGENTS } from '@/lib/sessions';
 
 import prompts from '../../../data/helen_prompts.json';
-import DeviceCard, { AGENTS } from '../DeviceCard';
+import DeviceCard from '../DeviceCard';
 import { useData, useTalk } from '../HelenProvider';
 
 const PHASES: Record<string, string> = {
@@ -170,6 +171,14 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
         </select>
       </label>
       <label className="field">
+        Avisarme al móvil
+        <select value={policy.tell ?? 'todo'} onChange={(event) => change({ tell: event.target.value as AgentPolicy['tell'] })}>
+          <option value="todo">Si me necesitan y cuando acaben</option>
+          <option value="preguntas">Solo si piden permiso o preguntan</option>
+          <option value="nada">Nunca</option>
+        </select>
+      </label>
+      <label className="field">
         Preguntarme antes si a una IA le queda menos del
         <select value={policy.reserve} onChange={(event) => change({ reserve: Number(event.target.value) })}>
           {[10, 20, 30, 50].map((percent) => (
@@ -191,10 +200,6 @@ export default function Agents({ state }: { state: HelenState }) {
   const busy = devices.filter((device) => device.tasks.length + device.sessions.length > 0);
   return (
     <>
-      <section>
-        <h2>Encargar algo</h2>
-        <NewJob projects={projects} />
-      </section>
       {busy.length > 0 && (
         <section>
           <h2>En qué están</h2>
@@ -203,6 +208,10 @@ export default function Agents({ state }: { state: HelenState }) {
           ))}
         </section>
       )}
+      <section>
+        <h2>Encargar algo</h2>
+        <NewJob projects={projects} />
+      </section>
       {quotas.length > 0 && (
         <section>
           <h2>Cuota</h2>

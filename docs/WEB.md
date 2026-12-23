@@ -16,7 +16,7 @@ Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegad
 
 ## Ordenadores
 
-En cada uno, una vez: `helen assistant cloud connect https://<tu web> --tareas --archivos --control todo`. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
+En cada uno, una vez: `helen conectar`. Pregunta el nombre, qué le dejas hacer y lo deja en marcha. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
 
 Quién hace cada cosa:
 
@@ -25,6 +25,26 @@ Quién hace cada cosa:
 - **Antigravity** no se puede lanzar solo: el encargo queda en el portapapeles de ese ordenador.
 
 Encender un ordenador apagado lo hace otro de la misma red, y el apagado tiene que haberse conectado alguna vez.
+
+### Las conversaciones de tus IA
+
+Control → IA enseña cada conversación de Claude Code y Codex con lo que de verdad le pasa, y lo que te necesita sale también en la portada.
+
+| Estado | Cómo se sabe | Qué puedes hacer desde aquí |
+| --- | --- | --- |
+| Trabajando | Está escribiendo | Esperar |
+| Te pide permiso | Claude Code lo avisa; se ve la orden exacta | Permitir o decir que no |
+| Te pregunta | Acaba preguntando, o te da opciones | Tocar una opción o contestar con tus palabras |
+| Ha terminado | Cerró el turno sin nada pendiente | Cerrarla o pedirle más |
+| Se quedó a medias | Le quedan pasos de su lista, o se cortó | Que siga |
+| Sin cupo | Llegó a su límite | Que siga cuando vuelva |
+| Ha fallado | Un error, con su mensaje | Que lo intente otra vez |
+
+Contestar o seguir la reanuda en su carpeta, por la cola de ese ordenador; tarda como mucho un par de minutos. Por voz: «¿cómo van mis IA?», «dile a Claude que sí», «que siga Codex»; antes de mandarlo te enseña lo que va a decir.
+
+Te avisa al móvil si lleva un rato esperándote y cuando acaba algo largo. Se cambia en Control → IA → Reparto → «Avisarme al móvil».
+
+Para contestar permisos, en ese ordenador: `helen conectar` y di que sí a «¿te aviso al móvil y contestas desde ahí?». Añade un gancho a `~/.claude/settings.json` (el resto lo deja como está) y solo funciona si has dejado que Helen lance tareas de IA. El aviso de siempre sigue saliendo en la pantalla: vale la primera respuesta. Con Codex y Antigravity el permiso se da en el ordenador.
 
 ## Tu repaso
 

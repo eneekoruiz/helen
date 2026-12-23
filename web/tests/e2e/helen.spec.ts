@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { Card, ChatEvent, Draft, Found, HelenState, LogBook, MailRule, Matter, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
+import type { AgentSession, Card, ChatEvent, Draft, Found, HelenState, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -360,6 +360,28 @@ test('decides about his mail from Control, and what he marks is done alone from 
   await page.getByRole('region', { name: /^Nerea/ }).getByRole('button', { name: 'Contestar' }).click();
   await expect(page.getByText('¿Qué le digo?')).toBeVisible();
   expect(server.asked[0]!.text).toBe('Contesta al correo de Nerea: Te pregunta si vienes el jueves');
+});
+
+test('answers his AIs from the phone: a permission, a question with his words, and puts one away', async ({ page }) => {
+  const talk = (id: string, extra: Partial<AgentSession>): AgentSession => ({ id, agent: 'claude', project: 'helen', goal: `Encargo ${id}`, state: 'waiting', last: 'Listo.', updatedAt: day(0), ...extra });
+  const sessions = [talk('a', { why: 'done' }), talk('b', { why: 'question', ask: '¿Postgres o SQLite?', options: ['Postgres', 'SQLite'] }), talk('c', { why: 'permission', ask: 'Ejecutar: npm install', permission: 'p' })];
+  const device: PcState = { id: 'torre', name: 'Torre', kind: 'sobremesa', at: day(0), online: true, repos: [], tasks: [], sessions, quotas: [], projects: ['helen'], can: [], tools: [] };
+  const server = await open(page, { state: { ...base(), devices: [device] } }, '/control#ia');
+  await expect(page.getByRole('link', { name: 'Control (2 por atender)' })).toBeVisible();
+  const line = (id: string) => page.getByRole('listitem').filter({ hasText: `Encargo ${id}` });
+
+  await expect(line('c')).toContainText('Claude en helen te pide permiso');
+  await expect(line('c')).toContainText('Ejecutar: npm install');
+  await line('c').getByRole('button', { name: 'Permitir' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'session', id: 'c', do: 'permitir' });
+
+  await line('b').getByRole('button', { name: 'Contestar' }).click();
+  await line('b').getByRole('textbox', { name: 'Qué le digo a Claude' }).fill('Postgres, pero en otra rama');
+  await line('b').getByRole('button', { name: 'Enviar' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'session', id: 'b', do: 'contestar', text: 'Postgres, pero en otra rama' });
+
+  await page.getByRole('button', { name: 'Cerrar: Encargo a' }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'session', id: 'a', do: 'cerrar' });
 });
 
 const line = (id: string, kind: Movement['kind'], total: number, extra: Partial<Movement> = {}): Movement => ({ id, at: day(-3, 12), kind, total, ...extra });

@@ -2,6 +2,7 @@ import type { Card, HelenState, TaskItem } from './contract.ts';
 import { clock, dayName, daysFrom } from './dates.ts';
 import { pressing } from './matters.ts';
 import { people } from './money.ts';
+import { yours } from './sessions.ts';
 
 /** What she says and shows when the app opens. Built here from his own data: opening the app spends no model credit. */
 export interface Greeting {
@@ -61,7 +62,7 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
 
 /** Things waiting for a decision of his: errands, mails that cannot wait, blocked jobs and conversations where it is his turn. */
 export function needsHim(state: HelenState, now = new Date()): number {
-  const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter((session) => session.state === 'waiting').length, 0);
+  const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter(yours).length, 0);
   return state.errands.filter((errand) => errand.status === 'needs_you').length + (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).length + agents;
 }
 
@@ -72,7 +73,7 @@ export const undone = (plan: { list: string }) => (/limpi/i.test(plan.list) ? 'l
 export function suggestions(state: HelenState | null, now: Date): string[] {
   const list: string[] = [];
   if (state) {
-    const busy = state.devices.some((device) => device.sessions.some((session) => session.state === 'waiting') || device.tasks.some((task) => task.status === 'running'));
+    const busy = state.devices.some((device) => device.sessions.some((session) => session.state === 'working' || yours(session)) || device.tasks.some((task) => task.status === 'running'));
     if (busy) list.push('¿Cómo van mis IA?');
     if (state.devices.some((device) => device.repos.some((repo) => repo.ci === 'failing'))) list.push('Arregla la CI que falla');
     if (state.overdue.length > 0) list.push('Ayúdame con lo atrasado');

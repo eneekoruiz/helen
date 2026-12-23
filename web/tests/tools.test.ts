@@ -212,7 +212,7 @@ test('his agents: how they are, and work for them only with his yes', async () =
     repos: [{ name: 'gestor-notas', url: 'https://github.com/x/gestor-notas', ci: 'failing', prs: 1 }],
   });
   const status = await run('estado_ia');
-  assert.equal(status.equipos[0].sesiones[0].estado, 'esperando su respuesta');
+  assert.equal(status.equipos[0].sesiones[0].estado, 'te toca a ti');
   assert.match(status.equipos[0].cuota_usada[0], /Claude, 5 horas: 81 %, vuelve hoy a las 17:00/);
 
   const asked = await run('encargar_ia', { encargo: 'Arregla los tests', proyecto: 'gestor de notas' });
