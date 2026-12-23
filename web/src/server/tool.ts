@@ -138,6 +138,7 @@ export type DocName =
   | 'devices'
   | 'google'
   | 'contacts'
+  | 'people'
   | 'errands'
   | 'watches'
   | 'money'

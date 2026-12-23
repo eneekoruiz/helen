@@ -202,12 +202,13 @@ export function encodeHeader(text: string): string {
 }
 
 /** The message as Gmail takes it. `answering` is the Message-ID and References of what it replies to. */
-export function mime(to: string, subject: string, body: string, answering?: { messageId?: string; references?: string }): string {
-  if (!isAddress(to) || /[\r\n\0]/.test(subject)) throw new Error('Unsafe header');
+export function mime(to: string, subject: string, body: string, answering?: { messageId?: string; references?: string }, from?: string): string {
+  if (!isAddress(to) || (from && !isAddress(from)) || /[\r\n\0]/.test(subject)) throw new Error('Unsafe header');
   const ids = (text?: string) => text?.match(/<[^<>\s]{1,200}>/g) ?? [];
   const reply = ids(answering?.messageId)[0];
   const chain = [...ids(answering?.references).slice(-10), ...(reply ? [reply] : [])];
   const headers = [
+    ...(from ? [`From: ${from}`] : []),
     `To: ${to}`,
     `Subject: ${encodeHeader(subject)}`,
     ...(reply ? [`In-Reply-To: ${reply}`, `References: ${chain.join('\r\n ')}`] : []),

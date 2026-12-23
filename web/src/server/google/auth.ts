@@ -9,18 +9,26 @@ import { env } from '../env.ts';
 import { ApiError, origin } from '../http.ts';
 import type { Docs } from '../tool.ts';
 
-export interface GoogleDoc {
+export interface GoogleAccount {
   /** Renewal token, sealed with the server's secret: in Recordatorios it is noise. */
   refresh?: string;
   email?: string;
+  /** What he calls it: "universidad". */
+  name?: string;
+  /** Other addresses this account can sign with. */
+  aliases?: string[];
   /** How he writes, taken from his sent mail. */
   style?: { at: string; hello?: string; bye?: string; words: number; usted: boolean };
-  /** Drafts already sent, newest last: the same one never goes twice. */
-  sent?: string[];
   /** Her folders in his Drive: '' is "Helen", and by their name the ones inside. */
   folders?: Record<string, string>;
   /** The spreadsheets she keeps there, by "folder/name". */
   books?: Record<string, Kept>;
+}
+/** His main account, and the others he has connected for their mail. */
+export interface GoogleDoc extends GoogleAccount {
+  others?: GoogleAccount[];
+  /** Drafts already sent, newest last: the same one never goes twice. */
+  sent?: string[];
 }
 export const NO_GOOGLE: GoogleDoc = {};
 
@@ -31,11 +39,14 @@ const SCOPES = [
   // The whole of it, and not only what she makes: she has to find and put in order what he already has.
   'https://www.googleapis.com/auth/drive',
 ];
+/** To find somebody's address by their name. Without them she looks in his mail, which is slower and knows fewer people. */
+const LOOKING = ['https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/contacts.other.readonly', 'https://www.googleapis.com/auth/directory.readonly'];
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const YEARS = 10 * 365 * 86_400;
 const FLOW = 'helen_google';
 
 export const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
+export const PEOPLE = 'https://people.googleapis.com/v1';
 
 /** `status` is what Google answered, 0 when it could not be reached. */
 export class GoogleError extends ApiError {
@@ -66,13 +77,13 @@ export function startConnect(req: Request, account: string): { url: string; cook
     client_id: id,
     redirect_uri: redirectUri(req),
     response_type: 'code',
-    scope: SCOPES.join(' '),
+    scope: [...SCOPES, ...LOOKING].join(' '),
     state,
     code_challenge: createHash('sha256').update(verifier).digest('base64url'),
     code_challenge_method: 'S256',
-    // Without both, Google gives no renewal token the second time.
+    // Without both, Google gives no renewal token the second time. And he chooses which account it is.
     access_type: 'offline',
-    prompt: 'consent',
+    prompt: 'consent select_account',
   });
   return { url: `https://accounts.google.com/o/oauth2/v2/auth?${query}`, cookie: flowCookie(req, seal('google-flow', { state, verifier }, 600), 600) };
 }
@@ -104,11 +115,20 @@ export async function finishConnect(req: Request, account: string, docs: Docs): 
   if (!ok || !body.refresh_token) throw bad('Google no ha aceptado la conexión. Revisa el cliente y la dirección de vuelta (docs/GOOGLE.md) y prueba otra vez.');
   const granted = String(body.scope ?? '').split(' ');
   if (!SCOPES.every((scope) => granted.includes(scope))) throw bad('Faltan permisos: vuelve a conectar y marca todas las casillas (calendario, leer correo, enviarlo y Drive).');
-  const profile = await reach(`${GMAIL}/profile`, { headers: { authorization: `Bearer ${body.access_token}` } });
-  const email = profile.ok ? String(((await profile.json()) as any).emailAddress ?? '') : '';
+  const ask = async (path: string): Promise<any> => reach(`${GMAIL}/${path}`, { headers: { authorization: `Bearer ${body.access_token}` } }).then((answer) => (answer.ok ? answer.json() : {}));
+  const email = String((await ask('profile')).emailAddress ?? '').toLowerCase();
   if (!email) throw bad('No he podido entrar en Gmail. Comprueba que la API de Gmail está activada en tu proyecto.');
-  // The folders and spreadsheets she made are only there if it is the same account as before.
-  await docs.update('google', NO_GOOGLE, ({ sent, folders, books, ...old }) => ({ sent, refresh: seal('google-refresh', body.refresh_token, YEARS), email, ...(old.email === email ? { folders, books } : {}) }));
+  const signs = ((await ask('settings/sendAs').catch(() => ({}))).sendAs ?? []) as Array<{ sendAsEmail: string; isPrimary?: boolean; verificationStatus?: string }>;
+  const aliases = signs.filter(({ isPrimary, verificationStatus }) => !isPrimary && verificationStatus !== 'pending').map(({ sendAsEmail }) => sendAsEmail.toLowerCase());
+  const fresh = { refresh: seal('google-refresh', body.refresh_token, YEARS), email, ...(aliases.length ? { aliases } : {}) };
+  await docs.update('google', NO_GOOGLE, (doc) => {
+    const { others = [], sent, ...main } = doc;
+    // The folders and spreadsheets she made are only there if it is the same account as before.
+    const again = ({ name, folders, books }: GoogleAccount) => ({ ...fresh, name, folders, books });
+    if (!main.refresh || main.email === email) return { ...(main.email === email ? again(main) : fresh), sent, others: others.filter((account) => account.email !== email) };
+    const known = others.find((account) => account.email === email);
+    return { ...doc, others: known ? others.map((account) => (account === known ? again(known) : account)) : [...others, fresh].slice(-5) };
+  });
 }
 
 /** Short-lived keys, per renewal token, for as long as this server instance lives. */
@@ -117,12 +137,16 @@ export const resetGoogle = (): void => access.clear();
 
 const forget = (docs: Docs) => docs.update('google', NO_GOOGLE, ({ refresh: _, style: __, ...rest }) => rest);
 
-export async function disconnect(docs: Docs): Promise<void> {
-  const refresh = unseal<string>('google-refresh', docs.read('google', NO_GOOGLE).refresh);
+/** One of his accounts, or the main one. If it was the main one, the next takes its place. */
+export async function disconnect(docs: Docs, email?: string): Promise<void> {
+  const doc = docs.read('google', NO_GOOGLE);
+  const refresh = unseal<string>('google-refresh', (!email || email === doc.email ? doc : doc.others?.find((account) => account.email === email))?.refresh);
   // Best effort: here it is forgotten whatever Google answers.
   if (refresh) await reach('https://oauth2.googleapis.com/revoke', { method: 'POST', body: new URLSearchParams({ token: refresh }) }).catch(() => undefined);
   access.clear();
+  if (email && email !== doc.email) return void (await docs.update('google', NO_GOOGLE, ({ others = [], ...rest }) => ({ ...rest, others: others.filter((account) => account.email !== email) })));
   await forget(docs);
+  await docs.update('google', NO_GOOGLE, ({ others = [], sent, ...gone }) => (others[0] ? { ...others[0], sent, others: others.slice(1) } : { ...gone, sent }));
 }
 
 async function accessToken(docs: Docs): Promise<string> {

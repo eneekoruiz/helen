@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Speaker } from '@/lib/client/speaker';
-import type { ActionRequest, Card, ChatRequest, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Found, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import type { Viseme } from '@/lib/speech';
 
@@ -39,6 +39,9 @@ export interface Problem {
 export interface Done {
   queued?: boolean;
   recap?: Recap;
+  draft?: Draft;
+  people?: Found[];
+  count?: number;
 }
 
 interface Data {
@@ -461,8 +464,9 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         const reply = await api<Done & { ok: boolean; message?: string; demo?: unknown }>('/api/actions', demo.current === undefined ? request : { ...request, demo: demo.current });
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
-        void refresh();
-        return { queued: reply.queued, recap: reply.recap };
+        // Looking somebody up changes nothing.
+        if (request.action !== 'people') void refresh();
+        return { queued: reply.queued, recap: reply.recap, draft: reply.draft, people: reply.people, count: reply.count };
       } catch (error) {
         if (preview && before) setState(before);
         onError(lost(error));
