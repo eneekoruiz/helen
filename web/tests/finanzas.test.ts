@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fromCsv, toCsv, understand } from '../src/lib/client/ledger.ts';
+import { readTable, understand } from '../src/lib/client/ledger.ts';
 import type { Money, Movement } from '../src/lib/contract.ts';
 import { balanceOf, euros, few, people, pots, stock, sumUp, tell } from '../src/lib/money.ts';
+import { moneySheets } from '../src/lib/moneyBook.ts';
+import { toXlsx } from '../src/lib/xlsx.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { buildState } from '../src/server/state.ts';
@@ -294,7 +296,7 @@ test('whatever he notes, what he has and what is owed is what the lines say, and
   const sum = (list: Movement[]) => pots({ accounts, movements: list }).reduce((total, { cents }) => total + cents, 0);
   assert.equal(sum(movements), cash);
   for (const [who, cents] of Object.entries(owed)) assert.equal(balanceOf(who, movements), cents, who);
-  const back = await understand({ rows: fromCsv(toCsv({ movements })), mac: false });
+  const back = await understand(await readTable(new File([await toXlsx(moneySheets(money(world)))], 'cuentas.xlsx')));
   assert.deepEqual([back.bad, back.unknown, back.movements.length], [[], [], movements.length]);
   assert.equal(sum(back.movements), cash);
   for (const [who, cents] of Object.entries(owed)) assert.equal(balanceOf(who, back.movements), cents, `${who}, from Excel`);
