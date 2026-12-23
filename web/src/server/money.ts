@@ -1,6 +1,8 @@
 /** His accounts, all in one document: reading them, checking what goes in and writing it down. */
 import type { Fixed, Goal, Money, MoneySettings, Movement, MovementKind } from '../lib/contract.ts';
 import { balanceOf, categoryOf, handed, movesCash, movesDebt, onCredit } from '../lib/money.ts';
+import { moneySheets } from '../lib/moneyBook.ts';
+import type { Book } from './books.ts';
 import { newId } from './crypto.ts';
 import { addMonths, DAY, dayOf, instant, step } from './time.ts';
 import { ToolError, type ToolContext } from './tool.ts';
@@ -51,6 +53,12 @@ export function spelling(names: Iterable<string | undefined>): (name: string) =>
 export const known = (name: string, names: Iterable<string | undefined>): string => spelling(names)(name);
 
 export type Line = Omit<Movement, 'id' | 'at'> & { id?: string; at?: string };
+
+/** What goes to his Drive when he asks for it. */
+export function moneyBook(ctx: Ctx): Book[] {
+  const money = readMoney(ctx);
+  return money.movements.length ? [{ folder: 'Finanzas', name: 'Cuentas', sheets: moneySheets(money, ctx.timeZone) }] : [];
+}
 
 interface Names {
   person(name: string): string;

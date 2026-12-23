@@ -61,6 +61,10 @@ const NOT_DONE =
 /** One request and nothing more: "apunta leche", not "apunta leche y dime qué tengo". */
 export const oneThing = (said: string): boolean => said.length > 0 && said.length <= 70 && !/[,;:.?¿]\s*\S|\n|\b(?:y|e|ademas|tambien|luego|despues|pero|que|como|cuanto|cuando|si)\b/.test(fold(said));
 
+/** It changes nothing. The tools that both look and change things say which with `hacer`. */
+const onlyLooks = ({ name, args }: { name: string; args?: Record<string, unknown> }): boolean =>
+  Boolean(findTool(name)?.readOnly) || /^(?:ver|buscar|leer|comparar|que_toca|progreso)$/.test(String(args?.hacer));
+
 /** How several things take turns: everyone thinks at once, the tools are used in the order he said, and it is all saved together. */
 interface Lane {
   /** Resolves when it is its turn to use its tools. */
@@ -159,13 +163,12 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
       const sayings: string[] = [];
       const turn = waiting;
       waiting = undefined;
-      await turn?.enter(answer.calls.some(({ name, args }) => !findTool(name)?.readOnly && args?.hacer !== 'ver'));
+      await turn?.enter(!answer.calls.every(onlyLooks));
       for (const call of answer.calls) {
         const tool = findTool(call.name);
         if (tool?.status) yield { type: 'status', label: tool.status };
         const outcome = await runTool(call.name, call.args ?? {}, ctx);
-        // The ones that both look and change things say which with `hacer`.
-        if (!failed(outcome) && !tool?.readOnly && call.args?.hacer !== 'ver' && !outcome.ask) confirmed = true;
+        if (!failed(outcome) && !onlyLooks(call) && !outcome.ask) confirmed = true;
         yield* show(reply, outcome.cards);
         if (outcome.done) sayings.push(outcome.done);
         let result = outcome.result;

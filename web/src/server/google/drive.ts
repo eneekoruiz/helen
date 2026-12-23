@@ -231,8 +231,14 @@ export async function open(docs: Docs, { id, name, mimeType, size }: DriveFile):
 
 /** The first rows of the first tab and what that tab is called in a range: "'Hoja 1'". */
 export async function firstRows(docs: Docs, id: string): Promise<{ tab: string; rows: string[][] }> {
-  const { range, values = [] } = await google<{ range: string; values?: string[][] }>(docs, `${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent('A1:Z30')}`);
-  return { tab: range.slice(0, range.lastIndexOf('!')), rows: values };
+  const read = (cells: string) => google<{ range: string; values?: string[][] }>(docs, `${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent(cells)}`);
+  const { range, values = [] } = await read('A1:Z30').catch(async (error) => {
+    // A sheet smaller than that: then the whole of it.
+    if (!(error instanceof GoogleError) || error.google !== 400) throw error;
+    const { sheets } = await google<{ sheets: Array<{ properties: { title: string } }> }>(docs, `${SHEETS}/${encodeURIComponent(id)}?fields=sheets.properties.title`);
+    return read(`'${sheets[0]!.properties.title.replaceAll("'", "''")}'`);
+  });
+  return { tab: range.slice(0, range.lastIndexOf('!')), rows: values.slice(0, 30) };
 }
 
 /** Right after the table that has `cell` in it. `under`: there is only the header, and a row put in there would look like another one. */

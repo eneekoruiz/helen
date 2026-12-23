@@ -7,6 +7,7 @@ import { redact } from './env.ts';
 import { NO_GOOGLE } from './google/auth.ts';
 import { herFolder, inFolder, put, SHEET, still, XLSX, type DriveFile } from './google/drive.ts';
 import { ApiError } from './http.ts';
+import { moneyBook } from './money.ts';
 import { dayOf, MINUTE } from './time.ts';
 import type { Docs } from './tool.ts';
 
@@ -21,7 +22,7 @@ export interface Book {
 }
 
 /** Each module adds here what it has to keep right now; nothing when there is nothing yet. */
-export const BOOKS: Array<(ctx: Context) => Book[]> = [];
+export const BOOKS: Array<(ctx: Context) => Book[]> = [moneyBook];
 
 /** What is remembered of one, in the document `google`. */
 export interface Kept {
