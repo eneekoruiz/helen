@@ -26,6 +26,12 @@ Quién hace cada cosa:
 
 Encender un ordenador apagado lo hace otro de la misma red, y el apagado tiene que haberse conectado alguna vez.
 
+## Tu repaso
+
+Una página por cada cosa que ha dado de sí tu semana, tu mes o tu año: lo que has hecho y tu mejor día, lo que más tiempo llevaba esperando, tus cuentas, lo que has comido, el gimnasio y tus cuadernos. Se pasa con el dedo, con un toque a cada lado o con las flechas.
+
+La semana se puede mirar desde el domingo a las seis de la tarde, el mes desde la tarde de su último día y el año desde mediados de diciembre. Cuando hay uno nuevo sale entre las ideas de la portada, y se quita en cuanto lo miras o a los pocos días: no te avisa de ninguna otra forma. Para ver el que quieras, díselo («hazme el repaso del mes», «mi resumen del año», «el repaso de noviembre») o entra en Control, Cuadernos.
+
 ## Telegram
 
 1. En Telegram, habla con `@BotFather`, manda `/newbot` y copia el token en `TELEGRAM_BOT_TOKEN`. Vale el bot que ya usaras con Helen.

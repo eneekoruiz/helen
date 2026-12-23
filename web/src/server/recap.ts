@@ -1,10 +1,12 @@
 /** What a week, a month or a year has been like, one thing per page. It is there for when he feels like it: nobody insists. */
 import type { Recap, RecapPage, TaskItem } from '../lib/contract.ts';
 import { about, dish, lookAt, sumUp as sumFood } from '../lib/diet.ts';
+import { amount, groupings, inOrder, mainField, measure, shares, within } from '../lib/logs.ts';
 import { buyers, euros, sumUp } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { readFood } from './diet.ts';
 import type { SettingsDoc } from './docs.ts';
+import { clockOf, readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
 import { FACTORY } from './settings.ts';
 import { addDays, addMonths, DAY, dayOf, HOUR, mondayOf, startOfDay } from './time.ts';
@@ -164,6 +166,23 @@ const gym: Make = ({ tasks, timeZone }, period) => {
   return [days > 0 && { big: plural(days, 'día', 'días'), is: 'de gimnasio', says: `has entrenado ${plural(days, 'día', 'días')}` }];
 };
 
+/** The two notebooks he has written most in. */
+const notebooks: Make = (ctx, period) => {
+  const books = readLogs(ctx.docs).map((book) => ({ book, entries: within(inOrder(book, clockOf(ctx)), period) }));
+  return books
+    .filter(({ entries }) => entries.length > 1)
+    .sort((a, b) => b.entries.length - a.entries.length)
+    .slice(0, 2)
+    .map(({ book, entries }) => {
+      const main = mainField(book);
+      const sum = main && measure(main, entries)?.sum;
+      const times = `${entries.length} veces`;
+      const [group] = groupings(book, entries);
+      const [first] = group ? shares(book, group, entries) : [];
+      return { big: sum ? amount(main, sum) : times, is: book.name, text: [sum ? `En ${times}.` : '', first ? `Lo que más, ${first.name}${main ? `: ${amount(main, first.value)}` : ''}.` : ''].filter(Boolean).join(' ') };
+    });
+};
+
 const ahead: Make = ({ tasks, timeZone, now }, period) => {
   // Only while what comes after is still to come.
   if (period.length !== 'week' || startOfDay(addDays(period.to, 7), timeZone) < now) return [];
@@ -173,12 +192,15 @@ const ahead: Make = ({ tasks, timeZone, now }, period) => {
 };
 
 /** Each module adds here what it has to tell. A page that has nothing to say is not there. */
-export const PAGES: Make[] = [things, accounts, food, gym, ahead];
+export const PAGES: Make[] = [things, accounts, food, gym, notebooks, ahead];
 
 const pagesOf = (ctx: Context, period: Stretch): RecapPage[] => PAGES.flatMap((make) => make(ctx, period)).filter((page) => page !== false);
 
+const LAST: Record<string, Length> = { semanal: 'week', mensual: 'month', anual: 'year' };
+
+/** `id` can also be "semanal", "mensual" or "anual": the last one of those. */
 export function recap(ctx: Context, id: string): Recap {
-  const period = stretch(id);
+  const period = stretch(LAST[id] ? lastRecap(LAST[id], ctx) : id);
   const others = (['week', 'month', 'year'] as const).filter((length) => length !== period.length).map((length) => stretch(lastRecap(length, ctx)));
   return { id: period.id, ...names(period), pages: pagesOf(ctx, period), others: others.filter((other) => pagesOf(ctx, other).length).map((other) => ({ id: other.id, title: names(other).title })) };
 }

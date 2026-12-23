@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 
+import Link from 'next/link';
+
 import { useNow } from '@/hooks/useNow';
 import type { HelenState, LogBook } from '@/lib/contract';
 import { ago } from '@/lib/dates';
@@ -86,6 +88,17 @@ export default function Notebooks({ state }: { state: HelenState }) {
             <button key={text} type="button" className="chip" onClick={() => ask(`Quiero llevar un cuaderno nuevo: ${text.charAt(0).toLowerCase()}${text.slice(1)}`)}>
               {text}
             </button>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h2>Tus repasos</h2>
+        <p className="empty">Lo que has hecho, gastado y comido, para mirarlo cuando te apetezca.</p>
+        <div className="chips chips--wrap">
+          {Object.entries({ semanal: 'Tu semana', mensual: 'Tu mes', anual: 'Tu año' }).map(([last, name]) => (
+            <Link key={last} className="chip" href={`/repaso/${last}`}>
+              {name}
+            </Link>
           ))}
         </div>
       </section>

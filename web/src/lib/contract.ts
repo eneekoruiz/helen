@@ -728,7 +728,7 @@ export type ActionRequest =
   | { action: 'saveMeal'; meal: Omit<Meal, 'id'> & { id?: string } }
   | { action: 'saveDiet'; diet: Omit<Diet, 'id'> & { id?: string } }
   | { action: 'deleteMeal' | 'deleteDiet'; id: string }
-  /** Answers {recap}, and from then on she does not say that it is there. */
+  /** Answers {recap}, and from then on she does not say that it is there. "semanal", "mensual" and "anual" are the last ones. */
   | { action: 'recap'; id: string }
   /** With the id of another, it changes that one. */
   | { action: 'saveEntry'; book: string; entry: Omit<LogEntry, 'id'> & { id?: string } }

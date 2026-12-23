@@ -2864,8 +2864,6 @@ svg {
 /* ------------------------------------------------------------------ his week, his month and his year */
 
 .story {
-  --on: #1d2230;
-  --mark: #2340c7;
   width: 100%;
   max-width: 100%;
   height: 100dvh;
@@ -2873,25 +2871,28 @@ svg {
   margin: 0;
   padding: 0;
   border: 0;
-  background: #ffc83d;
+  background: var(--look);
   color: var(--on);
   overflow: hidden;
 }
 
 .story[data-look='ink'],
 .story__page[data-look='ink'] {
+  --look: #2340c7;
   --on: #ffffff;
   --mark: #ffc83d;
 }
 
 .story[data-look='paper'],
 .story__page[data-look='paper'] {
+  --look: var(--paper);
   --on: var(--text);
   --mark: var(--ink);
 }
 
 .story[data-look='pencil'],
 .story__page[data-look='pencil'] {
+  --look: #ffc83d;
   --on: #1d2230;
   --mark: #2340c7;
 }
@@ -2916,22 +2917,11 @@ svg {
   gap: 20px;
   padding: calc(80px + env(safe-area-inset-top, 0px)) max(28px, calc(50% - 320px)) calc(64px + var(--safe-b));
   background: repeating-linear-gradient(var(--lines) 0 1px, transparent 1px var(--square)), repeating-linear-gradient(90deg, var(--lines) 0 1px, transparent 1px var(--square));
+  background-color: var(--look);
   color: var(--on);
   overflow: hidden auto;
   scroll-snap-align: start;
   scroll-snap-stop: always;
-}
-
-.story__page[data-look='ink'] {
-  background-color: #2340c7;
-}
-
-.story__page[data-look='paper'] {
-  background-color: var(--paper);
-}
-
-.story__page[data-look='pencil'] {
-  background-color: #ffc83d;
 }
 
 .story__page p {
@@ -3082,7 +3072,15 @@ svg {
 }
 
 .story__page--end .button {
-  align-self: start;
+  border-color: color-mix(in srgb, var(--on) 40%, transparent);
+  background: none;
+  color: var(--on);
+}
+
+.story__page--end .button--main {
+  border-color: var(--on);
+  background: var(--on);
+  color: var(--look);
 }
 
 .story__marks {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { ChatEvent, HelenState, LogBook, Meal, Moment, Movement, TaskItem } from '../../src/lib/contract';
+import type { ChatEvent, HelenState, LogBook, Meal, Moment, Movement, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -44,6 +44,14 @@ interface Server {
   actionFails: boolean;
 }
 
+const RECAP: Recap = {
+  id: '2026',
+  title: 'Tu 2026',
+  when: 'De enero a diciembre',
+  pages: [{ big: '146', is: 'cosas hechas', bars: [{ name: 'E', value: 2, says: 'enero, 2 cosas' }, { name: 'F', value: 0, says: 'febrero, 0 cosas' }] }, { big: '84 €', is: 'ganados vendiendo', items: ['Una', 'Otra'] }],
+  others: [{ id: '2026-12-14', title: 'Tu semana' }],
+};
+
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
   const server: Server = { state: base(), signedIn: true, answers: [], asked: [], actions: [], actionFails: false, ...change };
   const session = () => ({
@@ -70,6 +78,10 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'recap') {
+        delete server.state.recap;
+        return route.fulfill({ json: { ok: true, recap: RECAP } });
+      }
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
         if (body.action === 'saveAutomation') Object.assign(server.state.automations[0]!, body.automation);
@@ -391,3 +403,23 @@ for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
     await expect(page.getByRole('navigation', { name: 'Secciones' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && document.body.scrollWidth <= document.body.clientWidth)).toBe(true);
   });
+
+test('his year, one thing per page: she says it is there until he looks at it', async ({ page }) => {
+  await open(page, { state: { ...base(), recap: { id: '2026', title: 'Tu 2026' } } });
+  await page.getByRole('link', { name: 'Tu 2026 ya está listo' }).click();
+  const story = page.getByRole('dialog', { name: 'Tu 2026' });
+  await expect(story.getByRole('heading', { name: 'Tu 2026' })).toBeInViewport();
+  await page.keyboard.press('ArrowRight');
+  await expect(story.getByRole('heading', { name: '146 cosas hechas' })).toBeInViewport({ ratio: 0.9 });
+  // A tap on the right side turns the page, and on the left it goes back.
+  const { width, height } = page.viewportSize()!;
+  await page.waitForTimeout(400);
+  await page.mouse.click(width * 0.8, height * 0.85);
+  await expect(story.getByRole('heading', { name: '84 € ganados vendiendo' })).toBeInViewport({ ratio: 0.9 });
+  await page.waitForTimeout(400);
+  await page.mouse.click(width * 0.1, height * 0.85);
+  await expect(story.getByRole('heading', { name: '146 cosas hechas' })).toBeInViewport({ ratio: 0.9 });
+  await page.keyboard.press('Escape');
+  await expect(story).toBeHidden();
+  await expect(page.getByRole('link', { name: 'Tu 2026 ya está listo' })).toBeHidden();
+});

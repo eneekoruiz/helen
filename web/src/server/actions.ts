@@ -152,7 +152,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
-  z.object({ action: z.literal('recap'), id: z.string().regex(/^20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/) }),
+  z.object({ action: z.literal('recap'), id: z.string().regex(/^(?:semanal|mensual|anual|20\d\d(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?)$/) }),
   z.object({
     action: z.literal('saveEntry'),
     book: id,

@@ -30,6 +30,7 @@ test('what each one is called', () => {
   assert.deepEqual(name('2026-12-30'), ['2026-12-28', 'Tu semana', 'Del 28 de diciembre al 3 de enero']);
   assert.deepEqual(name('2026-11'), ['2026-11', 'Tu noviembre', 'Todo noviembre de 2026']);
   assert.deepEqual(name('2026'), ['2026', 'Tu 2026', 'De enero a diciembre']);
+  assert.equal(recap(ctx, 'mensual').id, '2026-11');
 });
 
 test('what he has done, one thing per page', () => {
@@ -46,6 +47,7 @@ test('what he has done, one thing per page', () => {
   const year = recap(demo(), '2026').pages;
   assert.equal(year[0]!.bars!.length, 12);
   assert.ok(year.some(({ is }) => is === 'Regar las plantas'));
+  assert.ok(year.some(({ big, is, text }) => /\d\sh/.test(big) && is === 'Estudio' && /Lo que más, /.test(text ?? '')), 'his notebooks too');
   assert.deepEqual(recap(demo(), '2019').pages, [], 'nothing noted, nothing to tell');
 });
 

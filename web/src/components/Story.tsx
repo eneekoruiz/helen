@@ -56,7 +56,7 @@ function Page({ page, look, now }: { page: RecapPage; look: string; now: boolean
 export default function Story() {
   const { act, state, session } = useData();
   const router = useRouter();
-  const id = useParams<{ id?: string[] }>().id?.[0] ?? String(new Date().getFullYear());
+  const id = useParams<{ id?: string[] }>().id?.[0] ?? 'semanal';
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [recap, setRecap] = useState<Recap | null>(null);
