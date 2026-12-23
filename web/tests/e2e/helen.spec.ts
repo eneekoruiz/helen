@@ -115,6 +115,15 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
   return server;
 }
 
+/** What waits in the phone, as it is written there. */
+const outbox = (page: Page): Promise<unknown[]> =>
+  page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((done) => (indexedDB.open('helen').onsuccess = (event) => done((event.target as IDBOpenDBRequest).result)));
+    const all = await new Promise<unknown[]>((done) => (db.transaction('outbox').objectStore('outbox').getAll().onsuccess = (event) => done((event.target as IDBRequest<unknown[]>).result)));
+    db.close();
+    return all;
+  });
+
 const says = (text: string, extra: ChatEvent[] = []): ChatEvent[] => [
   { type: 'text', delta: text },
   ...extra,
@@ -180,6 +189,7 @@ test('without connection what he says and ticks waits, and it leaves in order wh
   await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeChecked();
   await waits.getByRole('listitem').filter({ hasText: 'esto no' }).getByRole('button', { name: 'Quitar' }).click();
   expect(before.asked).toHaveLength(0);
+  await expect.poll(() => outbox(page).then(({ length }) => length)).toBe(2);
 
   // Closing the app does not lose them.
   await page.close();
@@ -265,11 +275,8 @@ test('a password he writes goes to its card, and leaves the browser locked for h
   await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('apunta que la contraseña de Netflix es Perro-123');
   await page.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByRole('list', { name: 'Por enviar' })).toContainText('••••••••');
-  const kept = await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((done) => (indexedDB.open('helen').onsuccess = (event) => done((event.target as IDBOpenDBRequest).result)));
-    const all = await new Promise((done) => (db.transaction('outbox').objectStore('outbox').getAll().onsuccess = (event) => done((event.target as IDBRequest).result)));
-    return JSON.stringify([all, { ...localStorage }]);
-  });
+  await expect.poll(() => outbox(page).then(({ length }) => length)).toBe(1);
+  const kept = JSON.stringify([await outbox(page), await page.evaluate(() => ({ ...localStorage }))]);
   expect(kept).toContain('Netflix');
   expect(kept).not.toContain('Perro-123');
   await context.setOffline(false);

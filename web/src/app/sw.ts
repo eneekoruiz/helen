@@ -2,7 +2,7 @@
 import { defaultCache } from '@serwist/next/worker';
 import { NetworkOnly, Serwist, type PrecacheEntry, type SerwistGlobalConfig } from 'serwist';
 
-import { keep, kept, drop, type Shared } from '../lib/client/shelf';
+import { alone, drop, keep, kept, type Shared } from '../lib/client/shelf';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -53,7 +53,7 @@ async function deliver(): Promise<void> {
     await drop('outbox', id);
   }
 }
-self.addEventListener('sync' as keyof ServiceWorkerGlobalScopeEventMap, (event) => (event as ExtendableEvent).waitUntil(deliver()));
+self.addEventListener('sync' as keyof ServiceWorkerGlobalScopeEventMap, (event) => (event as ExtendableEvent).waitUntil(alone(deliver)));
 
 new Serwist({
   precacheEntries: self.__SW_MANIFEST,

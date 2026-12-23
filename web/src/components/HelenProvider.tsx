@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Outbox, type Fate } from '@/lib/client/outbox';
-import { drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
+import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
 import type { ActionRequest, Card, ChatRequest, Draft, Found, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
@@ -188,7 +188,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const demo = useRef<unknown>(undefined);
   const running = useRef<AbortController | null>(null);
   const deliver = useRef<(item: Waiting) => Promise<Fate>>(async () => 'later');
-  const [outbox] = useState(() => new Outbox({ kept: () => kept('outbox'), keep: (item) => keep('outbox', item), drop: (id) => drop('outbox', id), empty: () => empty('outbox') }, (item) => deliver.current(item), setQueue));
+  const [outbox] = useState(() => new Outbox({ kept: () => kept('outbox'), keep: (item) => keep('outbox', item), drop: (id) => drop('outbox', id), empty: () => empty('outbox'), alone }, (item) => deliver.current(item), setQueue));
   /** Until then nothing that waits is tried again: she is there, but she cannot attend it. */
   const patience = useRef(0);
   const latest = useRef({ state, voice, files, live: false, who: null as string | null });

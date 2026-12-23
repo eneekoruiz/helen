@@ -10,7 +10,7 @@ function phone(fates: Fate[] = [], saved: Waiting[] = []) {
   const sent: string[] = [];
   let seen: string[] = [];
   const outbox = new Outbox(
-    { kept: async () => [...shelf.values()], keep: async (one) => void shelf.set(one.id, one), drop: async (id) => void shelf.delete(id), empty: async () => shelf.clear() },
+    { kept: async () => [...shelf.values()], keep: async (one) => void shelf.set(one.id, one), drop: async (id) => void shelf.delete(id), empty: async () => shelf.clear(), alone: (job) => job() },
     async ({ id }) => (sent.push(id), fates.shift() ?? 'sent'),
     (waiting) => (seen = waiting.map(({ id }) => id)),
   );
@@ -43,6 +43,16 @@ test('two at the same time send each thing once, and he can take one back', asyn
   assert.deepEqual([sent, shelf.size], [['uno'], 0]);
 });
 
+test('what somebody else has sent meanwhile is not sent again', async () => {
+  const { outbox, sent, shelf, seen } = phone();
+  await outbox.add(item('uno', 1));
+  await outbox.add(item('dos', 2));
+  // The service worker, with the page closed.
+  shelf.delete('uno');
+  await outbox.flush();
+  assert.deepEqual([sent, seen()], [['dos'], []]);
+});
+
 test('what was left from another day comes back, but not what is of another account', async () => {
   const { outbox, seen } = phone([], [item('ayer', 5), item('ajeno', 1, 'otra')]);
   await outbox.add(item('ahora', 9));
@@ -51,12 +61,25 @@ test('what was left from another day comes back, but not what is of another acco
   assert.deepEqual(seen(), ['ayer', 'ahora']);
 });
 
+test('one that leaves while the phone is being read does not come back', async () => {
+  let read = (): void => undefined;
+  const old = [item('uno', 1)];
+  const sent: string[] = [];
+  const outbox = new Outbox({ kept: async () => (await new Promise<void>((done) => (read = done)), old), keep: async () => undefined, drop: async () => undefined, empty: async () => undefined, alone: (job) => job() }, async ({ id }) => (sent.push(id), 'sent'), () => undefined);
+  await outbox.add(old[0]!);
+  const loading = outbox.load('eneko');
+  await outbox.remove('uno');
+  read();
+  await loading;
+  assert.deepEqual([outbox.size, sent], [0, []]);
+});
+
 test('without a place to keep it, it waits while the page is open', async () => {
   const broken = async () => { throw new Error('private browsing'); };
   const sent: string[] = [];
   const warn = console.warn;
   console.warn = () => undefined;
-  const outbox = new Outbox({ kept: broken, keep: broken, drop: broken, empty: broken }, async ({ id }) => (sent.push(id), 'sent'), () => undefined);
+  const outbox = new Outbox({ kept: broken, keep: broken, drop: broken, empty: broken, alone: (job) => job() }, async ({ id }) => (sent.push(id), 'sent'), () => undefined);
   await outbox.load('eneko');
   await outbox.add(item('uno', 1));
   await outbox.flush();

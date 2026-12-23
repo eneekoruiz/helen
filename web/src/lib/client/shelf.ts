@@ -53,6 +53,8 @@ async function work<T>(name: Name, mode: IDBTransactionMode, job: (store: IDBObj
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(name, mode);
     const request = job(transaction.objectStore(name));
+    // At once: if he closes the page right after the tap, it is already done.
+    transaction.commit?.();
     transaction.oncomplete = () => resolve(request.result);
     transaction.onerror = transaction.onabort = () => reject(transaction.error);
   });
@@ -62,3 +64,9 @@ export const keep = async <N extends Name>(name: N, item: Shelves[N]): Promise<v
 export const kept = <N extends Name>(name: N): Promise<Array<Shelves[N]>> => work(name, 'readonly', (store) => store.getAll());
 export const drop = (name: Name, id: string): Promise<void> => work(name, 'readwrite', (store) => store.delete(id));
 export const empty = (name: Name): Promise<void> => work(name, 'readwrite', (store) => store.clear());
+
+/** What waits is sent by one at a time: this page, another one that is open or the service worker. Two at once would send it twice. */
+export async function alone(job: () => Promise<void>): Promise<void> {
+  if (!navigator.locks) return job();
+  await navigator.locks.request('helen-outbox', job);
+}
