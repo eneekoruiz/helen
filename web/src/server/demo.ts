@@ -85,6 +85,11 @@ function invent(now: Date, timeZone: string): DemoState {
   });
   const cleaning = (title: string, extra: Partial<Raw> = {}) => task('limpieza', title, undefined, { cycle_id: 'cycle_month', completionHistory: [lastMonth], ...extra });
 
+  /** Finished some days ago, after waiting for some others: without them there would be nothing to look back on. */
+  const past = (categoryId: string, title: string, waited: number, ...days: number[]) =>
+    task(categoryId, title, undefined, { status: 'completed', created_at: ago((Math.max(...days) + waited) * DAY), completionHistory: days.map((ago) => now.getTime() - ago * DAY) });
+  const every = (days: number, from: number, times: number) => Array.from({ length: times }, (_, i) => from + i * days);
+
   const tasks = [
     task('uni', 'Devolver el libro de Redes a la biblioteca', day(-3)),
     task('personal', 'Pagar el recibo del seguro', day(-1), { priority: 'high' }),
@@ -115,6 +120,15 @@ function invent(now: Date, timeZone: string): DemoState {
     cleaning('Aspirar toda la casa'),
     cleaning('Limpiar la nevera'),
     cleaning('Limpiar los cristales'),
+    past('personal', 'Regar las plantas', 0, ...every(4, 2, 80)),
+    past('personal', 'Llamar a la abuela', 0, ...every(7, 3, 42)),
+    past('uni', 'Entregar la práctica 2 de Sistemas Operativos', 11, 8),
+    past('uni', 'Estudiar el tema 4 de Redes', 5, 6),
+    past('personal', 'Pasar la ITV', 64, 5),
+    past('uni', 'Hacer los ejercicios de Estadística', 2, 4),
+    past('uni', 'Presentar el trabajo de Bases de Datos', 20, 37),
+    past('uni', 'Exámenes de junio', 30, 196, 192, 189, 185, 182),
+    past('personal', 'Mudanza', 40, 113, 112, 112, 111, 110, 110, 109),
   ];
 
   const quota = (agent: AgentQuota['agent'], window: string, usedPercent: number, hours: number): AgentQuota => ({ agent, window, usedPercent, resetsAt: new Date(now.getTime() + hours * HOUR).toISOString() });

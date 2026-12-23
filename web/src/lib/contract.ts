@@ -486,6 +486,29 @@ export interface EmergencyPlan {
 
 // ---------------------------------------------------------------- what Helen shows next to her words
 
+/** One thing of his week, his month or his year, to be read at a glance. */
+export interface RecapPage {
+  /** What is read from far away: "23", "84 €". */
+  big: string;
+  /** What that is: "cosas hechas". */
+  is: string;
+  text?: string;
+  bars?: Array<{ name: string; value: number; says: string }>;
+  items?: string[];
+  /** The same inside a sentence: "has hecho 23 cosas". */
+  says?: string;
+}
+export interface Recap {
+  /** "2026-12-14" is the week that begins there; "2026-12", the month; "2026", the year. */
+  id: string;
+  title: string;
+  /** "Del 14 al 20 de diciembre". */
+  when: string;
+  pages: RecapPage[];
+  /** The last ones of the other two lengths. */
+  others: Array<Pick<Recap, 'id' | 'title'>>;
+}
+
 export type Card =
   | { kind: 'tasks'; title: string; action: 'created' | 'completed' | 'updated' | 'deleted' | 'found'; items: TaskItem[] }
   | { kind: 'events'; title: string; action: 'created' | 'found'; items: CalendarItem[] }
@@ -503,6 +526,7 @@ export type Card =
   /** Lines of his accounts, or names with what each one owes, has or has left. `gone`: ids that are no longer there and can come back. */
   | { kind: 'money'; title: string; movements?: Movement[]; gone?: string[]; lines?: Array<{ name: string; amount?: number; note?: string }> }
   | { kind: 'weather'; place: string; days: Array<{ date: string; min: number; max: number; rain: number; sky: 'sol' | 'nubes' | 'lluvia' | 'tormenta' | 'nieve' | 'niebla' }> }
+  | { kind: 'recap'; recap: Pick<Recap, 'id' | 'title' | 'when'> }
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
@@ -610,6 +634,8 @@ export interface HelenState {
   /** His computers, the ones that are on first. */
   devices: PcState[];
   mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  /** There is a new one and he has not looked at it. */
+  recap?: Pick<Recap, 'id' | 'title'>;
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
   drive?: { folder?: string; books: BookState[] };
   /** What she has just asked and he has not answered, to show it again after a reload. */
@@ -655,6 +681,8 @@ export type ActionRequest =
   | { action: 'saveMeal'; meal: Omit<Meal, 'id'> & { id?: string } }
   | { action: 'saveDiet'; diet: Omit<Diet, 'id'> & { id?: string } }
   | { action: 'deleteMeal' | 'deleteDiet'; id: string }
+  /** Answers {recap}, and from then on she does not say that it is there. */
+  | { action: 'recap'; id: string }
   | { action: 'forgetChat' };
 
 // ---------------------------------------------------------------- real-time voice

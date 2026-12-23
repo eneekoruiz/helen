@@ -2534,6 +2534,326 @@ svg {
 
 /* ------------------------------------------------------------------ wide screens: Helen on one side, the paper on the other */
 
+/* ------------------------------------------------------------------ his week, his month and his year */
+
+.story {
+  --on: #1d2230;
+  --mark: #2340c7;
+  width: 100%;
+  max-width: 100%;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #ffc83d;
+  color: var(--on);
+  overflow: hidden;
+}
+
+.story[data-look='ink'],
+.story__page[data-look='ink'] {
+  --on: #ffffff;
+  --mark: #ffc83d;
+}
+
+.story[data-look='paper'],
+.story__page[data-look='paper'] {
+  --on: var(--text);
+  --mark: var(--ink);
+}
+
+.story[data-look='pencil'],
+.story__page[data-look='pencil'] {
+  --on: #1d2230;
+  --mark: #2340c7;
+}
+
+.story__strip {
+  display: flex;
+  height: 100%;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  outline: 0;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.story__page {
+  --lines: color-mix(in srgb, var(--on) 6%, transparent);
+  display: flex;
+  flex: 0 0 100%;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 20px;
+  padding: calc(80px + env(safe-area-inset-top, 0px)) max(28px, calc(50% - 320px)) calc(64px + var(--safe-b));
+  background: repeating-linear-gradient(var(--lines) 0 1px, transparent 1px var(--square)), repeating-linear-gradient(90deg, var(--lines) 0 1px, transparent 1px var(--square));
+  color: var(--on);
+  overflow: hidden auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.story__page[data-look='ink'] {
+  background-color: #2340c7;
+}
+
+.story__page[data-look='paper'] {
+  background-color: var(--paper);
+}
+
+.story__page[data-look='pencil'] {
+  background-color: #ffc83d;
+}
+
+.story__page p {
+  max-width: 34ch;
+  font-size: 20px;
+  line-height: 28px;
+  text-wrap: pretty;
+}
+
+.story__page h1,
+.story__page--end h2 {
+  font-size: clamp(48px, 15vw, 104px);
+  font-weight: 700;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.story__page--cover {
+  position: relative;
+  justify-content: start;
+  overflow: hidden;
+}
+
+/* She looks out from the bottom edge. */
+.story__page--cover img {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(92vw, 44vh);
+  height: 52%;
+  object-fit: cover;
+  object-position: top;
+  translate: -50%;
+}
+
+.story__page .story__hint {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.story__big {
+  position: relative;
+  display: inline-block;
+  font-size: clamp(48px, calc(150vw / max(var(--chars), 4)), 176px);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.story__big svg {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  height: 14px;
+  color: var(--mark);
+}
+
+.story__big path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 7;
+  vector-effect: non-scaling-stroke;
+}
+
+.story__page[data-now] .story__big svg {
+  animation: story-line 0.6s 0.15s var(--ease) both;
+}
+
+@keyframes story-line {
+  from {
+    clip-path: inset(-10px 100% -10px -10px);
+  }
+  to {
+    clip-path: inset(-10px);
+  }
+}
+
+.story__is {
+  display: block;
+  margin-top: 28px;
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 36px;
+  text-wrap: balance;
+}
+
+.story__page ul li {
+  padding: 11px 0;
+  border-top: 1px solid color-mix(in srgb, var(--on) 22%, transparent);
+  font-size: 20px;
+}
+
+.story__bars {
+  display: flex;
+  gap: 8px;
+  max-width: 520px;
+}
+
+.story__bars li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: end;
+  gap: 6px;
+  min-width: 0;
+  height: 176px;
+  font-size: 15px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.story__bars i {
+  height: calc(var(--tall) * 148px);
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--on) 34%, transparent);
+}
+
+.story__bars li[data-top] i {
+  background: var(--mark);
+}
+
+.story__bars li > span:last-child {
+  height: 20px;
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.story__bars[data-many] {
+  gap: 2px;
+}
+
+.story__bars[data-many] i {
+  border-radius: 2px 2px 0 0;
+}
+
+.story__page[data-now] .story__bars i {
+  animation: story-bar 0.5s 0.1s var(--ease) both;
+  transform-origin: bottom;
+}
+
+@keyframes story-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.story__page--end .button {
+  align-self: start;
+}
+
+.story__marks {
+  position: absolute;
+  z-index: 1;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 16px;
+  left: 16px;
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.story__marks li {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--on) 26%, transparent);
+}
+
+.story__marks li[data-on] {
+  background: var(--on);
+}
+
+.story__close,
+.story__turn {
+  position: absolute;
+  z-index: 1;
+  color: var(--on);
+}
+
+.story__close:active,
+.story__turn:active {
+  background: color-mix(in srgb, var(--on) 14%, transparent);
+}
+
+.story :focus-visible {
+  outline-color: var(--on);
+}
+
+.story__close {
+  top: calc(24px + env(safe-area-inset-top, 0px));
+  right: 8px;
+}
+
+.story__turn {
+  bottom: calc(16px + var(--safe-b));
+  display: none;
+}
+
+.story__turn[data-way='back'] {
+  left: 16px;
+}
+
+.story__turn[data-way='on'] {
+  right: 16px;
+}
+
+@media (hover: hover) {
+  .story__turn {
+    display: grid;
+  }
+}
+
+.chip--new {
+  border-color: var(--pencil);
+  background: var(--pencil);
+  color: var(--on-pencil);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.card--recap {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 12px;
+  padding: 18px 20px;
+  border-radius: 8px;
+  background: #2340c7;
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.card--recap strong {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 32px;
+}
+
+.card--recap span {
+  grid-row: 2;
+}
+
+.card--recap svg {
+  grid-area: 1 / 2 / 3;
+}
+
 @media (min-width: 640px) {
   .over {
     width: 520px;

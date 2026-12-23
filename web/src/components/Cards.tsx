@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import Link from 'next/link';
 
-import { AlarmClock, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
+import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, Mail, MessageCircle, Phone, Repeat, Send, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import { RECORDATORIOS_APP, type Card, type Draft, type EmergencyPlan, type Errand, type Proposal, type RecipeSummary, type TaskItem } from '@/lib/contract';
@@ -265,6 +265,14 @@ export default function CardView({ card }: { card: Card }) {
             Ver en Comida
           </Link>
         </section>
+      );
+    case 'recap':
+      return (
+        <Link className="card card--recap" href={`/repaso/${card.recap.id}`}>
+          <strong>{card.recap.title}</strong>
+          <span>{card.recap.when}</span>
+          <ChevronRight aria-hidden="true" />
+        </Link>
       );
     case 'agents':
       return card.devices.map((device) => <DeviceCard key={device.id} device={device} brief />);

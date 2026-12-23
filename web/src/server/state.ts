@@ -10,6 +10,7 @@ import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { NO_GOOGLE } from './google/auth.ts';
 import { readMoney } from './money.ts';
+import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 
@@ -54,6 +55,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const ask = alive(chat, ctx).find((item) => item.turn === chat.turns.at(-1)?.id);
 
   const folder = docs.read('google', NO_GOOGLE).folders?.[''];
+  const news = newRecap(ctx);
 
   return {
     ...(ask ? { ask: view(ask) } : {}),
@@ -77,5 +79,6 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     timers,
     policy,
     mode: modeOf(store, now),
+    ...(news ? { recap: news } : {}),
   };
 }

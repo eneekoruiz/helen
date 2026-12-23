@@ -72,6 +72,8 @@ export interface SettingsDoc {
   gone?: string[];
   timers: Timer[];
   policy: AgentPolicy;
+  /** The recaps he has already looked at, the last ones. */
+  recaps?: string[];
 }
 
 export const NO_CONTACTS: { contacts: Contact[] } = { contacts: [] };
