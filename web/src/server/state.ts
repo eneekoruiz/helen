@@ -1,5 +1,5 @@
 /** Everything the screens show, in one go. */
-import type { Card, HelenState, TaskItem } from '../lib/contract.ts';
+import type { Card, HelenState, LogBook, TaskItem } from '../lib/contract.ts';
 import { bookStates } from './books.ts';
 import type { Context } from './context.ts';
 import { alive, view } from './chat.ts';
@@ -9,6 +9,7 @@ import { emergencyPlan, modeOf } from './emergency.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { NO_GOOGLE } from './google/auth.ts';
+import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
 import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
@@ -41,10 +42,16 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const current = new Map(tasks.all().map((task) => [task.id, task]));
   const money = readMoney(ctx);
   const lines = new Map(money.movements.map((m) => [m.id, m]));
+  const logs = readLogs(docs);
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {
     if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };
     if (card.kind === 'money' && card.movements) return { ...card, movements: card.movements.map((m) => lines.get(m.id) ?? m), gone: card.movements.filter(({ id }) => !lines.has(id)).map(({ id }) => id) };
+    if (card.kind === 'log') {
+      const { entries, ...book }: LogBook = logs.find(({ id }) => id === card.book.id) ?? { ...card.book, entries: [] };
+      const there = new Map(entries.map((entry) => [entry.id, entry]));
+      return { ...card, book, entries: card.entries.map((entry) => there.get(entry.id) ?? entry), gone: card.entries.filter(({ id }) => !there.has(id)).map(({ id }) => id) };
+    }
     if (card.kind === 'agents') return { ...card, devices };
     if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
     if (card.kind === 'errand') return { ...card, errand: errands.find(({ id }) => id === card.errand.id) ?? card.errand };
@@ -70,6 +77,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
     ...readFood(docs),
     money,
+    logs,
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
     contacts: docs.read('contacts', NO_CONTACTS).contacts,

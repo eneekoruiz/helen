@@ -72,6 +72,6 @@ test('asked in his own words, without the model', async () => {
   assert.equal(await card('a ver elen mi resumen del año porfa'), '2026');
   assert.equal(await card('el repaso de esta semana'), '2026-12-21');
   assert.equal(await card('resumen del mes pasado'), '2026-11');
-  assert.match((await shortcut('hazme el repaso de la semana', demo()))!.text, /^Tu semana: has hecho \d+ cosas, has ganado [\d,]+ € y has gastado [\d,]+ €\.$/);
+  assert.match((await shortcut('hazme el repaso de la semana', demo()))!.text, /^Tu semana: has hecho \d+ cosas, has ganado [\d,]+\s€ y has gastado [\d,]+\s€\.$/);
   assert.equal(await shortcut('hazme un resumen de este pdf', demo()), null);
 });

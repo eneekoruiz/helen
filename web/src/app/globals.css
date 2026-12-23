@@ -2532,6 +2532,333 @@ svg {
   display: none;
 }
 
+/* ------------------------------------------------------------------ notebooks */
+
+.books {
+  border-top: 2px solid var(--text);
+}
+
+.books li {
+  border-bottom: 1px solid var(--rule);
+}
+
+.book {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 0;
+  text-align: left;
+}
+
+/* A little squared notebook: the holes of the spiral and its label. */
+.book__cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 56px;
+  padding-left: 8px;
+  border-radius: 3px 7px 7px 3px;
+  background:
+    radial-gradient(circle at 6px 50%, var(--paper) 1.9px, transparent 2.3px) 0 0 / 100% 8px,
+    var(--ink);
+  color: var(--on-ink);
+  font-size: 21px;
+  font-weight: 650;
+  box-shadow: 3px 3px 0 var(--wash);
+}
+
+.book__about {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.book__about strong {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.book__about small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.book__goal {
+  flex: none;
+  color: var(--ink);
+  font-weight: 650;
+  text-align: right;
+}
+
+.book__goal small {
+  display: block;
+  font-weight: 400;
+}
+
+.book:active .book__about strong {
+  color: var(--ink);
+}
+
+.back {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  gap: 4px;
+  min-height: 44px;
+  margin: -14px 0 -10px -6px;
+  color: var(--ink);
+}
+
+.page .book__name {
+  min-width: 0;
+  outline: 0;
+  font-size: 24px;
+  line-height: 32px;
+  overflow-wrap: anywhere;
+}
+
+.chip--start {
+  align-self: start;
+}
+
+.chips--wrap .chip {
+  flex: 0 1 auto;
+  text-align: left;
+  white-space: normal;
+}
+
+.goal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.goal__bar {
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--wash);
+}
+
+.goal__bar span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--ink);
+}
+
+.goal[data-over] .goal__bar span {
+  background: var(--red);
+}
+
+.plot__what select {
+  min-height: 44px;
+  max-width: 180px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+/* Always two lines: what is under the finger does not move. */
+.plot__said {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.plot__said strong {
+  display: block;
+  color: var(--text);
+  font-size: 17px;
+}
+
+.plot {
+  position: relative;
+  height: 164px;
+  margin: 18px 0 42px;
+  border-block: 1px solid var(--rule);
+}
+
+.plot__edge {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Where the line is not. */
+.plot__edge--low {
+  bottom: 2px;
+}
+
+.plot__edge--low[data-right] {
+  right: 0;
+  left: auto;
+}
+
+.plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.plot polyline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linejoin: round;
+  stroke-width: 2px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The whole band can be touched, not only the bar. */
+.plot__mark {
+  position: absolute;
+  top: 0;
+  bottom: -40px;
+  left: var(--left);
+  width: var(--width);
+}
+
+.plot__value {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  width: min(24px, calc(100% - 8px));
+  height: calc((100% - 40px) * var(--height));
+  border-radius: 4px 4px 0 0;
+  background: var(--ink);
+  opacity: 0.45;
+  transform: translateX(-50%);
+  transition: opacity 0.15s;
+}
+
+.plot__mark[aria-pressed='true'] .plot__value {
+  opacity: 1;
+}
+
+.plot__tick {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 36px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.plot__tick small {
+  display: block;
+  font-size: 13px;
+  line-height: 14px;
+}
+
+.plot__mark[aria-pressed='true'] .plot__tick {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.plot[data-line] .plot__value {
+  bottom: calc(40px + (100% - 40px) * var(--height));
+  left: var(--at);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  opacity: 1;
+  box-shadow: 0 0 0 2px var(--paper);
+  transform: translate(-50%, 50%);
+}
+
+.plot[data-line] .plot__mark[aria-pressed='true'] .plot__value {
+  width: 16px;
+  height: 16px;
+}
+
+.plot[data-line] .plot__tick {
+  width: max-content;
+  text-align: left;
+}
+
+.plot[data-line] .plot__mark:last-of-type:not(:first-of-type) .plot__tick {
+  left: auto;
+  text-align: right;
+}
+
+.plot__goal {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-bottom: 1.5px dashed var(--soft);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: right;
+  pointer-events: none;
+}
+
+.plot__goal span {
+  padding: 0 4px;
+  background: var(--paper);
+}
+
+.shares li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.shares__bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: var(--ink);
+}
+
+.columns {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.columns legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.columns__one {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.columns__one > :first-child {
+  grid-column: 1 / 3;
+}
+
+.columns__sum {
+  grid-column: 1 / -1;
+  min-height: 44px;
+}
+
 /* ------------------------------------------------------------------ wide screens: Helen on one side, the paper on the other */
 
 /* ------------------------------------------------------------------ his week, his month and his year */

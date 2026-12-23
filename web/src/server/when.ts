@@ -36,7 +36,7 @@ const unit = (word: string): number => UNITS.indexOf(word.replace(/un[oa]$/, 'un
 const NUMBER = `(?:${UNITS.slice(1).join('|')}|una|uno|veintiuna|veintiuno)`;
 
 /** Numbers in words become digits, and halves become whole smaller units. */
-function digits(text: string): string {
+export function digits(text: string): string {
   return text
     .replace(new RegExp(`\\b(${Object.keys(TENS).join('|')})(?: y (${NUMBER}))?\\b`, 'g'), (_, ten: string, rest?: string) => String(TENS[ten]! + (rest ? unit(rest) : 0)))
     .replace(new RegExp(`\\b${NUMBER}\\b`, 'g'), (word) => String(unit(word)))
