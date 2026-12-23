@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 
 import type { Meal } from '@/lib/contract';
 import { clock } from '@/lib/dates';
+import { thousands } from '@/lib/diet';
 
 import { useData } from '../HelenProvider';
 import MealForm from './MealForm';
@@ -17,7 +18,7 @@ export const Box = () => (
 );
 export const Facts = ({ kcal, protein }: { kcal?: number; protein?: number }) => (
   <>
-    {kcal !== undefined && <span>{kcal.toLocaleString('es-ES', { useGrouping: 'always' })} kcal</span>}
+    {kcal !== undefined && <span>{thousands(kcal)} kcal</span>}
     {protein ? <span>{protein} g de proteína</span> : null}
   </>
 );

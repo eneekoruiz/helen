@@ -1,6 +1,6 @@
 /** What he eats, what his diet says and how the two compare. The model only guesses the kcal of a dish: every sum is done here. */
 import type { Card, Diet, DietMeal, Meal, Moment } from '../../lib/contract.ts';
-import { about, away, capital, dish, eatenAt, either, lookAt, lookOne, MOMENTS, momentOf, ORDER, soFar, sumUp, tell, timeOf, WEEK, weekday, type DayLook, type Food } from '../../lib/diet.ts';
+import { about, away, capital, dish, eatenAt, either, lookAt, lookOne, MOMENTS, momentOf, ORDER, soFar, sumUp, tell, thousands, timeOf, WEEK, type DayLook, type Food } from '../../lib/diet.ts';
 import { listed } from '../../lib/money.ts';
 import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
@@ -133,10 +133,15 @@ function report(meals: Meal[], word: string, ctx: ToolContext): string {
   const days = [...new Set(meals.map(({ at }) => eatenAt(at, ctx.timeZone).day))];
   const look = lookOne(days[0]!, readFood(ctx.docs), ctx.timeZone);
   const status = days.length > 1 || !look.plan ? '' : look.day === today(ctx) ? ` ${soFar(look)}` : ` ${capital(sayDay(look.day, today(ctx)))} sumaste ${about(look.ate.kcal)} de ${about(look.plan.kcal)}.`;
-  return `${word}: ${listed(meals.map(({ text }) => dish(text, 90)))}${total ? `, ${guess ? 'unas ' : ''}${guess ? about(total) : total} kcal${meals.length > 1 ? ' en total' : ''}` : ''}.${status}`;
+  return `${word}: ${listed(meals.map(({ text }) => dish(text, 90)))}${total ? `, ${guess ? 'unas ' : ''}${guess ? about(total) : thousands(total)} kcal${meals.length > 1 ? ' en total' : ''}` : ''}.${status}`;
 }
 
-const line = (meal: Meal, ctx: ToolContext) => ({ que: meal.text, momento: MOMENTS[momentOf(meal, ctx.timeZone)].name.toLowerCase(), cuando: sayWhen(meal.at, false, ctx.now, ctx.timeZone), ...(meal.kcal === undefined ? {} : { kcal: meal.kcal, proteina_g: meal.protein }) });
+const line = (meal: Meal, ctx: ToolContext) => ({
+  que: meal.text,
+  momento: MOMENTS[momentOf(meal, ctx.timeZone)].name.toLowerCase(),
+  cuando: sayWhen(meal.at, false, ctx.now, ctx.timeZone),
+  ...(meal.kcal === undefined ? {} : { kcal: meal.kcal, proteina_g: meal.protein }),
+});
 const card = (title: string, items: Meal[]): Card[] => (items.length ? [{ kind: 'meals', title, items }] : []);
 
 async function diary({ apuntar = [], corregir, ver, borrar }: { apuntar?: Said[]; corregir?: Correction; ver?: string; borrar?: string }, ctx: ToolContext): Promise<ToolOutcome> {
@@ -252,12 +257,12 @@ async function keep(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutco
     ...(file ? { file } : {}),
   });
   const empty = EVERY.filter((day) => !meals.some((meal) => common(meal.days, [day]).length));
-  const daily = kcal ?? weekly(meals, 'kcal');
-  const about_ = daily ? `${kcal ? '' : 'unas '}${kcal ? kcal.toLocaleString('es-ES', { useGrouping: 'always' }) : about(daily)} kcal${protein ? ` y ${protein} g de proteína` : ''} al día` : '';
+  const each = weekly(meals, 'kcal');
+  const daily = kcal ? thousands(kcal) : each ? `unas ${about(each)}` : '';
   const starts = from === today(ctx) ? 'desde hoy' : `${from > today(ctx) ? 'empieza' : 'desde'} ${sayDay(from, today(ctx))}`;
   const covers = !meals.length ? '' : empty.length ? `${7 - empty.length} días` : 'la semana entera';
   const done = [
-    `Guardada tu dieta${diet.name === 'Mi dieta' ? '' : ` «${diet.name}»`}, ${starts}: ${[covers, about_].filter(Boolean).join(', ')}.`,
+    `Guardada tu dieta${diet.name === 'Mi dieta' ? '' : ` «${diet.name}»`}, ${starts}: ${[covers, daily && `${daily} kcal${protein ? ` y ${protein} g de proteína` : ''} al día`].filter(Boolean).join(', ')}.`,
     covers && empty.length ? `${empty.length === 1 ? `Del ${WEEK[empty[0]! - 1]}` : `De ${listed(empty.map((day) => WEEK[day - 1]!))}`} no pone nada.` : '',
     ctx.files && file ? `${ctx.files.length > 1 ? 'Los originales están' : 'El original está'} en tu Drive, en la carpeta Dieta.` : '',
   ];
@@ -275,10 +280,13 @@ function swap(meals: DietMeal[], change: Dish, now: string[]): DietMeal[] {
     // The whole moment changes: one new line, and what was there stays on the other days.
     return [...clear(meals, hit, days), ...(change.que?.trim() ? [written(change)] : [])];
   }
-  const { que = '', kcal, proteina_g } = change;
-  const text = que.trim() && capital(que.trim()).slice(0, 300);
-  const next = hit.map((meal): DietMeal => ({ id: newId(), days: common(meal.days, days).length === 7 ? [] : common(meal.days, days), moment: meal.moment, text, ...(kcal === undefined ? {} : { kcal }), ...(proteina_g === undefined ? {} : { protein: proteina_g }) }));
-  return [...clear(meals, hit, days), ...(text ? next : [])];
+  // Each one in the place of the old one: its moment, and only the days that change.
+  const next = hit.map((meal) => {
+    const shared = common(meal.days, days);
+    return { ...written({ ...change, momento: meal.moment }), days: shared.length === 7 ? [] : shared };
+  });
+  const once = next.filter(({ moment, days: on }, i) => next.findIndex((other) => other.moment === moment && other.days.join() === on.join()) === i);
+  return [...clear(meals, hit, days), ...(change.que?.trim() ? once : [])];
 }
 const clear = (meals: DietMeal[], hit: DietMeal[], days: number[]): DietMeal[] =>
   meals.flatMap((meal) => {
@@ -328,12 +336,16 @@ function look({ cuando, momento }: Args, food: Food, ctx: ToolContext): ToolOutc
   const day = when ? dayOf(when.at, ctx.timeZone) : today(ctx);
   const [look, now] = [lookOne(day, food, ctx.timeZone), day === today(ctx)];
   const name = capital(sayDay(day, today(ctx)));
-  const cards: Card[] = [{ kind: 'diet', title: name, from: day, to: day }];
+  const cards: Card[] = [{ kind: 'diet', title: name, from: day, to: day, ...(momento ? { moment: momento } : {}) }];
   const planned = look.slots.filter(({ options, moment }) => options.length && (!momento || moment === momento));
   const result = {
     dia: name,
     dieta: look.diet?.name,
-    toca: planned.map(({ moment, options, eaten }) => ({ momento: MOMENTS[moment].name.toLowerCase(), opciones: options.map(({ text, kcal, protein }) => ({ que: text, kcal, proteina_g: protein })), ...(eaten.length ? { ya_ha_comido: eaten.map(({ text }) => text) } : {}) })),
+    toca: planned.map(({ moment, options, eaten }) => ({
+      momento: MOMENTS[moment].name.toLowerCase(),
+      opciones: options.map(({ text, kcal, protein }) => ({ que: text, kcal, proteina_g: protein })),
+      ...(eaten.length ? { ya_ha_comido: eaten.map(({ text }) => text) } : {}),
+    })),
     ...(look.plan ? { previsto_kcal: Math.round(look.plan.kcal), previsto_proteina_g: Math.round(look.plan.protein), lleva_kcal: Math.round(look.ate.kcal), lleva_proteina_g: Math.round(look.ate.protein) } : {}),
     ...(look.diet?.notes ? { notas: look.diet.notes } : {}),
   };
@@ -366,19 +378,23 @@ function compare({ cuando }: Args, food: Food, ctx: ToolContext): ToolOutcome {
   const { noted, whole, ate, plan, over, under, close, moments, weekdays, foods } = sumUp(days);
   const done = `${tell(days, label, ctx.now, ctx.timeZone)}${noted && days.length > 1 && !food.diets.length ? ` ${NO_DIET_YET}` : ''}`;
   const drift = (kcal: number, times: number) => `${kcal > 0 ? '+' : ''}${Math.round(kcal / times)} kcal de media, ${times} ${times === 1 ? 'vez' : 'veces'}`;
-  const numbers_ = ({ kcal, protein }: { kcal: number; protein: number }) => ({ kcal: Math.round(kcal), proteina_g: Math.round(protein) });
-  const named = (day: string) => sayDay(day, today(ctx));
+  const rounded = ({ kcal, protein }: { kcal: number; protein: number }) => ({ kcal: Math.round(kcal), proteina_g: Math.round(protein) });
+  const each = ({ day, ate: eaten, fair, missing }: DayLook) => {
+    const compared = fair ? `, ${away(fair.ate.kcal - fair.plan.kcal, '')}` : '';
+    const lost = missing.length ? ` (falta ${listed(missing.map((moment) => MOMENTS[moment].the))})` : '';
+    return `${sayDay(day, today(ctx))}: ${Math.round(eaten.kcal)} kcal y ${Math.round(eaten.protein)} g${compared}${lost}`;
+  };
   return {
     result: {
       resumen: done,
       dias_con_algo: noted,
       dias_completos: whole.length,
-      ...(noted ? { media_al_dia: numbers_(ate) } : {}),
-      ...(plan ? { previsto_al_dia: numbers_(plan), dias: { por_encima: over, por_debajo: under, en_su_sitio: close } } : {}),
+      ...(noted ? { media_al_dia: rounded(ate) } : {}),
+      ...(plan ? { previsto_al_dia: rounded(plan), dias: { por_encima: over, por_debajo: under, en_su_sitio: close } } : {}),
       ...(moments.length ? { por_momento: Object.fromEntries(moments.map(({ what, kcal, times }) => [MOMENTS[what].name, drift(kcal, times)])) } : {}),
       ...(weekdays.length && days.length > 7 ? { por_dia_de_la_semana: Object.fromEntries(weekdays.map(({ what, kcal, times }) => [WEEK[what - 1], drift(kcal, times)])) } : {}),
       ...(foods.length ? { lo_que_mas_suma: foods.slice(0, 5).map(({ what, times, kcal }) => ({ que: what, veces: times, kcal_de_mas: Math.round(kcal) })) } : {}),
-      cada_dia: days.filter((day) => day.noted).slice(-31).map((day) => `${named(day.day)}: ${Math.round(day.ate.kcal)} kcal y ${Math.round(day.ate.protein)} g${day.fair ? `, ${away(day.fair.ate.kcal - day.fair.plan.kcal, '')}` : ''}${day.missing.length ? ` (falta ${listed(day.missing.map((moment) => MOMENTS[moment].the))})` : ''}`),
+      cada_dia: days.filter((day) => day.noted).slice(-31).map(each),
     },
     cards: noted ? [{ kind: 'diet', title: label, from: days[0]!.day, to: days.at(-1)!.day }] : [],
     ...(finer(ctx.said.replace(cuando ?? '', '')) ? {} : { done }),
@@ -425,7 +441,8 @@ export const dietaTools: HelenTool[] = [
   },
   {
     name: 'dieta',
-    description: 'Su dieta: lo que le toca comer cada día y cómo va contra lo que ha comido. guardar: una nueva, de la foto o el PDF de un menú semanal o de lo que dicta. comparar: dónde come de más o de menos y sus estadísticas. Ni le riñas ni le digas que coma menos.',
+    description:
+      'Su dieta: lo que le toca comer cada día y cómo va contra lo que ha comido. guardar: una nueva, de la foto o el PDF de un menú semanal o de lo que dicta. comparar: dónde come de más o de menos y sus estadísticas. Ni le riñas ni le digas que coma menos.',
     status: 'Con tu dieta',
     when: eating,
     parameters: {

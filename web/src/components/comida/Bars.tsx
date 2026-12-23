@@ -78,7 +78,19 @@ export default function Bars({ from, to }: { from: string; to: string }) {
             </li>
           )}
         </ol>
-        <div className="bars__plot" role="slider" tabIndex={0} aria-label="Día" aria-valuemin={1} aria-valuemax={days.length} aria-valuenow={at + 1} aria-valuetext={`${longDay(one.day)}: ${read(one, one.day > today)}`} onPointerDown={pick} onPointerMove={(event) => event.pointerType === 'mouse' && pick(event)} onKeyDown={onKey}>
+        <div
+          className="bars__plot"
+          role="slider"
+          tabIndex={0}
+          aria-label="Día"
+          aria-valuemin={1}
+          aria-valuemax={days.length}
+          aria-valuenow={at + 1}
+          aria-valuetext={`${longDay(one.day)}: ${read(one, one.day > today)}`}
+          onPointerDown={pick}
+          onPointerMove={(event) => event.pointerType === 'mouse' && pick(event)}
+          onKeyDown={onKey}
+        >
           {days.map(({ day, ate, whole }, i) => (
             <span key={day} className="bars__day" data-on={i === at || undefined}>
               <span className="bars__bar" data-part={!whole || undefined} style={{ height: `${(ate.kcal / top) * 100}%` }} />

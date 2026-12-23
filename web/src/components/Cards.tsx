@@ -260,7 +260,7 @@ export default function CardView({ card }: { card: Card }) {
       return (
         <section className="card" aria-label={card.title}>
           <h3 className="card__title">{card.title}</h3>
-          {card.from === card.to ? <Day day={card.from} heading="h4" /> : <Bars from={card.from} to={card.to} />}
+          {card.from === card.to ? <Day day={card.from} only={card.moment} heading="h4" /> : <Bars from={card.from} to={card.to} />}
           <Link className="card__more" href="/recipes">
             Ver en Comida
           </Link>

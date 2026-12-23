@@ -9,12 +9,12 @@ import Eaten, { Box, Facts } from './Eaten';
 import { zone } from './MealForm';
 
 /** One day by its moments: what his diet has and what he ate. In the diet, a tap is "me lo he comido". */
-export default function Day({ day, heading: Heading = 'h3' }: { day: string; heading?: 'h2' | 'h3' | 'h4' }) {
+export default function Day({ day, only, heading: Heading = 'h3' }: { day: string; only?: Moment; heading?: 'h2' | 'h3' | 'h4' }) {
   const { state, act } = useData();
   const now = useNow();
   const timeZone = zone();
   if (!state) return null;
-  const { slots } = lookOne(day, state, timeZone);
+  const slots = lookOne(day, state, timeZone).slots.filter(({ moment }) => !only || moment === only);
   const ahead = day > eatenAt(now, timeZone).day;
   const eat = ({ id, text, kcal, protein }: DietMeal, moment: Moment) => {
     const meal: Meal = { id: crypto.randomUUID(), at: timeOf(moment, new Date(), timeZone, day).toISOString(), moment, text, kcal, protein, about: true, planned: id };

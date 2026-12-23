@@ -454,8 +454,8 @@ export type Card =
   | { kind: 'events'; title: string; action: 'created' | 'found'; items: CalendarItem[] }
   | { kind: 'recipe'; recipe: RecipeSummary }
   | { kind: 'meals'; title: string; items: Meal[] }
-  /** One day of his diet next to what he ate, or how a stretch of days went. It is drawn from the state, so it is always up to date. */
-  | { kind: 'diet'; title: string; from: string; to: string }
+  /** One day of his diet next to what he ate, or only one moment of it, or how a stretch of days went. It is drawn from the state, so it is always up to date. */
+  | { kind: 'diet'; title: string; from: string; to: string; moment?: Moment }
   | { kind: 'agents'; devices: PcState[] }
   | { kind: 'emergency'; plan: EmergencyPlan }
   | { kind: 'errand'; errand: Errand }

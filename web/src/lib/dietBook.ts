@@ -17,6 +17,7 @@ function grouped(days: DayLook[], name: (day: string) => string): Array<[string,
 export function dietSheets(food: Food, now: Date, timeZone: string): Sheet[] {
   const { day: today } = eatenAt(now, timeZone);
   const diet = dietOn(food.diets, today) ?? food.diets.at(-1);
+  const dishes = [...(diet?.meals ?? [])].sort((a, b) => ORDER.indexOf(a.moment) - ORDER.indexOf(b.moment));
   const meals = [...food.meals].sort((a, b) => a.at.localeCompare(b.at));
   const days = meals[0] ? lookAt(eatenAt(meals[0].at, timeZone).day, today, food, timeZone).filter(({ noted }) => noted) : [];
   const short = (day: string) => `${Number(day.slice(8))} de ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
@@ -29,7 +30,7 @@ export function dietSheets(food: Food, now: Date, timeZone: string): Sheet[] {
     {
       name: 'Dieta',
       head: ['Día', 'Momento', 'Qué', 'Kcal', 'Proteína (g)'],
-      rows: WEEK.flatMap((name, i) => ORDER.flatMap((moment) => (diet?.meals ?? []).filter((meal) => meal.moment === moment && (!meal.days.length || meal.days.includes(i + 1))).map((meal): Cell[] => [capital(name), MOMENTS[moment].name, meal.text, meal.kcal, meal.protein]))),
+      rows: WEEK.flatMap((name, i) => dishes.filter(({ days: on }) => !on.length || on.includes(i + 1)).map((meal): Cell[] => [capital(name), MOMENTS[meal.moment].name, meal.text, meal.kcal, meal.protein])),
     },
     {
       name: 'Comidas',
@@ -39,7 +40,11 @@ export function dietSheets(food: Food, now: Date, timeZone: string): Sheet[] {
     {
       name: 'Comparación',
       head: ['Día', 'Día de la semana', 'Previsto', 'Comido', 'Diferencia', 'Falta por apuntar'],
-      rows: days.flatMap(({ day, fair, missing }) => (fair ? [[date(day), WEEK[weekday(day) - 1], Math.round(fair.plan.kcal), Math.round(fair.ate.kcal), Math.round(fair.ate.kcal - fair.plan.kcal), listed(missing.map((moment) => MOMENTS[moment].name.toLowerCase()))]] : [])),
+      rows: days.flatMap(({ day, fair, missing }) => {
+        if (!fair) return [];
+        const [planned, eaten] = [Math.round(fair.plan.kcal), Math.round(fair.ate.kcal)];
+        return [[date(day), WEEK[weekday(day) - 1], planned, eaten, eaten - planned, listed(missing.map((moment) => MOMENTS[moment].name.toLowerCase()))]];
+      }),
     },
     {
       name: 'Resumen',

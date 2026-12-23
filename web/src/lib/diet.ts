@@ -218,8 +218,9 @@ export function sumUp(days: DayLook[]): Period {
 
 // ---------------------------------------------------------------- saying it
 
+export const thousands = (value: number): string => value.toLocaleString('es-ES', { useGrouping: 'always' });
 /** "2.310". They are never exact, so neither is the way of saying them. */
-export const about = (kcal: number): string => (Math.round(kcal / 10) * 10).toLocaleString('es-ES', { useGrouping: 'always' });
+export const about = (kcal: number): string => thousands(Math.round(kcal / 10) * 10);
 export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 /** A dish inside a sentence, without the grams: "avena con leche y plátano". */
 export function dish(text: string, max = 70): string {
