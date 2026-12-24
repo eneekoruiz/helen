@@ -6,6 +6,7 @@ import { alive, view } from './chat.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { accounts } from './google/accounts.ts';
@@ -15,9 +16,13 @@ import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
+import { readLives } from './extras/lives.ts';
+import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
+import { balanceOf } from './balance.ts';
+import { publicPlaces, readSpots } from './spots.ts';
 import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
@@ -54,6 +59,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const lines = new Map(money.movements.map((m) => [m.id, m]));
   const logs = readLogs(docs);
   const whatsapp = readWhatsApp(ctx);
+  const spots = readSpots(ctx);
+  const places = publicPlaces(ctx);
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {
     if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };
@@ -66,6 +73,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     if (card.kind === 'agents') return { ...card, devices };
     if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
     if (card.kind === 'talk') return { ...card, talk: whatsapp.talks.find(({ phone }) => phone === card.talk.phone) ?? card.talk };
+    // A card that has its position does not ask for it again.
+    if (card.kind === 'here') return spots.car && card.as === 'coche' && spots.car.lat !== undefined && spots.car.at >= card.at ? { ...card, saved: true } : card.as === 'sitio' && spots.spots.some(({ name, last }) => name === card.name && last && last >= card.at) ? { ...card, saved: true } : card;
     if (card.kind === 'errand') return { ...card, errand: errands.find(({ id }) => id === card.errand.id) ?? card.errand };
     return card;
   };
@@ -92,6 +101,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
     ...readFood(docs),
     money,
+    lives: readLives(ctx),
+    nudgesOff: nudgesOff(ctx),
     logs,
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -109,6 +120,9 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     team: readTeam(ctx),
     uni: uniState(ctx),
     trips: readTrips(ctx).map((trip) => ({ ...trip, spent: spentOn(money, trip, timeZone), hour: hourThere(trip, timeZone, now) })),
+    ...(places ? { places } : {}),
+    balance: balanceOf(ctx),
+    details: detailsView(ctx),
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx) } : {}),

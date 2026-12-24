@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { AccessInfo, AgentSession, Card, ChatEvent, Draft, Found, HelenState, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
+import type { AccessInfo, AgentSession, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -48,6 +48,7 @@ interface Server {
   locked?: LockedWhy;
   access: AccessInfo;
   accessed: Array<Record<string, unknown>>;
+  lessons: Lesson[];
 }
 
 const PEOPLE: Found[] = [
@@ -65,7 +66,7 @@ const RECAP: Recap = {
 };
 
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
-  const server: Server = { state: base(), signedIn: true, answers: [], asked: [], actions: [], actionFails: false, access: { places: [{ id: 'aqui', name: 'Android con Chrome', at: day(-3), seen: day(0).slice(0, 10), here: true }], faces: [], after: 5 }, accessed: [], ...change };
+  const server: Server = { state: base(), signedIn: true, lessons: [], answers: [], asked: [], actions: [], actionFails: false, access: { places: [{ id: 'aqui', name: 'Android con Chrome', at: day(-3), seen: day(0).slice(0, 10), here: true }], faces: [], after: 5 }, accessed: [], ...change };
   const session = () => ({
     signedIn: server.signedIn,
     name: 'Eneko',
@@ -103,6 +104,8 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state, ...(server.version ? { headers: { 'x-helen-version': server.version } } : {}) });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'facts') return route.fulfill({ json: { ok: true, facts: [], lessons: server.lessons } });
+      if (body.action === 'forgetLesson') server.lessons = server.lessons.filter(({ id }) => id !== body.id);
       if (body.action === 'pairDevice') return route.fulfill({ json: { ok: true, code: 'ABCD-2345' } });
       if (body.action === 'people') return route.fulfill({ json: { ok: true, people: PEOPLE.filter(({ name }) => name.toLowerCase().includes(String(body.q).toLowerCase())) } });
       if (body.action === 'address') {
@@ -512,6 +515,16 @@ test('sees who works for her, tries again the one that rests and turns another o
   expect(server.actions.at(-1)).toEqual({ action: 'team', id: 'dinero', do: 'apagar' });
 });
 
+test('sees how she has learnt to understand him, and has one forgotten', async ({ page }) => {
+  const server = await open(page, { lessons: [{ id: 'l1', text: 'Cuando dices que has quedado con alguien, es una cita', from: 'he quedado con jon el viernes', at: day(-1) }] }, '/settings');
+  await page.getByText('Verlo y corregirlo').click();
+  const learnt = page.getByRole('list', { name: 'Cómo te entiendo' });
+  await expect(learnt.getByText('por «he quedado con jon el viernes»')).toBeVisible();
+  await learnt.getByRole('button', { name: /^Olvidar: Cuando dices/ }).click();
+  await expect(learnt.getByRole('listitem')).toHaveCount(0);
+  expect(server.actions.filter(({ action }) => action === 'forgetLesson')).toEqual([{ action: 'forgetLesson', id: 'l1' }]);
+});
+
 test('changes to a new version by itself, once, and never while he is writing', async ({ page }) => {
   const server = await open(page);
   const field = page.getByRole('textbox', { name: 'Escribe a Helen' });
@@ -825,6 +838,17 @@ test('with his face put, she closes and nothing of his is left until he shows it
   expect(server.accessed.at(-1)).toMatchObject({ do: 'abrir', id: server.access.faces[0]!.id, signature: expect.stringMatching(/^[\w-]{60,}$/) });
 });
 
+test('details: one is turned off and what he lent can be seen and removed', async ({ page }) => {
+  const details = { off: [], trashAt: '21:00', sleepHours: 8, holidays: [], house: [{ id: 'h1', text: 'Prestado a Jon: el taladro, desde el 10/12/2026' }] };
+  const server = await open(page, { state: { ...base(), details } }, '/settings');
+  await page.getByText('Detalles', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Qué basura toca' }).click();
+  await expect(page.getByRole('switch', { name: 'Qué basura toca' })).not.toBeChecked();
+  await expect(page.getByText('Prestado a Jon: el taladro')).toBeVisible();
+  await page.getByRole('button', { name: /Borrar Prestado a Jon/ }).click();
+  await expect.poll(() => server.actions).toEqual([{ action: 'setDetails', toggle: { id: 'trash', on: false } }, { action: 'forgetDetail', id: 'h1' }]);
+});
+
 test('his data are locked with a code he sees once, and everything closes with two taps', async ({ page }) => {
   const server = await open(page, {}, '/settings');
   await page.getByText('Datos cifrados').click();
@@ -860,4 +884,29 @@ test('sees on the screen what he needs in the final, and puts his grade', async 
   await page.getByRole('group', { name: 'Final' }).getByLabel('Nota').fill('6');
   await page.getByRole('button', { name: 'Guardar' }).first().click();
   await expect.poll(() => server.actions.at(-1)).toMatchObject({ action: 'saveSubject', subject: { id: 'r', parts: [{}, {}, { name: 'Final', score: 6, min: 4 }] } });
+});
+
+test('sees what he can spend a day, and what he promised on the contact', async ({ page }) => {
+  const state = base();
+  state.money = { ...state.money, movements: [{ id: 'paga', at: new Date().toISOString(), kind: 'ingreso', total: 30000, account: 'Banco' }], fixed: [], goals: [] };
+  state.contacts = [{ id: 'c', name: 'Mikel' }];
+  state.lives = [{ id: 'p', who: 'Mikel', kind: 'promesa', text: 'pasarle los apuntes', at: new Date().toISOString() }];
+  const server = await open(page, { state }, '/finanzas');
+  await expect(page.getByText(/Puedes gastar unos .* al día/)).toBeVisible();
+  await page.goto('/control#gestiones');
+  await page.getByRole('button', { name: 'Mikel', exact: false }).first().click();
+  await expect(page.getByRole('dialog').getByText('pasarle los apuntes')).toBeVisible();
+  await page.getByRole('button', { name: 'Hecho: pasarle los apuntes' }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'life', id: 'p', do: 'hecho' });
+});
+
+test('«he dejado el coche aquí»: the card asks the phone where it is and keeps it', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 40.5, longitude: -3.5, accuracy: 10 });
+  const card: Card = { kind: 'here', as: 'coche', at: new Date().toISOString(), name: 'planta 2' };
+  const server = await open(page, { answers: [says('Apuntado el coche.', [{ type: 'card', card }])] });
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('he dejado el coche aquí, planta 2');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Guardado dónde está el coche.')).toBeVisible();
+  expect(server.actions).toContainEqual({ action: 'here', as: 'coche', lat: 40.5, lon: -3.5, accuracy: 10, name: 'planta 2' });
 });

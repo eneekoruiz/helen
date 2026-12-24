@@ -27,7 +27,7 @@ function Trip({ trip }: { trip: NonNullable<HelenState['trips']>[number] }) {
         {trip.leave ? `. Sales a las ${trip.leave}` : ''}
         {trip.spent ? `. Gastado: ${euros(trip.spent)}` : ''}. {trip.hour}
       </p>
-      {trip.sky.length > 0 ? (
+      {trip.away ? null : trip.sky.length > 0 ? (
         <ul className="plain" aria-label={`El tiempo en ${trip.name}`}>
           {trip.sky.map(({ date, min, max, rain }) => (
             <li key={date}>
@@ -78,7 +78,7 @@ function Trip({ trip }: { trip: NonNullable<HelenState['trips']>[number] }) {
         </>
       )}
       <button type="button" className="chip chip--danger" onClick={() => void act({ action: 'deleteTrip', id: trip.id })}>
-        <Trash aria-hidden="true" /> Quitar el viaje a {trip.name}
+        <Trash aria-hidden="true" /> {trip.away ? 'Quitar este viaje' : `Quitar el viaje a ${trip.name}`}
       </button>
     </section>
   );

@@ -6,6 +6,7 @@ import { capital } from '../../lib/diet.ts';
 import { listed } from '../../lib/money.ts';
 import { own, type Context } from '../context.ts';
 import { mentions } from '../extras/shared.ts';
+import { figure as figureOf, readSpots } from '../spots.ts';
 import { after, type JournalEntry } from '../recordatorios.ts';
 import { addDays, dayOf, daysBetween, instant, sayDay, startOfDay } from '../time.ts';
 import { ToolError, type HelenTool, type ToolOutcome } from '../tool.ts';
@@ -36,7 +37,7 @@ interface Args extends Partial<Record<Measure, number>> {
   motivos?: string[];
   nota?: string;
   cuando?: string;
-  que?: Measure | 'medidas' | 'animo';
+  que?: Measure | 'medidas' | 'animo' | 'pasos';
 }
 
 const figure = (value: number): string => value.toLocaleString('es-ES', { maximumFractionDigits: 2 });
@@ -165,9 +166,22 @@ async function moods(cuando: string | undefined, ctx: Context): Promise<ToolOutc
 }
 
 const SPOKEN =
-  /\bpes(?:o|aba|e|ado|arme)\b|bascula|(?:baj|sub|perd|gan)\w* .{0,15}\bkilos?\b|\bkilos? (?:he|llevo|me|de mas)\b|engord|adelgaz|cintura|cadera|\bmuslos?\b|\bmi (?:pecho|brazo)|(?:pecho|brazo) \d|\bmis medidas|\bmedirme|grasa corporal|mi grasa|masa muscular|\banimo|\bhe dormido|\bdormi\b|\bme (?:siento|encuentro|he sentido|he levantado)|como (?:he estado|estaba|estuve)|\b(?:estoy|estaba|he estado) (?:hoy |muy |super |mas |un poco |algo |bastante |tan |re)?(?:bien|mal|fatal|genial|cansad|agotad|reventad|hech[oa] polvo|trist|content|feliz|nervios|agobiad|estresad|enfadad|enferm|mejor|peor|tranquil|depre|animad)/;
+  /\bpes(?:o|aba|e|ado|arme)\b|bascula|(?:baj|sub|perd|gan)\w* .{0,15}\bkilos?\b|\bkilos? (?:he|llevo|me|de mas)\b|engord|adelgaz|cintura|cadera|\bmuslos?\b|\bmi (?:pecho|brazo)|(?:pecho|brazo) \d|\bmis medidas|\bmedirme|grasa corporal|mi grasa|masa muscular|\banimo|\bhe dormido|\bdormi\b|\bme (?:siento|encuentro|he sentido|he levantado)|como (?:he estado|estaba|estuve)|\bpasos\b|entrenos|\b(?:estoy|estaba|he estado) (?:hoy |muy |super |mas |un poco |algo |bastante |tan |re)?(?:bien|mal|fatal|genial|cansad|agotad|reventad|hech[oa] polvo|trist|content|feliz|nervios|agobiad|estresad|enfadad|enferm|mejor|peor|tranquil|depre|animad)/;
 /** He is not only giving a figure. Then she answers him, and the rules say how: without figures. */
 const SUFFERING = /atracon|\bvomit|\basco\b|\bgord|\bodio\b|\bculpa|sin comer|no (?:he|quiero|voy a|puedo) com|dej\w+ de comer|\bcastig/;
+
+/** What his iPhone has told of the last week. */
+function walked(ctx: Context): ToolOutcome {
+  const since = addDays(dayOf(ctx.now, ctx.timeZone), -7);
+  const days = readSpots(ctx).health.filter(({ day }) => day > since);
+  if (!days.length) return { result: { pasos: [] }, done: 'No me han llegado pasos. Se configuran en Ajustes, en «Tus sitios y tu equilibrio».' };
+  const last = days.at(-1)!;
+  const today = last.day === dayOf(ctx.now, ctx.timeZone);
+  return {
+    result: { dias: days },
+    ...(last.steps === undefined ? {} : { done: `${today ? 'Hoy' : capital(sayDay(last.day, dayOf(ctx.now, ctx.timeZone)))}: ${figureOf(last.steps)} pasos.` }),
+  };
+}
 
 export const cuerpoTools: HelenTool[] = [
   {
@@ -184,13 +198,13 @@ export const cuerpoTools: HelenTool[] = [
         motivos: { type: 'array', maxItems: 8, items: { type: 'string', enum: REASONS }, description: 'Por qué está así, si lo dice. Los estudios son trabajo' },
         nota: { type: 'string', maxLength: 500, description: 'Lo que cuenta, con sus palabras: «he dormido poco»' },
         cuando: { type: 'string', maxLength: 80, description: 'Sus palabras: al apuntar, el día si no es hoy; al ver, el periodo' },
-        que: { type: 'string', enum: [...KEYS, 'medidas', 'animo'], description: 'Al ver: qué quiere saber' },
+        que: { type: 'string', enum: [...KEYS, 'medidas', 'animo', 'pasos'], description: 'Al ver: qué quiere saber' },
       },
       required: ['hacer'],
     },
     async run(args: Args, context) {
       const ctx = own(context);
-      const outcome = await (args.hacer === 'apuntar' ? note(args, ctx) : args.que === 'animo' ? moods(args.cuando, ctx) : figures(args.que ?? 'peso', args.cuando, ctx));
+      const outcome = await (args.hacer === 'apuntar' ? note(args, ctx) : args.que === 'animo' ? moods(args.cuando, ctx) : args.que === 'pasos' ? Promise.resolve(walked(ctx)) : figures(args.que ?? 'peso', args.cuando, ctx));
       return SUFFERING.test(fold(ctx.said)) ? { result: outcome.result } : outcome;
     },
   },

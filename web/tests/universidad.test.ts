@@ -6,6 +6,7 @@ import { act } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { lookAtMail, waiting } from '../src/server/inbox.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { NO_SPOTS } from '../src/server/spots.ts';
 import { buildState } from '../src/server/state.ts';
 import { runTool } from '../src/server/tools/index.ts';
 import { datesOf, hourThere, tickTrips } from '../src/server/trips.ts';
@@ -168,4 +169,16 @@ test('a trip: the dates, the hour there, the suitcase, what it costs and what sh
   assert.match(await at('2027-04-02T18:00:00Z'), /Te queda en la maleta.*Paraguas.*de 11 a 19 grados/);
   assert.match(await at('2027-04-03T07:00:00Z'), /Hoy te vas a Lisboa/);
   assert.match(await at('2027-04-07T09:00:00Z'), /has gastado 30/);
+});
+
+test('far from home and said to be a trip: one without a name, closed with what it cost', async () => {
+  const world = new World();
+  const away = { since: '2026-12-22T08:00:00Z', lat: 1, lon: 1, trip: true, told: true as const };
+  await (await open()).docs.update('spots', NO_SPOTS, (doc) => ({ ...doc, away }));
+  await tickTrips(await open());
+  await runTool('finanzas', { hacer: 'apuntar', lineas: [{ tipo: 'gasto', importe: 12, concepto: 'bocadillo del viaje' }] }, await open({ said: 'gasto' }));
+  await (await open()).docs.update('spots', NO_SPOTS, ({ away: _, ...doc }) => doc);
+  const before = world.pushed.length;
+  await tickTrips(await open({ now: new Date(NOW.getTime() + 3_600_000) }));
+  assert.match(JSON.stringify(world.pushed.slice(before)), /De vuelta a casa: has gastado 12/);
 });

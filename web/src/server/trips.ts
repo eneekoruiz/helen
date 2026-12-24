@@ -8,6 +8,7 @@ import { accounts, as } from './google/accounts.ts';
 import { search } from './google/gmail.ts';
 import { mailLink } from './inbox.ts';
 import { readMoney } from './money.ts';
+import { readSpots } from './spots.ts';
 import { asleep } from './notices.ts';
 import { addDays, dayOf, daysBetween, instant, sayDay, wall } from './time.ts';
 import { ToolError, understandWhen, type ToolContext } from './tool.ts';
@@ -15,11 +16,13 @@ import { fold } from './when.ts';
 
 export interface TripsDoc {
   trips: Trip[];
+  /** The one without a name that he has removed, by when he left, so it is not opened again. */
+  dropped?: string;
 }
 export const NO_TRIPS: TripsDoc = { trips: [] };
 export const readTrips = (ctx: Pick<ToolContext, 'docs'>): Trip[] => ctx.docs.read('trips', NO_TRIPS).trips;
 const change = (ctx: Pick<ToolContext, 'docs'>, id: string, how: (trip: Trip) => Trip, quiet = false) =>
-  ctx.docs.update('trips', NO_TRIPS, (doc) => ({ trips: doc.trips.map((trip) => (trip.id === id ? how(trip) : trip)) }), quiet);
+  ctx.docs.update('trips', NO_TRIPS, (doc) => ({ ...doc, trips: doc.trips.map((trip) => (trip.id === id ? how(trip) : trip)) }), quiet);
 
 /** "del 3 al 6 de abril", "del 28 de diciembre al 2 de enero". The first day borrows the month of the last. */
 export function datesOf(text: string, ctx: ToolContext): { from: string; to: string } {
@@ -105,7 +108,7 @@ export async function newTrip(ctx: ToolContext, place: string, { from, to }: Pic
   // Said again with other dates, it is the same trip.
   const base: Trip = { ...(old ?? { id: newId(), packing: [], bookings: [] }), name: found.name, from, to, sky: [], ...(leave ? { leave } : {}), ...(found.timezone ? { zone: found.timezone } : {}) };
   const trip = old ? base : { ...base, packing: items(suitcase(base)) };
-  await ctx.docs.update('trips', NO_TRIPS, (doc) => ({ trips: [...doc.trips.filter(({ id }) => id !== trip.id), trip].sort((a, b) => a.from.localeCompare(b.from)).slice(-20) }));
+  await ctx.docs.update('trips', NO_TRIPS, (doc) => ({ ...doc, trips: [...doc.trips.filter(({ id }) => id !== trip.id), trip].sort((a, b) => a.from.localeCompare(b.from)).slice(-20) }));
   return lookSky(ctx, trip);
 }
 
@@ -120,7 +123,7 @@ export async function findBookings(ctx: ToolContext, trip: Trip): Promise<Trip['
 }
 
 export async function deleteTrip(ctx: Pick<ToolContext, 'docs'>, id: string): Promise<void> {
-  await ctx.docs.update('trips', NO_TRIPS, (doc) => ({ trips: doc.trips.filter((trip) => trip.id !== id) }));
+  await ctx.docs.update('trips', NO_TRIPS, (doc) => ({ trips: doc.trips.filter((trip) => trip.id !== id), dropped: id.startsWith('away-') ? id : doc.dropped }));
 }
 
 export async function pack(ctx: Pick<ToolContext, 'docs'>, id: string, { item, text, done, remove }: { item?: string; text?: string; done?: boolean; remove?: boolean }): Promise<void> {
@@ -135,16 +138,37 @@ export async function pack(ctx: Pick<ToolContext, 'docs'>, id: string, { item, t
 
 // ---------------------------------------------------------------- ahead of time
 
+/** Far from home and he has said that it is a trip: one without a name, that grows while he is away. */
+async function followAway(ctx: Context, today: string): Promise<boolean> {
+  const { away } = readSpots(ctx);
+  if (!away?.trip) return false;
+  const id = `away-${away.since}`;
+  const from = dayOf(away.since, ctx.timeZone);
+  const { trips, dropped } = ctx.docs.read('trips', NO_TRIPS);
+  // One that he had named already covers it.
+  if (dropped !== id && !trips.some((trip) => !trip.away && trip.from <= today && trip.to >= today)) {
+    const old = trips.find((trip) => trip.id === id);
+    const trip: Trip = { id, away: true, name: away.city ?? old?.name ?? 'Fuera de casa', from, to: today, packing: old?.packing ?? [], bookings: old?.bookings ?? [], sky: [] };
+    await ctx.docs.update('trips', NO_TRIPS, (doc) => ({ ...doc, trips: [...doc.trips.filter((one) => one.id !== id), trip].slice(-20) }), true);
+  }
+  return true;
+}
+
 /** A week before, the evening before, the morning of and when he is back. Each, once. */
 export async function tickTrips(ctx: Context): Promise<boolean> {
   const today = dayOf(ctx.now, ctx.timeZone);
+  const away = await followAway(ctx, today);
   const soon = readTrips(ctx).filter(({ from, to }) => daysBetween(today, from) <= 7 && daysBetween(to, today) <= 3);
   if (!soon.length || asleep(ctx)) return false;
   const { hh } = wall(ctx.now, ctx.timeZone);
   for (let trip of soon) {
     const until = daysBetween(today, trip.from);
-    const tell = (when: string, text: string) => ctx.notify({ id: `trip-${trip.id}-${when}`, title: `Viaje a ${trip.name}`, text, sensitive: true });
-    if (until > 1) await tell('week', `En ${until} días te vas a ${trip.name}. Mira el DNI o el pasaporte y ten a mano las reservas. ${hourThere(trip, ctx.timeZone, ctx.now)}`.trim());
+    const tell = (when: string, text: string) => ctx.notify({ id: `trip-${trip.id}-${when}`, title: trip.away ? 'Tu viaje' : `Viaje a ${trip.name}`, text, sensitive: true });
+    // Without a name there is nothing to get ready: only what it has cost, once he is home.
+    if (trip.away) {
+      const spent = away ? 0 : spentOn(readMoney(ctx), trip, ctx.timeZone);
+      if (spent) await tell('back', `De vuelta a casa: has gastado ${euros(spent)} en el viaje.`);
+    } else if (until > 1) await tell('week', `En ${until} días te vas a ${trip.name}. Mira el DNI o el pasaporte y ten a mano las reservas. ${hourThere(trip, ctx.timeZone, ctx.now)}`.trim());
     else if (until === 1 && hh >= 19) {
       trip = await lookSky(ctx, trip);
       const left = trip.packing.filter(({ done }) => !done).map(({ name }) => name);

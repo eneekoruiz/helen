@@ -163,7 +163,8 @@ test('the scheduled call does nothing without his account, and it tells nothing'
   process.env.RECORDATORIOS_EMAIL = EMAIL;
   process.env.RECORDATORIOS_PASSWORD = 'una-clave-de-prueba';
   assert.deepEqual(await go(), [200, { ok: true }]);
-  assert.equal(w.messages.length, 1);
+  // By the real clock: other things may be due that day too.
+  assert.equal(w.messages.filter(({ text }) => text.includes('té')).length, 1);
 });
 
 test('the bot is pointed here once, and only from production', async () => {

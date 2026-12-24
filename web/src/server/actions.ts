@@ -1,7 +1,12 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
+import { NUDGES, type Nudge } from '../lib/nudges.ts';
+import { moveLives, NO_LIVES } from './extras/lives.ts';
+import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
-import type { ActionRequest, Draft, Fact, Found, Recap, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Draft, Fact, Found, Lesson, Recap, TaskItem } from '../lib/contract.ts';
+import { notToday, setBalance } from './balance.ts';
 import { shut } from './access.ts';
+import { DETAILS } from '../lib/details.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
@@ -10,6 +15,8 @@ import { newId } from './crypto.ts';
 import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { forgetDetail, setDetails } from './extras/details.ts';
+import { settleHouse } from './extras/house.ts';
 import { removeWatch } from './extras/index.ts';
 import { saveWatch } from './extras/watch.ts';
 import { cancelErrand } from './gestiones/index.ts';
@@ -17,6 +24,7 @@ import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
+import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { pairCode } from './pair.ts';
@@ -24,6 +32,7 @@ import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
 import { setMate, TEAM } from './team.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -64,6 +73,7 @@ const draft = z.object({
 });
 
 const instant = z.iso.datetime({ offset: true });
+const spotType = z.enum(['casa', 'estudio', 'deporte', 'clase', 'trabajo', 'otro']);
 
 const mark = z.number().min(0).max(100);
 export const actionSchema = z.discriminatedUnion('action', [
@@ -76,7 +86,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
-  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen']), id }),
+  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
   z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice', 'shut']) }),
@@ -95,7 +105,7 @@ export const actionSchema = z.discriminatedUnion('action', [
     action: z.literal('saveAutomation'),
     automation: z.object({
       id: id.optional(),
-      kind: z.enum(['manana', 'noche', 'repos', 'insistir', 'orden']),
+      kind: z.enum(['manana', 'noche', 'repos', 'insistir', 'equilibrio', 'orden']),
       name,
       what: z.string().trim().min(1).max(500),
       on: z.boolean(),
@@ -104,6 +114,12 @@ export const actionSchema = z.discriminatedUnion('action', [
       monthDay: z.int().min(1).max(31).optional(),
     }),
   }),
+  z.object({ action: z.literal('here'), as: z.enum(['coche', 'sitio']), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180), accuracy: z.number().min(0).max(1_000_000).optional(), name: z.string().trim().min(1).max(80).optional(), type: spotType.optional() }),
+  z.object({ action: z.literal('saveSpot'), spot: z.object({ id: id.optional(), name: z.string().trim().min(1).max(40), type: spotType, lat: z.number().min(-90).max(90).optional(), lon: z.number().min(-180).max(180).optional(), radius: z.int().min(30).max(2000) }) }),
+  z.object({ action: z.literal('setBalance'), balance: z.object({ things: z.array(z.enum(['estudio', 'cuerpo', 'bienestar', 'casa', 'gente'])).max(5), steps: z.int().min(500).max(100_000), hours: z.int().min(1).max(14) }) }),
+  z.object({ action: z.enum(['forgetCar', 'notToday']) }),
+  z.object({ action: z.literal('deleteSpot'), id }),
+  z.object({ action: z.literal('trip'), yes: z.boolean() }),
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
@@ -217,7 +233,18 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('deleteLogBook'), id }),
   z.object({ action: z.literal('team'), id: z.enum(TEAM.map(({ id }) => id)), do: z.enum(['apagar', 'encender', 'probar']) }),
+  z.object({ action: z.literal('life'), id, do: z.enum(['hecho', 'borrar']) }),
+  z.object({ action: z.literal('nudge'), id: z.enum(Object.keys(NUDGES) as [Nudge, ...Nudge[]]), on: z.boolean() }),
+  z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
+  z.object({
+    action: z.literal('setDetails'),
+    toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
+    trashAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+    sleepHours: z.int().min(4).max(12).optional(),
+    holiday: z.object({ day: z.string().regex(/^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/), what: z.string().trim().min(1).max(60) }).optional(),
+  }),
 ]);
 
 export type Action = z.infer<typeof actionSchema>;
@@ -234,6 +261,7 @@ export interface Done {
   people?: Found[];
   count?: number;
   facts?: Fact[];
+  lessons?: Lesson[];
   /** To write in the computer that joins. */
   code?: string;
 }
@@ -287,7 +315,9 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'deleteFact':
       return deleteFact(ctx, request.id);
     case 'facts':
-      return { facts: docs.read('memory', NO_MEMORY).facts };
+      return { facts: docs.read('memory', NO_MEMORY).facts, lessons: readLessons(docs) };
+    case 'forgetLesson':
+      return forgetLesson(ctx, request.id);
     case 'pairDevice':
       return { code: await pairCode(ctx) };
     case 'shut':
@@ -322,6 +352,20 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return deleteAutomation(docs, request.id);
     case 'runAutomation':
       return launchById(ctx, request.id);
+    case 'here':
+      return saveHere(ctx, request);
+    case 'saveSpot':
+      return saveSpot(ctx, request.spot);
+    case 'deleteSpot':
+      return deleteSpot(ctx, request.id);
+    case 'forgetCar':
+      return forgetCar(ctx);
+    case 'setBalance':
+      return setBalance(ctx, request.balance);
+    case 'notToday':
+      return notToday(ctx);
+    case 'trip':
+      return answerTrip(ctx, request.yes);
     case 'startTimer':
       return void (await startTimer(docs, request.minutes, request.label, now));
     case 'stopTimer':
@@ -329,6 +373,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'setPolicy':
       return setPolicy(docs, request.policy);
     case 'saveContact': {
+      const was = docs.read('contacts', NO_CONTACTS).contacts.find(({ id }) => id === request.contact.id);
+      if (was && was.name !== request.contact.name) await moveLives(docs, was.name, request.contact.name);
       const contact = Object.fromEntries(Object.entries(request.contact).filter(([, value]) => value !== '')) as typeof request.contact;
       return void (await docs.update('contacts', NO_CONTACTS, ({ contacts }) => {
         // Whoever saves it without saying anything about the birthday must not lose it. An empty one takes it away.
@@ -387,7 +433,11 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'deleteLogBook':
       return void (await deleteLog(docs, request.id));
     case 'forgetContact':
+    {
+      const gone = docs.read('contacts', NO_CONTACTS).contacts.find(({ id }) => id === request.id);
+      if (gone) await moveLives(docs, gone.name);
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
+    }
     case 'send':
       await sendDraft(request.draft, ctx);
       return request.draft.via === 'whatsapp' ? { queued: true } : {};
@@ -411,7 +461,20 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return pack(ctx, request.id, request);
     case 'team':
       return setMate(ctx, request.id, request.do);
+    case 'life':
+      return void (await docs.update('lives', NO_LIVES, ({ items }) => ({ items: request.do === 'borrar' ? items.filter(({ id }) => id !== request.id) : items.map((item) => (item.id === request.id ? { ...item, done: true as const } : item)) })));
+    case 'nudge':
+      return setNudge(ctx, request.id, request.on);
+    case 'normal':
+      return sayNormal(ctx, request.key);
+    case 'settleHouse':
+      return settleHouse(ctx, request.id);
+    case 'forgetDetail':
+      return forgetDetail(ctx, request.id);
+    case 'setDetails':
+      return setDetails(ctx, request);
     case 'forgetChat':
+      await forgetWords(docs);
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }
 }

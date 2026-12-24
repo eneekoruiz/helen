@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { Trash } from 'lucide-react';
 import { toast } from 'sonner';
@@ -51,7 +51,7 @@ function Input({ field }: { field: Field }) {
 }
 
 /** A form over the page for one thing of his. `save` and `remove` answer null when it could not be, and say why with `tell`. */
-export default function EditSheet({ title, fields, save, remove, onClose, said = 'Guardado' }: {
+export default function EditSheet({ title, fields, save, remove, onClose, said = 'Guardado', children }: {
   title: string;
   fields: Field[];
   save(values: Values, tell: Tell): Promise<unknown>;
@@ -59,6 +59,8 @@ export default function EditSheet({ title, fields, save, remove, onClose, said =
   remove?: { label: string; sure?: string; run(tell: Tell): Promise<unknown> };
   onClose(): void;
   said?: string;
+  /** What goes under the fields and is not saved with them. */
+  children?: ReactNode;
 }) {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -85,6 +87,7 @@ export default function EditSheet({ title, fields, save, remove, onClose, said =
           {fields.map((field) => (
             <Input key={field.name} field={field} />
           ))}
+          {children}
           {problem && (
             <p className="error" role="alert">
               {problem}

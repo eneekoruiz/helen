@@ -41,6 +41,14 @@ Control → Historial guarda los últimos ochenta cambios: lo que le pides, lo q
 
 Helen reparte el trabajo entre ocho especialistas y, si uno se rompe, los demás siguen. En Control, Equipo, se ve cómo está cada uno y se apaga el que no quieras; también hablando: «¿cómo va el equipo?», «apaga a Dinero». Quién lleva qué, en [EQUIPO.md](EQUIPO.md).
 
+## Lo que aprende sola
+
+Cuando no te entiende a la primera (la corriges, deshaces lo que ha hecho o se queda en blanco), esa noche, entre las 3 y las 5, busca por qué. Se le ocurre una frase sobre cómo hablas y la prueba en seco, sin hacer nada de verdad: con ella tiene que acertar lo que falló y hacer lo mismo que antes con otras ocho cosas que ya entendía. Si no, la tira.
+
+- Se ven en Ajustes, «Lo que sé de ti», Cómo te entiendo, con la frase que las enseñó, y se quitan de una en una. Los buenos días te dicen si hay una nueva, con «Olvídala».
+- Solo van de qué quieres decir. Una que hable de contraseñas, permisos, enviar, pagar, borrar o cerrar no pasa, y lo que necesita tu sí no depende de ellas.
+- Como mucho mira tres fallos por noche, con unas veinte llamadas al modelo pequeño. Guarda hasta 30 lecciones y 40 frases tuyas de ejemplo; estas se van con «Borrar la conversación».
+
 ## Ordenadores
 
 Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
@@ -121,6 +129,17 @@ Desde otra app, dale a compartir y elige Helen: un enlace, una foto, un PDF o un
 - **Android.** Instala Helen desde el navegador («Añadir a pantalla de inicio») y ya sale en el menú de compartir.
 - **iPhone.** Apple no deja a las webs salir ahí, así que se hace con un atajo: los pasos están en Ajustes, «Siri en el iPhone», al crear la clave.
 
+## Detalles
+
+Cosas cortas que dice sin que se las pidas, cada una una sola vez y con su interruptor en Ajustes, «Detalles», donde también se cambian la hora de la basura, las horas de sueño y los festivos propios, y se ve y se borra lo apuntado de casa.
+
+- Tiempo: paraguas si llueve a la vuelta (buenos días), abrigo si mañana cambia de verdad (cierre), «¿cuándo tiendo?», «¿a qué hora salgo a correr?».
+- Salir: «tardo 20 minutos a la uni» (hora de salir y aviso), «los martes llevo la raqueta», «a las prácticas, el portátil» (cierre), víspera de festivo, hora de acostarte si madrugas.
+- Casa: «he regado las plantas», «las sábanas cada 15 días», «orgánico lunes y jueves», «le he dejado el taladro a Mikel», «me lo ha devuelto», «el tóner es el TN-2420», «¿qué ceno?».
+- Ordenadores: a las 22:00, si uno está encendido sin trabajo y no está marcado como siempre encendido, pregunta si lo apaga.
+
+Los avisos salen del reloj de siempre; los festivos nacionales de España se calculan aquí y los locales se añaden a mano.
+
 ## Avisos
 
 Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo apagado, Vercel la despierta cada cuarto de hora (`web/vercel.json`); solo necesita tu cuenta de Recordatorios en las variables. En el plan gratuito puede llegar hasta quince minutos tarde. Se ve en Vercel, Observability, Schedules.
@@ -140,4 +159,21 @@ Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo
 
 **Clase.** Al acabar la última clase del día (un evento con «clase» o el nombre de una asignatura) pregunta si le han mandado algo; se apaga en Control. La víspera de un examen y una hora antes de salir dice aula, qué llevar y, si sabe lo que tarda, a qué hora salir.
 
-**Viajes.** «Me voy a Lisboa del 3 al 6 de abril», «busca las reservas en mi correo», «añade el bañador a la maleta», «el vuelo: salgo de casa a las 7:30». Lo gastado es lo que apunte esos días con «del viaje». Avisa una semana antes, la víspera, el día y al volver. El tiempo es de Open-Meteo, que llega a 16 días. Se ve en Control › Viajes. De su correo solo lee: no reserva ni paga.
+**Viajes.** «Me voy a Lisboa del 3 al 6 de abril», «busca las reservas en mi correo», «añade el bañador a la maleta», «el vuelo: salgo de casa a las 7:30». Lo gastado es lo que apunte esos días con «del viaje». Avisa una semana antes, la víspera, el día y al volver. El tiempo es de Open-Meteo, que llega a 16 días. Se ve en Control › Viajes. De su correo solo lee: no reserva ni paga. Si está lejos de casa y dice que va de viaje, se abre uno sin nombre que dura hasta que vuelve.
+## Dinero, gente y tu día
+
+Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro», «Javi tiene examen el jueves», «le he dicho a Mikel que le paso los apuntes», «dame tres huecos para quedar con Ane», «tengo 40 minutos», «¿qué hago ahora?». Repartir una cuenta ya se hacía: «la cena, 64 € entre Ane, Mikel y yo, he pagado yo».
+
+- En Finanzas, una línea con lo que puedes gastar al día hasta fin de mes: lo que ha entrado, menos lo gastado, los fijos que faltan y lo que toca apartar para las metas con fecha.
+- Lo que cuentas de otros queda en la ficha de cada contacto (Control, Gestiones), donde se ve y se borra.
+- Avisos, cada uno con su interruptor en Ajustes, «Avisos de dinero y gente»: cobro repetido, gasto fijo que cambia, gasto por encima de lo normal (20 € y 25 % sobre los tres meses anteriores), promesa pendiente, preguntar por lo que te contaron, ideas de regalo antes de un cumpleaños, lo pendiente antes de quedar y descanso tras 90 minutos de estudio. Salen una vez, entre las 10 y las 22, y nunca escriben a nadie solos. La salud y lo íntimo no aparecen en el texto del aviso.
+## Tus sitios, el coche y el equilibrio del día
+
+**Qué se le dice:** «guarda este sitio como la biblioteca», «¿cuánto llevo en la biblioteca hoy?», «he dejado el coche aquí, planta 2», «¿dónde he dejado el coche?», «¿cómo llevo el día?».
+
+**Qué hace sola:** a las 19:00, si algo está a cero (estudio, cuerpo, bienestar, casa o gente), propone lo mínimo, como mucho una vez al día. Si llevas 3 horas a más de 60 km de casa, pregunta una vez si vas de viaje.
+
+**Dónde se ve y se configura:** Ajustes, «Tus sitios y tu equilibrio»: qué mira, objetivos, hora, lista de sitios y cómo montar los Atajos del iPhone.
+
+**Entrada:** `POST /api/aqui` con la clave de Siri (`server/hereRoute.ts`). Los lugares van al documento `spots`; `away` guarda el viaje.
+

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import { callsEnabled } from '../../src/server/gestiones/index.ts';
 import { callRoute, twilioSignature, webhookId } from '../../src/server/gestiones/calls.ts';
-import { EMAIL, say, World } from '../fakes.ts';
+import { EMAIL, NOW, say, World } from '../fakes.ts';
 import { contacts, errand, model, open, run, yes } from './setup.ts';
 
 const BASE = 'https://helen.example.com';
@@ -31,6 +31,9 @@ function scene(): World {
   return world;
 }
 beforeEach(() => {
+  // The webhooks go by the real clock, and the slot of these tests would pass.
+  mock.timers.reset();
+  mock.timers.enable({ apis: ['Date'], now: NOW });
   dialled = [];
   refuse = false;
 });
