@@ -193,7 +193,13 @@ export async function lookForSignups(ctx: Context): Promise<void> {
     const since = looked[email] ? Date.parse(looked[email]) : now.getTime() - FIRST;
     if (looked[email] && now.getTime() - since < EVERY) continue;
     // Some of the overlap comes twice: by site and date it counts once.
-    const { found } = await page(docs, email, `${query(['new', 'password', 'deleted'])} after:${Math.floor((since - EVERY) / 1000)}`);
+    // One account that does not answer does not stop the others: it is looked at again from where it was.
+    const answer = await page(docs, email, `${query(['new', 'password', 'deleted'])} after:${Math.floor((since - EVERY) / 1000)}`).catch((error: unknown) => {
+      if (error instanceof GoogleError) return null;
+      throw error;
+    });
+    if (!answer) continue;
+    const { found } = answer;
     await write(docs, (doc) => ({ ...doc, looked: { ...doc.looked, [email]: now.toISOString() }, items: merge(doc.items, found.map((item) => ({ ...item, fresh: true as const })).reverse()) }));
     await settleSaved(ctx);
   }
