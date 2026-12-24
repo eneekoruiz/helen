@@ -69,6 +69,11 @@ export default function Failures() {
             Pasar los abiertos a Claude
           </button>
         )}
+        {count(['abierto', 'vuelto', 'por_comprobar', 'en_ello']) > 0 && (
+          <button type="button" className="chip" onClick={() => void copy(list.filter(({ status }) => status !== 'arreglado').map(report).join('\n\n'))}>
+            Copiar los abiertos
+          </button>
+        )}
       </div>
       <ul className="failures">
         {list

@@ -23,7 +23,7 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
-import { complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus } from './failures.ts';
+import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus } from './failures.ts';
 import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
@@ -287,6 +287,9 @@ async function onTalk(ctx: Context, { phone, name, do: what, text }: Extract<Act
   return mute(ctx, phone, what === 'callar');
 }
 
+const undidAtOnce = (ctx: Context, said: string) =>
+  note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice con «${clean(said, 80)}».`, key: said, said, did: ctx.docs.read('chat', NO_CHAT).trace?.findLast((one) => one.said === clean(said, 300))?.steps });
+
 const mistakes = ({ docs }: Context): Done => {
   const { list, project } = readFailures(docs);
   return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}) };
@@ -351,8 +354,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'undo': {
       const { entry } = await undoOne(ctx, request.id);
       // Taken back straight away: she got it wrong.
-      if (entry.by === 'voz' && now.getTime() - Date.parse(entry.at) < 2 * 60_000)
-        await note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice${entry.said ? ` con «${entry.said}»` : ''}.`, key: entry.said ?? entry.what, said: entry.said, wanted: undefined, error: undefined, why: undefined });
+      if (entry.by === 'voz' && now.getTime() - Date.parse(entry.at) < 2 * 60_000) await undidAtOnce(ctx, entry.said ?? entry.what);
       return;
     }
     case 'failures':

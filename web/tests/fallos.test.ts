@@ -51,7 +51,8 @@ test('no password, said or written, is ever in the record', async () => {
   const ctx = await open(NOW, 'mi contraseña de netflix es Girasol77!');
   await note(ctx, { kind: 'dicho', what: 'x', key: 'x', said: ctx.said, wanted: 'guarda la clave Girasol77!', error: { message: 'password=Girasol77! secreto-de-prueba' }, test: { said: ctx.said, want: [] } });
   await crashed(ctx, { tool: 'compra', args: { poner: ['la contraseña es Girasol77!'] } }, new Error('boom'));
-  assert.doesNotMatch(JSON.stringify(world.doc('failures')), /Girasol|secreto-de-prueba/);
+  await note(await open(), { kind: 'dicho', what: 'y', key: 'mi contraseña de netflix es Girasol77!' });
+  assert.doesNotMatch(JSON.stringify(world.doc('failures')), /Girasol|girasol|secreto-de-prueba/);
 });
 
 test('he says it, with a short sentence, with the button or through the model, and it keeps what she did', async () => {
@@ -96,6 +97,18 @@ test('a correction, something claimed, a blank and a slow answer are mistakes of
   assert.ok(list(world).some(({ kind }) => kind === 'lento'));
 });
 
+test('taking it back at once, by voice or with the button, is a mistake too', async () => {
+  const world = new World();
+  await talks(world, 0, 'recuérdame regar', jot('Regar'), say('Hecho.'));
+  await talks(world, 1, 'deshazlo', [call('deshacer')], say('Deshecho.'), say('Sobraba.'));
+  assert.deepEqual([list(world)[0]!.kind, list(world)[0]!.said], ['deshecho', 'recuérdame regar']);
+
+  const other = new World();
+  await talks(other, 0, 'recuérdame regar', jot('Regar'), say('Hecho.'));
+  await press({ action: 'undo', id: other.doc('history').entries[0].id }, await open(new Date(NOW.getTime() + 60_000)));
+  assert.deepEqual([list(other)[0]!.kind, list(other)[0]!.did[0]!.tool], ['deshecho', 'apuntar']);
+});
+
 test('when the model does not answer it is written down with its cause', async () => {
   const world = new World();
   await assert.rejects(talks(world, 0, 'qué opinas', ...Array.from({ length: 8 }, () => ({ status: 503 }))));
@@ -128,7 +141,8 @@ test('with a new version the sentences are tried dry: mended, still there and ba
 test('without a sentence it is mended after a week without it, once the tool has worked, and comes back', async () => {
   process.env.NEXT_PUBLIC_VERSION = 'v2';
   const world = new World();
-  holding(world, failure({ kind: 'herramienta', tool: 'compra', key: 'herramienta:compra boom', test: undefined, said: undefined }));
+  holding(world);
+  await crashed(await open(), { tool: 'compra' }, new Error('boom'));
   await verify(await open());
   assert.equal(list(world)[0]!.status, 'por_comprobar');
   const later = new Date(NOW.getTime() + 8 * DAYS);

@@ -2,6 +2,7 @@
  * The record of her own mistakes: what gets written down, what is taken out before, and how it is read. Nothing here
  * asks the model; what does is in `verify.ts`. See docs/FALLOS.md.
  */
+import { createHash } from 'node:crypto';
 import { code, report, type Failure, type FailureKind, type FailureStatus, type Step } from '../lib/failures.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_PC, type Trace } from './docs.ts';
@@ -77,6 +78,8 @@ export interface Seen {
   device?: string;
   test?: Failure['test'];
   awaits?: true;
+  /** When it is about an answer that is not the last one. */
+  convo?: Failure['convo'];
 }
 
 type Around = Pick<ToolContext, 'docs' | 'now' | 'timeZone'> & Partial<Pick<ToolContext, 'channel' | 'said' | 'notify'>>;
@@ -103,16 +106,17 @@ function prune(list: Failure[], now: Date): Failure[] {
 /** Writes it down, or counts it again. It never gets in the way of what she was doing. */
 export async function note(ctx: Around, seen: Seen): Promise<Failure | undefined> {
   const at = ctx.now.toISOString();
-  const key = `${seen.kind}:${fold(seen.key).replace(/\d+/g, '#').slice(0, 160)}`;
+  // Hashed: what makes two the same may be his words.
+  const key = `${seen.kind}:${createHash('sha256').update(fold(seen.key).replace(/\d+/g, '#').slice(0, 160)).digest('hex').slice(0, 16)}`;
   const secret = [seen.said, seen.test?.said].some((text) => text && clean(text) !== redact(text).slice(0, 400));
   let found: Failure | undefined;
   let back = false;
   try {
-    const convo = convoOf(ctx);
+    const convo = seen.convo ?? convoOf(ctx);
     await ctx.docs.update('failures', NO_FAILURES, (doc) => {
       const old = doc.list.find((one) => one.key === key);
       back = old?.status === 'arreglado';
-      const { test, awaits, said, did = [], wanted, error, ...rest } = seen;
+      const { test, awaits, said, did = [], wanted, error, convo: _, ...rest } = seen;
       const fresh: Partial<Failure> = {
         ...rest,
         key,
@@ -147,10 +151,10 @@ export const cameBack = async (ctx: Around, failure: Failure): Promise<void> =>
 
 /** When the cause is known there is no need to ask anybody. */
 export function knownCause(error: unknown, message = error instanceof Error ? error.message : String(error)): string | undefined {
-  if (error instanceof GoogleError || /Google/.test(message)) return /401|permiso|caducado|conectad/i.test(`${error instanceof GoogleError ? error.google : ''} ${message}`) ? 'Google no me ha dado permiso: hay que volver a conectarlo.' : 'Google no contestaba.';
   if (error instanceof ApiError && error.code === 'quota') return 'Se me ha acabado la cuota del modelo.';
   if (error instanceof ApiError && error.code === 'no_model') return 'La clave del modelo falta o no vale.';
   if (error instanceof ApiError && error.code === 'busy') return 'El modelo no contestaba.';
+  if (error instanceof GoogleError || /Google/.test(message)) return /401|permiso|caducado|conectad/i.test(`${error instanceof GoogleError ? error.google : ''} ${message}`) ? 'Google no me ha dado permiso: hay que volver a conectarlo.' : 'Google no contestaba.';
   if (/No existe la herramienta/.test(message)) return 'He pedido una herramienta que no existe o que no tocaba.';
   if (/fetch failed|ENOTFOUND|ECONN|timeout|timed out|aborted|Tarda demasiado|network/i.test(message)) return 'No había conexión o tardaba demasiado.';
 }
@@ -214,23 +218,21 @@ export async function complain(ctx: Around, { turn, note: wanted }: { turn?: str
   const said = last?.said || (i > 0 ? turns[i - 1]!.text : undefined);
   const answered = i >= 0 ? turns[i]!.text : undefined;
   const about = said ?? answered ?? '';
-  const failure = await note(
+  const failure = await note(ctx, {
+    kind: 'dicho',
+    what: about ? `Me has dicho que fallé con «${clean(about, 80)}».` : 'Me has dicho que he fallado.',
+    key: about || (wanted ?? ctx.now.toISOString()),
+    tool: last?.steps.at(-1)?.tool,
     // The conversation around that answer, and not the one of now.
-    { ...ctx, said: undefined, docs: i < 0 ? ctx.docs : { ...ctx.docs, update: ctx.docs.update.bind(ctx.docs), read: <T extends object>(name: Parameters<Docs['read']>[0], empty: T): T => (name === 'chat' ? ({ turns: turns.slice(0, i + 1), usage: { day: '', tokens: 0 } } as T) : ctx.docs.read(name, empty)) } },
-    {
-      kind: 'dicho',
-      what: about ? `Me has dicho que fallé con «${clean(about, 80)}».` : 'Me has dicho que he fallado.',
-      key: about || (wanted ?? ctx.now.toISOString()),
-      tool: last?.steps.at(-1)?.tool,
-      said,
-      did: last?.steps,
-      wanted,
-      model: last?.model,
-      ms: last?.ms,
-      channel: last?.channel,
-      awaits: true,
-    },
-  );
+    convo: i < 0 ? undefined : turns.slice(Math.max(0, i - 5), i + 1).filter(({ text }) => text).map(({ role, text }) => ({ role, text: clean(text) })),
+    said,
+    did: last?.steps,
+    wanted,
+    model: last?.model,
+    ms: last?.ms,
+    channel: last?.channel,
+    awaits: true,
+  });
   if (!failure) throw new ToolError('No he podido apuntarlo. Prueba otra vez.');
   return failure;
 }
