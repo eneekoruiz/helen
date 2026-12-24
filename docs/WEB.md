@@ -47,7 +47,7 @@ Cuando no te entiende a la primera (la corriges, deshaces lo que ha hecho o se q
 
 - Se ven en Ajustes, «Lo que sé de ti», Cómo te entiendo, con la frase que las enseñó, y se quitan de una en una. Los buenos días te dicen si hay una nueva, con «Olvídala».
 - Solo van de qué quieres decir. Una que hable de contraseñas, permisos, enviar, pagar, borrar o cerrar no pasa, y lo que necesita tu sí no depende de ellas.
-- Como mucho mira tres fallos por noche, con unas veinte llamadas al modelo pequeño. Guarda hasta 30 lecciones y 40 frases tuyas de ejemplo; estas se van con «Olvidar la conversación».
+- Como mucho mira tres fallos por noche, con unas veinte llamadas al modelo pequeño. Guarda hasta 30 lecciones y 40 frases tuyas de ejemplo; estas se van con «Borrar la conversación».
 
 ## Ordenadores
 
