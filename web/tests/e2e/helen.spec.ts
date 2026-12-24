@@ -979,3 +979,15 @@ test('puts his mail up to date: takes a sender out, deletes the pile, sees it go
   await lot.getByRole('button', { name: 'Deshacer' }).click();
   await expect(lot).toContainText('Deshecho');
 });
+
+test('a new account seen in his mail opens its card already filled in', async ({ page }) => {
+  const signups: NonNullable<HelenState['signups']> = { items: [{ key: 'figma', site: 'Figma', user: 'ane@example.com', kind: 'new' }] };
+  await page.setViewportSize({ width: 320, height: 700 });
+  const server = await open(page, { state: { ...base(), signups } }, '/?cuenta=figma');
+  const card = page.getByRole('form', { name: 'Contraseña nueva de Figma' });
+  await expect(card.getByLabel('De qué es')).toHaveValue('Figma');
+  await expect(card.getByLabel('Usuario o correo')).toHaveValue('ane@example.com');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'No me hace falta' }).click();
+  expect(server.actions).toContainEqual({ action: 'signup', do: 'ignore', keys: ['figma'] });
+});

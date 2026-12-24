@@ -8,6 +8,7 @@ import { Settings, Volume2, VolumeX } from 'lucide-react';
 
 import Composer from '@/components/Composer';
 import Conversation from '@/components/Conversation';
+import Signups from '@/components/control/Signups';
 import { useData, useTalk } from '@/components/HelenProvider';
 import Stage from '@/components/Stage';
 import Today from '@/components/Today';
@@ -45,6 +46,7 @@ export default function HelenPage() {
         </div>
       </div>
       <div className="paper">
+        <Signups home />
         <Conversation onAway={setAway} />
         <Composer onBusy={setBusy} />
       </div>

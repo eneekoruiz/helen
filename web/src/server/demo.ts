@@ -9,6 +9,7 @@ import { NO_HOUSE, type HouseDoc } from './extras/details.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import type { InboxDoc } from './inbox.ts';
 import type { CleanupDoc } from './cleanup.ts';
+import type { SignupsDoc } from './signups.ts';
 import { NO_LESSONS, type LessonsDoc } from './lessons.ts';
 import type { WhatsAppDoc } from './whatsapp.ts';
 import { NO_MONEY } from './money.ts';
@@ -392,6 +393,13 @@ function invent(now: Date, timeZone: string): DemoState {
         seen: {},
         at: ago(70 * MINUTE),
       } satisfies InboxDoc),
+      doc('signups', {
+        items: [
+          { key: 'fototeca', site: 'Fototeca', domain: 'fototeca.example', user: 'alex@ejemplo.es', kind: 'new', at: ago(3 * HOUR), state: 'open', fresh: true, told: true },
+          { key: 'cursosya', site: 'Cursos Ya', domain: 'cursos.example', user: 'alex@ejemplo.es', kind: 'new', at: ago(900 * HOUR), state: 'open' },
+        ],
+        looked: {},
+      } satisfies SignupsDoc),
       doc('cleanup', {
         at: ago(2 * HOUR),
         people: {},
