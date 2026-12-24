@@ -9,6 +9,7 @@ import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
 import Cleanup from '@/components/control/Cleanup';
 import Devices from '@/components/control/Devices';
+import Failures from '@/components/control/Failures';
 import History from '@/components/control/History';
 import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
@@ -41,6 +42,7 @@ const TABS = [
   { id: 'ia', label: 'IA', View: Agents },
   { id: 'repos', label: 'Repos', View: Repos },
   { id: 'historial', label: 'Historial', View: History },
+  { id: 'fallos', label: 'Fallos', View: Failures },
 ];
 
 export default function ControlPage() {

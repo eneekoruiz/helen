@@ -68,6 +68,8 @@ interface Exchange {
   text: string;
   status?: string;
   cards: Card[];
+  /** Her turn, once it is kept. */
+  answer?: string;
 }
 
 function exchanges(turns: Turn[]): Exchange[] {
@@ -75,8 +77,8 @@ function exchanges(turns: Turn[]): Exchange[] {
   for (const turn of turns) {
     const open = list.at(-1);
     if (turn.role === 'user') list.push({ id: turn.id, at: turn.at, channel: turn.channel, said: turn.text, files: turn.files, text: '', cards: [] });
-    else if (open && !open.text && open.said !== undefined) Object.assign(open, { text: turn.text, cards: turn.cards ?? [] });
-    else list.push({ id: turn.id, at: turn.at, channel: turn.channel, text: turn.text, cards: turn.cards ?? [] });
+    else if (open && !open.text && open.said !== undefined) Object.assign(open, { answer: turn.id, text: turn.text, cards: turn.cards ?? [] });
+    else list.push({ id: turn.id, answer: turn.id, at: turn.at, channel: turn.channel, text: turn.text, cards: turn.cards ?? [] });
   }
   return list;
 }
@@ -84,8 +86,37 @@ function exchanges(turns: Turn[]): Exchange[] {
 /** A draft he is retouching stays as he has it while the rest of the conversation is updated. */
 const cardKey = (card: Card, index: number) => (card.kind === 'draft' ? `${card.draft.id} ${card.draft.status}` : index);
 
+/** A quiet way to say that she got it wrong, with a line about what he wanted. */
+function Failed({ turn }: { turn: string }) {
+  const { act } = useData();
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [done, setDone] = useState(false);
+  if (done) return <p className="failed__done" role="status">Apuntado en Fallos.</p>;
+  if (!open)
+    return (
+      <button type="button" className="link failed" onClick={() => setOpen(true)}>
+        Ha fallado
+      </button>
+    );
+  return (
+    <form
+      className="failed__form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void act({ action: 'failure', do: 'apuntar', turn, note }).then((ok) => setDone(Boolean(ok)));
+      }}
+    >
+      <input autoFocus aria-label="Qué querías (puedes dejarlo vacío)" placeholder="Qué querías (si quieres)" value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
+      <button type="submit" className="chip">
+        Guardar
+      </button>
+    </form>
+  );
+}
+
 function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
-  const { said, files, text, status, cards, channel, at } = exchange;
+  const { said, files, text, status, cards, channel, at, answer } = exchange;
   const from = FROM[channel];
   return (
     <div className="turn">
@@ -106,6 +137,7 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
       {cards.map((card, index) => (
         <CardView key={cardKey(card, index)} card={card} />
       ))}
+      {answer && text && <Failed turn={answer} />}
     </div>
   );
 }

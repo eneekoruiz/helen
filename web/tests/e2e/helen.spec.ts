@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import type { Failure } from '../../src/lib/failures';
 import type { AccessInfo, AgentSession, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
@@ -65,6 +66,8 @@ const RECAP: Recap = {
   others: [{ id: '2026-12-14', title: 'Tu semana' }],
 };
 
+const MISTAKE: Failure = { id: 'f1', n: 1, at: day(0), last: day(0), count: 1, kind: 'dicho', key: 'dicho:x', what: 'Me has dicho que fallé con «apunta leche».', status: 'abierto', since: day(0), convo: [{ role: 'user', text: 'apunta leche' }], did: [] };
+
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
   const server: Server = { state: base(), signedIn: true, lessons: [], answers: [], asked: [], actions: [], actionFails: false, access: { places: [{ id: 'aqui', name: 'Android con Chrome', at: day(-3), seen: day(0).slice(0, 10), here: true }], faces: [], after: 5 }, accessed: [], ...change };
   const session = () => ({
@@ -104,6 +107,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state, ...(server.version ? { headers: { 'x-helen-version': server.version } } : {}) });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'failures' || body.action === 'failure') return route.fulfill({ json: { ok: true, failures: [MISTAKE] } });
       if (body.action === 'facts') return route.fulfill({ json: { ok: true, facts: [], lessons: server.lessons } });
       if (body.action === 'forgetLesson') server.lessons = server.lessons.filter(({ id }) => id !== body.id);
       if (body.action === 'pairDevice') return route.fulfill({ json: { ok: true, code: 'ABCD-2345' } });
@@ -920,6 +924,22 @@ test('«he dejado el coche aquí»: the card asks the phone where it is and keep
   await page.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByText('Guardado dónde está el coche.')).toBeVisible();
   expect(server.actions).toContainEqual({ action: 'here', as: 'coche', lat: 40.5, lon: -3.5, accuracy: 10, name: 'planta 2' });
+});
+
+test('says that an answer was wrong, finds it in Control and copies the report', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const state = { ...base(), turns: [{ id: 'u', at: new Date().toISOString(), channel: 'web' as const, role: 'user' as const, text: 'apunta leche' }, { id: 'h', at: new Date().toISOString(), channel: 'web' as const, role: 'helen' as const, text: 'Apuntado.' }] };
+  const server = await open(page, { state });
+  await page.getByRole('button', { name: 'Ha fallado' }).click();
+  await page.getByLabel('Qué querías (puedes dejarlo vacío)').fill('en la compra');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Apuntado en Fallos.')).toBeVisible();
+  expect(server.actions).toContainEqual({ action: 'failure', do: 'apuntar', turn: 'h', note: 'en la compra' });
+
+  await page.goto('/control#fallos');
+  await page.getByText(MISTAKE.what, { exact: true }).click();
+  await page.getByRole('button', { name: 'Copiar informe' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('## F-1 ·');
 });
 
 test('puts his mail up to date: takes a sender out, deletes the pile, sees it go and takes it back', async ({ page }) => {

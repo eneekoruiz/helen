@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { Toaster } from 'sonner';
 
 import { useFreshPage } from '@/hooks/useFreshPage';
+import { reportError } from '@/lib/client/report';
 
 import Bell from './Bell';
 import { HelenProvider, useData, useTalk } from './HelenProvider';
@@ -37,11 +38,26 @@ function useVisibleHeight() {
   }, []);
 }
 
+/** What breaks here the server would never know. */
+function useErrorReports() {
+  useEffect(() => {
+    const threw = (event: ErrorEvent) => reportError('pantalla', event.error ?? event.message);
+    const rejected = (event: PromiseRejectionEvent) => reportError('pantalla', event.reason);
+    window.addEventListener('error', threw);
+    window.addEventListener('unhandledrejection', rejected);
+    return () => {
+      window.removeEventListener('error', threw);
+      window.removeEventListener('unhandledrejection', rejected);
+    };
+  }, []);
+}
+
 function Frame({ children }: { children: ReactNode }) {
   const { session, state, offline, refresh, secrets } = useData();
   const { phase, open, files } = useTalk();
   const path = usePathname();
   useVisibleHeight();
+  useErrorReports();
   useFreshPage(() => phase !== 'idle' || open || files.length > 0 || secrets.current.size > 0);
   // Google reads that page without a session.
   const inside = path !== '/privacidad';

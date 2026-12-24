@@ -191,3 +191,9 @@ Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro»,
 
 **Entrada:** `POST /api/aqui` con la clave de Siri (`server/hereRoute.ts`). Los lugares van al documento `spots`; `away` guarda el viaje.
 
+
+## Sus fallos
+
+**Qué se le dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «¿qué has entendido?». Cada respuesta tiene además «Ha fallado».
+
+**Dónde se ve:** Control › Fallos, con el informe de cada uno, su estado, «Pasárselo a Claude» y «Copiar informe». El proyecto en el que los arregla Claude se pone en Ajustes, «Fallos». Cómo se apuntan y se comprueban: `docs/FALLOS.md`.

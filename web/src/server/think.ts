@@ -7,6 +7,8 @@ import { listed } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import type { ChatDoc } from './docs.ts';
 import { env } from './env.ts';
+import { stepOf } from './failures.ts';
+import type { Step } from '../lib/failures.ts';
 import { generate, type Answer, type Content, type Part } from './gemini.ts';
 import { ApiError, toApiError } from './http.ts';
 import { callOf, type Deed } from './lessons.ts';
@@ -32,6 +34,11 @@ export interface Reply {
   open?: Array<{ said: string; asked: string }>;
   /** What she did with what he said. */
   deed?: Deed;
+  /** Every tool she used, to explain it. */
+  steps?: Step[];
+  model?: string;
+  /** How she failed: it goes to her record of mistakes. */
+  slip?: { kind: 'presume' | 'vacio' | 'modelo'; error?: unknown };
 }
 
 export function* say(reply: Reply, words: string): Generator<ChatEvent> {
@@ -99,8 +106,10 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
   const hard = said.length > 300 || Boolean(files?.length);
 
   const mine: Part[] = [{ text: situation(ctx) }, ...(files ?? []).map(({ mime, data }): Part => ({ inlineData: { mimeType: mime, data } })), { text: said || 'Mira esto.' }];
-  const contents: Content[] = [...history(doc), { role: 'user', parts: mine }];
   const tools = toolDeclarations(ctx);
+  // The ones that only come out because of what he says tell which mistakes of hers are near.
+  mine[0] = { text: situation(ctx, undefined, tools.map(({ name }) => name).filter((name) => findTool(name)?.when)) };
+  const contents: Content[] = [...history(doc), { role: 'user', parts: mine }];
   let confirmed = false;
   let corrected = false;
   /** She has just told what she did. The model is still asked, in case there was something else in what he said. */
@@ -146,12 +155,14 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
         }
       }
       reply.tokens += answer.tokens;
+      reply.model = answer.model;
       if (held && !claims) claims = claimsDone(held);
       if (held && !claims) yield* say(reply, held);
       contents.push(answer.content);
 
       if (!answer.calls.length) {
         if (told) break;
+        if (claims) reply.slip = { kind: 'presume' };
         if (claims && !corrected) {
           corrected = true;
           contents.push({ role: 'user', parts: [{ text: NOT_DONE }] });
@@ -178,6 +189,7 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
         const tool = findTool(call.name);
         if (tool?.status) yield { type: 'status', label: tool.status };
         const outcome = await runTool(call.name, call.args ?? {}, ctx);
+        (reply.steps ??= []).push(stepOf(call.name, call.args, outcome.result));
         if (failed(outcome)) deed.failed = true;
         else if (!onlyLooks(call) && !outcome.ask) confirmed = true;
         yield* show(reply, outcome.cards);
@@ -198,14 +210,21 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
       if (told && (lane || ctx.channel === 'alexa' || ctx.channel === 'siri' || oneThing(said))) break;
     }
   } catch (error) {
-    if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) return yield* say(reply, toApiError(error).message);
+    if (reminded && reply.text === reminded && !reply.cards.length && !signal?.aborted) {
+      reply.slip = { kind: 'modelo', error };
+      return yield* say(reply, toApiError(error).message);
+    }
     // Words failed after doing things: he has to know what was done.
     if (!(signal?.aborted || (error instanceof ApiError && (reply.cards.length || confirmed || reply.asked.length)))) throw error;
+    if (!signal?.aborted) reply.slip = { kind: 'modelo', error };
   }
   if (signal?.aborted) return;
   if (reply.text === reminded && !reply.asked.length) {
     const done = plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : '');
-    if (!done) deed.lost = true;
+    if (!done) {
+      deed.lost = true;
+      reply.slip = { kind: 'vacio' };
+    }
     yield* say(reply, done || 'Me he quedado en blanco. ¿Me lo dices de otra manera?');
   }
   reply.deed = deed;
@@ -296,6 +315,9 @@ export async function* several({ things, files, doc, reply, ctx, signal }: Omit<
     const { part, error } = await runs[i]!;
     const { said } = things[i]!;
     reply.tokens += part.tokens;
+    if (part.steps) (reply.steps ??= []).push(...part.steps);
+    reply.model = part.model ?? reply.model;
+    reply.slip = part.slip ?? reply.slip;
     cards.push(...part.cards);
     reply.asked.push(...part.asked);
     const text = part.text.trim();

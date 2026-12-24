@@ -7,6 +7,7 @@ import { own } from './context.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { warnings } from './failures.ts';
 import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -79,7 +80,8 @@ const HOW: Partial<Record<Channel, string>> = {
 export const rules = (channel: Channel): string => (HOW[channel] ? `${RULES}\n\n${HOW[channel]}` : RULES);
 
 /** The part that changes with every message. Short: it is paid for every time. `lessons`: to see what she would do with others. */
-export function situation(context: ToolContext, lessons = readLessons(context.docs)): string {
+/** `offered`: the tools that have come out for what he says. With them she is told about the mistakes of hers that are near. */
+export function situation(context: ToolContext, lessons = readLessons(context.docs), offered?: string[]): string {
   const ctx = own(context);
   const { now, timeZone, tasks, docs } = ctx;
   const today = dayOf(now, timeZone);
@@ -126,6 +128,7 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   if (before && now.getTime() - Date.parse(before.at) > 2 * 3_600_000) lines.push(`Lo anterior se habló ${sayWhen(before.at, false, now, timeZone)}`);
   const question = doc.pending?.findLast((item) => item.turn === before?.id && item.until > now.toISOString());
   if (question) lines.push(`Le has preguntado «${question.question}» y no ha dicho ni que sí ni que no: si cambia algo, vuelve a proponerlo`);
+  if (offered) lines.push(...warnings(ctx, ctx.said, offered));
   return `<situacion>\n${lines.join('\n')}\n</situacion>`;
 }
 

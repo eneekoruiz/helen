@@ -62,7 +62,7 @@ export const asks = (got: Call, want: Call): boolean => got.tool === want.tool &
 export const asBefore = (got: Call[], want: Call[]): boolean => got.length === want.length && want.every((one) => got.some((other) => asks(other, one)));
 
 /** Only the values that come from his words, or that are one of a few: the rest are guesses of hers and change every time. */
-function principal({ main, ...call }: Call, said: string): Call {
+export function principal({ main, ...call }: Call, said: string): Call {
   const words = digits(fold(said));
   return { ...call, main: main.filter((value) => (/^[\d.]+$/.test(value) ? new RegExp(`(?<!\\d)${value.replace('.', '[.,]')}(?!\\d)`).test(words) : /^\p{L}+$/u.test(value) || likeness(words, value) >= 0.6)).slice(0, 8) };
 }
@@ -73,15 +73,18 @@ const SOON = 10 * MINUTE;
 /** He goes back over what she has just done: "no, el jueves", "eso no", "te he dicho mañana", "no era eso". */
 const CORRECTS =
   /^\W*(?:(?:pero|que|helen|elen|ellen|oye|jo|uf|ay|vale|bueno)\W+)*(?:no\s*[,.;!]|no (?:no|eso|era|es|mejor|el|la|los|las|a|al|en|con|para|por|lo|digo|queria)\b|eso no\b|asi no\b|te (?:he dicho|dije|he pedido|has (?:equivocado|confundido))|he dicho\b|no (?:te he (?:dicho|pedido)|me has entendido))/;
+/** He says outright that she got it wrong. */
+const COMPLAINS = /\b(?:has (?:funcionado|contestado|hecho) mal|has fallado|(?:eso|esto) (?:ha estado|esta|ha salido) mal|(?:apunta|guarda)(?:te)? (?:este|ese|el) fallo)\b/;
+export const corrected = (said: string): boolean => CORRECTS.test(fold(said)) || COMPLAINS.test(fold(said));
 /** It is about something that was being talked about: alone it says nothing. */
 const HANGS =
   /\b(?:eso|esos|esas|ese|esa|esto|aquello|lo mismo|otra vez|tambien|el (?:primero|segundo|ultimo|otro)|la (?:primera|segunda|ultima|otra)|(?:cambi|borr|quit|muev|pas|apunt|marc|mand|envi|anad|complet)[a-z]*l[oa]s?|ponl[oa]s?|hazl[oa]s?|deshaz(?:l[oa]s?)?)\b/;
-const alone = (said: string): boolean => said.length >= 8 && said.length <= 200 && !HANGS.test(fold(said)) && !CORRECTS.test(fold(said));
+export const alone = (said: string): boolean => said.length >= 8 && said.length <= 200 && !HANGS.test(fold(said)) && !corrected(said);
 const SECRET = /contrasen|password|\bpin\b|\bclaves?\b|\bcodigos?\b/;
 const hides = ({ said, calls }: Sample): boolean => SECRET.test(fold(said)) || calls.some(({ tool }) => tool === 'contrasena') || Boolean(secretInside([said, calls]));
 
 /** It is known what he wanted: after the correction she did something. */
-export const known = ({ then }: Miss): boolean => then.some(({ calls }) => calls.some(({ tool }) => tool !== 'deshacer'));
+export const known = ({ then }: Miss): boolean => then.some(({ calls }) => calls.some(({ tool }) => tool !== 'deshacer' && tool !== 'fallo'));
 
 const FULL = 40;
 const kindOf = ({ calls }: Sample): string => calls.map(({ tool, hacer }) => `${tool} ${hacer ?? ''}`).sort().join('+');
@@ -103,7 +106,7 @@ export async function judge(ctx: Pick<ToolContext, 'docs' | 'now'>, before: (Dee
   const id = newId();
   const at = ctx.now.toISOString();
   const soon = (then: string) => ctx.now.getTime() - Date.parse(then) < SOON;
-  const corrects = CORRECTS.test(fold(said)) || next.calls.some(({ tool }) => tool === 'deshacer');
+  const corrects = corrected(said) || next.calls.some(({ tool }) => tool === 'deshacer');
   await ctx.docs.update('lessons', NO_LESSONS, (doc) => {
     const open = doc.misses.at(-1);
     // Something else that he asks for next explains nothing.

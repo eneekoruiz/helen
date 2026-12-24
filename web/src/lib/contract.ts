@@ -1227,6 +1227,9 @@ export type ActionRequest =
   /** Ticks, adds (`text`) or removes something of the suitcase. */
   | { action: 'packing'; id: string; item?: string; text?: string; done?: boolean; remove?: boolean }
   | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
+  /** Her own mistakes: they are only brought when he looks at them. */
+  | { action: 'failures' }
+  | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
