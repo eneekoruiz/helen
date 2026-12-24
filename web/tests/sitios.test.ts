@@ -104,8 +104,7 @@ test('far from home for three hours is asked once', async () => {
   await post({ que: 'estoy', lat: 41.4, lon: 2.17, cuando: then });
   await post({ que: 'estoy', lat: 41.4, lon: 2.17 });
   await tick(await open(new Date()));
-  // By the real clock: on the eve of a holiday there is its notice too.
-  assert.deepEqual(w.messages.map(({ text }) => text).filter((text) => !text.startsWith('Mañana es festivo')), ['Estás en Barcelona\n¿Vas de viaje?']);
+  assert.deepEqual(w.messages.map(({ text }) => text), ['Estás en Barcelona\n¿Vas de viaje?']);
   assert.equal(w.doc('spots').away.city, 'Barcelona');
   await act({ action: 'trip', yes: true }, await open());
   assert.equal(w.doc('spots').away.trip, true);
