@@ -45,6 +45,7 @@ export interface Problem {
 
 /** What a button did. queued: it is on its way, a computer has to do it. */
 export interface Done {
+  leave?: { left: boolean; url: string };
   queued?: boolean;
   recap?: Recap;
   draft?: Draft;
@@ -713,10 +714,10 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
         if (!['people', 'facts', 'pairDevice', 'failures', 'failure'].includes(request.action)) void refresh();
-        const { queued, recap, draft, people, count, facts, lessons, failures, project, code, undo } = reply;
+        const { queued, recap, draft, people, count, facts, lessons, failures, project, code, leave, undo } = reply;
         const gone = GONE[request.action];
         if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
-        return { queued, recap, draft, people, count, facts, lessons, failures, project, code, undo };
+        return { queued, recap, draft, people, count, facts, lessons, failures, project, code, leave, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

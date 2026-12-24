@@ -22,6 +22,7 @@ import { equipoTools } from './equipo.ts';
 import { fallosTools } from './fallos.ts';
 import { finanzasTools } from './finanzas.ts';
 import { gestorTools } from './gestor.ts';
+import { gmailTools } from './gmail.ts';
 import { iaTools } from './ia.ts';
 import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
@@ -38,7 +39,7 @@ import { whatsappTools } from './whatsapps.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools, gmailTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

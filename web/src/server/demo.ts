@@ -8,6 +8,7 @@ import { newId, seal, unseal } from './crypto.ts';
 import { NO_HOUSE, type HouseDoc } from './extras/details.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import type { InboxDoc } from './inbox.ts';
+import type { CleanupDoc } from './cleanup.ts';
 import { NO_LESSONS, type LessonsDoc } from './lessons.ts';
 import type { WhatsAppDoc } from './whatsapp.ts';
 import { NO_MONEY } from './money.ts';
@@ -391,6 +392,27 @@ function invent(now: Date, timeZone: string): DemoState {
         seen: {},
         at: ago(70 * MINUTE),
       } satisfies InboxDoc),
+      doc('cleanup', {
+        at: ago(2 * HOUR),
+        people: {},
+        counts: { 'alex@ejemplo.es': { unread: 11_214, recent: 34 } },
+        piles: (
+          [
+            ['promos', 'Promociones de hace más de un mes', 'trash', 6240, 'Tienda Norte', 'ofertas@tiendanorte.example', 'Solo hoy: 40 % en todo'],
+            ['social', 'Redes sociales de hace más de dos semanas', 'trash', 2180, 'Red Social', 'avisos@redsocial.example', 'Tienes 12 notificaciones nuevas'],
+            ['codes', 'Códigos de verificación caducados', 'trash', 410, 'Banca Ejemplo', 'no-reply@acceso.example', 'Tu código de verificación'],
+            ['from:boletin@cursos.example', 'Cursos Ya', 'trash', 320, 'Cursos Ya', 'boletin@cursos.example', 'Tu curso te espera'],
+            ['old', 'Lo demás sin leer de hace más de un año', 'archive', 1900, 'Asociación', 'info@asociacion.example', 'Convocatoria de la asamblea'],
+          ] as const
+        ).map(([key, title, what, count, from, address, subject]) => ({
+          key, title, do: what, count, q: '', days: 30, guard: what === 'trash', account: 'alex@ejemplo.es',
+          examples: [{ from, subject }],
+          senders: [{ address, name: from, count: 40 }, { address: `otro-${address}`, name: `${from} (otra lista)`, count: 12 }],
+          ...(key.startsWith('from:') ? { leave: { url: 'https://cursos.example/baja', oneClick: true as const } } : {}),
+        })),
+        lots: [],
+        rules: [],
+      } satisfies CleanupDoc),
       doc('house', {
         ...NO_HOUSE,
         chores: [{ id: 'demo-casa-1', what: 'las plantas', every: 4, last: addDays(today, -1) }],

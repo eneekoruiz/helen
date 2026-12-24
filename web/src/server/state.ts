@@ -14,6 +14,7 @@ import { NO_GOOGLE } from './google/auth.ts';
 import { readWhens } from './byHand.ts';
 import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
+import { readCleanup } from './cleanup.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
 import { readLives } from './extras/lives.ts';
@@ -125,7 +126,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     details: detailsView(ctx),
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
-    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx) } : {}),
+    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx) } : {}),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };
 }

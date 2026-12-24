@@ -121,6 +121,17 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
         delete server.state.recap;
         return route.fulfill({ json: { ok: true, recap: RECAP } });
       }
+      if (body.action === 'cleanup' && server.state.cleanup) {
+        const view = server.state.cleanup;
+        const [lot] = view.lots;
+        if (body.do === 'pile') {
+          view.piles = view.piles.filter((pile) => pile.id !== body.id);
+          view.lots = [{ id: 'l1', account: 'yo@example.com', at: day(0), state: 'doing', done: 500, total: 1200, did: { trash: 500, archive: 0, read: 0 }, parts: [{ key: 'promos', title: 'Promociones de hace más de un mes' }] }];
+        }
+        if (body.do === 'more' && lot?.state === 'doing') Object.assign(lot, { done: 1200, state: 'done', did: { trash: 1200, archive: 0, read: 0 } });
+        if (body.do === 'undo' && lot) Object.assign(lot, { done: 0, state: 'undone' });
+        return route.fulfill({ json: { ok: true } });
+      }
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
         if (body.action === 'saveAutomation') Object.assign(server.state.automations[0]!, body.automation);
@@ -929,4 +940,41 @@ test('says that an answer was wrong, finds it in Control and copies the report',
   await page.getByText(MISTAKE.what, { exact: true }).click();
   await page.getByRole('button', { name: 'Copiar informe' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('## F-1 ·');
+});
+
+test('puts his mail up to date: takes a sender out, deletes the pile, sees it go and takes it back', async ({ page }) => {
+  const cleanup: NonNullable<HelenState['cleanup']> = {
+    accounts: [{ email: 'yo@example.com', name: 'personal', tidies: true }],
+    at: day(0),
+    unread: 11214,
+    recent: 34,
+    piles: [
+      {
+        id: 'yo@example.com|promos',
+        account: 'yo@example.com',
+        key: 'promos',
+        title: 'Promociones de hace más de un mes',
+        count: 1200,
+        do: 'trash',
+        examples: [{ from: 'Tienda Norte', subject: 'Solo hoy: 40 % en todo, también en lo que ya estaba rebajado la semana pasada' }],
+        senders: [{ address: 'ofertas@tienda.example', name: 'Tienda Norte', count: 60 }, { address: 'hola@libreria.example', name: 'Librería', count: 12 }],
+      },
+    ],
+    lots: [],
+    rules: [],
+  };
+  const server = await open(page, { state: { ...base(), cleanup } }, '/control#correo');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.getByRole('region', { name: 'Poner el correo al día' })).toContainText('11.214 sin leer');
+  const pile = page.getByRole('listitem', { name: 'Promociones de hace más de un mes' });
+  await pile.getByRole('button', { name: 'Librería' }).click();
+  await expect(pile).toContainText('Se quedan los de hola@libreria.example');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await pile.getByRole('button', { name: 'Borrar' }).click();
+  expect(server.actions).toContainEqual({ action: 'cleanup', do: 'pile', id: 'yo@example.com|promos', how: 'trash', without: ['hola@libreria.example'] });
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '500');
+  const lot = page.getByRole('listitem', { name: 'Lote: Promociones de hace más de un mes' });
+  await expect(lot).toContainText('Hecho: 1.200 a la papelera');
+  await lot.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(lot).toContainText('Deshecho');
 });
