@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Helen</string>
+    <string name="title_activity_main">Helen</string>
+    <string name="package_name">app.helen.asistente</string>
+    <string name="custom_url_scheme">app.helen.asistente</string>
+</resources>
