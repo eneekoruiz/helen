@@ -11,6 +11,7 @@ import { generate, type Answer, type Content, type Part } from './gemini.ts';
 import { ApiError, toApiError } from './http.ts';
 import { rules, situation } from './prompt.ts';
 import type { Thing } from './split.ts';
+import { ownerOf, TEAM } from './team.ts';
 import { dayOf, sayWhen } from './time.ts';
 import type { Ask, ToolContext, ToolOutcome } from './tool.ts';
 import { findTool, runTool, toolDeclarations } from './tools/index.ts';
@@ -215,9 +216,18 @@ function together(cards: Card[]): Card[] {
   return out;
 }
 
+/** Who is on it: the ones whose tools come out because of what he says, and not the ones that are always there. */
+function crewOf(things: Thing[], ctx: Context): string {
+  const offered = (said: string) => toolDeclarations({ ...ctx, said }).map(({ name }) => name);
+  const always = offered('…');
+  const names = new Set(things.flatMap(({ said }) => offered(said)).filter((name) => !always.includes(name)).map(ownerOf));
+  const crew = TEAM.filter(({ id }) => names.has(id)).map(({ name }) => name);
+  return crew.length ? `${crew.length === 1 ? 'va' : 'van'} ${listed(crew)}` : 'voy con ellas';
+}
+
 /** Each thing with its own tools and its own answer. What she needs to know goes at the end, when the rest is already done. */
 export async function* several({ things, files, doc, reply, ctx, signal }: Omit<Thought, 'said'> & { things: Thing[] }): AsyncGenerator<ChatEvent> {
-  yield { type: 'status', label: `Son ${things.length} cosas: voy con ellas` };
+  yield { type: 'status', label: `Son ${things.length} cosas: ${crewOf(things, ctx)}` };
   const gates = things.map(() => ({ ready: gate<boolean>(), mine: gate(), left: gate() }));
   const saved = gate();
   const over = new Set<number>();

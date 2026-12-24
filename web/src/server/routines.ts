@@ -1,12 +1,14 @@
 /** What Helen does by herself at an hour: the good morning, the end of the day, insisting with the cleaning and his own orders. */
-import type { Automation, Card, Channel, TaskItem, Turn } from '../lib/contract.ts';
+import type { Automation, Card, Channel, Specialist, TaskItem, Turn } from '../lib/contract.ts';
 import { remember, talk } from './chat.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { emergencyPlan } from './emergency.ts';
+import { redact } from './env.ts';
 import { morningExtras } from './extras/index.ts';
 import { ApiError } from './http.ts';
 import { mailMorning } from './inbox.ts';
+import { away, fell } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
 import { logsMorning } from './tools/cuadernos.ts';
@@ -28,6 +30,19 @@ function toDo(ctx: Context): TaskItem[] {
     .sort((a, b) => a.due!.localeCompare(b.due!));
 }
 
+/** What each of her specialists adds. The one that is not there or breaks adds nothing, and the rest is told the same. */
+async function theirs(ctx: Context, parts: Array<[Specialist, (ctx: Context) => string]>): Promise<string[]> {
+  const lines: string[] = [];
+  for (const [who, tell] of parts)
+    try {
+      if (!away(ctx, who)) lines.push(tell(ctx));
+    } catch (error) {
+      console.error(`[helen] ${who}:`, redact(error instanceof Error ? error.message : 'unknown'));
+      await fell(ctx, who, error);
+    }
+  return lines;
+}
+
 async function morning(ctx: Context): Promise<Said> {
   const today = dayOf(ctx.now, ctx.timeZone);
   const from = startOfDay(today, ctx.timeZone);
@@ -41,7 +56,7 @@ async function morning(ctx: Context): Promise<Said> {
   if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine.map((task) => nameTask(task, ctx)))}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
-  lines.push(await morningExtras(ctx), dietMorning(ctx), moneyMorning(ctx), logsMorning(ctx), mailMorning(ctx), whatsappMorning(ctx));
+  lines.push(await morningExtras(ctx), ...(await theirs(ctx, [['cuerpo', dietMorning], ['dinero', moneyMorning], ['estudio', logsMorning], ['correo', mailMorning], ['gente', whatsappMorning]])));
   const items = [...late, ...mine].slice(0, 12);
   return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), ...(late.length ? { buttons: [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] } : {}) };
 }
@@ -57,7 +72,7 @@ async function night(ctx: Context): Promise<Said> {
   const events = await ctx.calendar.between(tomorrow, after);
   const lines = [done ? `Hoy has quitado ${done === 1 ? 'una cosa' : `${done} cosas`} de en medio.` : 'Se acaba el día.'];
   if (left.length) lines.push(`${left.length === 1 ? 'Queda' : 'Quedan'} ${some(left.map((task) => nameTask(task, ctx)))}.`);
-  lines.push(dietNight(ctx));
+  lines.push(...(await theirs(ctx, [['cuerpo', dietNight]])));
   const plans = [...events.slice(0, 3).map((event) => nameEvent(event, ctx)), ...next.slice(0, 3).map((task) => nameTask(task, ctx))];
   lines.push(plans.length ? `Mañana: ${join(plans)}.` : 'Mañana no tienes nada apuntado.');
   return { text: lines.filter(Boolean).join(' '), ...(left.length ? { cards: [{ kind: 'tasks', title: 'Lo que queda', action: 'found', items: left.slice(0, 12) }], buttons: [{ label: 'Pásalo a mañana', say: 'Pasa a mañana lo que me ha quedado de hoy' }] } : {}) };
@@ -99,10 +114,12 @@ export async function converse(ctx: Context, request: Parameters<typeof talk>[0]
   return said;
 }
 
+const WHOSE: Partial<Record<Automation['kind'], Specialist>> = { insistir: 'casa', repos: 'ordenadores' };
 const REPOS = 'Haz la ronda de mis repositorios: qué tiene la CI en rojo, qué PR están paradas y qué alertas hay. Si hay algo que arreglar, propónmelo.';
 
 /** Does it now. Null when today there is nothing to say. What she says stays in the conversation, to be able to answer it. */
 export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | 'what' | 'lastAt'>): Promise<Said | null> {
+  if (away(ctx, WHOSE[item.kind])) return null;
   if (item.kind === 'orden' || item.kind === 'repos') return converse(ctx, { text: item.kind === 'repos' ? REPOS : item.what }, 'cron');
   const said = item.kind === 'manana' ? await morning(ctx) : item.kind === 'noche' ? await night(ctx) : insist(ctx, item.lastAt);
   if (!said) return null;

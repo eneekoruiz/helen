@@ -11,6 +11,7 @@ import { herFolder, inFolder, put, SHEET, still, XLSX, type DriveFile } from './
 import { ApiError } from './http.ts';
 import { notebooks } from './logs.ts';
 import { moneyBook } from './money.ts';
+import { away } from './team.ts';
 import { dayOf, MINUTE } from './time.ts';
 import type { Docs } from './tool.ts';
 
@@ -99,7 +100,7 @@ async function write({ docs }: Context, book: Book): Promise<Kept> {
  */
 export async function syncBooks(ctx: Context): Promise<void> {
   const { docs, now } = ctx;
-  if (ctx.demo || ctx.google !== 'connected') return;
+  if (ctx.demo || ctx.google !== 'connected' || away(ctx, 'correo')) return;
   const all = readBooks(ctx).map((book) => ({ book, key: keyOf(book), print: printOf(book) }));
   const due = (saved: Record<string, Kept> = {}) => all.filter(({ book, key, print }) => isOn(book, saved[key]) && saved[key]?.print !== print && !(Date.parse(saved[key]?.until ?? '') > now.getTime()));
   if (!due(kept(docs)).length) return;

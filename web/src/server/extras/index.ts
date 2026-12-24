@@ -1,17 +1,18 @@
 /**
  * The extras. What the rest of the server hooks up:
- * `tickExtras` in the heartbeat, `noticeIntents` when an agent finishes or a WhatsApp arrives, `intentNumbers` in
- * `PcReply.watch`, `intentsFor` and `arrivedAt` with each message of his, `morningExtras` in the good morning,
- * `publicWatches` and `removeWatch` for the screens.
+ * `noticeIntents` when an agent finishes or a WhatsApp arrives, `intentNumbers` in `PcReply.watch`, `intentsFor` and
+ * `arrivedAt` with each message of his, `morningExtras` in the good morning, `publicWatches` and `removeWatch` for the
+ * screens. What the clock does goes in `BEATS`, in `tick.ts`.
  */
+import { away } from '../team.ts';
 import { dayOf } from '../time.ts';
 import type { HelenTool, ToolContext } from '../tool.ts';
 import { arriveTool } from './arrive.ts';
-import { birthdayTool, tickBirthdays, upcoming } from './birthdays.ts';
+import { birthdayTool, upcoming } from './birthdays.ts';
 import { intentTool } from './intents.ts';
 import { linkTool } from './link.ts';
 import { studyOkTool, studyTool } from './study.ts';
-import { tickWatches, watchTool } from './watch.ts';
+import { watchTool } from './watch.ts';
 import { cityOf, forecast, weatherTool } from './weather.ts';
 
 export { arrivedAt } from './arrive.ts';
@@ -20,23 +21,12 @@ export { publicWatches, removeWatch } from './watch.ts';
 
 export const extraTools: HelenTool[] = [watchTool, studyTool, studyOkTool, birthdayTool, weatherTool, arriveTool, intentTool, linkTool];
 
-/** Safe to call as often as wanted: each thing is marked before it is told. One failing does not stop the other. */
-export async function tickExtras(ctx: ToolContext): Promise<void> {
-  for (const tick of [tickBirthdays, tickWatches]) {
-    try {
-      await tick(ctx);
-    } catch (error) {
-      console.error('[helen] extras:', error instanceof Error ? error.message : 'unknown error');
-    }
-  }
-}
-
 const SKY = { sol: 'sol', nubes: 'nubes', lluvia: 'lluvia', tormenta: 'tormenta', nieve: 'nieve', niebla: 'niebla' };
 
 /** A line about the weather and today's birthdays for the good morning; '' when there is nothing to say. */
 export async function morningExtras(ctx: ToolContext): Promise<string> {
   const parts: string[] = [];
-  const city = cityOf(ctx);
+  const city = away(ctx, 'calle') ? null : cityOf(ctx);
   if (city) {
     try {
       const { place, days } = await forecast(city, ctx);
@@ -47,7 +37,7 @@ export async function morningExtras(ctx: ToolContext): Promise<string> {
     }
   }
   const today = dayOf(ctx.now, ctx.timeZone);
-  const birthdays = upcoming(ctx, 0).filter(({ day }) => day === today);
+  const birthdays = away(ctx, 'gente') ? [] : upcoming(ctx, 0).filter(({ day }) => day === today);
   if (birthdays.length) parts.push(`Hoy cumple años ${birthdays.map(({ contact }) => contact.name).join(' y ')}.`);
   return parts.join(' ');
 }

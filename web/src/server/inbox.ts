@@ -18,6 +18,7 @@ import { person } from './google/people.ts';
 import { deleteMovements, readMoney, saveMovements } from './money.ts';
 import { asleep } from './notices.ts';
 import { likeness } from './tasks.ts';
+import { onTrial } from './team.ts';
 import { addDays, DAY, dayOf, daysBetween, HOUR, longDay, MINUTE, sayDay, startOfDay } from './time.ts';
 import { ToolError, type Notice } from './tool.ts';
 import { fold } from './when.ts';
@@ -389,12 +390,13 @@ function notice(ctx: Context, { fresh, done }: { fresh: Matter[]; done: Matter[]
   };
 }
 
-/** Part of the heartbeat. At night it can wait: nobody is going to decide anything. */
-export async function tickInbox(ctx: Context): Promise<void> {
-  if (ctx.google !== 'connected' || asleep(ctx)) return;
-  const news = await lookAtMail(ctx);
+/** Part of the heartbeat. At night it can wait: nobody is going to decide anything. When it comes back from a rest it looks at once. */
+export async function tickInbox(ctx: Context): Promise<boolean> {
+  if (ctx.google !== 'connected' || asleep(ctx)) return false;
+  const news = await lookAtMail(ctx, onTrial(ctx, 'correo'));
   const told = news && notice(ctx, news);
   if (told) await ctx.notify(told);
+  return Boolean(news);
 }
 
 /** For the good morning: only what cannot wait. */

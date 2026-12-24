@@ -940,9 +940,25 @@ export interface HistoryLine {
   what: string;
   /** His words. */
   said?: string;
+  /** Which of her specialists did it, when it is known. */
+  who?: Specialist[];
   /** It can be taken back. */
   can?: true;
   undone?: true;
+}
+
+/** The specialists who work for Helen. */
+export type Specialist = 'correo' | 'gente' | 'casa' | 'cuerpo' | 'dinero' | 'estudio' | 'calle' | 'ordenadores';
+export interface Teammate {
+  id: Specialist;
+  name: string;
+  does: string;
+  /** He has turned it off. */
+  off?: true;
+  /** It has broken too many times: it rests until then. */
+  until?: string;
+  /** The last time it broke. */
+  fail?: { at: string; why: string };
 }
 
 export interface HelenState {
@@ -980,6 +996,8 @@ export interface HelenState {
   whatsapp?: { linked: boolean; online: boolean; look: boolean; waiting: Unanswered[]; talks: Talk[] };
   /** What she has changed of his, the newest first. */
   history: HistoryLine[];
+  /** Who works for her and how each one is. */
+  team?: Teammate[];
   /** What she will say when something happens. */
   whens: When[];
   /** His lists in Recordatorios, to choose one. */
@@ -1073,6 +1091,8 @@ export type ActionRequest =
   /** Its name, columns and goal. What was noted stays, except in the columns that are no longer there. */
   | { action: 'saveLogBook'; book: Omit<LogBook, 'id' | 'entries'> & { id?: string } }
   | { action: 'deleteLogBook'; id: string }
+  /** One of her specialists. probar: the one that rests does not wait for its hour. */
+  | { action: 'team'; id: Specialist; do: 'apagar' | 'encender' | 'probar' }
   | { action: 'forgetChat' };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

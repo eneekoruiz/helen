@@ -37,6 +37,10 @@ Todo lo que Helen apunta hablando se puede crear, cambiar y borrar también con 
 
 Control → Historial guarda los últimos ochenta cambios: lo que le pides, lo que tocas y lo que hace sola. Cada uno tiene su «Deshacer», no solo el último, y deshacer también se puede deshacer. Si algo ha cambiado después, no se pisa: te lo dice. Por voz: «¿qué has hecho hoy?», «deshaz lo del dentista de ayer». Lo que ya salió (un correo, un WhatsApp) queda escrito, pero no se puede recoger; borrar una cita de Google pregunta antes.
 
+## Equipo
+
+Helen reparte el trabajo entre ocho especialistas y, si uno se rompe, los demás siguen. En Control, Equipo, se ve cómo está cada uno y se apaga el que no quieras; también hablando: «¿cómo va el equipo?», «apaga a Dinero». Quién lleva qué, en [EQUIPO.md](EQUIPO.md).
+
 ## Ordenadores
 
 Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
