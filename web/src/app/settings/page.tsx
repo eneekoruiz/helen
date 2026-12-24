@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
+import FailureSettings from '@/components/FailureSettings';
 import Nudges from '@/components/Nudges';
 import Details from '@/components/Details';
 import GoogleKeys from '@/components/GoogleKeys';
@@ -368,6 +369,7 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
           )}
         </p>
       </Connection>
+      <FailureSettings />
       {!features.model && (
         <Connection name="Modelo de IA" on={false}>
           <p>
