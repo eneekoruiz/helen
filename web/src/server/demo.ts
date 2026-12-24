@@ -8,6 +8,7 @@ import { newId, seal, unseal } from './crypto.ts';
 import { NO_HOUSE, type HouseDoc } from './extras/details.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import type { InboxDoc } from './inbox.ts';
+import { NO_LESSONS, type LessonsDoc } from './lessons.ts';
 import type { WhatsAppDoc } from './whatsapp.ts';
 import { NO_MONEY } from './money.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
@@ -328,6 +329,7 @@ function invent(now: Date, timeZone: string): DemoState {
           { id: 'demo-dato-3', text: 'Los martes por la tarde tiene prácticas', at: ago(9 * DAY) },
         ],
       } satisfies MemoryDoc),
+      doc('lessons', { ...NO_LESSONS, lessons: [{ id: 'demo-leccion-1', text: 'Cuando dices que has quedado con alguien, es una cita y no una tarea', from: 'he quedado con jon el viernes a las nueve', at: ago(6 * DAY) }] } satisfies LessonsDoc),
       doc('meals', { meals: eaten } satisfies MealsDoc),
       doc('diet', { diets: [diet] }),
       doc('contacts', {

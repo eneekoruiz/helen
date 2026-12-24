@@ -170,7 +170,8 @@ export type DocName =
   | 'access'
   | 'team'
   | 'details'
-  | 'house';
+  | 'house'
+  | 'lessons';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;
