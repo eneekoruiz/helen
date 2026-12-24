@@ -5,7 +5,7 @@
 import type { Card, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { runTool } from './tools/index.ts';
-import { fold } from './when.ts';
+import { digits, fold, understandWhen } from './when.ts';
 import { inline, join, nameEvent, nameTask, some } from './words.ts';
 
 interface Quick {
@@ -14,7 +14,7 @@ interface Quick {
 }
 interface Request {
   tool: string;
-  args: Record<string, string | number>;
+  args: Record<string, unknown>;
 }
 
 /** Without greetings, her name or the tails of speech: "a ver elen qué tengo hoy y eso". */
@@ -30,7 +30,11 @@ const MONEY = (que: string, more = {}): Request => ({ tool: 'finanzas', args: { 
 const EAT = (hacer: 'ver' | 'comparar', when?: string, more = {}): Request => ({ tool: 'dieta', args: { hacer, ...(when ? { cuando: when.replace('manana', 'mañana') } : {}), ...more } });
 const RECAP = (de: string, cual?: string): Request => ({ tool: 'repaso', args: { de: de.replace('ano', 'año'), ...(cual ? { cual: cual.replace('ano', 'año') } : {}) } });
 const SEE = (what: string, estado: string): Request => ({ tool: 'biblioteca', args: { hacer: 'ver', estado, ...(/^s/.test(what) ? { tipo: 'serie' } : /^p/.test(what) ? { tipo: 'pelicula' } : /^l/.test(what) ? { tipo: 'libro' } : {}) } });
-const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
+/** "el pan y la leche" → pan, leche. */
+const things = (said: string): string[] => said.split(/ y | e /).map((one) => one.replace(/^(?:el|la|los|las|un|una|unos|unas) /, '').trim()).filter(Boolean);
+/** More than what it was: when, with whom, how it was split. That is for the model. */
+const MORE = /\b(?:ayer|anteayer|anoche|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|medias|entre|con|cada|mes|semana|que|pero|y|debe|debo)\b/;
+const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> = [
   [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
   [/^que (?:me )?(?:falta|queda|tengo) (?:por|de|que) comprar$|^que hay en la (?:lista de la )?compra$/, () => ({ tool: 'compra', args: {} })],
   [/^(?:quien(?:es)?|cuanto(?: dinero)?|que) me (?:debe|deben)(?: dinero| pasta| algo)?$|^(?:cuanto(?: dinero)?|a quien(?: le)?|que) debo(?: dinero)?$/, () => MONEY('deudas')],
@@ -48,6 +52,15 @@ const ASKS: Array<[RegExp, (words: string[]) => Request]> = [
   [/^que (series|pelis|peliculas|libros) (?:me quedan|tengo) (?:pendientes|por (?:ver|leer))$/, ([what]) => SEE(what!, 'pendiente')],
   [/^(?:que (?:hay|tengo) (?:pendiente )?en la bandeja|(?:ensename|abre|dime|ver|mira) la bandeja)(?: del correo)?$|^(?:hay |tengo )?algo (?:importante|que decidir|pendiente) en (?:el|mi) correo$|^que me pide el correo$/, () => ({ tool: 'bandeja', args: { hacer: 'ver' } })],
   [/^por donde (?:iba|voy|me quede)(?: en| con| de)? (.+)$/, ([titulo]) => ({ tool: 'biblioteca', args: { hacer: 'ver', titulo: titulo! } })],
+  [/^(?:me )?he gastado (\d{1,5})(?: ?(?:euros?|e))?(?: ((?:con |y )?\d{1,2}))?(?: ?(?:euros?|centimos|e))? en (?:el |la |los |las |un |una |1 )?([a-z]+(?: [a-z]+){0,3})$/, (words) => {
+    const [whole, cents, what] = words.length > 2 ? words : [words[0], '0', words[1]];
+    // "47 con 5" are five cents; "47,5", written, are fifty.
+    const part = /\D/.test(cents!) ? cents!.replace(/\D/g, '').padStart(2, '0') : cents!;
+    return MORE.test(what!) ? null : { tool: 'finanzas', args: { hacer: 'apuntar', lineas: [{ tipo: 'gasto', importe: Number(`${whole}.${part}`), concepto: what }] } };
+  }],
+  [/^(?:quiero|me gustaria|tengo que|voy a) (?:ahorrar|juntar) (\d{2,6})(?: euros)?(?: para (.+))?$/, ([amount, what], ctx) => ({ tool: 'finanzas', args: { hacer: 'meta', tope: Number(amount), ...(what && understandWhen(what, ctx) ? { cuando: what } : what ? { nombre: what } : {}) } })],
+  [/^(?:ya )?he comprado ((?:el|la|los|las) [a-z]+(?: de [a-z]+)?(?: (?:y|e) (?:(?:el|la|los|las) )?[a-z]+(?: de [a-z]+)?)*)$/, ([what]) => ({ tool: 'compra', args: { comprado: things(what!) } })],
+  [/^(?:borra|quita|elimina|olvida) a (.+?) de (?:los |mis |la agenda de )?contactos$/, ([who]) => ({ tool: 'guardar_contacto', args: { nombre: who, olvidar: true } })],
   // Without a diet the tool says so, and the model looks in the recipes.
   [/^(?:que como|que (?:me )?toca(?: hoy)? (?:de )?comer|(?:que|cual) (?:me toca|tengo|es|hay|dice)(?: hoy)? (?:de |en )?(?:la |mi )?dieta)(?: (?:de |para )?(hoy|manana))?$/, ([when]) => EAT('ver', when)],
   [/^que (?:me toca(?: hoy)? |toca(?: hoy)? )?(?:de |para )?(desayun|merend|meriend|cen)\w+(?: (?:para )?(hoy|manana|esta noche))?$/, ([what, when]) => EAT('ver', when === 'esta noche' ? undefined : when, { momento: { desayun: 'desayuno', cen: 'cena' }[what!] ?? 'merienda' })],
@@ -78,15 +91,17 @@ function sayShopping(items: TaskItem[], ctx: Context): string | null {
 export async function shortcut(said: string, ctx: Context): Promise<Quick | null> {
   if (!said || said.length > 80) return null;
   const words = bare(said);
+  const counted = digits(words);
   for (const [pattern, request] of ASKS) {
-    const found = pattern.exec(words);
-    if (!found) continue;
-    const { tool, args } = request(found.slice(1).filter((word) => word !== undefined));
+    const found = pattern.exec(words) ?? pattern.exec(counted);
+    const wanted = found && request(found.slice(1).filter((word) => word !== undefined), ctx);
+    if (!wanted) continue;
+    const { tool, args } = wanted;
     const outcome = await runTool(tool, args, ctx);
     const cards = outcome.cards ?? [];
     // Something went wrong: the model knows what to do with it.
     if (outcome.result && typeof outcome.result === 'object' && 'error' in outcome.result) return null;
-    const text = tool === 'ver_tareas' ? sayDay(String(args.cuando), cards, ctx) : tool === 'compra' ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
+    const text = tool === 'ver_tareas' ? sayDay(String(args.cuando), cards, ctx) : tool === 'compra' && !args.comprado ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
     return text ? { text, cards } : null;
   }
   return null;

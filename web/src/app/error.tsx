@@ -4,8 +4,16 @@ import { useEffect } from 'react';
 
 import * as Sentry from '@sentry/nextjs';
 
+import { isStale } from '@/lib/client/version';
+
 export default function PageError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
+    // Nothing is broken: this page is from before the last update. Once a minute at most, in case it is something else.
+    if (isStale(error) && Date.now() - Number(sessionStorage.getItem('helen:stale')) > 60_000) {
+      sessionStorage.setItem('helen:stale', String(Date.now()));
+      window.location.reload();
+      return;
+    }
     Sentry.captureException(error);
   }, [error]);
   return (

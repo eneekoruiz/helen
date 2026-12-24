@@ -2,7 +2,7 @@
 import type { Automation } from '../../lib/contract.ts';
 import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
-import { NO_MEMORY } from '../docs.ts';
+import { MAX_FACTS, NO_MEMORY } from '../docs.ts';
 import { emergencyPlan, modeOf, setEmergency } from '../emergency.ts';
 import { secretCard } from '../secrets.ts';
 import { deleteAutomation, readSettings, saveAutomation, startTimer, stopTimer } from '../settings.ts';
@@ -12,7 +12,6 @@ import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { understandWhen } from '../when.ts';
 import { moment } from './tareas.ts';
 
-const MAX_FACTS = 80;
 const PASSWORD = /contrase[ñn]a|password|\bpin\b|clave de/i;
 const CARD = /\bcvv\b|(?:\d[ -]?){12,}/i;
 /** What is never written anywhere of hers. */
@@ -27,7 +26,7 @@ const say = (item: Automation, ctx: ToolContext) => ({ nombre: item.name, hace: 
 export const vidaTools: HelenTool[] = [
   {
     name: 'memoria',
-    description: 'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Lo que hay que hacer va en apuntar.',
+    description: 'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Si algo ha dejado de ser verdad, guárdalo así: «Ya no es vegetariano», y sustituye a lo de antes. Lo que hay que hacer va en apuntar.',
     status: 'Guardándolo',
     parameters: { type: 'object', properties: { guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' }, olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } } } },
     async run({ guardar = [], olvidar = [] }: { guardar?: string[]; olvidar?: string[] }, ctx) {
@@ -43,8 +42,9 @@ export const vidaTools: HelenTool[] = [
           facts = facts.filter((item) => item !== fact);
         }
         for (const text of guardar) {
-          // The same thing said again replaces what she knew.
-          facts = facts.filter((item) => likeness(item.text, text) < 1.4);
+          // The same thing said again replaces what she knew, and so does that it is no longer so.
+          const before = /\bya no\b/i.test(text) ? text.replace(/\bya no\b/i, ' ').trim() : '';
+          facts = facts.filter((item) => likeness(item.text, text) < 1.4 && !(before && likeness(item.text, before) >= 1));
           facts.push({ id: newId(), text: text.trim().slice(0, 200), at: ctx.now.toISOString() });
         }
         return { facts: facts.slice(-MAX_FACTS) };

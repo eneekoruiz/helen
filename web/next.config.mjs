@@ -22,6 +22,8 @@ const headers = [
 ];
 
 const nextConfig = withSerwist({
+  // The page and the server are built together: when they stop saying the same, there is a new version.
+  env: { NEXT_PUBLIC_VERSION: (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.VERCEL_DEPLOYMENT_ID ?? '').slice(0, 20) },
   reactStrictMode: true,
   poweredByHeader: false,
   headers: async () => [

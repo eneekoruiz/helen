@@ -1,6 +1,7 @@
 /** The people she writes to or calls for him: hidden document `contacts`. */
 import type { Contact } from '../../lib/contract.ts';
 import { newId } from '../crypto.ts';
+import { mentions } from '../extras/shared.ts';
 import { NO_CONTACTS } from '../docs.ts';
 import { likeness } from '../tasks.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
@@ -58,8 +59,9 @@ interface SaveArgs {
 
 export const contactTool: HelenTool<SaveArgs> = {
   name: 'guardar_contacto',
-  description: 'Guarda, corrige u olvida a alguien a quien escribir o llamar por él (peluquero, dentista…). Úsala si da un teléfono.',
+  description: 'Sus contactos, a quien escribir o llamar por él (peluquero, dentista, una amiga…): guarda, corrige o borra a alguien («borra a Javi de los contactos» es olvidar: true). Úsala si da un teléfono.',
   status: 'Con tus contactos',
+  when: (ctx) => !ctx.said || mentions(ctx, /contacto|telefono|\bnumero\b|\bmovil\b|\bagenda\b|\bcorreo\b|\bemail\b|@|cumple|\b(?:borra|quita|olvida|elimina) a\b|\bmi [a-z]+ (?:es|se llama)\b|(?:\d[ .-]?){9}/),
   parameters: {
     type: 'object',
     properties: {
@@ -80,7 +82,7 @@ export const contactTool: HelenTool<SaveArgs> = {
       if (!who) throw new ToolError(`No hay ningún contacto que se llame así. Tiene: ${contacts.map((c) => c.name).join(', ') || 'ninguno'}.`);
       if (another) throw new ToolError(`¿A cuál? Hay ${who.name} y ${another.name}.`);
       await ctx.docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((c) => c.id !== who.id) }));
-      return { result: { olvidado: who.name } };
+      return { result: { olvidado: who.name }, done: `${who.name} ya no está en tus contactos.` };
     }
     const phone = telefono ? toE164(telefono) : null;
     if (telefono && !phone) throw new ToolError(`«${telefono}» no parece un teléfono completo. Pídeselo otra vez.`);

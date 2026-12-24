@@ -14,6 +14,10 @@ La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciend
 
 Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegador no pueden entrar: no hay nadie que lo escriba.
 
+## Versiones
+
+La página se cambia sola a la versión nueva: al abrirla, mientras está en segundo plano o si llevas un rato sin tocarla. Nunca con algo a medio escribir, un formulario abierto o hablando. Si por lo que sea vuelve la vieja, no insiste.
+
 ## A mano
 
 Todo lo que Helen apunta hablando se puede crear, cambiar y borrar también con los dedos:

@@ -21,6 +21,8 @@ export interface Around {
   from?: Date;
   /** About something that has already happened: "el lunes" is last Monday. */
   past?: boolean;
+  /** What it is about, when it says which half of the day it is: a dinner "a las nueve" is not in the morning. */
+  about?: string;
 }
 
 export const fold = (text: string): string =>
@@ -36,12 +38,15 @@ const UNITS =
 const TENS: Record<string, number> = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
 const unit = (word: string): number => UNITS.indexOf(word.replace(/un[oa]$/, 'un'));
 const NUMBER = `(?:${UNITS.slice(1).join('|')}|una|uno|veintiuna|veintiuno)`;
+const HUNDREDS: Record<string, number> = { cien: 1, doscient: 2, trescient: 3, cuatrocient: 4, quinient: 5, seiscient: 6, setecient: 7, ochocient: 8, novecient: 9 };
 
 /** Numbers in words become digits, and halves become whole smaller units. */
 export function digits(text: string): string {
   return text
     .replace(new RegExp(`\\b(${Object.keys(TENS).join('|')})(?: y (${NUMBER}))?\\b`, 'g'), (_, ten: string, rest?: string) => String(TENS[ten]! + (rest ? unit(rest) : 0)))
     .replace(new RegExp(`\\b${NUMBER}\\b`, 'g'), (word) => String(unit(word)))
+    .replace(new RegExp(`\\b(${Object.keys(HUNDREDS).join('|')})(?:t?[oa]s?)?(?: (\\d{1,2}))?\\b`, 'g'), (_, name: string, rest = '0') => String(HUNDREDS[name]! * 100 + Number(rest)))
+    .replace(/\b(?:(\d{1,3}) )?mil(?: (\d{1,3}))?\b/g, (_, many = '1', rest = '0') => String(Number(many) * 1000 + Number(rest)))
     .replace(/\bprimero de\b/g, '1 de')
     .replace(/\b1 par de\b/g, '2')
     .replace(/\b(?:(\d+) )?horas? y (media|cuarto|\d+)(?: minutos?)?\b/g, (_, h = '1', m: string) => `${Number(h) * 60 + (m === 'media' ? 30 : m === 'cuarto' ? 15 : Number(m))} minutos`)
@@ -62,7 +67,25 @@ const HOLIDAYS: Array<[RegExp, number, number]> = [
   [/\bnochevieja\b|\bfin de ano\b/, 12, 31],
   [/\bano nuevo\b/, 1, 1],
   [/\breyes\b/, 1, 6],
+  // A season begins when it begins: "para el verano" is before it gets here.
+  [/\bprimavera\b(?: que viene)?/, 3, 20],
+  [/\bveranos?\b(?: que viene)?/, 6, 21],
+  [/\botono\b(?: que viene)?/, 9, 22],
+  [/\binvierno\b(?: que viene)?/, 12, 21],
 ];
+/** Things that say by themselves in which half of the day they are. */
+const EVENING = /\bcen(?:a|as|ar|amos)\b|\bcopas\b|\bfiesta\b|\bconcierto\b|\bcine\b|\bteatro\b|\bmonologo\b|\bdiscoteca\b/;
+const AFTERNOON = /\bcomida\b|\bcomer\b|\bsiesta\b|\bmeriend\w+|\bmerendar\b|\bcafe\b/;
+
+/** Easter Sunday of that year (Meeus). */
+function easter(year: number): string {
+  const [a, b, c] = [year % 19, Math.floor(year / 100), year % 100];
+  const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return `${year}-${String(Math.floor(n / 31)).padStart(2, '0')}-${String((n % 31) + 1).padStart(2, '0')}`;
+}
 /** Moments with a name: usual hour, and the last one that still counts as that moment. */
 const MOMENTS: Array<[RegExp, number, number]> = [
   [/\b(?:a )?primera hora\b|\btemprano\b|\b(?:al|cuando me) levant\w+\b|\bantes de desayunar\b/, 8, 10],
@@ -95,12 +118,32 @@ export function repeatsIn(text: string): Repeats | 'odd' | null {
 const FILLER =
   /\b(?:en punto|mas o menos|y pico|a partir|el|la|los|las|lo|a|al|de|del|en|por|para|y|o|que|sobre|hacia|eso|dia|dias|este|esta|hora|horas|h|como|antes|desde|bueno|pues|asi|mejor|proxim[oa]|siguiente|cada|todos|todas|semanas?|meses|mes|anos?|mananas?|tardes?|noches?|diari[oa]|diario|semanal|mensual|anual|mismo|misma|justo|vez)\b/g;
 
+/** "Una semana antes del 15 de marzo", "la víspera de Reyes", "dos días después del viernes": counted from that other date. */
+function fromAnother(words: string, around: Around): When | null {
+  const [, amount, name = 'dia', side, other] = /^ (?:(\d+) (dia|semana|mes|ano|hora|minuto)(?:s|es)?|el dia|la noche) (antes|despues) (?:de(?:l| la| los| las| el)?|a|al) (.+) $/.exec(words) ?? [];
+  const eve = /^ (?:la )?vispera (?:de(?:l| la| los| las)?) (.+) $/.exec(words)?.[1];
+  const target = other ?? eve;
+  const base = target && understandWhen(target, { ...around, from: undefined });
+  if (!base) return null;
+  const count = Number(amount ?? 1) * (side === 'despues' ? 1 : -1);
+  if (name === 'hora' || name === 'minuto') return base.allDay ? null : { at: new Date(base.at.getTime() + count * (name === 'hora' ? HOUR : MINUTE)), allDay: false, hasDay: true };
+  const day = dayOf(base.at, around.timeZone);
+  const moved = name === 'mes' || name === 'ano' ? addMonths(day, name === 'ano' ? count * 12 : count) : addDays(day, name === 'semana' ? count * 7 : count);
+  const { hh, mm } = wall(base.at, around.timeZone);
+  return { at: base.allDay ? startOfDay(moved, around.timeZone) : instant(moved, hh, mm, around.timeZone), allDay: base.allDay, hasDay: true };
+}
+
 /** Null when some of the words are not a date: better to ask than to guess. */
-export function understandWhen(text: string, { now: here, saidAt: now = here, timeZone, from, past = false }: Around): When | null {
+export function understandWhen(text: string, around: Around): When | null {
+  const { now: here, saidAt: now = here, timeZone, from, past = false, about = '' } = around;
   const iso = parseWhen(text, timeZone);
   if (iso) return { ...iso, hasDay: true };
 
   let rest = ` ${digits(fold(text)).replace(/[^a-z0-9:/.,-]+/g, ' ').trim()} `;
+  if (/ (?:antes|despues|vispera) (?:del?|al?) /.test(rest)) {
+    const other = fromAnother(rest, around);
+    if (other) return other;
+  }
   const take = (pattern: RegExp): RegExpExecArray | null => {
     const match = pattern.exec(rest);
     if (match) rest = `${rest.slice(0, match.index)} ${rest.slice(match.index + match[0].length)}`;
@@ -118,6 +161,8 @@ export function understandWhen(text: string, { now: here, saidAt: now = here, ti
   let day: string | null = null;
   if (span) {
     const [, lead, amount, name = '', shift] = span;
+    // Before what? It is not a week before today.
+    if (shift === 'antes' && !from) return null;
     const count = Number(amount) * (lead === 'hace' || shift === 'antes' ? -1 : 1);
     if (Math.abs(count) > 1000) return null;
     const start = shift && from ? from : now;
@@ -194,6 +239,11 @@ export function understandWhen(text: string, { now: here, saidAt: now = here, ti
   if (take(/(?<!\b(?:la|cada) )\bmanana\b/)) setDay(addDays(awake, 1));
 
   for (const [pattern, month, d] of HOLIDAYS) if (!day && take(pattern)) setDay(inYear(month, d)!);
+  if (!day && take(/\bsemana santa\b/)) {
+    const holy = (more: number) => addDays(easter(Number(today.slice(0, 4)) + more), -3);
+    const here = holy(0);
+    setDay(past ? (here <= today ? here : holy(-1)) : here >= today ? here : holy(1));
+  }
 
   const weekend = take(/\b(?:el |este |proximo )*(?:fin de semana|finde)\b(?: que viene| proximo)?/);
   if (weekend) {
@@ -284,6 +334,12 @@ export function understandWhen(text: string, { now: here, saidAt: now = here, ti
   const where = day ?? (base && base >= today ? base : null);
   if (hour !== null) {
     if (moment && moment[0] >= 13) part ??= moment[0] >= 20 ? 'noche' : 'tarde';
+    if (!sure && !part && about) {
+      const what = fold(about);
+      if (EVENING.test(what) && hour >= 6 && hour < 12) part = 'noche';
+      else if (AFTERNOON.test(what) && hour < 9) part = 'tarde';
+      else if (/\bdesayun/.test(what)) sure = true;
+    }
     if (part === 'noche' && hour === 12) [hour, minute, sure] = [23, 59, true];
     if (hour === 24) [hour, minute, sure] = [23, 59, true];
     if ((part === 'tarde' && hour < 12) || (part === 'noche' && hour >= 5 && hour < 12)) hour += 12;

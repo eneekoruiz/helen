@@ -6,8 +6,10 @@ import { usePathname } from 'next/navigation';
 
 import { Toaster } from 'sonner';
 
+import { useFreshPage } from '@/hooks/useFreshPage';
+
 import Bell from './Bell';
-import { HelenProvider, useData } from './HelenProvider';
+import { HelenProvider, useData, useTalk } from './HelenProvider';
 import Login from './Login';
 import Nav from './Nav';
 import Recordatorios from './Recordatorios';
@@ -35,9 +37,11 @@ function useVisibleHeight() {
 }
 
 function Frame({ children }: { children: ReactNode }) {
-  const { session, state, offline, refresh } = useData();
+  const { session, state, offline, refresh, secrets } = useData();
+  const { phase, open, files } = useTalk();
   const path = usePathname();
   useVisibleHeight();
+  useFreshPage(() => phase !== 'idle' || open || files.length > 0 || secrets.current.size > 0);
   // Google reads that page without a session.
   const out = session !== null && !session.signedIn && !session.demo && path !== '/privacidad';
 
