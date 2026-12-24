@@ -129,3 +129,11 @@ Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo
 - De 23:00 a 8:00 no molesta, salvo un temporizador, algo a lo que tú le pusiste hora o una rutina tuya a esa hora. El resto te llega junto por la mañana.
 - Cada aviso sale una vez. Una rutina que nadie pudo lanzar en tres horas se salta.
 - De fábrica: buenos días (8:30), cierre del día (22:00), ronda de repositorios (lunes, 10:00), insistir con la limpieza (19:00) y, apagado, el repaso semanal (domingo, 19:00). Se cambian en Control o hablando.
+
+## Dinero, gente y tu día
+
+Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro», «Javi tiene examen el jueves», «le he dicho a Mikel que le paso los apuntes», «dame tres huecos para quedar con Ane», «tengo 40 minutos», «¿qué hago ahora?». Repartir una cuenta ya se hacía: «la cena, 64 € entre Ane, Mikel y yo, he pagado yo».
+
+- En Finanzas, una línea con lo que puedes gastar al día hasta fin de mes: lo que ha entrado, menos lo gastado, los fijos que faltan y lo que toca apartar para las metas con fecha.
+- Lo que cuentas de otros queda en la ficha de cada contacto (Control, Gestiones), donde se ve y se borra.
+- Avisos, cada uno con su interruptor en Ajustes, «Avisos de dinero y gente»: cobro repetido, gasto fijo que cambia, gasto por encima de lo normal (20 € y 25 % sobre los tres meses anteriores), promesa pendiente, preguntar por lo que te contaron, ideas de regalo antes de un cumpleaños, lo pendiente antes de quedar y descanso tras 90 minutos de estudio. Salen una vez, entre las 10 y las 22, y nunca escriben a nadie solos. La salud y lo íntimo no aparecen en el texto del aviso.

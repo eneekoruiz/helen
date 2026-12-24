@@ -9,6 +9,7 @@ import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
 import type { GiftCards, Money } from '@/lib/contract';
 import { dayKey, monthName, monthOf, since } from '@/lib/dates';
+import { allowance, allowanceWords } from '@/lib/nudges';
 import { buyers, DECK, euros, goalWords, monthly, people, pots, rhythm, sameCard, stock, sumUp, tell, type Person, type Pot } from '@/lib/money';
 
 import { useData } from '../HelenProvider';
@@ -202,6 +203,7 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
   const theirs = all.filter(({ cents }) => cents < 0);
   const total = (list: Person[]) => euros(Math.abs(list.reduce((sum, { cents }) => sum + cents, 0)));
   const where = pots(money);
+  const left = allowance(money, dayKey(now), dayKey);
   const best = buyers(money.movements);
   const start = (kind: Start['kind']) => setOpen({ start: { kind } });
 
@@ -212,6 +214,7 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
           {!mine.length && !theirs.length ? (money.movements.length ? 'Nadie te debe nada, y tú tampoco.' : 'Aquí llevo tus cuentas.') : mine.length ? `Te deben ${total(mine)}` : 'Nadie te debe nada'}
           {theirs.length ? ` y debes ${total(theirs)}.` : mine.length ? '.' : ''}
         </p>
+        {left && <p>{allowanceWords(left)}</p>}
         <QuickAdd label="Apuntar en las cuentas" placeholder="Javi se lleva dos de 20 y me debe 10" say={(text) => `Apunta en mis cuentas: ${text}`} />
         <div className="chips chips--scroll">
           <button type="button" className="chip" onClick={() => start('cobro')}>

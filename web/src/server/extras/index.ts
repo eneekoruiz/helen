@@ -9,8 +9,10 @@ import { dayOf } from '../time.ts';
 import type { HelenTool, ToolContext } from '../tool.ts';
 import { arriveTool } from './arrive.ts';
 import { birthdayTool, upcoming } from './birthdays.ts';
+import { freeTimeTool } from './freetime.ts';
 import { intentTool } from './intents.ts';
 import { linkTool } from './link.ts';
+import { livesTool } from './lives.ts';
 import { studyOkTool, studyTool } from './study.ts';
 import { watchTool } from './watch.ts';
 import { cityOf, forecast, weatherTool } from './weather.ts';
@@ -19,7 +21,7 @@ export { arrivedAt } from './arrive.ts';
 export { intentNumbers, intentsFor, noticeIntents, type ExtraEvent } from './intents.ts';
 export { publicWatches, removeWatch } from './watch.ts';
 
-export const extraTools: HelenTool[] = [watchTool, studyTool, studyOkTool, birthdayTool, weatherTool, arriveTool, intentTool, linkTool];
+export const extraTools: HelenTool[] = [watchTool, studyTool, studyOkTool, birthdayTool, weatherTool, arriveTool, intentTool, linkTool, livesTool, freeTimeTool];
 
 const SKY = { sol: 'sol', nubes: 'nubes', lluvia: 'lluvia', tormenta: 'tormenta', nieve: 'nieve', niebla: 'niebla' };
 

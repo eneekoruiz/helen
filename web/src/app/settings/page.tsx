@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
+import Nudges from '@/components/Nudges';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
@@ -409,6 +410,7 @@ export default function SettingsPage() {
       <Connections features={session.features} origin={origin} />
       {session.signedIn && <Security />}
       <Contacts />
+      <Nudges />
       <Facts />
       {state && state.devices.length > 0 && (
         <section>

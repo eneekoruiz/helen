@@ -961,7 +961,24 @@ export interface Teammate {
   fail?: { at: string; why: string };
 }
 
+/** Something he has told her about somebody: a present they would like, what is going on with them or what he promised them. */
+export interface Life {
+  id: string;
+  who: string;
+  kind: 'regalo' | 'suyo' | 'promesa';
+  text: string;
+  /** Day it happens, or by which he promised it. */
+  date?: string;
+  at: string;
+  done?: true;
+  /** She has already reminded him. */
+  told?: true;
+}
+
 export interface HelenState {
+  /** What he has told her about others, and the notices about money and people he has turned off. */
+  lives?: Life[];
+  nudgesOff?: string[];
   turns: Turn[];
   overdue: TaskItem[];
   today: TaskItem[];
@@ -1017,6 +1034,9 @@ export interface HelenState {
  * In demo mode the body also carries `demo` and the answer brings the new one.
  */
 export type ActionRequest =
+  | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
+  | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
+  | { action: 'normal'; key: string }
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
   | { action: 'saveTask'; task: ByHand['task'] }

@@ -15,6 +15,8 @@ import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
+import { readLives } from './extras/lives.ts';
+import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
@@ -90,6 +92,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     events: await ctx.calendar.between(from, startOfDay(addDays(today, 60), timeZone)),
     ...readFood(docs),
     money,
+    lives: readLives(ctx),
+    nudgesOff: nudgesOff(ctx),
     logs,
     emergency,
     errands: errands.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),

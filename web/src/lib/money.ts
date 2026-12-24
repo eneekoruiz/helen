@@ -37,7 +37,7 @@ export const movesCash = (kind: MovementKind): boolean => WAY[kind][0] !== 0;
 export const movesDebt = (kind: MovementKind): boolean => WAY[kind][1] !== 0;
 /** What changed hands. In a sale or a purchase, the rest is owed. */
 export const handed = (m: Pick<Movement, 'kind' | 'total' | 'paid'>): number => (onCredit(m) ? (m.paid ?? m.total) : m.total);
-const cashOf = (m: Movement): number => (m.account ? WAY[m.kind][0] * handed(m) : 0);
+export const cashOf = (m: Movement): number => (m.account ? WAY[m.kind][0] * handed(m) : 0);
 const debtOf = (m: Movement): number => (m.who ? WAY[m.kind][1] * (onCredit(m) ? m.total - handed(m) : m.total) : 0);
 
 // ---------------------------------------------------------------- adding up

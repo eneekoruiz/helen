@@ -158,6 +158,8 @@ export type DocName =
   | 'errands'
   | 'watches'
   | 'money'
+  | 'lives'
+  | 'nudgeprefs'
   | 'logs'
   | 'places'
   | 'intents'

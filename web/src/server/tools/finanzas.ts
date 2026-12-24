@@ -1,6 +1,7 @@
 /** His accounts by voice: the gift cards he sells, who owes him, whom he owes, what he spends and what is left. */
 import type { Card, Fixed, GiftCards, Money, Movement, MovementKind, Repeats, TaskItem } from '../../lib/contract.ts';
 import { balanceOf, buyers, CATEGORIES, euros, few, goalLeft, goalWords, listed, monthly, nextCosts, people, pots, priceOf, rhythm, sameCard, stock, sumUp, tell } from '../../lib/money.ts';
+import { allowance, allowanceWords } from '../../lib/nudges.ts';
 import { own, type Context } from '../context.ts';
 import { newId } from '../crypto.ts';
 import { NO_CHAT } from '../docs.ts';
@@ -55,7 +56,7 @@ interface Said {
 interface Args {
   hacer: 'apuntar' | 'ver' | 'corregir' | 'borrar' | 'precios' | 'tope' | 'meta' | 'renombrar';
   lineas?: Said[];
-  que?: 'deudas' | 'ventas' | 'gastos' | 'tarjetas' | 'cuentas' | 'fijos' | 'historial';
+  que?: 'deudas' | 'ventas' | 'gastos' | 'tarjetas' | 'cuentas' | 'fijos' | 'historial' | 'margen';
   quien?: string;
   cuando?: string;
   cual?: string;
@@ -410,6 +411,11 @@ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 
 const finer = (said: string): boolean => /\b(?:mas|menos|media|cuando|cual(?:es)?|compara\w*|tiempo|dias?|compran?)\b/.test(fold(said));
 
 function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): ToolOutcome {
+  if (que === 'margen') {
+    const left = allowance(money, dayOf(ctx.now, ctx.timeZone), (at) => dayOf(at, ctx.timeZone));
+    const done = left ? allowanceWords(left) : 'Para eso necesito saber lo que te ha entrado este mes o cuánto tienes en la cuenta.';
+    return { result: { resumen: done }, done };
+  }
   const { now, timeZone } = ctx;
   /** The summary at once, or the details for the model to answer. */
   const answer = (done: string, details: object, cards: Card[]): ToolOutcome => ({ result: { resumen: done, ...details }, cards, ...(finer(ctx.said) ? {} : { done }) });
@@ -677,7 +683,7 @@ async function work(args: Args, ctx: Context): Promise<ToolOutcome & { done: str
   return { result: { resumen: done }, cards: [...(saved.length ? show('Apuntado', saved) : []), ...(kept.length ? [fixedCard(kept)] : []), ...(promised.length ? [taskCard('created', promised)] : [])], done };
 }
 
-const SPOKEN = /vend|\bventas?\b|compr[oe]|comprad|compran|me (?:ha |han )?compr|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|movimientos|stock|en paz|pavos|\bpasta\b|(?:me|le) (?:ha |han |he )?(?:dado|dio|di)\b|se (?:ha )?llev|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b|suscri/;
+const SPOKEN = /vend|\bventas?\b|compr[oe]|comprad|compran|me (?:ha |han )?compr|deb[eo]|debia|deud|pag(?:o|a|ue|ar)|cobr|prest|dejad|euro|€|tarjet|proveedor|ahorr|efectivo|bizum|cuenta|saldo|gast|ingres|gan(?:o|ado|e)|benefici|finanz|dinero|caja|tique|ticket|recibo|factura|tope|cost(?:o|ado)|fiad|a medias|movimientos|stock|en paz|pavos|\bpasta\b|(?:me|le) (?:ha |han |he )?(?:dado|dio|di)\b|se (?:ha )?llev|de (?:5|10|15|20|25|50|100|cinco|diez|quince|veinte|veinticinco|cincuenta|cien)\b|suscri|puedo gastar|me puedo permitir/;
 
 /** "Borra lo de Javi", "ya no tengo Spotify": something of his accounts is enough. */
 function names(ctx: ToolContext): boolean {
@@ -731,7 +737,7 @@ export const finanzasTools: HelenTool[] = [
             },
           },
         },
-        que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'fijos', 'historial'], description: 'Al ver. ventas: también lo que ha ganado. cuentas: lo que hay en cada una y cuánto falta para una meta. fijos: lo que se repite; también al borrarlo o corregirlo' },
+        que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'fijos', 'historial', 'margen'], description: 'Al ver. margen: cuánto puede gastar al día. ventas: también lo que ha ganado. cuentas: lo que hay en cada una y cuánto falta para una meta. fijos: lo que se repite; también al borrarlo o corregirlo' },
         quien: { type: 'string', description: 'Al ver, borrar, corregir o renombrar: de quién' },
         cuando: { type: 'string', description: 'Al ver: «este mes», «noviembre», «este año». En una meta, para cuándo: «el verano», «Navidad»' },
         cual: { type: 'string', description: 'Al corregir o borrar: palabras de ese movimiento. Sin él, el último. Al ver gastos: solo de eso, «cafés»' },
