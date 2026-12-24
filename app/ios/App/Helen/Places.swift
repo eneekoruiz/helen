@@ -1,0 +1,101 @@
+import CoreLocation
+
+/// Says when he gets to his places, when he leaves them and when he moves a good way, with the app closed too. The phone knows it from the antennas around: it hardly uses battery.
+final class Places: NSObject, CLLocationManagerDelegate {
+    static let shared = Places()
+    /// iOS watches twenty for each app.
+    private static let most = 20
+
+    private let manager = CLLocationManager()
+    private let defaults = UserDefaults.standard
+    /// The page wants to know that he has just allowed it, or not.
+    var changed: (() -> Void)?
+
+    private(set) var on: Bool {
+        get { defaults.bool(forKey: "places") }
+        set { defaults.set(newValue, forKey: "places") }
+    }
+
+    private var all: [Place] { defaults.data(forKey: "placesList").flatMap { try? JSONDecoder().decode([Place].self, from: $0) } ?? [] }
+
+    /// `part`: only with the app open, or without the exact place, and then nobody wakes it up when he arrives.
+    var allowed: String {
+        switch manager.authorizationStatus {
+        case .notDetermined: return "ask"
+        case .authorizedAlways where manager.accuracyAuthorization == .fullAccuracy: return "yes"
+        case .authorizedAlways, .authorizedWhenInUse: return "part"
+        default: return "no"
+        }
+    }
+
+    /// iOS opens the app when something happens and tells whoever is listening from the first moment.
+    func wake() {
+        manager.delegate = self
+        if on { listen() }
+    }
+
+    func turn(_ on: Bool) {
+        self.on = on
+        if on {
+            ask()
+            listen()
+        } else {
+            manager.stopMonitoringSignificantLocationChanges()
+            manager.monitoredRegions.forEach(manager.stopMonitoring(for:))
+        }
+    }
+
+    func watch(_ places: [Place]) {
+        guard places != all, let data = try? JSONEncoder().encode(places) else { return }
+        defaults.set(data, forKey: "placesList")
+        if on { choose() }
+    }
+
+    /// First while he uses the app and then always: iOS asks for one after the other.
+    private func ask() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() } else { manager.requestAlwaysAuthorization() }
+    }
+
+    private func listen() {
+        manager.startMonitoringSignificantLocationChanges()
+        choose()
+    }
+
+    private func choose() {
+        let here = manager.location?.coordinate
+        let near = all.sorted { one, other in here.map { one.far(from: $0.latitude, $0.longitude) < other.far(from: $0.latitude, $0.longitude) } ?? false }.prefix(Self.most)
+        let wanted = near.map { CLCircularRegion(center: CLLocationCoordinate2D(latitude: $0.lat, longitude: $0.lon), radius: max($0.radius, 100), identifier: $0.id) }
+        let same = { (one: CLRegion, other: CLCircularRegion) in
+            guard let one = one as? CLCircularRegion else { return false }
+            return one.identifier == other.identifier && one.radius == other.radius && one.center.latitude == other.center.latitude && one.center.longitude == other.center.longitude
+        }
+        let old = manager.monitoredRegions
+        for region in old where !wanted.contains(where: { same(region, $0) }) { manager.stopMonitoring(for: region) }
+        for region in wanted where !old.contains(where: { same($0, region) }) { manager.startMonitoring(for: region) }
+    }
+
+    private func tell(_ what: String, _ region: CLRegion) {
+        guard on, let place = all.first(where: { $0.id == region.identifier }) else { return }
+        Reports.shared.send(["que": what, "sitio": place.name])
+        Steps.tell()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) { tell("llego", region) }
+    func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) { tell("salgo", region) }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        // Each time it starts listening it hears the last one again.
+        guard on, let here = locations.last, here.timestamp != defaults.object(forKey: "placesLast") as? Date else { return }
+        defaults.set(here.timestamp, forKey: "placesLast")
+        Reports.shared.send(["que": "estoy", "lat": here.coordinate.latitude, "lon": here.coordinate.longitude, "exactitud": max(0, here.horizontalAccuracy)], at: here.timestamp)
+        if all.count > Self.most { choose() }
+        Steps.tell()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if on, manager.authorizationStatus == .authorizedWhenInUse { manager.requestAlwaysAuthorization() }
+        changed?()
+    }
+}

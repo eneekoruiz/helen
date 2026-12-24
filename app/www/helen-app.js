@@ -11,5 +11,12 @@
       add: (challenge, ids) => ask('addFace', { challenge, ids }),
       show: (challenge, ids) => ask('showFace', { challenge, ids }),
     },
+    status: () => ask('status'),
+    turn: (what, on) => ask('turn', { what, on }),
+    setKey: (key) => ask('setKey', { key }),
+    watch: (places) => ask('watch', { places }),
+    cars: () => ask('cars').then(({ cars }) => cars),
+    setCar: (id) => ask('setCar', { id }),
+    openSettings: () => ask('openSettings'),
   };
 })();

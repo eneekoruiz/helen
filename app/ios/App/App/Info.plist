@@ -26,8 +26,14 @@
 	<string>Para hacer una foto y pasársela a Helen.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Para abrir a Helen con tu cara.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Para saber cuándo llegas a tus sitios y cuándo te vas, aunque la app esté cerrada. Solo se lo cuenta a tu Helen.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Para guardar un sitio o dónde has dejado el coche. Solo se lo cuenta a tu Helen.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Para hablar con Helen.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Para contarle a Helen los pasos que das cada día.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Para guardar en tus fotos una imagen que te enseña Helen.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
