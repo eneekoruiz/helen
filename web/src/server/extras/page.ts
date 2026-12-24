@@ -84,8 +84,21 @@ function get(url: URL, signal: AbortSignal): Promise<Response> {
   });
 }
 
+/** For leaving a mailing list: the answer is only its status, and nothing is followed. */
+function post(url: URL, body: string, signal: AbortSignal): Promise<{ status: number }> {
+  return new Promise((resolve, reject) => {
+    const headers = { 'user-agent': 'Helen/1.0', 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(Buffer.byteLength(body)) };
+    const req = request(url, { method: 'POST', headers, lookup: publicLookup, signal, agent: false }, (res) => {
+      resolve({ status: res.statusCode ?? 0 });
+      req.destroy();
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
 /** Replaced by the tests. */
-export const transport = { get };
+export const transport = { get, post };
 
 export class NeedsLogin extends ToolError {
   constructor() {
