@@ -257,9 +257,9 @@ async function measure(docs: Docs, account: string, part: Part, guard: (days: nu
 async function meet(docs: Docs, known: string[], page?: string): Promise<{ people: string[]; next?: string }> {
   const found = new Set(known);
   if (!page) {
-    for (const path of ['people/me/connections?personFields=emailAddresses&pageSize=1000', 'otherContacts?readMask=emailAddresses&pageSize=1000']) {
+    for (const [path, wants] of [['people/me/connections', 'personFields'], ['otherContacts', 'readMask']] as const) {
       // He may not have given that permission: then only what he has sent counts.
-      const answer: any = await google(docs, `${PEOPLE}/${path}`).catch((error) => {
+      const answer: any = await google(docs, `${PEOPLE}/${path}?${new URLSearchParams({ [wants]: 'emailAddresses', pageSize: '1000' })}`).catch((error) => {
         if (slowDown(error)) throw error;
         return {};
       });
