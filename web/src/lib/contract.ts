@@ -780,6 +780,8 @@ export interface Turn {
   cards?: Card[];
   /** Names of what he attached. The content is not kept. */
   files?: string[];
+  /** To answer it she read something that other people had written. */
+  theirs?: true;
 }
 
 // ---------------------------------------------------------------- HTTP
@@ -819,7 +821,7 @@ export type ChatEvent =
   | { type: 'done'; turn: Turn }
   /** Demo mode only: the state after this turn. */
   | { type: 'demo'; state: unknown }
-  | { type: 'error'; code: 'signed_out' | 'no_model' | 'busy' | 'quota' | 'recordatorios' | 'internal'; message: string; retry: boolean };
+  | { type: 'error'; code: 'signed_out' | 'locked' | 'no_model' | 'busy' | 'quota' | 'recordatorios' | 'internal'; message: string; retry: boolean };
 
 /** POST /api/session {email, password, code?} signs in; DELETE signs out; GET answers this. */
 export interface SessionInfo {
@@ -828,6 +830,10 @@ export interface SessionInfo {
   /** First name to greet him with. */
   name: string;
   demo: boolean;
+  /** He is signed in and still sees nothing. */
+  locked?: LockedWhy;
+  /** Minutes without using her after which she asks for his face again. Nothing of his is left in the browser then. */
+  lock?: number;
   /** Which connections are configured on the server. Never values. */
   features: {
     model: string | null;
@@ -842,6 +848,59 @@ export interface SessionInfo {
     live: boolean;
   };
 }
+
+/** cara: his face, his fingerprint or the code of the phone. todo: he closed everything. llave: his data are locked and this server has lost the key. */
+export type LockedWhy = 'cara' | 'todo' | 'llave';
+
+/** Somewhere she is open: a browser he signed in with. */
+export interface Place {
+  id: string;
+  /** "iPhone con Safari". */
+  name: string;
+  at: string;
+  /** Last day it was used. */
+  seen: string;
+  /** This one. */
+  here?: true;
+}
+
+/** GET /api/access: who can come in, and how. */
+export interface AccessInfo {
+  places: Place[];
+  /** What she can be opened with. Without any, she does not ask. */
+  faces: Array<{ id: string; name: string; at: string }>;
+  /** Minutes. */
+  after: number;
+  /** Since when his data are locked in the database. */
+  sealed?: string;
+  /** When he closed everything. */
+  shut?: string;
+}
+
+/** What the browser needs to ask for his face. */
+export interface FaceChallenge {
+  challenge: string;
+  /** The host. */
+  rp: string;
+  user: { id: string; name: string };
+  /** The ones there are already. */
+  ids: string[];
+}
+
+/** POST /api/access. All in base64url. */
+export type AccessRequest =
+  /** Answers {challenge}. */
+  | { do: 'reto'; para: 'poner' | 'abrir' }
+  | { do: 'poner'; id: string; key: string; client: string; auth: string }
+  | { do: 'abrir'; id: string; client: string; auth: string; signature: string }
+  | { do: 'minutos'; after: number }
+  | { do: 'quitar'; id: string }
+  | { do: 'cerrar'; id: string }
+  | { do: 'cerrar_las_demas' | 'cerrar_todo' | 'reabrir' }
+  /** Both answer {code}, seen once. */
+  | { do: 'cifrar' | 'otro_codigo' }
+  | { do: 'descifrar' }
+  | { do: 'recuperar'; code: string };
 
 /** GET /api/state: everything the panels need, in one request. In demo mode, POST {demo} answers the view of that state. */
 /** Something she says when it happens. */
@@ -952,6 +1011,8 @@ export type ActionRequest =
   | { action: 'facts' }
   /** A code for a computer to join with. It lasts ten minutes and works once. */
   | { action: 'pairDevice' }
+  /** Closes her everywhere, at once: the web, Telegram, the Echo, Siri and his computers. Only his password opens her again. */
+  | { action: 'shut' }
   /** Takes back something of the history. */
   | { action: 'undo'; id: string }
   | { action: 'emergency'; listId: string; active: boolean }

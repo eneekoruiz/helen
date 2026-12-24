@@ -10,6 +10,7 @@ import { useFreshPage } from '@/hooks/useFreshPage';
 
 import Bell from './Bell';
 import { HelenProvider, useData, useTalk } from './HelenProvider';
+import Locked from './Locked';
 import Login from './Login';
 import Nav from './Nav';
 import Recordatorios from './Recordatorios';
@@ -43,10 +44,12 @@ function Frame({ children }: { children: ReactNode }) {
   useVisibleHeight();
   useFreshPage(() => phase !== 'idle' || open || files.length > 0 || secrets.current.size > 0);
   // Google reads that page without a session.
-  const out = session !== null && !session.signedIn && !session.demo && path !== '/privacidad';
+  const inside = path !== '/privacidad';
+  const out = inside && session !== null && !session.signedIn && !session.demo;
+  const locked = inside && session?.signedIn ? session.locked : undefined;
 
   return (
-    <div className="shell" data-out={out || undefined}>
+    <div className="shell" data-out={out || Boolean(locked) || undefined}>
       <main className="view" data-page={path.slice(1) || 'helen'}>
         {session?.demo && <p className="notice">Modo de prueba, con datos inventados.</p>}
         {offline && state && !out && (
@@ -57,9 +60,9 @@ function Frame({ children }: { children: ReactNode }) {
             </button>
           </p>
         )}
-        {out ? <Login /> : children}
+        {out ? <Login /> : locked ? <Locked key={locked} why={locked} /> : children}
       </main>
-      {!out && <Nav />}
+      {!out && !locked && <Nav />}
       <Bell />
     </div>
   );

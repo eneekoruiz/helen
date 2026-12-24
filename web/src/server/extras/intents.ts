@@ -8,7 +8,7 @@ import { findContact } from '../gestiones/contacts.ts';
 import { likeness, tokens } from '../tasks.ts';
 import { DAY, HOUR } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
-import { mentions, plain } from './shared.ts';
+import { mentions, notHis, plain } from './shared.ts';
 
 export const LIFE = 90 * DAY;
 export const MAX_TIMES = 3;
@@ -123,6 +123,7 @@ export const intentTool: HelenTool<Args> = {
   name: 'cuando_pase',
   description: 'Recordatorios sin fecha, ligados a algo que pase: «la próxima vez que hablemos del TFG…», «cuando termine Claude, avísame», «cuando conteste Javi…». Con fecha, apuntar.',
   status: 'Apuntándolo para entonces',
+  asks: ({ hacer, de, recordar }, ctx) => (hacer === 'apuntar' && notHis(ctx, /cuando|proxima vez|en cuanto|recuerd|avis/) ? `Cuando pase lo de «${de ?? ''}», recordarte: «${recordar ?? ''}».` : null),
   when: (ctx) => mentions(ctx, /cuando|proxima vez|en cuanto|si (?:hablamos|contesta|escribe)/) || liveIntents(ctx).length > 0,
   parameters: {
     type: 'object',

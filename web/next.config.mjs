@@ -17,8 +17,26 @@ const headers = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'microphone=(self), camera=(self), geolocation=(self), payment=(), usb=()' },
-  // Nobody can put her inside another page and make him press a button without seeing it.
-  { key: 'Content-Security-Policy', value: `frame-ancestors 'none'; frame-src ${recordatorios}; object-src 'none'; base-uri 'self'; form-action 'self'` },
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },
+  // Nobody can put her inside another page and make him press a button without seeing it. And if something strange ever
+  // ran in here, it would have nowhere to send what it reads: she only talks to her server and to the live voice.
+  {
+    key: 'Content-Security-Policy',
+    value: [
+      "default-src 'self'",
+      `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "media-src 'self' data: blob:",
+      "worker-src 'self' blob:",
+      "connect-src 'self' wss://generativelanguage.googleapis.com https://*.sentry.io",
+      `frame-src ${recordatorios}`,
+      "frame-ancestors 'none'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; '),
+  },
 ];
 
 const nextConfig = withSerwist({

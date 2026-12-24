@@ -20,7 +20,7 @@ export function liveWorld(options: { missing?: string[]; refuse?: number } = {})
     return inner(input, init);
   }) as typeof fetch;
 
-  const cookie = sessionCookie(new Request('https://helen.test/'), token()).split(';')[0]!;
+  const cookie = sessionCookie(new Request('https://helen.test/'), { token: token() }).split(';')[0]!;
   const handlers: Record<string, (req: Request, context: unknown) => Promise<Response> | Response> = {
     '/api/live': liveTicket,
     '/api/live/tool': liveTool(undefined),

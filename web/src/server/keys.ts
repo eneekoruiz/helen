@@ -8,7 +8,7 @@ export interface Key {
   name: string;
   createdAt: string;
 }
-const NO_KEYS: { devices: Key[] } = { devices: [] };
+export const NO_KEYS: { devices: Key[] } = { devices: [] };
 /** `newId` always gives this many letters. */
 const ID = 12;
 

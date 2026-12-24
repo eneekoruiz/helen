@@ -10,7 +10,7 @@ import { Outbox, type Fate } from '@/lib/client/outbox';
 import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
-import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
@@ -76,6 +76,8 @@ interface Data {
   wake(): void;
   signIn(email: string, password: string, code?: string): Promise<'ok' | 'code'>;
   signOut(): Promise<void>;
+  /** She has just been opened, or the way to open her has changed: looks at it again. */
+  look(): Promise<void>;
   /** Changes something from a button. The screen changes at once and goes back if the server says no: that is told at the top, or where `onError` puts it. */
   act(request: ActionRequest, preview?: (state: HelenState) => HelenState, onError?: (message: string) => void): Promise<Done | null>;
   complete(task: TaskItem): void;
@@ -207,7 +209,9 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const [outbox] = useState(() => new Outbox({ kept: () => kept('outbox'), keep: (item) => keep('outbox', item), drop: (id) => drop('outbox', id), empty: () => empty('outbox'), alone }, (item) => deliver.current(item), setQueue));
   /** Until then nothing that waits is tried again: she is there, but she cannot attend it. */
   const patience = useRef(0);
-  const latest = useRef({ state, voice, files, live: false, who: null as string | null });
+  const latest = useRef({ state, voice, files, live: false, who: null as string | null, locked: false });
+  /** She asks for his face: then nothing of his is written in this browser. */
+  const guarded = useRef(false);
   const spoken = useRef<LiveSession | null>(null);
   const level = useRef(0);
   const viseme = useRef<Viseme>('sil');
@@ -220,17 +224,32 @@ export function HelenProvider({ children }: { children: ReactNode }) {
   const byVoice = useRef(false);
 
   useEffect(() => {
-    latest.current = { state, voice, files, live: Boolean(session?.features.live), who: session?.signedIn ? (session.email ?? '') : null };
+    latest.current = { state, voice, files, live: Boolean(session?.features.live), who: session?.signedIn ? (session.email ?? '') : null, locked: Boolean(session?.locked) };
   });
 
   const show = useCallback((next: HelenState) => {
     setState(next);
     // The question may have been asked, or answered, from another device.
     if (!running.current && !spoken.current) setAsk(next.ask ?? null);
-    store(STATE_KEY, next);
+    store(STATE_KEY, guarded.current ? null : next);
+  }, []);
+
+  /** Nothing of his stays on screen, nor in the memory of the page. */
+  const shut = useCallback((why: LockedWhy) => {
+    store(STATE_KEY, null);
+    spoken.current?.close();
+    speaker.current?.stop();
+    secrets.current.clear();
+    given.current.clear();
+    setState(null);
+    setLive(null);
+    setAsk(null);
+    setPhase('idle');
+    setSession((current) => current && { ...current, locked: why });
   }, []);
 
   const lost = useCallback((error: unknown): string => {
+    if (error instanceof ApiError && error.status === 423) shut(error.why ?? 'cara');
     if (error instanceof ApiError && error.status === 401) {
       store(STATE_KEY, null);
       store(SESSION_KEY, null);
@@ -238,7 +257,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       setSession((current) => current && { ...current, signedIn: false });
     }
     return error instanceof Error ? error.message : 'Algo ha fallado. Vuelve a probar.';
-  }, []);
+  }, [shut]);
 
   const fresh = useRef(0);
   const refresh = useCallback(async () => {
@@ -255,32 +274,39 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     if (Date.now() - fresh.current > 90_000 && !running.current) void refresh();
   }, [refresh]);
 
+  const learn = useCallback((info: SessionInfo) => {
+    guarded.current = Boolean(info.lock);
+    setSession(info);
+    store(SESSION_KEY, info.signedIn ? { ...info, locked: undefined } : null);
+    if (!info.signedIn || info.lock) store(STATE_KEY, null);
+    if (info.locked) setState(null);
+  }, []);
+
   /** Who he is. If this phone already knew him, what he had on screen is back at once and is brought up to date meanwhile. */
   const met = useRef(false);
   const meet = useCallback(async () => {
     const known = stored<SessionInfo>(SESSION_KEY);
     if (known && !met.current) {
+      guarded.current = Boolean(known.lock);
       setSession(known);
       setState((now) => now ?? lastState());
     }
     try {
       const [info] = await Promise.all([api<SessionInfo>('/api/session'), known ? refresh() : undefined]);
       met.current = true;
-      setSession(info);
-      store(SESSION_KEY, info.signedIn ? info : null);
-      if (!info.signedIn) store(STATE_KEY, null);
-      if ((info.signedIn && !known) || info.demo) await refresh();
+      learn(info);
+      if (((info.signedIn && !known) || info.demo) && !info.locked) await refresh();
       if (info.signedIn) await outbox.load(info.email ?? '');
     } catch (error) {
       setState((now) => now ?? lastState());
       setOffline(known ? UNSEEN : error instanceof Error ? error.message : 'No hay conexión.');
       if (known) await outbox.load(known.email ?? '');
     }
-  }, [outbox, refresh]);
+  }, [learn, outbox, refresh]);
 
   /** What waited goes out, and then he sees how everything is. */
   const catchUp = useCallback(async () => {
-    if (running.current || spoken.current || !navigator.onLine) return;
+    if (running.current || spoken.current || latest.current.locked || !navigator.onLine) return;
     if (!met.current) await meet();
     if (outbox.size && latest.current.who !== null && Date.now() > patience.current) await outbox.flush();
     if (met.current && !running.current && !outbox.size) await refresh();
@@ -305,7 +331,41 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('online', onReturn);
     };
   }, [signedIn, catchUp]);
-  const behind = signedIn && (queue.length > 0 || offline !== null);
+  const locked = Boolean(session?.locked);
+  const look = useCallback(async () => {
+    learn(await api<SessionInfo>('/api/session'));
+    patience.current = 0;
+    await refresh();
+  }, [learn, refresh]);
+  /** After so many minutes without touching her she closes, here too: what was on screen goes with him. While he is there, the server hears of it. */
+  const minutes = signedIn && !locked ? session?.lock : undefined;
+  useEffect(() => {
+    if (!minutes) return;
+    let last = Date.now();
+    const gone = (): boolean => {
+      if (running.current || spoken.current) last = Date.now();
+      const away = Date.now() - last > minutes * 60_000;
+      if (away) shut('cara');
+      return away;
+    };
+    const here = () => {
+      if (gone()) return;
+      last = Date.now();
+      if (last - fresh.current > minutes * 15_000) void refresh();
+    };
+    const back = () => void (document.visibilityState === 'visible' && gone());
+    const clock = setInterval(gone, 10_000);
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pointerdown', here);
+    window.addEventListener('keydown', here);
+    return () => {
+      clearInterval(clock);
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('pointerdown', here);
+      window.removeEventListener('keydown', here);
+    };
+  }, [minutes, refresh, shut]);
+  const behind = signedIn && !locked && (queue.length > 0 || offline !== null);
   useEffect(() => {
     if (!behind) return;
     const again = setInterval(() => document.visibilityState === 'visible' && void catchUp(), AGAIN_MS);
@@ -445,7 +505,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           const message = lost(error);
           const { status } = error instanceof ApiError ? error : { status: 400 };
-          if (status >= 400 && status < 500 && ![401, 408, 429].includes(status)) {
+          if (status >= 400 && status < 500 && ![401, 408, 423, 429].includes(status)) {
             toast.error(message);
             return 'refused';
           }
@@ -515,6 +575,8 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     });
     conversation.on('error', ({ message, code }) => {
       failed = code !== 'mic';
+      // Closed meanwhile: looking at his data says why.
+      if (code === 'locked') return void refresh();
       setProblem({ message: failed && !heardHer ? `${message} Vuelve a tocar el micrófono y te escucho de la otra forma.` : message });
     });
     setOpen(true);
@@ -677,13 +739,12 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       const reply = await api<SessionInfo | { needsCode: true }>('/api/session', { email, password, ...(code ? { code } : {}) });
       if ('needsCode' in reply) return 'code';
       met.current = true;
-      setSession(reply);
-      store(SESSION_KEY, reply);
-      void refresh();
+      learn(reply);
+      if (!reply.locked) void refresh();
       void outbox.load(reply.email ?? '');
       return 'ok';
     },
-    [outbox, refresh],
+    [learn, outbox, refresh],
   );
 
   const signOut = useCallback(async () => {
@@ -695,12 +756,12 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     await empty('shared').catch(() => undefined);
     demo.current = undefined;
     setState(null);
-    setSession((current) => current && { ...current, signedIn: false });
+    setSession((current) => current && { ...current, signedIn: false, locked: undefined });
   }, [outbox, stop]);
 
   const data = useMemo<Data>(
-    () => ({ session, state, offline, refresh, wake, signIn, signOut, act, complete, secrets }),
-    [session, state, offline, refresh, wake, signIn, signOut, act, complete],
+    () => ({ session, state, offline, refresh, wake, signIn, signOut, look, act, complete, secrets }),
+    [session, state, offline, refresh, wake, signIn, signOut, look, act, complete],
   );
   const waiting = useMemo(() => queue.filter(({ id }) => id !== leaving), [queue, leaving]);
   const talk = useMemo<Talk>(

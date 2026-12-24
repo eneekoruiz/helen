@@ -35,6 +35,8 @@ const things = (said: string): string[] => said.split(/ y | e /).map((one) => on
 /** More than what it was: when, with whom, how it was split. That is for the model. */
 const MORE = /\b(?:ayer|anteayer|anoche|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|medias|entre|con|cada|mes|semana|que|pero|y|debe|debo)\b/;
 const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> = [
+  // Before anything else, and without waiting for any model.
+  [/^(?:bloquea(?:lo|la|te)?|cierra(?:lo|la|te)?) (?:todo|en todas partes|en todos los sitios)(?: ya| ahora)?$|^(?:bloquealo|cierralo) todo(?: ya| ahora)?$/, () => ({ tool: 'cerrar_todo', args: {} })],
   [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
   [/^que (?:me )?(?:falta|queda|tengo) (?:por|de|que) comprar$|^que hay en la (?:lista de la )?compra$/, () => ({ tool: 'compra', args: {} })],
   [/^(?:quien(?:es)?|cuanto(?: dinero)?|que) me (?:debe|deben)(?: dinero| pasta| algo)?$|^(?:cuanto(?: dinero)?|a quien(?: le)?|que) debo(?: dinero)?$/, () => MONEY('deudas')],

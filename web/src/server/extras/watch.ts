@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Watch } from '../../lib/contract.ts';
 import { newId } from '../crypto.ts';
-import { NO_WATCHES } from '../docs.ts';
+import { NO_CHAT, NO_WATCHES } from '../docs.ts';
 import { ask as askModel } from '../gemini.ts';
 import { likeness, tokens } from '../tasks.ts';
 import { DAY, HOUR, MINUTE } from '../time.ts';
@@ -152,6 +152,13 @@ export async function saveWatch(ctx: ToolContext, { id, what, url, every, below 
   });
 }
 
+/** He has named that website lately. An address that came from anywhere else may carry something of his inside. */
+function named(address: string, ctx: ToolContext): boolean {
+  const host = URL.canParse(address) ? new URL(address).hostname.replace(/^www\./, '') : '';
+  const said = ctx.docs.read('chat', NO_CHAT).turns.filter(({ role }) => role === 'user').slice(-6).map(({ text }) => text);
+  return Boolean(host) && [...said, ctx.said].some((text) => text.toLowerCase().includes(host));
+}
+
 interface Args {
   hacer: 'vigilar' | 'ver' | 'dejar';
   que?: string;
@@ -164,6 +171,8 @@ export const watchTool: HelenTool<Args> = {
   name: 'vigilar_web',
   description: 'Vigila una página pública y le avisa cuando pase lo que espera: notas, precio por debajo de algo, hueco, disponibilidad. Necesita el enlace: no lo inventes.',
   status: 'Mirando la página',
+  theirs: ({ hacer }) => hacer !== 'dejar',
+  asks: ({ hacer, url }, ctx) => (hacer === 'vigilar' && url && !named(url, ctx) ? `Abrir y vigilar esta página, que no me has dado tú: ${url.slice(0, 300)}` : null),
   when: (ctx) => mentions(ctx, /avis|vigil|precio|baje|web|pagina|https|notas|hueco|disponib|stock|entradas|dejes? de mirar/) || read(ctx.docs).some((w) => w.status !== 'watching'),
   parameters: {
     type: 'object',

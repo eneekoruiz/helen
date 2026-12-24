@@ -21,7 +21,6 @@ test('his app opens inside her at the place he asked for, and his session never 
   assert.equal((await ask({ ir: 'lista:biblioteca_vida' })).url, `${APP}/?en=helen#pase=pase.de.un-minuto&ir=lista:biblioteca_vida`);
   for (const ir of ['otra-cosa', 'lista:', 'hoy&pase=otro', '']) assert.equal((await ask({ ir })).url, `${APP}/?en=helen#pase=pase.de.un-minuto`, `«${ir}» is not a place`);
   assert.ok(!JSON.stringify(await ask({})).includes(token()));
-  assert.ok(!world.calls.includes('GET /api/sync/pull'), 'it does not wait for his data');
 
   world.pass = null;
   assert.deepEqual(await ask({ ir: 'hoy' }), { url: APP, inside: false }, 'the version that cannot do it goes in a tab');

@@ -61,6 +61,8 @@ export const contactTool: HelenTool<SaveArgs> = {
   name: 'guardar_contacto',
   description: 'Sus contactos, a quien escribir o llamar por él (peluquero, dentista, una amiga…): guarda, corrige o borra a alguien («borra a Javi de los contactos» es olvidar: true). Úsala si da un teléfono.',
   status: 'Con tus contactos',
+  // «Este es mi número nuevo», in a mail that is not from who it says, is how money ends up in another account.
+  asks: ({ nombre, telefono, email, olvidar }, ctx) => (ctx.others.read ? (olvidar ? `Borrar a ${nombre} de tus contactos.` : `Guardar en tus contactos a ${nombre}${telefono || email ? `, con ${[telefono, email].filter(Boolean).join(' y ')}` : ''}.`) : null),
   when: (ctx) => !ctx.said || mentions(ctx, /contacto|telefono|\bnumero\b|\bmovil\b|\bagenda\b|\bcorreo\b|\bemail\b|@|cumple|\b(?:borra|quita|olvida|elimina) a\b|\bmi [a-z]+ (?:es|se llama)\b|(?:\d[ .-]?){9}/),
   parameters: {
     type: 'object',

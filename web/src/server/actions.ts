@@ -1,6 +1,7 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
 import type { ActionRequest, Draft, Fact, Found, Recap, TaskItem } from '../lib/contract.ts';
+import { shut } from './access.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
@@ -67,7 +68,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
-  z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice']) }),
+  z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice', 'shut']) }),
   z.object({
     action: z.literal('saveTask'),
     task: z.object({ id: id.optional(), title: z.string().trim().min(1).max(300).optional(), list: id.optional(), due: instant.nullable().optional(), allDay: z.boolean().optional(), repeats: z.enum(['day', 'week', 'month', 'year']).nullable().optional(), priority: z.enum(['high', 'normal', 'low']).optional(), notes: optional(2000) }),
@@ -277,6 +278,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return { facts: docs.read('memory', NO_MEMORY).facts };
     case 'pairDevice':
       return { code: await pairCode(ctx) };
+    case 'shut':
+      return shut(ctx);
     case 'saveWhen':
       return saveWhen(ctx, request.when);
     case 'deleteWhen':

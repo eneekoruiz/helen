@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { AgentPolicy, Automation, Contact, Diet, Errand, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
+import { contents, kept } from './cipher.ts';
 import { canonical, newId } from './crypto.ts';
 import { HIDDEN } from './lists.ts';
 import type { JournalEntry, Store } from './recordatorios.ts';
@@ -228,8 +229,7 @@ export class StoreDocs implements Docs {
   }
 
   read<T extends object>(name: DocName, empty: T): T {
-    const row = this.store.data.lists.get(docId(name));
-    return row && !row.deleted_at && row.helen && typeof row.helen === 'object' ? (row.helen as T) : empty;
+    return (contents(this.store.data, docId(name)) as T | undefined) ?? empty;
   }
 
   async update<T extends object>(name: DocName, empty: T, change: (doc: T) => T, quiet = false): Promise<T> {
@@ -239,7 +239,7 @@ export class StoreDocs implements Docs {
       current = this.read(name, empty);
       result = change(structuredClone(current));
       if (JSON.stringify(result) === JSON.stringify(current)) return {};
-      return { lists: [{ ...data.lists.get(docId(name)), id: docId(name), deleted_at: null, helen: result }] };
+      return { lists: [{ ...data.lists.get(docId(name)), id: docId(name), deleted_at: null, helen: kept(data, docId(name), result) }] };
     });
     if (HIS.has(name) && !quiet && !this.before.has(name)) this.before.set(name, current as Record<string, unknown>);
     return result;

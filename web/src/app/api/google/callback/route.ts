@@ -12,7 +12,7 @@ export const GET = route(async (req) => {
     await finishConnect(req, store.accountId, createContext(store).docs);
     const out = new Headers({ location: '/settings', 'cache-control': 'no-store' });
     out.append('set-cookie', endFlow(req));
-    if (headers['set-cookie']) out.append('set-cookie', headers['set-cookie']);
+    for (const cookie of headers.getSetCookie()) out.append('set-cookie', cookie);
     return new Response(null, { status: 303, headers: out });
   } catch (error) {
     return page(error, { 'set-cookie': endFlow(req) });

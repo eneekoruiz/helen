@@ -15,7 +15,7 @@ import { NOW, say, token, World } from '../fakes.ts';
 
 const sent: Notice[] = [];
 /** Words that bring every extra tool to the table. */
-const SAID = 'avisa del precio, estudiar, cumple, paraguas, cuando llegue';
+const SAID = 'avisa del precio en tienda.example.com y de uni.example.com, estudiar, cumple, paraguas, cuando llegue';
 async function open(now = NOW, extra: object = {}): Promise<Context> {
   const store = new RemoteStore(token());
   await store.load();

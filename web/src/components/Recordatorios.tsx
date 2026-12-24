@@ -25,7 +25,7 @@ export default function Recordatorios({ children }: { children: ReactNode }) {
   return (
     <OpenContext.Provider value={session?.signedIn ? setPlace : null}>
       {children}
-      {place !== null && <Inside place={place} onClose={close} />}
+      {place !== null && !session?.locked && <Inside place={place} onClose={close} />}
     </OpenContext.Provider>
   );
 }

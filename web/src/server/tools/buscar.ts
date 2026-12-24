@@ -13,6 +13,7 @@ export const buscarTools: HelenTool[] = [
     description: 'Busca en Google. Solo para lo que cambia o es de ahora (noticias, horarios, precios, resultados, algo que no sabes). Lo que ya sabes o está en sus datos, no.',
     status: 'Buscando en internet',
     readOnly: true,
+    theirs: () => true,
     when: () => Boolean(env.geminiKey),
     parameters: { type: 'object', properties: { pregunta: { type: 'string', minLength: 3, maxLength: 300, description: 'Completa y sin datos personales suyos' } }, required: ['pregunta'] },
     async run({ pregunta }: { pregunta: string }, ctx) {

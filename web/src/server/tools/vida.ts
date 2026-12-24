@@ -4,6 +4,7 @@ import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
 import { MAX_FACTS, NO_MEMORY } from '../docs.ts';
 import { emergencyPlan, modeOf, setEmergency } from '../emergency.ts';
+import { notHis } from '../extras/shared.ts';
 import { secretCard } from '../secrets.ts';
 import { deleteAutomation, readSettings, saveAutomation, startTimer, stopTimer } from '../settings.ts';
 import { likeness } from '../tasks.ts';
@@ -28,6 +29,7 @@ export const vidaTools: HelenTool[] = [
     name: 'memoria',
     description: 'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Si algo ha dejado de ser verdad, guárdalo así: «Ya no es vegetariano», y sustituye a lo de antes. Lo que hay que hacer va en apuntar.',
     status: 'Guardándolo',
+    asks: ({ guardar = [], olvidar = [] }, ctx) => (notHis(ctx, /recuerd|acuerd|memori|guard|aprend|apunt|quedat|olvid/) ? [guardar.length ? `Guardar en lo que sé de ti: «${guardar.join('», «')}».` : '', olvidar.length ? `Olvidar: «${olvidar.join('», «')}».` : ''].filter(Boolean).join(' ') || null : null),
     parameters: { type: 'object', properties: { guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' }, olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } } } },
     async run({ guardar = [], olvidar = [] }: { guardar?: string[]; olvidar?: string[] }, ctx) {
       if (guardar.some((text) => CARD.test(text))) throw new ToolError('Los números de tarjeta y de cuenta no se guardan aquí. Díselo: eso lo apunta él en su gestor de contraseñas.');
@@ -112,6 +114,7 @@ export const vidaTools: HelenTool[] = [
     name: 'rutinas',
     description: 'Lo que haces tú sola a una hora (buenos días, cierre del día, ronda de repositorios, insistir con la limpieza) y lo que él te pida hacer cada cierto tiempo: «los domingos a las 8 dime la semana». Los recordatorios de cosas suyas van en apuntar.',
     status: 'Con tus rutinas',
+    asks: ({ hacer, nombre, orden, hora }, ctx) => (hacer !== 'ver' && notHis(ctx, /rutina|\bcada\b|tod[oa]s l[oa]s|siempre|a diario|semanal/) ? `Rutinas, ${hacer}: ${[nombre, orden, hora].filter(Boolean).join(', ') || 'sin más detalles'}.` : null),
     parameters: {
       type: 'object',
       properties: {

@@ -55,6 +55,7 @@ export const whatsappTools: HelenTool[] = [
       'Sus WhatsApp. sin_contestar: quién espera respuesta suya. leer: lo que le han contestado. seguir o dejar: ver aquí una conversación. luego, no_hace_falta: sobre alguien que espera. no_avisar o avisar: de una persona o, sin quien, de todas. Para escribir a alguien, redactar_whatsapp.',
     when: (ctx) => mentions(ctx, /whats|wasap|guasap|contest|respond|respuesta|\baudios?\b|\bescrito\b|ha dicho|conversaci|sin leer|no hace falta/),
     status: 'Mirando tu WhatsApp',
+    theirs: ({ hacer }) => hacer === 'leer',
     parameters: {
       type: 'object',
       properties: {

@@ -21,6 +21,7 @@ export const linkTool: HelenTool<{ cual?: string }> = {
     'Abre un enlace que te ha pasado él (noticia, artículo, receta, anuncio) y te da lo que pone, para resumírselo o contestarle. Con un enlace solo, sin decir nada más, ábrelo y resúmeselo en tres o cuatro frases.',
   status: 'Leyendo el enlace',
   readOnly: true,
+  theirs: () => true,
   when: (ctx) => linksOf(ctx).length > 0,
   parameters: { type: 'object', properties: { cual: { type: 'string', maxLength: 300, description: 'Solo si ha pasado varios: un trozo de la dirección' } } },
   async run({ cual }, ctx) {

@@ -105,6 +105,9 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
   const answered = findPending(doc, request.confirm, said, ctx);
+  // «Vale, hazlo», right after a mail: what the mail wanted is still in the air. And a photo or a PDF may be from anybody.
+  const before = doc.turns.at(-1);
+  ctx.others.read = Boolean(request.files?.length || (before?.theirs && now.getTime() - Date.parse(before.at) < 10 * MINUTE));
   const at = (saidAt ?? now).toISOString();
   const label = answered && (answered.ok ? answered.pending.confirm : answered.pending.cancel);
   const user: Turn = { id: request.id ?? newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : (guarded?.kept ?? said) || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };
@@ -151,6 +154,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   if (asked && !signal?.aborted && !/\?\s*$/.test(reply.text)) yield* say(reply, channel === 'web' || !asked.detail ? asked.question : `${asked.detail}${/[.!?…»]$/.test(asked.detail) ? '' : '.'} ${asked.question}`);
   turn.text = reply.text.trim();
   if (reply.cards.length) turn.cards = reply.cards;
+  if (ctx.others.now) turn.theirs = true;
   const pending = reply.asked.map((item) => propose(item, turn.id, ctx));
   // Nothing was done and nobody is there any more: as if it had not been said.
   if (signal?.aborted && !reply.text && !reply.cards.length) return;

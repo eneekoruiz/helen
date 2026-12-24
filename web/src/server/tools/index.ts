@@ -22,6 +22,7 @@ import { memoriaTools } from './memoria.ts';
 import { papelTools } from './papel.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
+import { seguridadTools } from './seguridad.ts';
 import { tareasTools } from './tareas.ts';
 import { vidaTools } from './vida.ts';
 import { whatsappTools } from './whatsapps.ts';
@@ -29,7 +30,7 @@ import { whatsappTools } from './whatsapps.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -54,13 +55,15 @@ export async function runTool(name: string, args: unknown, ctx: ToolContext): Pr
   // Heard in the live voice, or read in a photo or a mail: it is neither written nor looked for anywhere.
   const secret = secretInside(args);
   if (secret) return secretCard(secret, ctx);
-  return execute(tool, args, ctx);
+  const outcome = await execute(tool, args, ctx);
+  if (tool.theirs?.(args ?? {})) Object.assign(ctx.others, { read: true, now: true });
+  return outcome;
 }
 
 /** Runs what Eneko said yes to. Only for the `run` of a proposal whose signature has been checked. */
 export async function runApproved(run: { tool: string; args: unknown }, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = byName.get(run.tool);
-  return tool ? execute(tool, run.args, ctx) : failed('Eso ya no se puede hacer.');
+  return tool ? execute(tool, run.args, ctx, true) : failed('Eso ya no se puede hacer.');
 }
 
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
@@ -68,12 +71,14 @@ const failed = (message: string): ToolOutcome => ({ result: { error: message } }
 /** They write down what has already happened to him, so for them it is still the moment he said it. */
 const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
 
-async function execute(tool: HelenTool, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
+async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approved = false): Promise<ToolOutcome> {
   let check = checks.get(tool.name);
   if (!check) checks.set(tool.name, (check = z.fromJSONSchema(tool.parameters as never)));
   const parsed = check.safeParse(args ?? {});
   if (!parsed.success)
     return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
+  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? null);
+  if (detail) return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } } };
   try {
     return await tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx);
   } catch (error) {
