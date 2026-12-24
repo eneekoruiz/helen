@@ -856,7 +856,7 @@ test('sees on the screen what he needs in the final, and puts his grade', async 
   const uni = { max: 10, pass: 5, subjects: [{ id: 'r', name: 'Redes', parts }], exams: [], domains: [], classAsk: true };
   const server = await open(page, { state: { ...base(), uni } }, '/control#universidad');
   await expect(page.getByText('En Redes necesitas un 4 en Final para aprobar; para el 7, un 7,5')).toBeVisible();
-  await page.getByText('Redes', { exact: true }).click();
+  await page.locator('summary', { hasText: 'Redes' }).click();
   await page.getByRole('group', { name: 'Final' }).getByLabel('Nota').fill('6');
   await page.getByRole('button', { name: 'Guardar' }).first().click();
   await expect.poll(() => server.actions.at(-1)).toMatchObject({ action: 'saveSubject', subject: { id: 'r', parts: [{}, {}, { name: 'Final', score: 6, min: 4 }] } });

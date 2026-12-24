@@ -5,6 +5,7 @@
 import type { Automation, Specialist, TaskItem, Timer } from '../lib/contract.ts';
 import { isShut } from './access.ts';
 import { syncBooks } from './books.ts';
+import { tickUni } from './classes.ts';
 import { REST } from './calm.ts';
 import { tidy } from './cipher.ts';
 import type { Context } from './context.ts';
@@ -24,7 +25,7 @@ import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
 import { tickTrips } from './trips.ts';
-import { readUni, tickUni } from './uni.ts';
+import { readUni } from './uni.ts';
 import { nextWaiting, tickWaiting } from './whatsapp.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */

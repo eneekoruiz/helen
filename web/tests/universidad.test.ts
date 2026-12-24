@@ -9,7 +9,7 @@ import { RemoteStore } from '../src/server/recordatorios.ts';
 import { buildState } from '../src/server/state.ts';
 import { runTool } from '../src/server/tools/index.ts';
 import { datesOf, hourThere, tickTrips } from '../src/server/trips.ts';
-import { tickUni } from '../src/server/uni.ts';
+import { tickUni } from '../src/server/classes.ts';
 import { finishConnect, startConnect } from '../src/server/google/auth.ts';
 import { Google, mail } from './google/fake.ts';
 import { call, NOW, say, token, World } from './fakes.ts';
