@@ -1,5 +1,6 @@
 /** What Helen does by herself at an hour: the good morning, the end of the day, insisting with the cleaning and his own orders. */
 import type { Automation, Card, Channel, Specialist, TaskItem, Turn } from '../lib/contract.ts';
+import { balance } from './balance.ts';
 import { remember, talk } from './chat.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
@@ -127,7 +128,7 @@ const REPOS = 'Haz la ronda de mis repositorios: qué tiene la CI en rojo, qué 
 export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | 'what' | 'lastAt'>): Promise<Said | null> {
   if (away(ctx, WHOSE[item.kind])) return null;
   if (item.kind === 'orden' || item.kind === 'repos') return converse(ctx, { text: item.kind === 'repos' ? REPOS : item.what }, 'cron');
-  const said = item.kind === 'manana' ? await morning(ctx) : item.kind === 'noche' ? await night(ctx) : insist(ctx, item.lastAt);
+  const said = item.kind === 'manana' ? await morning(ctx) : item.kind === 'noche' ? await night(ctx) : item.kind === 'equilibrio' ? await balance(ctx) : insist(ctx, item.lastAt);
   if (!said) return null;
   const at = ctx.now.toISOString();
   const turn: Turn = { id: newId(), at, channel: 'cron', role: 'helen', text: said.text, ...(said.cards ? { cards: said.cards } : {}) };

@@ -160,6 +160,7 @@ export type DocName =
   | 'money'
   | 'logs'
   | 'places'
+  | 'spots'
   | 'intents'
   | 'study'
   | 'settings'

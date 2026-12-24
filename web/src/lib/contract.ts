@@ -608,13 +608,52 @@ export interface LogBook {
   entries: LogEntry[];
 }
 
+// ---------------------------------------------------------------- his places and his day
+
+export type SpotType = 'casa' | 'estudio' | 'deporte' | 'clase' | 'trabajo' | 'otro';
+
+/** Somewhere he goes: home, the library, the gym. */
+export interface Spot {
+  id: string;
+  /** As he calls it: "la biblioteca". */
+  name: string;
+  type: SpotType;
+  /** Without them only its name is known, which is enough for his iPhone to say that he has got there. */
+  lat?: number;
+  lon?: number;
+  /** Metres around that still are that place. */
+  radius: number;
+  /** The last time he got there. */
+  last?: string;
+}
+
+/** Where he left the car. */
+export interface Car {
+  at: string;
+  lat?: number;
+  lon?: number;
+  /** "Planta 2, plaza 14". */
+  note?: string;
+}
+
+/** What a good day has a bit of. */
+export type Thing = 'estudio' | 'cuerpo' | 'bienestar' | 'casa' | 'gente';
+
+export interface Balance {
+  /** What she looks at. */
+  things: Thing[];
+  /** What he wants of a day: steps, and hours of study. */
+  steps: number;
+  hours: number;
+}
+
 // ---------------------------------------------------------------- what she does by herself, and its controls
 
 /** Something Helen does at a time without being asked. */
 export interface Automation {
   id: string;
   /** Built in ones have code behind; "orden" sends `what` to Helen as if he had said it, and tells him the answer. */
-  kind: 'manana' | 'noche' | 'repos' | 'insistir' | 'orden';
+  kind: 'manana' | 'noche' | 'repos' | 'insistir' | 'equilibrio' | 'orden';
   name: string;
   /** What she does, in his words. */
   what: string;
@@ -759,6 +798,9 @@ export type Card =
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** A password for his manager: he writes it here and it never goes with the card. `saved`: it is on its way. */
   | { kind: 'secret'; id: string; what: 'contraseña' | 'PIN' | 'código'; service?: string; user?: string; saved?: true }
+  /** Only his phone knows where he is: the card asks it and answers with `here`. `at`: when he said it. `saved`: it is done. */
+  | { kind: 'here'; as: 'coche' | 'sitio'; at: string; name?: string; type?: SpotType; saved?: true }
+  | { kind: 'car'; car: Car }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -928,6 +970,7 @@ export interface ByHand {
   watch: { id?: string; what: string; url: string; every: Watch['every']; below?: number };
   fact: { id?: string; text: string };
   when: Omit<When, 'id'> & { id?: string };
+  spot: Omit<Spot, 'id' | 'last'> & { id?: string };
 }
 
 /** Something she has changed of his. */
@@ -1029,6 +1072,10 @@ export interface HelenState {
   drive?: { folder?: string; books: BookState[] };
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
   vault?: { key: VaultKey; since: string; waiting: number };
+  /** Where he goes, where he left the car and the last day his iPhone has told about. */
+  places?: { spots: Spot[]; car?: Car; health?: { day: string; steps?: number; minutes?: number } };
+  /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
+  balance?: Balance;
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -1115,6 +1162,16 @@ export type ActionRequest =
   | { action: 'deleteLogBook'; id: string }
   /** One of her specialists. probar: the one that rests does not wait for its hour. */
   | { action: 'team'; id: Specialist; do: 'apagar' | 'encender' | 'probar' }
+  /** Where he is right now, for the card that has asked. `accuracy`, in metres. */
+  | { action: 'here'; as: 'coche' | 'sitio'; lat: number; lon: number; accuracy?: number; name?: string; type?: SpotType }
+  | { action: 'saveSpot'; spot: ByHand['spot'] }
+  | { action: 'deleteSpot'; id: string }
+  | { action: 'forgetCar' }
+  | { action: 'setBalance'; balance: Balance }
+  /** «Hoy no»: not another word about how his day goes until tomorrow. */
+  | { action: 'notToday' }
+  /** What he answers to «¿vas de viaje?». */
+  | { action: 'trip'; yes: boolean }
   | { action: 'forgetChat' }
   /** A chore done today, or something lent that has come back. */
   | { action: 'settleHouse'; id: string }

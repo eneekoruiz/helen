@@ -21,6 +21,7 @@ import DraftCard from './DraftCard';
 import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
 import MatterCard from './MatterCard';
+import { CarCard, HereCard } from './PlaceCards';
 import TalkCard from './TalkCard';
 import WaitingCard from './WaitingCard';
 import { useRecordatorios } from './Recordatorios';
@@ -369,6 +370,10 @@ export default function CardView({ card }: { card: Card }) {
           </ul>
         </section>
       );
+    case 'here':
+      return <HereCard key={`${card.as}-${card.at}`} card={card} />;
+    case 'car':
+      return <CarCard key={card.car.at} car={card.car} />;
     case 'secret':
       return <SecretCard key={card.id} card={card} />;
     case 'link':

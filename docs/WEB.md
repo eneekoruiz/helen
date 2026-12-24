@@ -148,3 +148,14 @@ Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo
 - De 23:00 a 8:00 no molesta, salvo un temporizador, algo a lo que tú le pusiste hora o una rutina tuya a esa hora. El resto te llega junto por la mañana.
 - Cada aviso sale una vez. Una rutina que nadie pudo lanzar en tres horas se salta.
 - De fábrica: buenos días (8:30), cierre del día (22:00), ronda de repositorios (lunes, 10:00), insistir con la limpieza (19:00) y, apagado, el repaso semanal (domingo, 19:00). Se cambian en Control o hablando.
+
+## Tus sitios, el coche y el equilibrio del día
+
+**Qué se le dice:** «guarda este sitio como la biblioteca», «¿cuánto llevo en la biblioteca hoy?», «he dejado el coche aquí, planta 2», «¿dónde he dejado el coche?», «¿cómo llevo el día?».
+
+**Qué hace sola:** a las 19:00, si algo está a cero (estudio, cuerpo, bienestar, casa o gente), propone lo mínimo, como mucho una vez al día. Si llevas 3 horas a más de 60 km de casa, pregunta una vez si vas de viaje.
+
+**Dónde se ve y se configura:** Ajustes, «Tus sitios y tu equilibrio»: qué mira, objetivos, hora, lista de sitios y cómo montar los Atajos del iPhone.
+
+**Entrada:** `POST /api/aqui` con la clave de Siri (`server/hereRoute.ts`). Los lugares van al documento `spots`; `away` guarda el viaje.
+
