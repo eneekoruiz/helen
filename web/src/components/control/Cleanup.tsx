@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { Archive, ChevronDown, ExternalLink, MailOpen, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,16 +18,29 @@ const DO: Record<CleanupDo, { label: string; said: string; Icon: typeof Trash2 }
   archive: { label: 'Archivar', said: 'archivar y marcar como leídos', Icon: Archive },
   read: { label: 'Marcar como leídos', said: 'solo marcar como leídos', Icon: MailOpen },
 };
+const PLAN: Record<CleanupDo, string> = { trash: 'A la papelera', archive: 'Archivar', read: 'Marcar como leído' };
 const STATE: Record<Lot['state'], string> = { doing: 'Van', done: 'Hecho', undoing: 'Deshaciendo, quedan', undone: 'Deshecho', failed: 'Se ha parado' };
 
 function did(lot: Lot): string {
   return [lot.did.trash && `${n(lot.did.trash)} a la papelera`, lot.did.archive && `${n(lot.did.archive)} archivados`, lot.did.read && `${n(lot.did.read)} leídos`].filter(Boolean).join(', ');
 }
 
+const Mails = ({ of }: { of: Pile['examples'] }) => (
+  <ul className="pile__mail">
+    {of.map((mail, i) => (
+      <li key={i}>
+        <b>{mail.from}</b> {mail.subject}
+      </li>
+    ))}
+  </ul>
+);
+
 function PileCard({ pile, may, account }: { pile: Pile; may: boolean; account?: string }) {
   const { act } = useData();
   const [out, setOut] = useState<string[]>([]);
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
+  const options = useId();
   const send = (request: Parameters<typeof act>[0]) => {
     setBusy(true);
     return act(request).finally(() => setBusy(false));
@@ -49,13 +62,7 @@ function PileCard({ pile, may, account }: { pile: Pile; may: boolean; account?: 
       {pile.good && (
         <div className="pile__good">
           <p>Parecen buenos, son de gente que conoces:</p>
-          <ul className="pile__mail">
-            {pile.good.map((mail, i) => (
-              <li key={i}>
-                <b>{mail.from}</b> {mail.subject}
-              </li>
-            ))}
-          </ul>
+          <Mails of={pile.good} />
           {may && (
             <button type="button" className="chip" disabled={busy} onClick={() => void send({ action: 'cleanup', do: 'rescue', id: pile.id })}>
               Sacarlos del spam
@@ -63,57 +70,63 @@ function PileCard({ pile, may, account }: { pile: Pile; may: boolean; account?: 
           )}
         </div>
       )}
-      <ul className="pile__mail">
-        {pile.examples.map((mail, i) => (
-          <li key={i}>
-            <b>{mail.from}</b> {mail.subject}
-          </li>
-        ))}
-      </ul>
-      {pile.senders.length > 1 && (
-        <div className="pile__senders" role="group" aria-label={`Quién pesa más en ${pile.title}. Toca para dejar fuera.`}>
-          {pile.senders.map(({ address, name }) => (
-            <button key={address} type="button" className="chip" aria-pressed={out.includes(address)} title={address} onClick={() => setOut((all) => (all.includes(address) ? all.filter((one) => one !== address) : [...all, address]))}>
-              {name}
-              <X aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      )}
+      <Mails of={pile.examples} />
       {out.length > 0 && <p className="pile__note">Se quedan los de {out.join(', ')}.</p>}
       {may && (
-        <div className="chips">
+        <div className="pile__do">
           {pile.count > 0 && (
-            <button type="button" className="button button--main" disabled={busy} onClick={() => run(pile.do)}>
+            <button type="button" className="chip pile__main" disabled={busy} onClick={() => run(pile.do)}>
               <proposed.Icon aria-hidden="true" /> {spam ? 'Vaciar a la papelera' : proposed.label}
             </button>
           )}
-          {!spam &&
-            (['trash', 'archive', 'read'] as const)
-              // What is left has not been told apart: it is not for deleting.
-              .filter((how) => how !== pile.do && !(how === 'trash' && pile.key === 'rest'))
-              .map((how) => (
-                <button key={how} type="button" className="chip" disabled={busy} onClick={() => run(how)}>
-                  {how === 'read' ? 'Solo leídos' : DO[how].label}
-                </button>
-              ))}
-          <button type="button" className="chip" disabled={busy} onClick={() => run('keep')}>
-            Dejar
+          <button type="button" className="pile__toggle" aria-expanded={more} aria-controls={options} onClick={() => setMore(!more)}>
+            Otras opciones <ChevronDown aria-hidden="true" />
           </button>
         </div>
       )}
-      {pile.leave &&
-        (pile.leave.left ? (
-          <p className="pile__note">Ya estás de baja.</p>
-        ) : pile.leave.oneClick ? (
-          <button type="button" className="chip" disabled={busy} onClick={leave}>
-            Darme de baja
-          </button>
-        ) : (
-          <a className="chip" href={pile.leave.url} target="_blank" rel="noreferrer noopener">
-            Darme de baja <ExternalLink aria-hidden="true" />
-          </a>
-        ))}
+      {may && more && (
+        <div className="pile__more" id={options}>
+          {pile.senders.length > 1 && (
+            <>
+              <p className="pile__note">Toca a quien quieras dejar fuera:</p>
+              <div className="chips chips--wrap" role="group" aria-label={`Quién pesa más en ${pile.title}. Toca para dejar fuera.`}>
+                {pile.senders.map(({ address, name }) => (
+                  <button key={address} type="button" className="chip" aria-pressed={out.includes(address)} title={address} onClick={() => setOut((all) => (all.includes(address) ? all.filter((one) => one !== address) : [...all, address]))}>
+                    {name}
+                    <X aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="chips chips--wrap">
+            {!spam &&
+              (['trash', 'archive', 'read'] as const)
+                // What is left has not been told apart: it is not for deleting.
+                .filter((how) => how !== pile.do && !(how === 'trash' && pile.key === 'rest'))
+                .map((how) => (
+                  <button key={how} type="button" className="chip" disabled={busy} onClick={() => run(how)}>
+                    {how === 'read' ? 'Solo leídos' : DO[how].label}
+                  </button>
+                ))}
+            <button type="button" className="chip" disabled={busy} onClick={() => run('keep')}>
+              Dejar como está
+            </button>
+            {pile.leave &&
+              !pile.leave.left &&
+              (pile.leave.oneClick ? (
+                <button type="button" className="chip" disabled={busy} onClick={leave}>
+                  Darme de baja
+                </button>
+              ) : (
+                <a className="chip" href={pile.leave.url} target="_blank" rel="noreferrer noopener">
+                  Darme de baja <ExternalLink aria-hidden="true" />
+                </a>
+              ))}
+          </div>
+        </div>
+      )}
+      {pile.leave?.left && <p className="pile__note">Ya estás de baja.</p>}
     </li>
   );
 }
@@ -159,6 +172,7 @@ function LotCard({ lot }: { lot: Lot }) {
 export default function Cleanup({ state: { cleanup } }: { state: HelenState }) {
   const { act } = useData();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const working = Boolean(cleanup && !cleanup.slow && (cleanup.scanning || cleanup.lots.some((lot) => lot.state === 'doing' || lot.state === 'undoing')));
   const slow = Boolean(cleanup?.slow);
   // While it is on screen it goes on without waiting for the heartbeat.
@@ -186,6 +200,17 @@ export default function Cleanup({ state: { cleanup } }: { state: HelenState }) {
     setBusy(true);
     void act(request).finally(() => setBusy(false));
   };
+  const plan = (['trash', 'archive', 'read'] as const)
+    .map((how) => {
+      const its = doable.filter((pile) => (pile.key === 'spam' ? 'trash' : pile.do) === how);
+      const names = its.map(({ title }) => title);
+      // What the others leave: how many is only known at the end.
+      if (how === 'read' && !its.some(({ key }) => key === 'rest')) names.push('Lo que quede sin leer de hace más de un mes');
+      return { how, total: its.reduce((sum, pile) => sum + pile.count, 0), names: names.join('. ') };
+    })
+    .filter(({ names }) => names);
+  const count = () => send({ action: 'cleanup', do: 'scan' });
+  const ready = !scanning && all > 0;
   return (
     <section className="cleanup" aria-label="Poner el correo al día">
       <div className="cleanup__head">
@@ -199,9 +224,17 @@ export default function Cleanup({ state: { cleanup } }: { state: HelenState }) {
             'Cuento tu correo entero y te lo pongo en montones.'
           )}
         </p>
-        <button type="button" className="button button--main" disabled={busy || Boolean(scanning)} onClick={() => send({ action: 'cleanup', do: 'scan' })}>
-          <Sparkles aria-hidden="true" /> {at ? 'Mirar otra vez' : 'Ponme al día'}
-        </button>
+        {!ready ? (
+          <button type="button" className="button button--main" disabled={busy || Boolean(scanning)} onClick={count}>
+            <Sparkles aria-hidden="true" /> {at ? 'Contar otra vez' : 'Ponme al día'}
+          </button>
+        ) : (
+          !asking && (
+            <button type="button" className="button button--main" onClick={() => setAsking(true)}>
+              <Sparkles aria-hidden="true" /> Ponlo al día
+            </button>
+          )
+        )}
       </div>
       {scanning && (
         <>
@@ -231,23 +264,37 @@ export default function Cleanup({ state: { cleanup } }: { state: HelenState }) {
           ))}
         </ul>
       )}
-      {!scanning && all > 0 && (
-        <details className="fold cleanup__all">
-          <summary>
-            Haz todo lo que propones ({n(all)}) <ChevronDown aria-hidden="true" />
-          </summary>
-          <ul>
-            {doable.map((pile) => (
-              <li key={pile.id}>
-                {pile.title}: {n(pile.count)}, {pile.key === 'spam' ? 'a la papelera' : DO[pile.do].said}
+      {ready && asking && (
+        <div className="cleanup__all" role="group" aria-label="Lo que propongo">
+          <ul className="plain">
+            {plan.map(({ how, total, names }) => (
+              <li key={how}>
+                <span className="plain__two">
+                  {PLAN[how]}
+                  <small>{names}</small>
+                </span>
+                {total > 0 && <strong>{n(total)}</strong>}
               </li>
             ))}
-            {!doable.some(({ key }) => key === 'rest') && <li>Lo que quede sin leer de hace más de un mes, marcar como leído</li>}
           </ul>
-          <button type="button" className="button button--main" disabled={busy} onClick={() => send({ action: 'cleanup', do: 'all' })}>
-            Hacerlo
-          </button>
-        </details>
+          <p className="pile__note">Borrar es a la papelera. Todo se puede deshacer durante 30 días.</p>
+          <div className="chips chips--wrap">
+            <button
+              type="button"
+              className="button button--main"
+              disabled={busy}
+              onClick={() => {
+                setAsking(false);
+                send({ action: 'cleanup', do: 'all' });
+              }}
+            >
+              Hacerlo con {n(all)}
+            </button>
+            <button type="button" className="chip" onClick={() => setAsking(false)}>
+              Ahora no
+            </button>
+          </div>
+        </div>
       )}
       {at && !scanning && piles.length === 0 && <p className="empty">No queda nada que limpiar.</p>}
       <ul className="plain cleanup__list">
@@ -255,6 +302,11 @@ export default function Cleanup({ state: { cleanup } }: { state: HelenState }) {
           <PileCard key={pile.id} pile={pile} may={may(pile)} account={accounts.length > 1 ? accounts.find((account) => account.email === pile.id.split('|')[0])?.name : undefined} />
         ))}
       </ul>
+      {ready && (
+        <button type="button" className="chip" disabled={busy} onClick={count}>
+          Contar otra vez
+        </button>
+      )}
       {rules.length > 0 && (
         <>
           <h3>Lo que limpio sola</h3>

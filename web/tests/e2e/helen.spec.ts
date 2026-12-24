@@ -947,6 +947,7 @@ test('puts his mail up to date: takes a sender out, deletes the pile, sees it go
   await page.setViewportSize({ width: 320, height: 700 });
   await expect(page.getByRole('region', { name: 'Poner el correo al día' })).toContainText('11.214 sin leer');
   const pile = page.getByRole('listitem', { name: 'Promociones de hace más de un mes' });
+  await pile.getByRole('button', { name: 'Otras opciones' }).click();
   await pile.getByRole('button', { name: 'Librería' }).click();
   await expect(pile).toContainText('Se quedan los de hola@libreria.example');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
