@@ -948,6 +948,16 @@ export interface HistoryLine {
 }
 
 /** The specialists who work for Helen. */
+/** The small things she says without being asked; each one can be turned off. */
+export type DetailId = 'umbrella' | 'laundry' | 'coat' | 'run' | 'leave' | 'bag' | 'holiday' | 'bedtime' | 'chores' | 'dinner' | 'trash' | 'loans' | 'sizes' | 'pcoff';
+export interface DetailsView {
+  off: DetailId[];
+  trashAt: string;
+  sleepHours: number;
+  holidays: Array<{ id: string; day: string; what: string }>;
+  /** What he has told her of his home, a line each. */
+  house: Array<{ id: string; text: string }>;
+}
 export type Specialist = 'correo' | 'gente' | 'casa' | 'cuerpo' | 'dinero' | 'estudio' | 'calle' | 'ordenadores';
 export interface Teammate {
   id: Specialist;
@@ -998,6 +1008,7 @@ export interface HelenState {
   history: HistoryLine[];
   /** Who works for her and how each one is. */
   team?: Teammate[];
+  details?: DetailsView;
   /** What she will say when something happens. */
   whens: When[];
   /** His lists in Recordatorios, to choose one. */
@@ -1093,7 +1104,13 @@ export type ActionRequest =
   | { action: 'deleteLogBook'; id: string }
   /** One of her specialists. probar: the one that rests does not wait for its hour. */
   | { action: 'team'; id: Specialist; do: 'apagar' | 'encender' | 'probar' }
-  | { action: 'forgetChat' };
+  | { action: 'forgetChat' }
+  /** A chore done today, or something lent that has come back. */
+  | { action: 'settleHouse'; id: string }
+  /** A thing of `house`, or a holiday he added. */
+  | { action: 'forgetDetail'; id: string }
+  /** The switches and values of the small warnings. `holiday.day` is "MM-DD". */
+  | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */
 export interface AppAddress {

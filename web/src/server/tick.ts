@@ -12,6 +12,9 @@ import { settled } from './devices.ts';
 import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
 import { redact } from './env.ts';
 import { tickBirthdays } from './extras/birthdays.ts';
+import { detailTimes } from './extras/details.ts';
+import { tickHouse } from './extras/house.ts';
+import { tickOut, tickPcOff } from './extras/out.ts';
 import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
 import { record } from './history.ts';
@@ -52,6 +55,9 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['correo', tickInbox],
   ['gente', tickWaiting],
   ['correo', books],
+  ['casa', tickHouse],
+  ['calle', tickOut],
+  ['ordenadores', tickPcOff],
   [null, locks],
 ];
 
@@ -96,6 +102,7 @@ export function nextBeat(ctx: Context): number {
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
     ...comebacks(ctx),
+    ...detailTimes(ctx),
     // While he talks, the computers come back often.
     lastTurn + TALKING,
   ].filter((at) => at > now.getTime());
