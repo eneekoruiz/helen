@@ -120,7 +120,8 @@ test('the buttons', async () => {
   const seen = (await json(state(request('/api/state', undefined, headers), undefined))) as HelenState;
   assert.equal(seen.timers[0]!.label, 'Estudiar');
   assert.equal(seen.policy.maintenance, 'antigravity');
-  assert.deepEqual(seen.automations.map(({ name, at }) => `${name} ${at}`), ['Buenos días 09:15', 'Cierre del día 22:00', 'Ronda de repositorios 10:00', 'Insistir con la limpieza 19:00', 'Repaso semanal 19:00', 'Semana 20:00']);
+  assert.deepEqual(seen.automations.map(({ name, at }) => `${name} ${at}`), ['Buenos días 09:15', 'Cierre del día 22:00', 'Ronda de repositorios 10:00', 'Insistir con la limpieza 19:00',
+ 'El equilibrio del día 19:00', 'Repaso semanal 19:00', 'Semana 20:00']);
   assert.notEqual(seen.automations[0]!.what, 'otra cosa', 'what a built-in one does is not his to write');
   assert.equal((await act({ action: 'deleteAutomation', id: 'manana' })).status, 409);
   await act({ action: 'deleteAutomation', id: seen.automations.at(-1)!.id });

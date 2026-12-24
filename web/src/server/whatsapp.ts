@@ -121,7 +121,7 @@ export async function heard(ctx: Context, messages: NonNullable<PcReport['messag
   }
 }
 
-const answer = (phone: string): NonNullable<Notice['buttons']> => (env.address ? [{ label: 'Contestar', url: `${env.address}/control#whatsapp=${phone}` }] : []);
+export const answer = (phone: string): NonNullable<Notice['buttons']> => (env.address ? [{ label: 'Contestar', url: `${env.address}/control#whatsapp=${phone}` }] : []);
 
 /** Numbers to add to `PcReply.watch`: whoever he has written to lately and the ones he follows. */
 export const talkNumbers = (ctx: Context): string[] => read(ctx).talks.filter(({ follow, lines }) => follow || lines.some(({ mine, at }) => mine && ctx.now.getTime() - Date.parse(at) < OPEN)).map(({ id }) => id);

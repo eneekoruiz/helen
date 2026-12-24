@@ -1,0 +1,67 @@
+/** POST /api/aqui: what his iPhone tells by itself (shortcuts, or an app): where he is, where the car is and what Health counts. */
+import { z } from 'zod';
+import { bearer } from './askRoute.ts';
+import { createContext } from './context.ts';
+import { arrived } from './extras/arrive.ts';
+import { ApiError, json, limit, readJson, requireSameOrigin, route } from './http.ts';
+import { open } from './session.ts';
+import { report, tickAway } from './spots.ts';
+import { DAY, MINUTE, saidAt } from './time.ts';
+
+/** Shortcuts sends figures as text, the Spanish way: "1.234" steps, "1234,5". An empty one is one that is not there. */
+const figure = (min: number, max: number, thousands = true) =>
+  z.preprocess((value) => {
+    if (typeof value !== 'string') return value;
+    let text = value.replace(/\s/g, '');
+    if (!text) return undefined;
+    if (thousands && /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(text)) text = text.replace(/\./g, '');
+    text = text.replace(',', '.');
+    return /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : value;
+  }, z.number().min(min).max(max).optional());
+const text = (max: number) => z.string().trim().max(max).optional();
+
+const body = z.object({
+  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud']),
+  sitio: text(60),
+  // A dot in a coordinate is never for thousands.
+  lat: figure(-90, 90, false),
+  lon: figure(-180, 180, false),
+  exactitud: figure(0, 1_000_000),
+  cuando: z.union([z.iso.datetime({ offset: true }), z.literal('')]).optional(),
+  dia: z.union([z.iso.date(), z.literal('')]).optional(),
+  pasos: figure(0, 200_000),
+  minutos: figure(0, 1440),
+  entrenos: z.array(z.object({ tipo: z.string().trim().min(1).max(60), minutos: z.preprocess((value) => (typeof value === 'string' ? Number(value.replace(',', '.')) : value), z.number().min(0).max(1440)), inicio: z.iso.datetime({ offset: true }).optional() })).max(30).optional(),
+});
+
+export const hereRoute = route(async (req) => {
+  let store;
+  let headers = new Headers();
+  if (req.headers.has('authorization')) store = await bearer(req);
+  else {
+    requireSameOrigin(req);
+    ({ store, headers } = await open(req));
+    if (store.demo) throw new ApiError(401, 'signed_out', 'Falta la clave de este dispositivo.', { retry: false });
+  }
+  limit(`aqui ${store.accountId}`, 60, 60);
+  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos } = await readJson(req, body, 16_000);
+  const where = lat === undefined || lon === undefined || (!lat && !lon) ? undefined : { lat, lon, accuracy: exactitud };
+  if ((que === 'llego' && !sitio && !where) || (que === 'estoy' && !sitio && !where) || (que === 'coche' && !sitio && !where)) throw new ApiError(400, 'internal', 'Falta el sitio o la ubicación.', { retry: false });
+  if (que === 'salud' && pasos === undefined && minutos === undefined && !entrenos?.length) throw new ApiError(400, 'internal', 'Faltan los pasos, los minutos o los entrenos.', { retry: false });
+
+  const ctx = createContext(store, { channel: 'siri' });
+  // One that waited for the connection counts from when it happened, within a week.
+  const then = saidAt(cuando || undefined);
+  const at = then && ctx.now.getTime() - then.getTime() < 7 * DAY && then <= ctx.now ? then : ctx.now;
+  let { di, spot } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos });
+  // What he asked to be reminded of there. Not for an arrival that is told long after.
+  if (spot && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
+    const due = await arrived(spot.name, ctx);
+    if (due) {
+      di = due;
+      await ctx.notify({ id: `arrive-${spot.id}-${at.toISOString()}`, title: 'Has llegado', text: due, sensitive: true, loud: true });
+    }
+  }
+  await tickAway(ctx);
+  return json({ ok: true, ...(di ? { di } : {}) }, { headers });
+});

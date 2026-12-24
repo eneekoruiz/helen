@@ -1,6 +1,7 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
 import type { ActionRequest, Draft, Fact, Found, Recap, TaskItem } from '../lib/contract.ts';
+import { notToday, setBalance } from './balance.ts';
 import { shut } from './access.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
@@ -24,6 +25,7 @@ import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
 import { setMate, TEAM } from './team.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
@@ -61,6 +63,7 @@ const draft = z.object({
 });
 
 const instant = z.iso.datetime({ offset: true });
+const spotType = z.enum(['casa', 'estudio', 'deporte', 'clase', 'trabajo', 'otro']);
 
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
@@ -85,7 +88,7 @@ export const actionSchema = z.discriminatedUnion('action', [
     action: z.literal('saveAutomation'),
     automation: z.object({
       id: id.optional(),
-      kind: z.enum(['manana', 'noche', 'repos', 'insistir', 'orden']),
+      kind: z.enum(['manana', 'noche', 'repos', 'insistir', 'equilibrio', 'orden']),
       name,
       what: z.string().trim().min(1).max(500),
       on: z.boolean(),
@@ -94,6 +97,12 @@ export const actionSchema = z.discriminatedUnion('action', [
       monthDay: z.int().min(1).max(31).optional(),
     }),
   }),
+  z.object({ action: z.literal('here'), as: z.enum(['coche', 'sitio']), lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180), accuracy: z.number().min(0).max(1_000_000).optional(), name: z.string().trim().min(1).max(80).optional(), type: spotType.optional() }),
+  z.object({ action: z.literal('saveSpot'), spot: z.object({ id: id.optional(), name: z.string().trim().min(1).max(40), type: spotType, lat: z.number().min(-90).max(90).optional(), lon: z.number().min(-180).max(180).optional(), radius: z.int().min(30).max(2000) }) }),
+  z.object({ action: z.literal('setBalance'), balance: z.object({ things: z.array(z.enum(['estudio', 'cuerpo', 'bienestar', 'casa', 'gente'])).max(5), steps: z.int().min(500).max(100_000), hours: z.int().min(1).max(14) }) }),
+  z.object({ action: z.enum(['forgetCar', 'notToday']) }),
+  z.object({ action: z.literal('deleteSpot'), id }),
+  z.object({ action: z.literal('trip'), yes: z.boolean() }),
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
@@ -312,6 +321,20 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return deleteAutomation(docs, request.id);
     case 'runAutomation':
       return launchById(ctx, request.id);
+    case 'here':
+      return saveHere(ctx, request);
+    case 'saveSpot':
+      return saveSpot(ctx, request.spot);
+    case 'deleteSpot':
+      return deleteSpot(ctx, request.id);
+    case 'forgetCar':
+      return forgetCar(ctx);
+    case 'setBalance':
+      return setBalance(ctx, request.balance);
+    case 'notToday':
+      return notToday(ctx);
+    case 'trip':
+      return answerTrip(ctx, request.yes);
     case 'startTimer':
       return void (await startTimer(docs, request.minutes, request.label, now));
     case 'stopTimer':
