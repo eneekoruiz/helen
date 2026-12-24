@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 import { toast } from 'sonner';
 
@@ -12,14 +12,13 @@ export default function FailureSettings() {
   const { act } = useData();
   const [saved, setSaved] = useState('');
   const [project, setProject] = useState('');
-  useEffect(() => {
+  const look = () =>
     void act({ action: 'failures' }).then((done) => {
       setSaved(done?.project ?? '');
       setProject(done?.project ?? '');
     });
-  }, [act]);
   return (
-    <Connection id="fallos" name="Fallos" on={Boolean(saved)} state={saved || 'Falta el proyecto'}>
+    <Connection id="fallos" name="Fallos" on={Boolean(saved)} state={saved || 'Quién los arregla'} onOpen={look}>
       <p>Cuando le pasas un fallo mío a Claude, lo arregla en este proyecto de tu ordenador. Los fallos se ven en Control.</p>
       <form
         onSubmit={(event) => {
