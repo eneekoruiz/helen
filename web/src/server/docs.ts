@@ -5,6 +5,7 @@ import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { contents, kept } from './cipher.ts';
 import { canonical, newId } from './crypto.ts';
+import type { Deed } from './lessons.ts';
 import { HIDDEN } from './lists.ts';
 import type { JournalEntry, Store } from './recordatorios.ts';
 import type { Undo } from './tasks.ts';
@@ -30,6 +31,8 @@ export interface ChatDoc {
   pending?: Pending[];
   /** What was left undone in one of her turns until he answers her questions. */
   unknown?: { turn: string; items: Array<{ said: string; asked: string }> };
+  /** What she did with his last message, until the next one tells whether it was what he wanted. */
+  last?: Deed & { at: string };
   /** The last turn that changed something, to take it back. */
   undo?: Array<Undo | DocUndo>;
 }

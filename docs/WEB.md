@@ -41,6 +41,14 @@ Control → Historial guarda los últimos ochenta cambios: lo que le pides, lo q
 
 Helen reparte el trabajo entre ocho especialistas y, si uno se rompe, los demás siguen. En Control, Equipo, se ve cómo está cada uno y se apaga el que no quieras; también hablando: «¿cómo va el equipo?», «apaga a Dinero». Quién lleva qué, en [EQUIPO.md](EQUIPO.md).
 
+## Lo que aprende sola
+
+Cuando no te entiende a la primera (la corriges, deshaces lo que ha hecho o se queda en blanco), esa noche, entre las 3 y las 5, busca por qué. Se le ocurre una frase sobre cómo hablas y la prueba en seco, sin hacer nada de verdad: con ella tiene que acertar lo que falló y hacer lo mismo que antes con otras ocho cosas que ya entendía. Si no, la tira.
+
+- Se ven en Ajustes, «Lo que sé de ti», Cómo te entiendo, con la frase que las enseñó, y se quitan de una en una. Los buenos días te dicen si hay una nueva, con «Olvídala».
+- Solo van de qué quieres decir. Una que hable de contraseñas, permisos, enviar, pagar, borrar o cerrar no pasa, y lo que necesita tu sí no depende de ellas.
+- Como mucho mira tres fallos por noche, con unas veinte llamadas al modelo pequeño. Guarda hasta 30 lecciones y 40 frases tuyas de ejemplo; estas se van con «Borrar la conversación».
+
 ## Ordenadores
 
 Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
