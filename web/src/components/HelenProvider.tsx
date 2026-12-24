@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Outbox, type Fate } from '@/lib/client/outbox';
+import { leaveApp } from '@/lib/client/phone';
 import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
@@ -751,6 +752,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     stop();
+    if (window.HelenApp) await leaveApp(window.HelenApp).catch(() => undefined);
     await api('/api/session', undefined, 'DELETE');
     store(STATE_KEY, null);
     store(SESSION_KEY, null);

@@ -5,7 +5,8 @@
     phone: window.Capacitor.getPlatform(),
     address: () => ask('address').then(({ address }) => address),
     setAddress: (address) => ask('setAddress', { address }),
-    forget: () => ask('forget'),
+    leave: () => ask('forget'),
+    forget: () => ask('forget', { address: true }),
     faces: {
       can: () => ask('canFace').then(({ can }) => can),
       add: (challenge, ids) => ask('addFace', { challenge, ids }),
@@ -15,6 +16,7 @@
     turn: (what, on) => ask('turn', { what, on }),
     setKey: (key) => ask('setKey', { key }),
     watch: (places) => ask('watch', { places }),
+    ring: (timers) => ask('ring', { timers }),
     cars: () => ask('cars').then(({ cars }) => cars),
     setCar: (id) => ask('setCar', { id }),
     openSettings: () => ask('openSettings'),

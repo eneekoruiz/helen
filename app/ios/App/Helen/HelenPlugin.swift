@@ -9,7 +9,7 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods = [
         #selector(address(_:)), #selector(setAddress(_:)), #selector(forget(_:)),
         #selector(canFace(_:)), #selector(addFace(_:)), #selector(showFace(_:)),
-        #selector(status(_:)), #selector(turn(_:)), #selector(setKey(_:)), #selector(watch(_:)), #selector(openSettings(_:))
+        #selector(status(_:)), #selector(turn(_:)), #selector(setKey(_:)), #selector(watch(_:)), #selector(ring(_:)), #selector(openSettings(_:))
     ].map { CAPPluginMethod($0) }
 
     override func load() {
@@ -43,12 +43,12 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Nothing of his is left in the app, and it asks for an address again.
+    /// Nothing of his is left in the app. With `address`, it asks for one again.
     @objc func forget(_ call: CAPPluginCall) {
-        call.resolve()
-        DispatchQueue.main.async {
+        answer(call) { @MainActor in
             self.empty()
-            UserDefaults.standard.set("", forKey: Address.slot)
+            if call.getBool("address", false) { UserDefaults.standard.set("", forKey: Address.slot) }
+            return [:]
         }
     }
 
@@ -56,7 +56,8 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
         Keychain.write(Face.slot, nil)
         Places.shared.turn(false)
         Places.shared.watch([])
-        UserDefaults.standard.set(false, forKey: "steps")
+        for what in ["steps", "timers", "siri"] { UserDefaults.standard.set(false, forKey: what) }
+        Timers.ring([])
         Reports.shared.forget()
     }
 
@@ -78,14 +79,16 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - What it tells her by itself
 
-    /// Only what this phone can do. The Bluetooth of the car is not here: iOS tells nobody that it has gone.
-    private var state: [String: Any] {
-        var all: [String: Any] = ["key": Keychain.read(Reports.slot) != nil, "waiting": Reports.shared.waiting, "places": ["on": Places.shared.on, "allowed": Places.shared.allowed]]
+    /// Only what this phone can do. The Bluetooth of the car is not here: iOS only tells Shortcuts (`Parked`).
+    private func state() async -> [String: Any] {
+        var all: [String: Any] = ["key": Reports.shared.keyName, "waiting": Reports.shared.waiting, "places": ["on": Places.shared.on, "allowed": Places.shared.allowed]]
         if Steps.can { all["steps"] = ["on": Steps.on, "allowed": Steps.allowed] }
+        all["timers"] = ["on": Timers.on, "allowed": await Timers.allowed()]
+        all["siri"] = ["on": UserDefaults.standard.bool(forKey: "siri"), "allowed": "yes"]
         return all
     }
 
-    @objc func status(_ call: CAPPluginCall) { call.resolve(state) }
+    @objc func status(_ call: CAPPluginCall) { answer(call) { await self.state() } }
 
     @objc func turn(_ call: CAPPluginCall) {
         answer(call) { @MainActor in
@@ -93,9 +96,11 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
             switch call.getString("what") {
             case "places": Places.shared.turn(on)
             case "steps": await Steps.turn(on)
+            case "timers": await Timers.turn(on)
+            case "siri": UserDefaults.standard.set(on, forKey: "siri")
             default: throw Refusal.failed
             }
-            return self.state
+            return await self.state()
         }
     }
 
@@ -115,6 +120,14 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
             })
             return [:]
         }
+    }
+
+    @objc func ring(_ call: CAPPluginCall) {
+        Timers.ring((call.getArray("timers") ?? []).compactMap { item in
+            guard let timer = item as? JSObject, let id = timer["id"] as? String, let label = timer["label"] as? String, let seconds = timer["at"] as? NSNumber else { return nil }
+            return (id, label, Date(timeIntervalSince1970: seconds.doubleValue / 1000))
+        })
+        call.resolve()
     }
 
     @objc func openSettings(_ call: CAPPluginCall) {

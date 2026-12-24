@@ -25,7 +25,7 @@ env:
   GIT_LFS_SKIP_SMUDGE: '1'
 
 jobs:
-  # What only touches the web does not need the CLI on four systems, in Docker and installed; nor the web what only touches the CLI.
+  # What only touches the web, or the app, does not need the CLI on four systems, in Docker and installed; nor the web what only touches the CLI.
   changes:
     name: What changes
     runs-on: ubuntu-latest
@@ -45,7 +45,7 @@ jobs:
           files=$(git diff --name-only HEAD^1 HEAD)
           echo "$files"
           if grep -qE '^(web/|\.github/)' <<< "$files"; then echo 'web=true' >> "$GITHUB_OUTPUT"; fi
-          if grep -qvE '^(web|docs)/' <<< "$files"; then echo 'cli=true' >> "$GITHUB_OUTPUT"; fi
+          if grep -qvE '^(web|docs|app)/' <<< "$files"; then echo 'cli=true' >> "$GITHUB_OUTPUT"; fi
 
   quality:
     name: Quality Gates

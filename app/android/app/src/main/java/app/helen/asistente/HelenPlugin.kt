@@ -58,13 +58,15 @@ class HelenPlugin : Plugin() {
         activity.recreate()
     }
 
-    /** Nothing of his is left in the app, and it asks for an address again. */
+    /** Nothing of his is left in the app. With `address`, it asks for one again. */
     @PluginMethod
     fun forget(call: PluginCall) = answer(call) {
+        val address = context.address
+        val another = call.getBoolean("address", false) == true
         empty()
-        context.address = null
+        context.address = if (another) null else address
         call.resolve()
-        activity.recreate()
+        if (another) activity.recreate()
     }
 
     private fun empty() {
@@ -108,7 +110,7 @@ class HelenPlugin : Plugin() {
     /** Only what this phone can do. */
     private fun state(): JSObject {
         val prefs = context.prefs()
-        val all = JSObject().put("key", context.key != null).put("waiting", Reports.waiting(context))
+        val all = JSObject().put("key", context.key?.drop(4)?.take(12).orEmpty()).put("waiting", Reports.waiting(context))
         fun add(what: String, allowed: String) = all.put(what, JSObject().put("on", prefs.getBoolean(what, false)).put("allowed", allowed))
         add("places", Places.allowed(context) ?: allowed("places"))
         if (Steps.can(context)) add("steps", allowed("steps"))

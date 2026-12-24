@@ -41,15 +41,16 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npx cap sync android
-      # For now it goes on after a failure: what comes out is looked at by hand.
       - name: Test and build
-        continue-on-error: true
         working-directory: app/android
-        run: JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew --no-daemon testDebugUnitTest assembleRelease
+        run: |
+          JAVA_HOME=$JAVA_HOME_21_X64 ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          mv app/build/outputs/apk/release/app-release.apk Helen.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Helen-Android
-          path: app/android/app/build/outputs/apk/release/*.apk
+          path: app/android/Helen.apk
+          if-no-files-found: error
 
   ios:
     name: iPhone
@@ -67,11 +68,8 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npx cap sync ios
-      - name: Test
-        continue-on-error: true
-        run: swift test --package-path ios
+      - run: swift test --package-path ios
       - name: Build
-        continue-on-error: true
         working-directory: app/ios/App
         run: |
           xcodebuild -quiet -project App.xcodeproj -scheme App -configuration Release -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
@@ -80,3 +78,4 @@ jobs:
         with:
           name: Helen-iPhone
           path: app/ios/App/build/Helen.ipa
+          if-no-files-found: error

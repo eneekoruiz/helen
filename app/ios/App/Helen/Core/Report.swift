@@ -4,11 +4,15 @@ import Foundation
 enum Report {
     /// `at`: when it happened. It may take days to get there.
     static func request(_ report: [String: Any], at: Date, to address: Address, key: String) throws -> URLRequest {
-        var request = URLRequest(url: URL(string: "\(address.origin)/api/aqui")!, timeoutInterval: 20)
+        try post("/api/aqui", report.merging(["cuando": ISO8601DateFormatter().string(from: at)]) { $1 }, to: address, key: key)
+    }
+
+    static func post(_ path: String, _ body: [String: Any], to address: Address, key: String) throws -> URLRequest {
+        var request = URLRequest(url: URL(string: address.origin + path)!, timeoutInterval: 25)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.httpBody = try JSONSerialization.data(withJSONObject: report.merging(["cuando": ISO8601DateFormatter().string(from: at)]) { $1 }, options: .sortedKeys)
+        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
         return request
     }
 

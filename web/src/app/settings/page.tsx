@@ -13,6 +13,7 @@ import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
 import Facts from '@/components/mano/Facts';
+import MobileApp from '@/components/MobileApp';
 import Security from '@/components/Security';
 import Spots from '@/components/Spots';
 import { useNow } from '@/hooks/useNow';
@@ -339,17 +340,21 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
         {!whatsapp && <CopyLine text="helen assistant whatsapp start" />}
       </Connection>
       <Connection id="google" name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
-        {features.google === 'off' ? (
+        {features.google === 'off' && !window.HelenApp ? (
           <GoogleKeys origin={origin} />
         ) : (
           <>
             <p>{features.google === 'connected' ? 'Lee tu correo y tu calendario cuando se lo pides, envía los correos que tú apruebas y busca, guarda y ordena cosas en tu Drive.' : 'Para mirar tu calendario, contarte el correo que importa, enviar los que tú apruebes y buscar, guardar y ordenar cosas en tu Drive.'}</p>
             {state?.mail && <MailAccounts accounts={state.mail} />}
-            <div className="chips">
-              <a className="button" href="/api/google/connect">
-                {features.google === 'connected' ? 'Añadir o renovar una cuenta' : 'Conectar Google'}
-              </a>
-            </div>
+            {window.HelenApp ? (
+              <p>Google no deja entrar desde dentro de una app: las cuentas se conectan y se renuevan abriendo {new URL(origin).host} en el navegador.</p>
+            ) : (
+              <div className="chips">
+                <a className="button" href="/api/google/connect">
+                  {features.google === 'connected' ? 'Añadir o renovar una cuenta' : 'Conectar Google'}
+                </a>
+              </div>
+            )}
             {state?.drive && <DriveKeeps drive={state.drive} />}
           </>
         )}
@@ -410,6 +415,7 @@ export default function SettingsPage() {
       <h1>Ajustes</h1>
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
+      {session.signedIn && window.HelenApp && <MobileApp app={window.HelenApp} />}
       <Spots origin={origin} />
       {session.signedIn && <Security />}
       {state?.details && <Details details={state.details} />}

@@ -16,6 +16,8 @@ final class Reports: NSObject, URLSessionDataDelegate {
     var waiting: Int { files.count }
 
     private var key: String? { Keychain.read(Self.slot).flatMap { String(data: $0, encoding: .utf8) } }
+    /// How her server calls it: with that it can be taken away, and nothing opens.
+    var keyName: String { String((key ?? "").dropFirst(4).prefix(12)) }
 
     /// The ones left to the system in another life of the app come back to this one.
     func wake() { _ = later }
@@ -38,6 +40,15 @@ final class Reports: NSObject, URLSessionDataDelegate {
             }
             UIApplication.shared.endBackgroundTask(turn)
         }.resume()
+    }
+
+    /// For Siri. Her server answers with a sentence even when something fails.
+    func ask(_ text: String) async -> String {
+        guard UserDefaults.standard.bool(forKey: "siri"), let address = Address.mine, let key else { return "Abre Helen y, en sus ajustes, App del móvil, enciende Siri." }
+        guard let request = try? Report.post("/api/ask", ["text": text, "channel": "siri", "timeZone": TimeZone.current.identifier], to: address, key: key),
+              let (data, _) = try? await URLSession.shared.data(for: request),
+              let said = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let speech = said["speech"] as? String, !speech.isEmpty else { return "No he podido hablar con Helen. Prueba otra vez." }
+        return speech
     }
 
     private func leave(_ request: URLRequest, at: Date) {

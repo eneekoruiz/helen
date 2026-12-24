@@ -28,9 +28,26 @@ final class Places: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    private var asking: [CheckedContinuation<CLLocation?, Never>] = []
+    /// Where he is right now.
+    @MainActor
+    func here() async -> CLLocation? {
+        await withCheckedContinuation { (done: CheckedContinuation<CLLocation?, Never>) in
+            asking.append(done)
+            manager.requestLocation()
+        }
+    }
+
+    private func answer(_ here: CLLocation?) {
+        asking.forEach { $0.resume(returning: here) }
+        asking = []
+    }
+
     /// iOS opens the app when something happens and tells whoever is listening from the first moment.
     func wake() {
         manager.delegate = self
+        // Only for the moment in which somebody asks where he is without opening the app.
+        manager.allowsBackgroundLocationUpdates = true
         if on { listen() }
     }
 
@@ -84,6 +101,7 @@ final class Places: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) { tell("salgo", region) }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        if let here = locations.last, -here.timestamp.timeIntervalSinceNow < 30 { answer(here) }
         // Each time it starts listening it hears the last one again.
         guard on, let here = locations.last, here.timestamp != defaults.object(forKey: "placesLast") as? Date else { return }
         defaults.set(here.timestamp, forKey: "placesLast")
@@ -92,7 +110,7 @@ final class Places: NSObject, CLLocationManagerDelegate {
         Steps.tell()
     }
 
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { answer(nil) }
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         if on, manager.authorizationStatus == .authorizedWhenInUse { manager.requestAlwaysAuthorization() }

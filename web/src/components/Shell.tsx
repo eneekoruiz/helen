@@ -12,6 +12,7 @@ import Bell from './Bell';
 import { HelenProvider, useData, useTalk } from './HelenProvider';
 import Locked from './Locked';
 import Login from './Login';
+import { InStep } from './MobileApp';
 import Nav from './Nav';
 import Recordatorios from './Recordatorios';
 
@@ -64,6 +65,7 @@ function Frame({ children }: { children: ReactNode }) {
       </main>
       {!out && !locked && <Nav />}
       <Bell />
+      <InStep />
     </div>
   );
 }
