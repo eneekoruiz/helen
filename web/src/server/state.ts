@@ -20,6 +20,7 @@ import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { vaultState } from './vault.ts';
+import { readWhatsApp } from './whatsapp.ts';
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
 const RHYTHM = { day: 1, week: 2, month: 3, year: 4 };
@@ -30,7 +31,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const from = startOfDay(today, timeZone);
   const tomorrow = startOfDay(addDays(today, 1), timeZone);
   const emergency = emergencyPlan(store, tasks, now, timeZone);
-  const devices = ctx.pc.state();
+  const devices = ctx.pc.state().map(({ whatsapp: _, ...device }) => device);
 
   const open = tasks.all().filter((task) => !task.done);
   const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
@@ -49,6 +50,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const money = readMoney(ctx);
   const lines = new Map(money.movements.map((m) => [m.id, m]));
   const logs = readLogs(docs);
+  const whatsapp = readWhatsApp(ctx);
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {
     if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };
@@ -60,6 +62,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     }
     if (card.kind === 'agents') return { ...card, devices };
     if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
+    if (card.kind === 'talk') return { ...card, talk: whatsapp.talks.find(({ phone }) => phone === card.talk.phone) ?? card.talk };
     if (card.kind === 'errand') return { ...card, errand: errands.find(({ id }) => id === card.errand.id) ?? card.errand };
     return card;
   };
@@ -98,6 +101,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     mode: modeOf(store, now),
     ...(news ? { recap: news } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { mail: accounts(docs) } : {}),
+    whatsapp,
     history: readHistory(ctx),
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),

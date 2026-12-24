@@ -11,11 +11,13 @@ import { handleErrandReply, handleErrandResult, watchedNumbers } from './gestion
 import { unsent } from './google/send.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
+import { peopleFromWhatsApp } from './people.ts';
 import { RemoteStore } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
 import { followed, ofTask } from './sessions.ts';
 import { nextTimer, TALKING, tick } from './tick.ts';
 import { MINUTE } from './time.ts';
+import { chatting, delivered, heard, looks, talkNumbers } from './whatsapp.ts';
 
 const text = (max: number) => z.string().transform((value) => value.slice(0, max));
 /** Keeps what is well formed of a list and drops the rest: one odd item must not silence a whole computer. */
@@ -27,6 +29,8 @@ const list = <T extends z.ZodType>(item: T, max: number) =>
 const iso = z.string().max(40).refine((value) => !Number.isNaN(Date.parse(value)));
 const agent = z.enum(['claude', 'codex', 'antigravity']);
 const percent = z.number().min(0).max(100);
+const phone = z.string().regex(/^\+\d{6,15}$/);
+const count = z.int().min(0);
 
 const reportSchema = z.object({
   device: z.object({ id: z.string().regex(/^[\w-]{1,80}$/), name: text(60), kind: z.enum(['sobremesa', 'portatil']), always: z.boolean().optional() }),
@@ -46,18 +50,27 @@ const reportSchema = z.object({
   can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']), 12),
   tools: list(z.enum(['whatsapp', 'browse']), 2),
   results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional(), basket: z.any().optional() }), 50),
-  messages: list(z.object({ id: z.string().max(200), from: z.string().max(20), text: text(2000), at: iso }), 50),
+  messages: list(z.object({ id: z.string().max(200), from: z.string().max(20), text: text(2000), at: iso, mine: z.literal(true).optional() }), 50),
+  whatsapp: z
+    .object({
+      recent: list(z.object({ phone, name: text(80).optional() }), 12),
+      waiting: list(z.object({ phone, name: text(80).optional(), since: iso, last: iso, due: iso, texts: count, audios: count, seconds: count, asks: z.literal(true).optional(), seldom: z.literal(true).optional() }), 20),
+    })
+    .transform(({ recent = [], waiting = [] }) => ({ recent, waiting }))
+    .optional()
+    .catch(undefined),
+  people: list(z.object({ phone, name: text(80) }), 1500),
 });
 
 /** `later` runs the clock once the computer has its answer: it only waits fifteen seconds. */
 export const pcRoute = (later: (job: () => Promise<void>) => void) => route(async (req) => {
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token) throw new ApiError(401, 'signed_out', 'Falta la sesión de Recordatorios de este ordenador.', { retry: false });
-  const report = (await readJson(req, reportSchema, 1_000_000)) as PcReport;
+  const { people, ...report } = (await readJson(req, reportSchema, 1_000_000)) as PcReport;
   requireOwner(token);
   const store = new RemoteStore(token);
   limit(`pc ${store.accountId} ${report.device.id}`, 60, 60);
-  const nothing = await shortcut(store.email, token, report, alike);
+  const nothing = people ? null : await shortcut(store.email, token, report, alike);
   if (nothing) return json(nothing);
   await store.load();
   const ctx = createContext(store, { channel: 'cron' });
@@ -66,6 +79,7 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   store.heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
   const reply = await receive(report, ctx, kept);
   if (reply.leave) return json(reply);
+  if (people) await peopleFromWhatsApp(ctx.docs, people);
   const { next, watch, peers } = reply;
   later(async () => {
     await tick(ctx);
@@ -130,22 +144,25 @@ export async function receive({ results = [], messages = [], hello, ...report }:
   const errands = results.filter(({ job }) => closed.some((item) => item.job.id === job && (item.job.kind === 'whatsapp' || item.job.kind === 'browse')));
   const cut = unsure.filter((job) => job.kind === 'whatsapp' || job.kind === 'browse');
   await handleErrandResult([...errands, ...cut.map((job) => ({ job: job.id, ok: false, message: 'El ordenador se apagó a medias y no sé si llegó a hacerlo.' }))], ctx);
-  await handleErrandReply(messages, ctx);
-  for (const { from, text } of messages) await noticeIntents({ type: 'message', from, text }, ctx);
+  await delivered(ctx, closed.filter(({ job }) => job.kind === 'whatsapp').map(({ job, ok }) => ({ id: job.id, ok })).concat([...cut, ...late].map(({ id }) => ({ id, ok: false }))));
+  await heard(ctx, messages);
+  const theirs = messages.filter(({ mine }) => !mine);
+  await handleErrandReply(theirs, ctx);
+  for (const { from, text } of theirs) await noticeIntents({ type: 'message', from, text }, ctx);
   for (const { agent, project, goal } of over) await noticeIntents({ type: 'agent_done', agent: AGENTS[agent], project, goal }, ctx);
   // One that ends asking is told as a question, with what he can answer.
   await tell(ctx, { closed, unsure, late, finished: finished.filter((task) => task.status !== 'done' || !report.sessions?.some((session) => session.why && session.why !== 'done' && ofTask(session, task))) });
   // One odd number and the computer would refuse the whole answer.
-  const watch = [...new Set([...watchedNumbers(ctx), ...intentNumbers(ctx)])].filter((number) => /^\+\d{6,15}$/.test(number)).slice(0, 50);
-  return { ok: true, jobs: send.slice(0, 50).map(bare), next: pace(ctx), watch, peers: peers(ctx, id) };
+  const watch = [...new Set([...watchedNumbers(ctx), ...talkNumbers(ctx), ...intentNumbers(ctx)])].filter((number) => /^\+\d{6,15}$/.test(number)).slice(0, 50);
+  return { ok: true, jobs: send.slice(0, 50).map(bare), next: pace(ctx), watch, peers: peers(ctx, id), look: looks(ctx) };
 }
 
 const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell: _5, ...job }: StoredJob): PcJob => job as PcJob;
 /** The load moves all the time and says nothing new. */
 const same = ({ load: _, ...a }: PcReport, { load: __, ...b }: PcReport): boolean => canonical(a) === canonical(b);
 /** What may call for doing something. The rest (quotas, repositories, the last words of a conversation) is only to look at. */
-const matters = ({ device, version, share, lan, projects, can, tools, tasks = [], sessions = [] }: PcReport): string =>
-  canonical({ device, version, share, lan, projects, can, tools, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
+const matters = ({ device, version, share, lan, projects, can, tools, whatsapp, tasks = [], sessions = [] }: PcReport): string =>
+  canonical({ device, version, share, lan, projects, can, tools, waiting: whatsapp?.waiting.map(({ phone, last }) => [phone, last]), tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
 const alike = (a: PcReport, b: PcReport): boolean => matters(a) === matters(b);
 
 function peers(ctx: Context, id: string): PcReply['peers'] {
@@ -159,7 +176,7 @@ function peers(ctx: Context, id: string): PcReply['peers'] {
 function pace(ctx: Context): number {
   const asks = ctx.pc.state().flatMap(({ online, sessions }) => (online ? sessions.filter(({ permission }) => permission) : []));
   const last = ctx.docs.read('chat', NO_CHAT).turns.at(-1);
-  const talking = last && ctx.now.getTime() - Date.parse(last.at) < TALKING;
+  const talking = chatting(ctx) || (last && ctx.now.getTime() - Date.parse(last.at) < TALKING);
   const timer = nextTimer(ctx);
   const calm = asks.length ? (asks.some(({ updatedAt }) => ctx.now.getTime() - Date.parse(updatedAt) < 5 * MINUTE) ? 6 : 20) : talking ? 10 : 60;
   return timer === null ? calm : Math.min(calm, Math.max(3, Math.ceil((timer - ctx.now.getTime()) / 1000)));

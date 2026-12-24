@@ -1,92 +1,22 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import Link from 'next/link';
 
-import { ExternalLink, Mail, MessageCircle, Search, Send } from 'lucide-react';
+import { ExternalLink, Mail, MessageCircle, Send } from 'lucide-react';
 
-import type { Draft, Found } from '@/lib/contract';
+import type { Draft } from '@/lib/contract';
 
 import { useData } from './HelenProvider';
+import TalkCard from './TalkCard';
+import WhoTo from './WhoTo';
 
 /** The same message in the app it belongs to, for when Helen cannot send it herself. */
 function outside({ via, to, subject, body }: Draft): string {
   const text = encodeURIComponent(body);
   if (via === 'whatsapp') return `https://wa.me/${to.replace(/\D/g, '')}?text=${text}`;
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject ?? '')}&body=${text}`;
-}
-
-const isPhone = (text: string) => /^\+?[\d\s().-]{9,20}$/.test(text) && text.replace(/\D/g, '').length >= 9;
-const isMail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);
-
-/** Who it goes to: one of the people it can be, somebody he looks for, or an address he writes. */
-function WhoTo({ draft, choose, busy }: { draft: Draft; choose: (to: string, name?: string) => void; busy: boolean }) {
-  const { act, state } = useData();
-  const mail = draft.via === 'gmail';
-  const [words, setWords] = useState('');
-  const [found, setFound] = useState<Found[] | null>(draft.options ?? null);
-  const id = useId();
-  const asked = useRef(0);
-
-  // Without anything written, the ones it can be; or the ones he writes to.
-  useEffect(() => {
-    const turn = (asked.current += 1);
-    if (!words.trim() && draft.options) return setFound(draft.options);
-    const timer = setTimeout(() => {
-      void act({ action: 'people', q: words.trim(), via: draft.via }, undefined, () => {}).then((done) => {
-        if (done?.people && turn === asked.current) setFound(done.people);
-      });
-    }, words ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [act, words, draft.options, draft.via]);
-
-  const written = words.trim();
-  const exact = mail ? isMail(written) : isPhone(written);
-  return (
-    <div className="letter__who">
-      <label className="letter__search">
-        <Search aria-hidden="true" />
-        <span className="sr">{mail ? 'A quién va el correo' : 'A quién va el WhatsApp'}</span>
-        <input value={words} onChange={(event) => setWords(event.target.value)} placeholder={mail ? 'Busca o escribe su correo' : 'Busca o escribe su número'} inputMode={mail ? 'email' : 'text'} autoCapitalize="none" autoComplete="off" spellCheck={false} aria-controls={id} disabled={busy}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return;
-            // Enter is for choosing who, not for sending.
-            event.preventDefault();
-            if (exact) choose(written, draft.toName);
-            else if (found?.length === 1) choose(found[0]!.to, found[0]!.name);
-          }} />
-      </label>
-      <ul id={id} className="letter__people" aria-label="Personas">
-        {exact && (
-          <li>
-            <button type="button" disabled={busy} onClick={() => choose(written, draft.toName)}>
-              <strong>{written}</strong>
-              <small>{draft.toName ? `Guardarlo como ${draft.toName}` : 'Usar este'}</small>
-            </button>
-          </li>
-        )}
-        {found?.map(({ name, to, note }) => (
-          <li key={to}>
-            <button type="button" disabled={busy} onClick={() => choose(to, name)}>
-              <strong>{name}</strong>
-              <small>{[to, note].filter(Boolean).join(', ')}</small>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {found?.length === 0 && !exact && written && (
-        <p className="letter__none">
-          No encuentro a nadie así.{' '}
-          {!state?.people?.count && (
-            <Link className="link" href="/settings#contactos">
-              Trae los contactos del móvil
-            </Link>
-          )}
-        </p>
-      )}
-    </div>
-  );
 }
 
 export default function DraftCard({ draft }: { draft: Draft }) {
@@ -111,6 +41,9 @@ export default function DraftCard({ draft }: { draft: Draft }) {
     setState('draft');
   };
 
+  // Once it is on its way, the conversation takes its place: the answer comes there.
+  const talk = !mail && (state === 'sent' || state === 'queued') && data?.whatsapp?.talks.find(({ phone }) => phone === message.to);
+  if (talk) return <TalkCard talk={talk} />;
   if (state === 'sent' || state === 'queued')
     return (
       <div className="letter letter--sent">
@@ -138,7 +71,7 @@ export default function DraftCard({ draft }: { draft: Draft }) {
           </button>
         )}
       </p>
-      {picking && <WhoTo draft={message} busy={state === 'moving'} choose={(to, name) => void change({ to, ...(name ? { name } : {}) })} />}
+      {picking && <WhoTo via={message.via} options={draft.options} called={message.toName} busy={state === 'moving'} choose={(to, name) => void change({ to, ...(name ? { name } : {}) })} />}
       {froms.length > 1 && (
         <label className="letter__from">
           Desde

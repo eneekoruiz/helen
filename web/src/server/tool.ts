@@ -153,6 +153,7 @@ export type DocName =
   | 'study'
   | 'settings'
   | 'inbox'
+  | 'whatsapp'
   | 'history'
   | 'vault';
 

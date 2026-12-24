@@ -29,6 +29,7 @@ const Reply = z.strictObject({
   next: z.number().min(3).max(300),
   watch: z.array(z.string().regex(/^\+\d{6,15}$/)).max(50),
   peers: z.array(z.object({ name: z.string().max(80), share: z.string().max(80) })).max(20),
+  look: z.boolean(),
 });
 
 const later: Array<() => Promise<void>> = [];

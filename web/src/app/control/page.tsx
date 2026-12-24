@@ -11,6 +11,7 @@ import Devices from '@/components/control/Devices';
 import History from '@/components/control/History';
 import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
+import WhatsApp from '@/components/control/WhatsApp';
 import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
 import { useRecordatorios } from '@/components/Recordatorios';
@@ -18,6 +19,7 @@ import { useRecordatorios } from '@/components/Recordatorios';
 const TABS = [
   { id: 'gestiones', label: 'Gestiones', View: Chores },
   { id: 'correo', label: 'Correo', View: Inbox },
+  { id: 'whatsapp', label: 'WhatsApp', View: WhatsApp },
   { id: 'cuadernos', label: 'Cuadernos', View: Notebooks },
   { id: 'auto', label: 'Rutinas', View: Automations },
   { id: 'equipos', label: 'Ordenadores', View: Devices },
@@ -33,7 +35,7 @@ export default function ControlPage() {
   useEffect(() => {
     // The link of a card or of a notice opens its place. The address has already changed when this runs, and not before.
     const { hash } = window.location;
-    const there = TABS.find(({ id }) => hash === `#${id}` || (id === 'cuadernos' && hash.startsWith('#cuaderno=')));
+    const there = TABS.find(({ id }) => hash === `#${id}` || (id === 'cuadernos' && hash.startsWith('#cuaderno=')) || hash.startsWith(`#${id}=`));
     if (there) setTab(there);
   }, []);
   if (!state) return <div className="page page--wait" aria-busy="true" />;

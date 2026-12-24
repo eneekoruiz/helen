@@ -19,6 +19,7 @@ import { nextSession, tickSessions } from './sessions.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
+import { nextWaiting, tickWaiting } from './whatsapp.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
 const GRACE = 3 * HOUR;
@@ -28,7 +29,7 @@ const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limp
 
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo) return;
-  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickSessions, tickInbox, syncBooks])
+  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickSessions, tickInbox, tickWaiting, syncBooks])
     try {
       await beat(ctx);
     } catch (error) {
@@ -50,6 +51,7 @@ export function nextBeat(ctx: Context): number {
   const coming = [
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
+    nextWaiting(ctx),
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),

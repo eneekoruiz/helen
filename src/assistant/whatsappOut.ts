@@ -6,6 +6,16 @@ import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import type { ExternalJob, MessageSource, PcMessage } from "./cloudLink.js";
 import { readConfig, writeConfig, writePrivate } from "./home.js";
+import {
+  directory,
+  file,
+  lookAtWaiting,
+  overview,
+  phoneIn,
+  readJson,
+  what,
+  type Incoming,
+} from "./whatsappPeople.js";
 
 /**
  * WhatsApp through the owner's linked account. The adapter (scripts/whatsapp-helen.mjs) holds the session;
@@ -20,16 +30,6 @@ const E164 = /^\+[1-9]\d{6,14}$/;
 
 const outbox = (home: string): string => path.join(home, "whatsapp-outbox");
 const inboxDir = (home: string): string => path.join(home, "whatsapp-inbox");
-const file = (home: string, name: string): string =>
-  path.join(home, `whatsapp-${name}.json`);
-
-function readJson<T>(target: string, fallback: T): T {
-  try {
-    return JSON.parse(fs.readFileSync(target, "utf8")) as T;
-  } catch {
-    return fallback;
-  }
-}
 const names = (dir: string): string[] => {
   try {
     return fs.readdirSync(dir);
@@ -142,41 +142,23 @@ export function setWatch(home: string, numbers: string[]): void {
     writePrivate(file(home, "watch"), next);
 }
 
-interface Incoming {
-  key?: {
-    id?: string;
-    remoteJid?: string;
-    remoteJidAlt?: string;
-    senderPn?: string;
-    fromMe?: boolean;
-    participant?: string;
-  };
-  messageTimestamp?: unknown;
-  message?: {
-    conversation?: string;
-    extendedTextMessage?: { text?: string };
-  };
-}
-
 /**
- * Keeps a reply only when it comes from a number with an errand open, in a one to one chat. Anything else is
- * dropped before its content is even read.
+ * Keeps what is said with a number he is waiting for, in a one to one chat: theirs, and what he answers from
+ * his phone. Anything else is dropped before its content is even read.
  */
 export function keepReply(home: string, msg: Incoming): boolean {
   const key = msg.key;
-  if (!key?.id || key.fromMe || key.participant) return false;
-  const watch = watched(home);
+  if (!key?.id || key.participant) return false;
   // With the new hidden ids, the phone number comes in the alternative fields.
-  const from = [key.remoteJid, key.remoteJidAlt, key.senderPn]
-    .map((jid) => /^(\d{7,15})(?::\d+)?@s\.whatsapp\.net$/.exec(jid ?? "")?.[1])
-    .map((digits) => (digits ? `+${digits}` : ""))
-    .find((phone) => watch.includes(phone));
-  if (!from) return false;
-  const text =
-    msg.message?.conversation ?? msg.message?.extendedTextMessage?.text;
-  if (typeof text !== "string" || !text.trim()) return false;
+  const from = phoneIn(key.remoteJid, key.remoteJidAlt, key.senderPn);
+  if (!from || !watched(home).includes(from)) return false;
+  // What Helen sent herself comes back too, and the web already has it.
+  if (key.fromMe && Object.keys(sentLog(home)).map(messageId).includes(key.id))
+    return false;
+  const text = what(msg.message)?.text;
+  if (!text) return false;
   if (names(inboxDir(home)).length >= 200) return false;
-  const seconds = Number(msg.messageTimestamp);
+  const seconds = Number(String(msg.messageTimestamp ?? ""));
   writePrivate(
     path.join(inboxDir(home), `${hash(key.id).slice(0, 32)}.json`),
     JSON.stringify({
@@ -184,12 +166,23 @@ export function keepReply(home: string, msg: Incoming): boolean {
       from,
       text: text.slice(0, 2000),
       at: new Date(seconds > 0 ? seconds * 1000 : Date.now()).toISOString(),
+      ...(key.fromMe ? { mine: true } : {}),
     }),
   );
   return true;
 }
 
 export const inbox: MessageSource = {
+  stamp: (home) => {
+    try {
+      return fs.statSync(inboxDir(home)).mtimeMs;
+    } catch {
+      return 0;
+    }
+  },
+  people: (home) => (paired(home) ? directory(home).people : []),
+  overview: (home, now) => (paired(home) ? overview(home, now) : undefined),
+  look: (on, home) => lookAtWaiting(home, on),
   pending(watch, home) {
     setWatch(home, watch);
     return names(inboxDir(home))
