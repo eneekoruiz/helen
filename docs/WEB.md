@@ -129,3 +129,15 @@ Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo
 - De 23:00 a 8:00 no molesta, salvo un temporizador, algo a lo que tú le pusiste hora o una rutina tuya a esa hora. El resto te llega junto por la mañana.
 - Cada aviso sale una vez. Una rutina que nadie pudo lanzar en tres horas se salta.
 - De fábrica: buenos días (8:30), cierre del día (22:00), ronda de repositorios (lunes, 10:00), insistir con la limpieza (19:00) y, apagado, el repaso semanal (domingo, 19:00). Se cambian en Control o hablando.
+
+## Universidad y viajes
+
+**Notas.** «En Redes el parcial vale 40, prácticas 20 y el final 40, y con menos de un 4 en el final no se hace media», «he sacado un 6,5 en el parcial», «¿qué necesito en el final?», «¿cómo voy en Redes?». Se ven y se cambian en Control › Universidad. Escala de 0 a 10 y aprobado en 5, configurables. Las cuentas las hace `lib/grades.ts`, nunca el modelo.
+
+**Fechas por correo.** Si escribe un dominio de su universidad (se pone en Control › Universidad) o el correo habla de una asignatura suya, el examen o la revisión van al calendario y la entrega a tareas, con «Deshacer». De cualquier otro, pregunta. Un cambio de fecha mueve lo apuntado.
+
+**Apuntes.** «Hazme preguntas de los apuntes de Redes», con un PDF, una foto, un documento de Drive o un cuaderno. De una en una; las falladas vuelven a los 1, 3, 7 y 16 días («repasa conmigo Redes»).
+
+**Clase.** Al acabar la última clase del día (un evento con «clase» o el nombre de una asignatura) pregunta si le han mandado algo; se apaga en Control. La víspera de un examen y una hora antes de salir dice aula, qué llevar y, si sabe lo que tarda, a qué hora salir.
+
+**Viajes.** «Me voy a Lisboa del 3 al 6 de abril», «busca las reservas en mi correo», «añade el bañador a la maleta», «el vuelo: salgo de casa a las 7:30». Lo gastado es lo que apunte esos días con «del viaje». Avisa una semana antes, la víspera, el día y al volver. El tiempo es de Open-Meteo, que llega a 16 días. Se ve en Control › Viajes. De su correo solo lee: no reserva ni paga.

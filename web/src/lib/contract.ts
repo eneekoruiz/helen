@@ -1027,8 +1027,8 @@ export interface Trip {
 export interface HelenState {
   /** Grades and what goes with them. */
   uni?: Uni;
-  /** `spent`: cents, what he noted as of the trip on those days. */
-  trips?: Array<Trip & { spent: number }>;
+  /** `spent`: cents, what he noted as of the trip on those days. `hour`: how the clock is there, if it differs. */
+  trips?: Array<Trip & { spent: number; hour: string }>;
   turns: Turn[];
   overdue: TaskItem[];
   today: TaskItem[];
@@ -1087,6 +1087,7 @@ export type ActionRequest =
   | { action: 'saveSubject'; subject: Omit<Subject, 'id'> & { id?: string } }
   | { action: 'deleteSubject' | 'deleteTrip'; id: string }
   | { action: 'uniPrefs'; prefs: { max?: number; pass?: number; domains?: string[]; travel?: number; classAsk?: boolean } }
+  | { action: 'saveTrip'; trip: { place: string; from: string; to: string; leave?: string } }
   | { action: 'exam'; id: string; do: 'apuntar' | 'deshacer' | 'no' }
   /** Ticks, adds (`text`) or removes something of the suitcase. */
   | { action: 'packing'; id: string; item?: string; text?: string; done?: boolean; remove?: boolean }

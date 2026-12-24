@@ -29,7 +29,7 @@ export function datesOf(text: string, ctx: ToolContext): { from: string; to: str
   const start = understandWhen(/^\d{1,2}$/.test(first.trim()) ? `el ${first.trim()} ${month}` : first, ctx);
   if (!start || !end) throw new ToolError(`No entiendo las fechas «${text}». Pregúntale qué día va y qué día vuelve.`);
   const [from, to] = [dayOf(start.at, ctx.timeZone), dayOf(end.at, ctx.timeZone)];
-  if (from < dayOf(ctx.now, ctx.timeZone) || to < from || daysBetween(from, to) > 90) throw new ToolError('Las fechas no cuadran: pregúntale qué día va y qué día vuelve.');
+  if (from < dayOf(ctx.now, ctx.timeZone) || to < from) throw new ToolError('Las fechas no cuadran: pregúntale qué día va y qué día vuelve.');
   return { from, to };
 }
 
@@ -98,12 +98,12 @@ export async function lookSky(ctx: ToolContext, trip: Trip): Promise<Trip> {
   }
 }
 
-export async function newTrip(ctx: ToolContext, place: string, dates: string): Promise<Trip> {
-  const { from, to } = datesOf(dates, ctx);
+export async function newTrip(ctx: ToolContext, place: string, { from, to }: Pick<Trip, 'from' | 'to'>, leave?: string): Promise<Trip> {
+  if (to < from || to < dayOf(ctx.now, ctx.timeZone) || daysBetween(from, to) > 90) throw new ToolError('Las fechas no cuadran: pregúntale qué día va y qué día vuelve.');
   const found = ctx.demo ? { name: place, timezone: undefined } : await locate(place);
   const old = readTrips(ctx).find((trip) => fold(trip.name) === fold(found.name) && trip.to >= dayOf(ctx.now, ctx.timeZone));
   // Said again with other dates, it is the same trip.
-  const base: Trip = { ...(old ?? { id: newId(), packing: [], bookings: [] }), name: found.name, from, to, sky: [], ...(found.timezone ? { zone: found.timezone } : {}) };
+  const base: Trip = { ...(old ?? { id: newId(), packing: [], bookings: [] }), name: found.name, from, to, sky: [], ...(leave ? { leave } : {}), ...(found.timezone ? { zone: found.timezone } : {}) };
   const trip = old ? base : { ...base, packing: items(suitcase(base)) };
   await ctx.docs.update('trips', NO_TRIPS, (doc) => ({ trips: [...doc.trips.filter(({ id }) => id !== trip.id), trip].sort((a, b) => a.from.localeCompare(b.from)).slice(-20) }));
   return lookSky(ctx, trip);

@@ -5,7 +5,7 @@ import { mentions } from '../extras/shared.ts';
 import { readMoney } from '../money.ts';
 import { dayOf, sayDay } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
-import { deleteTrip, findBookings, hourThere, newTrip, pack, readTrips, skyText, spentOn } from '../trips.ts';
+import { datesOf, deleteTrip, findBookings, hourThere, newTrip, pack, readTrips, skyText, spentOn } from '../trips.ts';
 import { fold } from '../when.ts';
 
 interface Args {
@@ -67,7 +67,7 @@ const tool: HelenTool<Args> = {
     const today = dayOf(ctx.now, ctx.timeZone);
     if (hacer === 'crear') {
       if (!sitio?.trim() || !fechas) throw new ToolError('Falta adónde va o qué días.');
-      const trip = await newTrip(ctx, sitio.trim(), fechas);
+      const trip = await newTrip(ctx, sitio.trim(), datesOf(fechas, ctx));
       return { result: {}, cards: cards(ctx, trip), done: `Apuntado: ${trip.name}, del ${sayDay(trip.from, today)} al ${sayDay(trip.to, today)}. ${skyText(trip)} ${hourThere(trip, ctx.timeZone, ctx.now)}`.trim() };
     }
     const trip = theTrip(ctx, sitio);
