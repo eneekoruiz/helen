@@ -76,6 +76,8 @@ export default function MobileApp({ app }: { app: HelenApp }) {
 
   const change = async (what: What, on: boolean) => {
     setBusy(true);
+    // It moves with his finger. What the phone says afterwards is what stays.
+    setStatus({ ...status, [what]: { ...status[what]!, on } });
     try {
       setStatus(await turn(app, what, on));
       if (what === 'timers' && on && state) await keepInStep(app, { spots: state.places?.spots ?? [], timers: state.timers });
