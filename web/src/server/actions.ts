@@ -9,6 +9,7 @@ import { shut } from './access.ts';
 import { DETAILS } from '../lib/details.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
+import * as cleanup from './cleanup.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
@@ -88,6 +89,14 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
   z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
+  z.object({
+    action: z.literal('cleanup'),
+    do: z.enum(['scan', 'more', 'all', 'pile', 'rescue', 'undo', 'always', 'forget', 'leave']),
+    id: z.string().max(400).optional(),
+    key: z.string().max(200).optional(),
+    how: z.enum(['trash', 'archive', 'read', 'keep']).optional(),
+    without: z.array(z.string().max(254)).max(20).optional(),
+  }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
   z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice', 'shut']) }),
   z.object({
@@ -264,6 +273,8 @@ export interface Done {
   lessons?: Lesson[];
   /** To write in the computer that joins. */
   code?: string;
+  /** Out of a mailing list, or where he has to do it himself. */
+  leave?: { left: boolean; url: string };
 }
 
 /** The buttons of a WhatsApp conversation and of whoever waits for an answer. */
@@ -279,6 +290,20 @@ async function onTalk(ctx: Context, { phone, name, do: what, text }: Extract<Act
   if (what === 'luego') return putOff(ctx, phone);
   if (what === 'no') return noNeed(ctx, phone);
   return mute(ctx, phone, what === 'callar');
+}
+
+/** His mail up to date. What takes long is left half done and goes on with `more` or with the heartbeat. */
+async function cleanUp(ctx: Context, { do: what, id = '', key = '', how, without }: Extract<Action, { action: 'cleanup' }>): Promise<Done | void> {
+  if (what === 'scan') await cleanup.startScan(ctx);
+  else if (what === 'all') await cleanup.resolve(ctx, cleanup.readCleanup(ctx).piles.map((pile) => pile.id), undefined, { all: true });
+  else if (what === 'pile') await cleanup.resolve(ctx, [id], how, { out: without });
+  else if (what === 'rescue') return { count: await cleanup.rescue(ctx, id) };
+  else if (what === 'undo') await cleanup.undo(ctx, id);
+  else if (what === 'always') return cleanup.always(ctx, id, key);
+  else if (what === 'forget') return cleanup.forget(ctx, id);
+  else if (what === 'leave') return { leave: await cleanup.unsubscribe(ctx, id) };
+  // Short, so that the screen moves: it asks again while there is something left.
+  await cleanup.work(ctx, 5000);
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -332,6 +357,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
     case 'mailRule':
       return { count: (await always(ctx, request.rule)).done.length };
+    case 'cleanup':
+      return cleanUp(ctx, request);
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
     case 'session':

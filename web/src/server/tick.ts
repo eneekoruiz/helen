@@ -8,6 +8,7 @@ import { syncBooks } from './books.ts';
 import { tickUni } from './classes.ts';
 import { REST } from './calm.ts';
 import { tidy } from './cipher.ts';
+import { pending, tickCleanup } from './cleanup.ts';
 import type { Context } from './context.ts';
 import { settled } from './devices.ts';
 import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
@@ -62,6 +63,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickWatches],
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
+  ['correo', tickCleanup],
   ['estudio', tickUni],
   ['calle', tickTrips],
   ['gente', tickWaiting],
@@ -111,6 +113,8 @@ export function nextBeat(ctx: Context): number {
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
     nextWaiting(ctx),
+    // Half way through his mail it goes on soon.
+    pending(ctx) ? now.getTime() + MINUTE : Infinity,
     nextAway(ctx),
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),

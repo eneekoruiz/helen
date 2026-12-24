@@ -7,6 +7,7 @@ import { ListChecks } from 'lucide-react';
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
+import Cleanup from '@/components/control/Cleanup';
 import Devices from '@/components/control/Devices';
 import History from '@/components/control/History';
 import Inbox from '@/components/control/Inbox';
@@ -19,10 +20,18 @@ import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
 import { useRecordatorios } from '@/components/Recordatorios';
 
+/** His whole mailbox first, and under it what it asks him to decide. */
+const Mail = (props: Parameters<typeof Inbox>[0]) => (
+  <>
+    <Cleanup {...props} />
+    <Inbox {...props} />
+  </>
+);
+
 const TABS = [
   { id: 'gestiones', label: 'Gestiones', View: Chores },
   { id: 'equipo', label: 'Equipo', View: Team },
-  { id: 'correo', label: 'Correo', View: Inbox },
+  { id: 'correo', label: 'Correo', View: Mail },
   { id: 'whatsapp', label: 'WhatsApp', View: WhatsApp },
   { id: 'cuadernos', label: 'Cuadernos', View: Notebooks },
   { id: 'universidad', label: 'Universidad', View: University },

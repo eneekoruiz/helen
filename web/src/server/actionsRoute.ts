@@ -13,7 +13,7 @@ import { saidAt } from './time.ts';
 /** `at`: when he ticked it, if it has waited for the connection. */
 const body = actionSchema.and(z.object({ demo: z.unknown().optional(), at: z.iso.datetime().optional() }));
 
-const OWN: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'restore', 'people', 'address', 'recap', 'facts', 'lookAtMail', 'pairDevice', 'talk', 'lookAtWhatsApp']);
+const OWN: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'restore', 'people', 'address', 'recap', 'facts', 'lookAtMail', 'cleanup', 'pairDevice', 'talk', 'lookAtWhatsApp']);
 /** What has gone out cannot be taken back, but it stays written. */
 const sentTo = (request: ActionRequest): string | undefined => (request.action === 'send' ? `Enviado a ${request.draft.toName || request.draft.to}${request.draft.subject ? `: ${request.draft.subject}` : ''}.` : undefined);
 
