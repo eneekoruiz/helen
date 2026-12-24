@@ -1,0 +1,20 @@
+{
+  "host": "helen.example",
+  "origin": "https://helen.example",
+  "point": "uf2uzZWX-xSuZ87bc9T1MMYJ9KuwcskNas9Y5wxtidbuUk8rnhO1CCvWJIRIx4al08ekoVJfVb98feMaaCMbWw",
+  "add": {
+    "challenge": "w1kLwDC09GzE-KMWAJiidK9_R7JCR212Ga-op81e_EM",
+    "id": "AVwcNYfjrQRKcFRyxG1afA",
+    "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEuf2uzZWX-xSuZ87bc9T1MMYJ9KuwcskNas9Y5wxtidbuUk8rnhO1CCvWJIRIx4al08ekoVJfVb98feMaaCMbWw",
+    "client": "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoidzFrTHdEQzA5R3pFLUtNV0FKaWlkSzlfUjdKQ1IyMTJHYS1vcDgxZV9FTSIsIm9yaWdpbiI6Imh0dHBzOi8vaGVsZW4uZXhhbXBsZSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+    "auth": "mFQpCgXvlHtg8qt5RSanVgjtS7Z3He8QuiIfnfd4gbpFAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAFcHDWH460ESnBUcsRtWnw"
+  },
+  "show": {
+    "challenge": "rwztRbfDfYDzdvc3U9nrSlvDghe6nJ4wN76u2U9IOcs",
+    "id": "AVwcNYfjrQRKcFRyxG1afA",
+    "client": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoicnd6dFJiZkRmWUR6ZHZjM1U5bnJTbHZEZ2hlNm5KNHdONzZ1MlU5SU9jcyIsIm9yaWdpbiI6Imh0dHBzOi8vaGVsZW4uZXhhbXBsZSIsImNyb3NzT3JpZ2luIjpmYWxzZX0",
+    "auth": "mFQpCgXvlHtg8qt5RSanVgjtS7Z3He8QuiIfnfd4gboFAAAAAA",
+    "signed": "mFQpCgXvlHtg8qt5RSanVgjtS7Z3He8QuiIfnfd4gboFAAAAAGHDMxAP6Z6GvLjqApgSwJmRdsRLaPvEBpOahyktLReu",
+    "signature": "MEQCIEZvwKMHaLucGD9HyjNhiEZ4zZTG3RZorPN9o-8GQZ05AiAcpQuYZAtQ5oZc8Q0HtEFei3SoYySI2T6zmtS3_ZIsVg"
+  }
+}
