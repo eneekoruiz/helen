@@ -23,6 +23,8 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
+import { complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus } from './failures.ts';
+import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
@@ -237,6 +239,8 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('nudge'), id: z.enum(Object.keys(NUDGES) as [Nudge, ...Nudge[]]), on: z.boolean() }),
   z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.literal('failures') }),
+  z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({
     action: z.literal('setDetails'),
@@ -262,6 +266,8 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  failures?: Failure[];
+  project?: string;
   /** To write in the computer that joins. */
   code?: string;
 }
@@ -279,6 +285,22 @@ async function onTalk(ctx: Context, { phone, name, do: what, text }: Extract<Act
   if (what === 'luego') return putOff(ctx, phone);
   if (what === 'no') return noNeed(ctx, phone);
   return mute(ctx, phone, what === 'callar');
+}
+
+const mistakes = ({ docs }: Context): Done => {
+  const { list, project } = readFailures(docs);
+  return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}) };
+};
+
+/** The buttons of her mistakes. They answer how they are left. */
+async function onFailure(ctx: Context, { do: what, id, turn, note: wanted, status, project }: Extract<Action, { action: 'failure' }>): Promise<Done> {
+  let count: number | undefined;
+  if (what === 'apuntar') await complain(ctx, { turn, note: wanted });
+  else if (what === 'estado' && id && status) await setStatus(ctx, [id], status);
+  else if (what === 'borrar') await forgetFailures(ctx.docs, id);
+  else if (what === 'proyecto') await setProject(ctx.docs, project ?? '');
+  else if (what === 'pasar') count = await hand(ctx, id);
+  return { ...mistakes(ctx), ...(count ? { count, queued: true as const } : {}) };
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -326,8 +348,17 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return saveWhen(ctx, request.when);
     case 'deleteWhen':
       return deleteWhen(ctx, request.id);
-    case 'undo':
-      return void (await undoOne(ctx, request.id));
+    case 'undo': {
+      const { entry } = await undoOne(ctx, request.id);
+      // Taken back straight away: she got it wrong.
+      if (entry.by === 'voz' && now.getTime() - Date.parse(entry.at) < 2 * 60_000)
+        await note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice${entry.said ? ` con «${entry.said}»` : ''}.`, key: entry.said ?? entry.what, said: entry.said, wanted: undefined, error: undefined, why: undefined });
+      return;
+    }
+    case 'failures':
+      return mistakes(ctx);
+    case 'failure':
+      return onFailure(ctx, request);
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
     case 'mailRule':
@@ -475,6 +506,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return setDetails(ctx, request);
     case 'forgetChat':
       await forgetWords(docs);
+      await forgetTalk(docs);
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }
 }

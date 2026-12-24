@@ -3,12 +3,14 @@ import type { Card, Channel, ChatEvent, ChatRequest, Proposal, Turn } from '../l
 import { people } from '../lib/money.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
-import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending, type Trace } from './docs.ts';
 import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
 import { judge, type Deed } from './lessons.ts';
+import { stepOf, traceOf } from './failures.ts';
+import { afterTurn, modelFailed } from './verify.ts';
 import { archive } from './memory.ts';
 import { readMoney } from './money.ts';
 import { rules } from './prompt.ts';
@@ -33,6 +35,8 @@ export interface Talk {
   now?: Date;
   /** When he said it, if it has waited for the connection. */
   saidAt?: Date;
+  /** What he is talking from: "iPhone con Safari". */
+  device?: string;
   signal?: AbortSignal;
   /** Runs something once he already has his answer. */
   later?: (job: () => Promise<void>) => void;
@@ -79,7 +83,8 @@ function replay(id: string, ctx: Context): ChatEvent[] | null {
   ];
 }
 
-async function* answer({ request, store, channel, timeZone, now = new Date(), saidAt, signal, later }: Talk): AsyncGenerator<ChatEvent> {
+async function* answer({ request, store, channel, timeZone, now = new Date(), saidAt, signal, later, device }: Talk): AsyncGenerator<ChatEvent> {
+  const started = Date.now();
   let said = (request.text ?? '').trim().slice(0, 4000);
   let spent = 0;
   if (request.audio) {
@@ -137,6 +142,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
       if (quick) {
         yield* say(reply, quick.text);
         yield* show(reply, quick.cards);
+        reply.steps = [quick.step];
       } else if (sentAgain(user.text, doc, ctx)) yield* say(reply, 'Eso me lo acabas de mandar y ya está hecho. Si quieres que lo haga otra vez, dímelo con «otra vez» delante.');
       else {
         usedToday(doc, ctx);
@@ -144,7 +150,12 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
         const { things, tokens } = await split(said, { files: request.files, history: history({ turns: doc.turns.slice(-4) }), signal });
         reply.tokens += tokens;
         const job = { files: request.files, doc, reply, ctx, signal };
-        yield* things ? several({ ...job, things }) : think({ ...job, said });
+        try {
+          yield* things ? several({ ...job, things }) : think({ ...job, said });
+        } catch (error) {
+          if (!signal?.aborted && !ctx.demo) await modelFailed(ctx, error, { device });
+          throw error;
+        }
       }
     }
   }
@@ -161,10 +172,12 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   if (signal?.aborted && !reply.text && !reply.cards.length) return;
   // What she has read of others, and what was in a photo, cannot be said again to see what she would do. If she has asked him something, it is not over.
   const deed = channel === 'cron' || guarded || ctx.others.read || request.files?.length || (/\?$/.test(turn.text) && !reply.deed?.lost) ? undefined : reply.deed;
-  await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open, deed });
+  // What she did, to be able to explain it: not what runs by itself.
+  const trace = channel === 'cron' ? undefined : traceOf(turn.id, user.text, reply.steps ?? [], { at: turn.at, channel, model: reply.model, ms: Date.now() - started, device, ...(/\?$/.test(turn.text) ? { asked: true as const } : {}) });
+  await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open, deed, trace });
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
-  if (!ctx.demo) later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed }));
+  if (!ctx.demo) later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed, slip: reply.slip }));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */
@@ -223,6 +236,7 @@ async function* approved(pending: Pending, reply: Reply, ctx: Context, signal?: 
   const status = findTool(pending.run.tool)?.status;
   if (status) yield { type: 'status', label: status };
   const outcome = await runApproved(pending.run, ctx);
+  (reply.steps ??= []).push(stepOf(pending.run.tool, pending.run.args, outcome.result));
   yield* show(reply, outcome.cards);
   if (outcome.ask) reply.asked.push(outcome.ask);
   // The model is only asked when what has happened cannot be told without it.
@@ -259,9 +273,10 @@ interface Said {
   tokens: number;
   open?: Reply['open'];
   deed?: Deed;
+  trace?: Trace;
 }
 
-export async function remember(ctx: Context, { user, turn, pending = [], answered = [], tokens, open: unknown, deed }: Said): Promise<void> {
+export async function remember(ctx: Context, { user, turn, pending = [], answered = [], tokens, open: unknown, deed, trace }: Said): Promise<void> {
   const day = dayOf(ctx.now, ctx.timeZone);
   const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
   const stored = turn.cards ? { ...turn, cards: slim(turn.cards) } : turn;
@@ -271,6 +286,7 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
       return {
         ...doc,
         ...(deed ? { last: { ...deed, at: turn.at } } : {}),
+        ...(trace ? { trace: [...(doc.trace ?? []), trace].slice(-20) } : {}),
         turns: [...doc.turns, ...(user.text || user.files ? [user] : []), stored].slice(-KEEP),
         usage: { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens },
         pending: [...open, ...pending].slice(-10),
@@ -286,10 +302,12 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
 }
 
 /** Once he has his answer: what was said goes to his journal, and what is about to be forgotten, to the summary. */
-export async function keep(ctx: Context, turns: Turn[], went?: { before?: Deed & { at: string }; deed?: Deed }): Promise<void> {
+export async function keep(ctx: Context, turns: Turn[], went?: { before?: Deed & { at: string }; deed?: Deed; slip?: Reply['slip'] }): Promise<void> {
   const said = turns.find(({ role }) => role === 'user')?.text;
   await record(ctx, ctx.channel === 'cron' ? 'sola' : 'voz', { said });
   if (went && said) await judge(ctx, went.before, said, went.deed);
+  const hers = turns.find(({ role }) => role === 'helen');
+  if (went && hers) await afterTurn(ctx, hers.id, went.slip);
   await archive(ctx, turns);
   await summarize(ctx.store, ctx.now);
 }

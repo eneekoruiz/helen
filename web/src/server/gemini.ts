@@ -61,6 +61,8 @@ export interface Answer {
   content: Content;
   calls: FunctionCall[];
   finish: string;
+  /** Who answered. */
+  model?: string;
   /** Cost of the call in input tokens of a big model. */
   tokens: number;
 }
@@ -157,7 +159,7 @@ export async function* generate(prompt: Prompt, again = false): AsyncGenerator<s
       let started = false;
       try {
         for (let { next } = news; ; next = await words.next()) {
-          if (next.done) return next.value;
+          if (next.done) return { ...next.value, model: news.model };
           if (!next.value) continue;
           started = true;
           yield next.value;
