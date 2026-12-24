@@ -168,7 +168,10 @@ export type DocName =
   | 'history'
   | 'vault'
   | 'access'
-  | 'team';
+  | 'team'
+  | 'grades'
+  | 'quiz'
+  | 'trips';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

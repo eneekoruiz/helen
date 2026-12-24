@@ -28,6 +28,9 @@ import { setMate, TEAM } from './team.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
+import { answerExam } from './exams.ts';
+import { deleteTrip, pack } from './trips.ts';
+import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
 
 const id = z.string().min(1).max(200);
@@ -62,7 +65,13 @@ const draft = z.object({
 
 const instant = z.iso.datetime({ offset: true });
 
+const mark = z.number().min(0).max(100);
 export const actionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('saveSubject'), subject: z.object({ id: id.optional(), name, parts: z.array(z.object({ name, weight: mark, min: mark.optional(), score: mark.optional() })).max(12), bring: z.array(z.string().trim().min(1).max(40)).max(8).optional() }) }),
+  z.object({ action: z.enum(['deleteSubject', 'deleteTrip']), id }),
+  z.object({ action: z.literal('uniPrefs'), prefs: z.object({ max: z.number().min(1).max(100).optional(), pass: mark.optional(), domains: z.array(z.string().trim().min(3).max(80)).max(8).optional(), travel: z.int().min(0).max(600).optional(), classAsk: z.boolean().optional() }) }),
+  z.object({ action: z.literal('exam'), id, do: z.enum(['apuntar', 'deshacer', 'no']) }),
+  z.object({ action: z.literal('packing'), id, item: id.optional(), text: z.string().trim().min(1).max(60).optional(), done: z.boolean().optional(), remove: z.boolean().optional() }),
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
@@ -385,6 +394,18 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return onTalk(ctx, request);
     case 'lookAtWhatsApp':
       return void (await look(ctx, request.on));
+    case 'saveSubject':
+      return void (await saveSubject(ctx, request.subject));
+    case 'deleteSubject':
+      return void (await deleteSubject(ctx, request.id));
+    case 'uniPrefs':
+      return setUni(ctx, request.prefs);
+    case 'exam':
+      return answerExam(ctx, request.id, request.do);
+    case 'deleteTrip':
+      return deleteTrip(ctx, request.id);
+    case 'packing':
+      return pack(ctx, request.id, request);
     case 'team':
       return setMate(ctx, request.id, request.do);
     case 'forgetChat':

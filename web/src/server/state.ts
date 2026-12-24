@@ -20,6 +20,8 @@ import { newRecap } from './recap.ts';
 import { readSettings } from './settings.ts';
 import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
+import { readTrips, spentOn } from './trips.ts';
+import { uniState } from './uni.ts';
 import { vaultState } from './vault.ts';
 import { readWhatsApp } from './whatsapp.ts';
 
@@ -105,6 +107,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     whatsapp,
     history: readHistory(ctx),
     team: readTeam(ctx),
+    uni: uniState(ctx),
+    trips: readTrips(ctx).map((trip) => ({ ...trip, spent: spentOn(money, trip, timeZone) })),
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx) } : {}),

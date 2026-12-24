@@ -23,6 +23,8 @@ import { FACTORY, previousRun, readSettings } from './settings.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
+import { tickTrips } from './trips.ts';
+import { readUni, tickUni } from './uni.ts';
 import { nextWaiting, tickWaiting } from './whatsapp.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
@@ -50,6 +52,8 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickWatches],
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
+  ['estudio', tickUni],
+  ['calle', tickTrips],
   ['gente', tickWaiting],
   ['correo', books],
   [null, locks],
@@ -96,6 +100,7 @@ export function nextBeat(ctx: Context): number {
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
     ...comebacks(ctx),
+    Date.parse(readUni(ctx).wake ?? '') || Infinity,
     // While he talks, the computers come back often.
     lastTurn + TALKING,
   ].filter((at) => at > now.getTime());

@@ -18,8 +18,8 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
   { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles y el carro del súper', tools: ['limpieza', 'papel', 'llenar_carro', 'llenar_carro_ok'] },
   { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo'] },
   { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas'] },
-  { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca'] },
-  { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar'] },
+  { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes'] },
+  { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje'] },
   { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'hacer_en_web', 'hacer_en_web_ok', 'vigilar_web'] },
 ];
 

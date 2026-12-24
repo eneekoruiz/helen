@@ -961,7 +961,74 @@ export interface Teammate {
   fail?: { at: string; why: string };
 }
 
+/** A part of a subject: what it weighs, over 100, the least it asks for and what he got. */
+export interface GradePart {
+  name: string;
+  weight: number;
+  min?: number;
+  score?: number;
+}
+export interface Subject {
+  id: string;
+  name: string;
+  parts: GradePart[];
+  /** What he takes to its exams. */
+  bring?: string[];
+}
+export interface ExamDate {
+  day: string;
+  time?: string;
+  room?: string;
+}
+/** An exam, a hand-in or a review that a mail told of. */
+export interface MailExam extends ExamDate {
+  id: string;
+  subject: string;
+  type: 'examen' | 'entrega' | 'revision';
+  /** "parcial", "práctica 2". */
+  what?: string;
+  bring: string[];
+  /** What she made of it, in his calendar or in his tasks. */
+  ref?: string;
+  /** Where it was before the last change of date. */
+  before?: ExamDate;
+  /** She is not sure: it waits for his yes. */
+  ask?: ExamDate;
+  no?: true;
+}
+export interface Uni {
+  max: number;
+  pass: number;
+  subjects: Subject[];
+  exams: MailExam[];
+  /** Whoever writes from here is his university. */
+  domains: string[];
+  suggested?: string;
+  /** Minutes to get to class. */
+  travel?: number;
+  classAsk: boolean;
+}
+export interface Trip {
+  id: string;
+  /** Where to. */
+  name: string;
+  from: string;
+  to: string;
+  /** Time zone there. */
+  zone?: string;
+  /** When he has to leave home, "07:30". */
+  leave?: string;
+  packing: Array<{ id: string; name: string; done?: true }>;
+  bookings: Array<{ id: string; name: string; url: string }>;
+  /** The forecast the last time she looked, only the days of the trip that it reaches. */
+  sky: Array<{ date: string; min: number; max: number; rain: number }>;
+}
+
 export interface HelenState {
+  /** Grades and what goes with them. */
+  uni?: Uni;
+  /** `spent`: cents, what he noted as of the trip on those days. */
+  trips?: Array<Trip & { spent: number }>;
   turns: Turn[];
   overdue: TaskItem[];
   today: TaskItem[];
@@ -1017,6 +1084,12 @@ export interface HelenState {
  * In demo mode the body also carries `demo` and the answer brings the new one.
  */
 export type ActionRequest =
+  | { action: 'saveSubject'; subject: Omit<Subject, 'id'> & { id?: string } }
+  | { action: 'deleteSubject' | 'deleteTrip'; id: string }
+  | { action: 'uniPrefs'; prefs: { max?: number; pass?: number; domains?: string[]; travel?: number; classAsk?: boolean } }
+  | { action: 'exam'; id: string; do: 'apuntar' | 'deshacer' | 'no' }
+  /** Ticks, adds (`text`) or removes something of the suitcase. */
+  | { action: 'packing'; id: string; item?: string; text?: string; done?: boolean; remove?: boolean }
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
   | { action: 'saveTask'; task: ByHand['task'] }
