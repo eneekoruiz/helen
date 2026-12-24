@@ -4,6 +4,7 @@ import { own, type Context } from '../context.ts';
 import { newId, same, sign } from '../crypto.ts';
 import { NO_CHAT } from '../docs.ts';
 import { ToolError, type ToolContext } from '../tool.ts';
+import { wrote } from '../whatsapp.ts';
 import { accounts, as, ownerOf } from './accounts.ts';
 import { GoogleError, NO_GOOGLE } from './auth.ts';
 import { isAddress, mime, sendRaw, thread } from './gmail.ts';
@@ -84,7 +85,7 @@ export async function sendDraft(draft: Draft, context: ToolContext): Promise<voi
   if (taken) throw new ToolError('Ese mensaje ya lo he enviado.');
 
   try {
-    if (!mail) await ctx.pc.enqueue({ kind: 'whatsapp', to: draft.to, text: body, errand: draft.id }, { tell: true });
+    if (!mail) await wrote(ctx, { phone: draft.to, name: draft.toName, text: body, job: await ctx.pc.enqueue({ kind: 'whatsapp', to: draft.to, text: body, errand: draft.id }, { tell: true }) });
     else {
       const its = as(ctx.docs, owner?.email);
       const last = draft.thread ? (await thread(its, draft.thread, false)).messages.at(-1) : undefined;

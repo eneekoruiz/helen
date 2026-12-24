@@ -85,12 +85,14 @@ async function main() {
       DisconnectReason,
       useMultiFileAuthState,
       fetchLatestBaileysVersion,
+      normalizeMessageContent,
     },
     { default: QRCode },
     { default: pino },
     { askHelen },
     { helenHome, readConfig, writePrivate },
     { adapterRunning, keepReply, pumpOutbox },
+    { directory, keepPeople, keepWaiting, phoneIn },
   ] = await Promise.all([
     import("@whiskeysockets/baileys"),
     import("qrcode"),
@@ -98,6 +100,7 @@ async function main() {
     import("../dist/assistant/cloudLink.js"),
     import("../dist/assistant/home.js"),
     import("../dist/assistant/whatsappOut.js"),
+    import("../dist/assistant/whatsappPeople.js"),
   ]);
   const home = helenHome();
   const pairOnly = process.argv.includes("--pair-only");
@@ -132,11 +135,14 @@ async function main() {
     stopped = false,
     socket,
     retryTimer,
-    pairingTimer;
+    pairingTimer,
+    namesTimer,
+    names;
   const stop = () => {
     stopped = true;
     clearTimeout(retryTimer);
     clearTimeout(pairingTimer);
+    clearTimeout(namesTimer);
     clearInterval(heartbeat);
     clearInterval(outboxTimer);
     socket?.end(new Error("Stopped locally"));
@@ -242,11 +248,20 @@ async function main() {
               setTimeout(() => process.exit(0), 1000);
             }, 8000);
           }
+          clearTimeout(namesTimer);
+          namesTimer = setTimeout(
+            () =>
+              names().catch(() =>
+                console.error("The saved names could not be read."),
+              ),
+            20_000,
+          );
           console.log(
             "Owner socket connected; remote delivery is not independently verified.",
           );
         } else if (connection === "close") {
           clearTimeout(pairingTimer);
+          clearTimeout(namesTimer);
           online = false;
           writeStatus();
           if (
@@ -283,16 +298,68 @@ async function main() {
         log: (message) => console.log(message),
       }),
     );
-    // Replies of the numbers with an errand open; nothing else is read or kept.
-    socket.ev.on("messages.upsert", ({ messages, type }) => {
-      if (type !== "notify" || pairOnly) return;
-      for (const msg of messages ?? [])
-        try {
-          keepReply(home, msg);
-        } catch {
-          console.error("Could not keep a watched reply.");
-        }
+    // Who there is to write to and who waits for an answer. Looked at here; no message leaves this computer.
+    const quietly = (what, job) => {
+      try {
+        job();
+      } catch {
+        console.error(`Could not keep ${what}.`);
+      }
+    };
+    const meet = (found) =>
+      quietly("the list of people", () => keepPeople(home, found));
+    // Disappearing messages and the like come wrapped.
+    const plain = (messages) =>
+      (messages ?? []).map((msg) => ({
+        ...msg,
+        message: normalizeMessageContent(msg.message),
+      }));
+    const count = (messages) =>
+      quietly("who is waiting", () =>
+        keepWaiting(home, messages, phoneIn(owner)),
+      );
+    const chatOf = ({ key }) =>
+      key?.remoteJidAlt ?? key?.senderPn ?? key?.remoteJid;
+    socket.ev.on("contacts.upsert", (contacts) => meet({ contacts }));
+    socket.ev.on("contacts.update", (contacts) => meet({ contacts }));
+    socket.ev.on("chats.upsert", (chats) => meet({ chats }));
+    socket.ev.on("chats.update", (chats) => meet({ chats }));
+    socket.ev.on("messaging-history.set", ({ contacts, chats, messages }) => {
+      meet({ contacts, chats });
+      count(plain(messages));
     });
+    // "append" is what arrived while this computer was off: an answer is an answer all the same.
+    socket.ev.on("messages.upsert", ({ messages }) => {
+      if (pairOnly) return;
+      const alone = plain(messages).filter(
+        (msg) =>
+          msg.key &&
+          !msg.key.participant &&
+          normalizeOwnerJid(msg.key.remoteJid) !== owner,
+      );
+      count(alone);
+      meet({
+        chats: alone.map((msg) => ({
+          id: chatOf(msg),
+          conversationTimestamp: msg.messageTimestamp,
+        })),
+        contacts: alone
+          .filter(({ key }) => !key.fromMe)
+          .map((msg) => ({ id: chatOf(msg), notify: msg.pushName })),
+      });
+      // What is said is only kept with the numbers he is waiting for.
+      for (const msg of alone)
+        quietly("a watched reply", () => keepReply(home, msg));
+    });
+    // An account linked before this list existed only sent its saved names back then: they are asked for again, once.
+    names = async () => {
+      if (pairOnly || directory(home).whole) return;
+      await state.keys.set({
+        "app-state-sync-version": { critical_unblock_low: null },
+      });
+      await socket.resyncAppState(["critical_unblock_low"], true);
+      meet({ whole: true });
+    };
   }
   if (!pairOnly) {
     writeStatus();

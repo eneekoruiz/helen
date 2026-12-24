@@ -207,6 +207,7 @@ export interface PcState extends Device {
   can: PcAction[];
   /** whatsapp: his linked account is ready to send. browse: an agent can drive its browser. */
   tools: PcTool[];
+  whatsapp?: PcReport['whatsapp'];
 }
 
 export type PcTool = 'whatsapp' | 'browse';
@@ -233,8 +234,52 @@ export interface PcReport {
   can?: PcAction[];
   tools?: PcTool[];
   results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string; basket?: Basket }>;
-  /** WhatsApp replies, only from the numbers in PcReply.watch. No other chat ever leaves the PC. */
-  messages?: Array<{ id: string; from: string; text: string; at: string }>;
+  /** WhatsApp messages, only of the numbers in PcReply.watch. What is said in any other chat never leaves the PC. `mine`: he wrote it from his phone. */
+  messages?: Array<{ id: string; from: string; text: string; at: string; mine?: boolean }>;
+  /** Who he talks with, the last ones first, and who waits for an answer of his. */
+  whatsapp?: { recent: Array<{ phone: string; name?: string }>; waiting: Unanswered[] };
+  /** Everybody he can write to by WhatsApp. Only when it has changed. */
+  people?: Array<{ phone: string; name: string }>;
+}
+
+/** Somebody who has written to him by WhatsApp and has no answer: who, how much and since when. What it says does not leave his computer. */
+export interface Unanswered {
+  /** E.164. */
+  phone: string;
+  name?: string;
+  /** The first message without an answer, and the last one. */
+  since: string;
+  last: string;
+  texts: number;
+  audios: number;
+  /** Of all the voice messages together. */
+  seconds: number;
+  /** They have asked him something. */
+  asks?: boolean;
+  /** From then on it is longer than he usually takes with them. */
+  due: string;
+  /** He does not usually answer them, or he does not want to hear about it. */
+  seldom?: boolean;
+}
+export interface TalkLine {
+  id: string;
+  mine?: boolean;
+  text: string;
+  at: string;
+  /** Of the ones she sends: on its way, or it did not go out. */
+  state?: 'sending' | 'failed';
+}
+/** A WhatsApp conversation he has open here. */
+export interface Talk {
+  phone: string;
+  name: string;
+  lines: TalkLine[];
+  /** Last thing said. */
+  at: string;
+  /** What they have written and he has not seen here. */
+  fresh?: number;
+  /** He wants to see here whatever they write, not only the answer to what he sends. */
+  follow?: boolean;
 }
 
 export type PcJob =
@@ -262,6 +307,8 @@ export interface PcReply {
   peers?: Array<{ name: string; share: string }>;
   /** He has removed it from the web: it has to stop reporting. */
   leave?: true;
+  /** Whether he wants it to count who waits for an answer by WhatsApp. */
+  look?: boolean;
 }
 
 // ---------------------------------------------------------------- people and errands
@@ -695,6 +742,8 @@ export type Card =
   | { kind: 'draft'; draft: Draft }
   /** What his mail asks him to decide. It is drawn as it is now, not as it was when she said it. */
   | { kind: 'matters'; title: string; items: Matter[] }
+  | { kind: 'talk'; talk: Talk }
+  | { kind: 'unanswered'; items: Unanswered[] }
   | { kind: 'watch'; watch: Watch }
   | { kind: 'timer'; timer: Timer }
   | { kind: 'automation'; automation: Automation }
@@ -868,6 +917,8 @@ export interface HelenState {
   mail?: MailAccount[];
   /** What his mail asks him to decide, what is already decided and what she decides alone. Only when Google is connected. */
   inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
+  /** `linked`: some computer of his has the account. `online`: it can send right now. `look`: she counts who waits for an answer. */
+  whatsapp?: { linked: boolean; online: boolean; look: boolean; waiting: Unanswered[]; talks: Talk[] };
   /** What she has changed of his, the newest first. */
   history: HistoryLine[];
   /** What she will say when something happens. */
@@ -916,6 +967,9 @@ export type ActionRequest =
   | { action: 'lookAtMail' }
   /** The tap on the button is the permission. */
   | { action: 'send'; draft: Draft }
+  /** WhatsApp. escribir sends `text`: the tap is his permission. luego, no, callar and avisar are about whoever waits for an answer. */
+  | { action: 'talk'; phone: string; name?: string; do: 'escribir' | 'visto' | 'seguir' | 'soltar' | 'quitar' | 'luego' | 'no' | 'callar' | 'avisar'; text?: string }
+  | { action: 'lookAtWhatsApp'; on: boolean }
   | { action: 'unwatch'; id: string }
   | { action: 'forgetDevice'; id: string }
   | { action: 'setDevice'; id: string; name?: string; always?: boolean }

@@ -1,5 +1,6 @@
 /** Everyone he may write to: who he has told her about, the address book of his phone and, with Google, the people in his mail. */
 import type { Contact, Draft, Found, Person } from '../lib/contract.ts';
+import { tellPhone } from '../lib/whatsapp.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CONTACTS } from './docs.ts';
@@ -14,6 +15,8 @@ export interface PeopleDoc {
   people: Person[];
   /** When he brought them. */
   at?: string;
+  /** The ones of his WhatsApp that are not among the others. They come by themselves from his computer. */
+  whatsapp?: Person[];
 }
 export const NO_PEOPLE: PeopleDoc = { people: [] };
 const MOST = 3000;
@@ -28,8 +31,16 @@ export async function importPeople(docs: Docs, people: Array<{ name: string; pho
   });
   if (!clean.length) throw new ToolError('En ese archivo no hay ningún contacto con teléfono o correo.');
   if (clean.length > MOST) throw new ToolError(`Son demasiados contactos: caben ${MOST}.`);
-  await docs.update('people', NO_PEOPLE, () => ({ people: clean, at: now.toISOString() }));
+  await docs.update('people', NO_PEOPLE, ({ whatsapp }) => ({ people: clean, at: now.toISOString(), ...(whatsapp ? { whatsapp } : {}) }));
   return clean.length;
+}
+
+/** The people of his WhatsApp, as his computer tells them. */
+export async function peopleFromWhatsApp(docs: Docs, people: Array<{ name: string; phone: string }>): Promise<void> {
+  await docs.update('people', NO_PEOPLE, (doc) => {
+    const there = new Set(doc.people.flatMap(({ phones = [] }) => phones));
+    return { ...doc, whatsapp: people.filter(({ phone }) => !there.has(phone)).map(({ name, phone }) => ({ name, phones: [phone] })) };
+  });
 }
 
 /** So that the next time she knows who it is. */
@@ -64,8 +75,11 @@ export async function findPeople(ctx: Context, said: string, via: Draft['via'], 
     // They go before somebody with the same name in his phone.
     add(gmail ? email : phone, name, role, score >= 0.95 ? score + 1 : 0);
   }
+  const { people, whatsapp = [] } = ctx.docs.read('people', NO_PEOPLE);
+  // With nothing written yet, the ones he has just been talking with.
+  if (!words && !gmail) for (const [i, { phone, name }] of (ctx.pc.state().find((pc) => pc.whatsapp)?.whatsapp?.recent ?? []).entries()) add(phone, found.get(phone)?.name ?? name ?? tellPhone(phone), found.get(phone)?.note, 3 - i / 100);
   if (words && !told) {
-    for (const { name, phones = [], emails = [] } of ctx.docs.read('people', NO_PEOPLE).people) for (const to of gmail ? emails : phones) add(to, name, undefined, scoreOf(name));
+    for (const { name, phones = [], emails = [] } of [...people, ...whatsapp]) for (const to of gmail ? emails : phones) add(to, name, undefined, scoreOf(name));
     if (gmail && ctx.google === 'connected' && !ctx.demo) for (const { to, name, note } of await findPerson(ctx.docs, words)) add(to, name, note, scoreOf(`${name} ${to.split('@')[0]!.replace(/[._-]/g, ' ')}`));
   }
   return [...found.values()].sort((a, b) => b.score - a.score).slice(0, 8).map(({ score: _, ...person }) => person);

@@ -25,6 +25,11 @@ Helen escribe o llama por ti, dentro de las horas que has aprobado. Nada sale si
 Lo manda un ordenador tuyo con Helen y WhatsApp vinculado. Sin ninguno, te da un enlace `wa.me` con el texto ya escrito y le
 cuentas tú la respuesta.
 
+En Control → WhatsApp ves a quién has dejado sin contestar y las conversaciones que has abierto desde Helen, con lo que te
+responden. «¿A quién tengo sin contestar?», «¿qué me ha dicho Javi?» o «a Leire no hace falta contestarle» también sirven, y
+no pasan por ningún modelo de IA. Si dices tres veces que a alguien no hace falta contestarle, deja de avisarte de esa
+persona. Qué se mira y qué sale del ordenador: [WhatsApp](ASSISTANT-WHATSAPP.md).
+
 ## Llamadas (Twilio)
 
 Sin esto, Helen te da el botón para llamar y qué decir.

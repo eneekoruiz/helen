@@ -98,9 +98,15 @@ it("keeps only the replies of watched numbers", async () => {
   });
   expect(keepReply(home, message("34999999999@s.whatsapp.net"))).toBe(false);
   expect(keepReply(home, message("34600111222@g.us"))).toBe(false);
-  expect(
-    keepReply(home, message("34600111222@s.whatsapp.net", { fromMe: true })),
-  ).toBe(false);
+  // What Helen sent comes back through the same door: only what he writes from his phone is news.
+  fs.writeFileSync(
+    path.join(home, "whatsapp-sent.json"),
+    JSON.stringify({ j9: { status: "sent", at: "2026-12-24T10:00:00Z" } }),
+  );
+  const mine = { fromMe: true, id: messageId("j9") };
+  expect(keepReply(home, message("34600111222@s.whatsapp.net", mine))).toBe(
+    false,
+  );
   expect(
     keepReply(
       home,
@@ -111,6 +117,16 @@ it("keeps only the replies of watched numbers", async () => {
   expect(news).toMatchObject([{ from: "+34600111222", text: "Sí, a las 5" }]);
   await inbox.reported([news[0]!.id], home);
   expect(await inbox.pending(["+34600111222"], home)).toEqual([]);
+  keepReply(home, message("34600111222@s.whatsapp.net", { fromMe: true }));
+  keepReply(home, {
+    ...message("34600111222@s.whatsapp.net", { id: "voz" }),
+    message: { audioMessage: { seconds: 42 } },
+  });
+  const both = await inbox.pending(["+34600111222"], home);
+  expect(both.map(({ text, mine }) => [text, mine]).sort()).toEqual([
+    ["(Audio de 0:42)", undefined],
+    ["Sí, a las 5", true],
+  ]);
 });
 
 it("pairs the first time and then runs behind", async () => {

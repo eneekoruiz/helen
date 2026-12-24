@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -69,6 +70,7 @@ import {
   RecordatoriosHttpError,
   recordatoriosToken,
 } from "./recordatorios.js";
+import type { WhatsAppOverview } from "./whatsappPeople.js";
 
 /**
  * The link with Helen on the web. This computer tells her how the AI tasks and conversations are going and
@@ -83,6 +85,8 @@ export interface PcMessage {
   from: string;
   text: string;
   at: string;
+  /** He wrote it from his phone, in that same chat. */
+  mine?: true;
 }
 export interface JobResult {
   ok: boolean;
@@ -106,6 +110,14 @@ export interface MessageSource {
   pending(watch: string[], home: string): PcMessage[] | Promise<PcMessage[]>;
   /** The cloud has them: never tell them again. */
   reported(ids: string[], home: string): void | Promise<void>;
+  /** Changes when there is something new to tell. */
+  stamp?(home: string): number;
+  /** Everybody he can write to. */
+  people?(home: string): Array<{ phone: string; name: string }>;
+  /** Who he talks with and who waits for an answer: who, how many and since when, never what they say. */
+  overview?(home: string, now: Date): WhatsAppOverview | undefined;
+  /** He wants to be told who he has left without an answer, or he does not. */
+  look?(on: boolean, home: string): void;
 }
 
 interface AgentTask {
@@ -134,6 +146,9 @@ export interface PcReport {
   tools: PcTool[];
   results?: Array<JobResult & { job: string }>;
   messages?: PcMessage[];
+  whatsapp?: WhatsAppOverview;
+  /** Only when it is not what was told last time. */
+  people?: Array<{ phone: string; name: string }>;
 }
 
 const JobId = z.string().regex(/^[\w:.-]{1,120}$/);
@@ -185,11 +200,15 @@ const ReplySchema = z.object({
     .catch([]),
   /** He has removed this computer from the web. */
   leave: z.literal(true).optional(),
+  /** Whether to count who waits for an answer of his by WhatsApp. */
+  look: z.boolean().optional().catch(undefined),
 });
 
 /** What was asked and how it ended, on disk: a restart must never run the same job twice. */
 const LedgerSchema = z.object({
   watch: z.array(z.string()).default([]),
+  /** Which list of people the cloud has. */
+  people: z.string().optional(),
   lastOk: z.string().optional(),
   problem: z.string().optional(),
   jobs: z
@@ -693,6 +712,12 @@ export function createCloudLink(options: CloudOptions): {
       const news = (await messages.pending(ledger.watch, home)).filter(
         (message) => ledger.watch.includes(message.from),
       );
+      const everybody = messages.people?.(home) ?? [];
+      const list = createHash("sha256")
+        .update(JSON.stringify([config.cloud.url, everybody]))
+        .digest("hex")
+        .slice(0, 16);
+      const whatsapp = messages.overview?.(home, clock());
       const { device, ...about } = await machine(config);
       const report: PcReport = {
         ...buildReport(
@@ -706,6 +731,10 @@ export function createCloudLink(options: CloudOptions): {
         tools: await tools(deps(config)),
         ...(results.length ? { results } : {}),
         ...(news.length ? { messages: news } : {}),
+        ...(whatsapp ? { whatsapp } : {}),
+        ...(everybody.length && list !== ledger.people
+          ? { people: everybody.map(({ phone, name }) => ({ phone, name })) }
+          : {}),
       };
       const { result } = await recordatoriosRawRequest(
         config.cloud.url,
@@ -728,6 +757,8 @@ export function createCloudLink(options: CloudOptions): {
           home,
         );
       ledger.watch = reply.watch;
+      if (everybody.length) ledger.people = list;
+      if (reply.look !== undefined) messages.look?.(reply.look, home);
       peers = reply.peers;
       ledger.lastOk = clock().toISOString();
       delete ledger.problem;
@@ -805,16 +836,19 @@ export async function runCloudLink(options: CloudOptions): Promise<void> {
       }
       problem = reason;
     }
-    // Sleep in short steps: a change in the queue, a finished job or somebody asking for permission is told at once.
+    // Sleep in short steps: a change in the queue, a finished job, an answer or somebody asking for permission is told at once.
     const until = Date.now() + seconds * 1000;
     const stamp = queueStamp();
     const asks = permissionStamp(options.home);
+    const mail = options.messages ?? inbox;
+    const heard = mail.stamp?.(options.home);
     while (
       !options.signal?.aborted &&
       !wake.signal.aborted &&
       Date.now() < until &&
       queueStamp() === stamp &&
-      permissionStamp(options.home) === asks
+      permissionStamp(options.home) === asks &&
+      mail.stamp?.(options.home) === heard
     )
       await delay(Math.min(3000, Math.max(50, until - Date.now())), undefined, {
         signal: options.signal

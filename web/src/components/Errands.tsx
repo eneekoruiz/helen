@@ -9,6 +9,7 @@ import type { HelenState, Watch } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { pressing } from '@/lib/matters';
 import { yours } from '@/lib/sessions';
+import { forHim } from '@/lib/whatsapp';
 
 import { ErrandCard } from './Cards';
 import { AgentLine } from './DeviceCard';
@@ -16,6 +17,8 @@ import { useData } from './HelenProvider';
 import { WatchForm } from './mano/forms';
 import MatterCard from './MatterCard';
 import SessionLine from './SessionLine';
+import TalkCard from './TalkCard';
+import WaitingCard from './WaitingCard';
 
 /** What waits for him, what she is on and what she has just finished: errands, mails that cannot wait, watched pages and the AIs, together. */
 export default function Errands({ state, brief = false }: { state: HelenState; brief?: boolean }) {
@@ -25,6 +28,7 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
   const tasks = state.devices.flatMap((device) => device.tasks);
   const sessions = state.devices.flatMap((device) => device.sessions);
   const mine = {
+    ...forHim(state, now),
     matters: (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)),
     errands: state.errands.filter((errand) => errand.status === 'needs_you'),
     tasks: tasks.filter((task) => task.status === 'blocked'),
@@ -35,7 +39,7 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
     tasks: tasks.filter((task) => task.status === 'running' || task.status === 'requested' || task.status === 'waiting'),
   };
   const over = brief ? [] : state.errands.filter((errand) => errand.status === 'done' || errand.status === 'failed');
-  const waiting = mine.matters.length + mine.errands.length + mine.tasks.length + mine.sessions.length > 0;
+  const waiting = mine.talks.length + mine.waiting.length + mine.matters.length + mine.errands.length + mine.tasks.length + mine.sessions.length > 0;
   const working = hers.errands.length + hers.tasks.length + state.watches.length > 0;
 
   return (
@@ -43,6 +47,12 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
       {waiting && (
         <section>
           <h2>Te toca a ti</h2>
+          {mine.talks.map((talk) => (
+            <TalkCard key={talk.phone} talk={talk} />
+          ))}
+          {mine.waiting.slice(0, brief ? 3 : 8).map((item) => (
+            <WaitingCard key={item.phone} item={item} />
+          ))}
           {mine.matters.map((matter) => (
             <MatterCard key={matter.id} matter={matter} />
           ))}
