@@ -3964,13 +3964,27 @@ svg {
   color: var(--soft);
 }
 
-.cleanup__all ul {
-  padding-left: 20px;
+.cleanup__all {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+.cleanup__all strong {
+  flex: none;
+  font-size: 1.2rem;
 }
 
 .cleanup ul.cleanup__list {
   display: grid;
   gap: 0;
+}
+
+.cleanup > .chip {
+  justify-self: start;
 }
 
 .cleanup li.pile,
@@ -4027,14 +4041,41 @@ svg {
   text-overflow: ellipsis;
 }
 
-.pile__senders {
+.pile__do {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.pile__main {
+  font-weight: 600;
+}
+
+.pile__toggle {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.pile__toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.pile__more {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
   max-width: 100%;
 }
 
-.pile__senders [aria-pressed='true'] {
+.pile__more [aria-pressed='true'] {
   text-decoration: line-through;
   color: var(--soft);
 }
