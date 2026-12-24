@@ -3369,6 +3369,13 @@ svg {
   padding: 4px 0;
 }
 
+.learnt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 28px;
+}
+
 /* ------------------------------------------------------------------ his week, his month and his year */
 
 .story {

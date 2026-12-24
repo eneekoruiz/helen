@@ -8,6 +8,7 @@ import { redact } from './env.ts';
 import { morningExtras } from './extras/index.ts';
 import { ApiError } from './http.ts';
 import { mailMorning } from './inbox.ts';
+import { learntTonight } from './lessons.ts';
 import { away, fell } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
@@ -57,8 +58,11 @@ async function morning(ctx: Context): Promise<Said> {
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
   lines.push(await morningExtras(ctx), ...(await theirs(ctx, [['cuerpo', dietMorning], ['dinero', moneyMorning], ['estudio', logsMorning], ['correo', mailMorning], ['gente', whatsappMorning]])));
+  const learnt = learntTonight(ctx);
+  const [last] = learnt.slice(-1);
+  if (last) lines.push(`Esta noche he aprendido ${learnt.length === 1 ? 'una cosa' : `${learnt.length} cosas, como esta`}: ${inline(last.text)}.`);
   const items = [...late, ...mine].slice(0, 12);
-  return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), ...(late.length ? { buttons: [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] } : {}) };
+  return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), buttons: [...(late.length ? [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] : []), ...(last ? [{ label: 'Olvídala', act: { action: 'forgetLesson' as const, id: last.id } }] : [])] };
 }
 
 async function night(ctx: Context): Promise<Said> {

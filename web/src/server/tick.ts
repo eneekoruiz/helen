@@ -16,6 +16,7 @@ import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
 import { record } from './history.ts';
 import { tickInbox } from './inbox.ts';
+import { learn } from './learn.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { nextSession, tickSessions } from './sessions.ts';
@@ -53,6 +54,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['gente', tickWaiting],
   ['correo', books],
   [null, locks],
+  [null, learn],
 ];
 
 export async function tick(ctx: Context): Promise<void> {
