@@ -7,8 +7,10 @@ import { newId } from './crypto.ts';
 import { emergencyPlan } from './emergency.ts';
 import { redact } from './env.ts';
 import { morningExtras } from './extras/index.ts';
+import { bagLine, coatLine, leaveLine } from './extras/out.ts';
 import { ApiError } from './http.ts';
 import { mailMorning } from './inbox.ts';
+import { learntTonight } from './lessons.ts';
 import { away, fell } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
@@ -32,11 +34,11 @@ function toDo(ctx: Context): TaskItem[] {
 }
 
 /** What each of her specialists adds. The one that is not there or breaks adds nothing, and the rest is told the same. */
-async function theirs(ctx: Context, parts: Array<[Specialist, (ctx: Context) => string]>): Promise<string[]> {
+async function theirs(ctx: Context, parts: Array<[Specialist, (ctx: Context) => string | Promise<string>]>): Promise<string[]> {
   const lines: string[] = [];
   for (const [who, tell] of parts)
     try {
-      if (!away(ctx, who)) lines.push(tell(ctx));
+      if (!away(ctx, who)) lines.push(await tell(ctx));
     } catch (error) {
       console.error(`[helen] ${who}:`, redact(error instanceof Error ? error.message : 'unknown'));
       await fell(ctx, who, error);
@@ -57,9 +59,12 @@ async function morning(ctx: Context): Promise<Said> {
   if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine.map((task) => nameTask(task, ctx)))}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
-  lines.push(await morningExtras(ctx), ...(await theirs(ctx, [['cuerpo', dietMorning], ['dinero', moneyMorning], ['estudio', logsMorning], ['correo', mailMorning], ['gente', whatsappMorning]])));
+  lines.push(await morningExtras(ctx), ...(await theirs(ctx, [['calle', leaveLine], ['cuerpo', dietMorning], ['dinero', moneyMorning], ['estudio', logsMorning], ['correo', mailMorning], ['gente', whatsappMorning]])));
+  const learnt = learntTonight(ctx);
+  const [last] = learnt.slice(-1);
+  if (last) lines.push(`Esta noche he aprendido ${learnt.length === 1 ? 'una cosa' : `${learnt.length} cosas, como esta`}: ${inline(last.text)}.`);
   const items = [...late, ...mine].slice(0, 12);
-  return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), ...(late.length ? { buttons: [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] } : {}) };
+  return { text: lines.filter(Boolean).join(' '), ...(items.length ? { cards: [{ kind: 'tasks', title: 'Hoy', action: 'found', items }] } : {}), buttons: [...(late.length ? [{ label: 'Ayúdame con lo atrasado', say: 'Ayúdame con lo atrasado' }] : []), ...(last ? [{ label: 'Olvídala', act: { action: 'forgetLesson' as const, id: last.id } }] : [])] };
 }
 
 async function night(ctx: Context): Promise<Said> {
@@ -76,6 +81,7 @@ async function night(ctx: Context): Promise<Said> {
   lines.push(...(await theirs(ctx, [['cuerpo', dietNight]])));
   const plans = [...events.slice(0, 3).map((event) => nameEvent(event, ctx)), ...next.slice(0, 3).map((task) => nameTask(task, ctx))];
   lines.push(plans.length ? `Mañana: ${join(plans)}.` : 'Mañana no tienes nada apuntado.');
+  lines.push(...(await theirs(ctx, [['calle', coatLine], ['calle', bagLine]])));
   return { text: lines.filter(Boolean).join(' '), ...(left.length ? { cards: [{ kind: 'tasks', title: 'Lo que queda', action: 'found', items: left.slice(0, 12) }], buttons: [{ label: 'Pásalo a mañana', say: 'Pasa a mañana lo que me ha quedado de hoy' }] } : {}) };
 }
 

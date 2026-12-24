@@ -1,8 +1,9 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
-import type { ActionRequest, Draft, Fact, Found, Recap, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Draft, Fact, Found, Lesson, Recap, TaskItem } from '../lib/contract.ts';
 import { notToday, setBalance } from './balance.ts';
 import { shut } from './access.ts';
+import { DETAILS } from '../lib/details.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
@@ -11,6 +12,8 @@ import { newId } from './crypto.ts';
 import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { forgetDetail, setDetails } from './extras/details.ts';
+import { settleHouse } from './extras/house.ts';
 import { removeWatch } from './extras/index.ts';
 import { saveWatch } from './extras/watch.ts';
 import { cancelErrand } from './gestiones/index.ts';
@@ -18,6 +21,7 @@ import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
+import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { pairCode } from './pair.ts';
@@ -69,7 +73,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
-  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen']), id }),
+  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
   z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice', 'shut']) }),
@@ -217,6 +221,14 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deleteLogBook'), id }),
   z.object({ action: z.literal('team'), id: z.enum(TEAM.map(({ id }) => id)), do: z.enum(['apagar', 'encender', 'probar']) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
+  z.object({
+    action: z.literal('setDetails'),
+    toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
+    trashAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+    sleepHours: z.int().min(4).max(12).optional(),
+    holiday: z.object({ day: z.string().regex(/^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/), what: z.string().trim().min(1).max(60) }).optional(),
+  }),
 ]);
 
 export type Action = z.infer<typeof actionSchema>;
@@ -233,6 +245,7 @@ export interface Done {
   people?: Found[];
   count?: number;
   facts?: Fact[];
+  lessons?: Lesson[];
   /** To write in the computer that joins. */
   code?: string;
 }
@@ -286,7 +299,9 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'deleteFact':
       return deleteFact(ctx, request.id);
     case 'facts':
-      return { facts: docs.read('memory', NO_MEMORY).facts };
+      return { facts: docs.read('memory', NO_MEMORY).facts, lessons: readLessons(docs) };
+    case 'forgetLesson':
+      return forgetLesson(ctx, request.id);
     case 'pairDevice':
       return { code: await pairCode(ctx) };
     case 'shut':
@@ -410,7 +425,14 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await look(ctx, request.on));
     case 'team':
       return setMate(ctx, request.id, request.do);
+    case 'settleHouse':
+      return settleHouse(ctx, request.id);
+    case 'forgetDetail':
+      return forgetDetail(ctx, request.id);
+    case 'setDetails':
+      return setDetails(ctx, request);
     case 'forgetChat':
+      await forgetWords(docs);
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }
 }

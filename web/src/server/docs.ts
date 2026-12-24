@@ -5,6 +5,7 @@ import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { contents, kept } from './cipher.ts';
 import { canonical, newId } from './crypto.ts';
+import type { Deed } from './lessons.ts';
 import { HIDDEN } from './lists.ts';
 import type { JournalEntry, Store } from './recordatorios.ts';
 import type { Undo } from './tasks.ts';
@@ -30,6 +31,8 @@ export interface ChatDoc {
   pending?: Pending[];
   /** What was left undone in one of her turns until he answers her questions. */
   unknown?: { turn: string; items: Array<{ said: string; asked: string }> };
+  /** What she did with his last message, until the next one tells whether it was what he wanted. */
+  last?: Deed & { at: string };
   /** The last turn that changed something, to take it back. */
   undo?: Array<Undo | DocUndo>;
 }
@@ -92,7 +95,7 @@ export const NO_WATCHES: { watches: Watch[] } = { watches: [] };
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
 /** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
-const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings', 'inbox']);
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings', 'inbox', 'house']);
 type Item = { id: string } & Record<string, unknown>;
 const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
 /** What he would call it: a meal, a contact, a timer, a line of his accounts… */

@@ -6,6 +6,7 @@ import { alive, view } from './chat.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
 import { accounts } from './google/accounts.ts';
@@ -113,6 +114,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     team: readTeam(ctx),
     ...(places ? { places } : {}),
     balance: balanceOf(ctx),
+    details: detailsView(ctx),
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx) } : {}),
