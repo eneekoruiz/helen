@@ -24,7 +24,7 @@ declare global {
     car?: HelenAppSwitch & { id?: string };
   }
 
-  /** What the phone can do and a page cannot. When something cannot be, it fails with a `code`. */
+  /** What the phone can do and a page cannot. When something cannot be, it fails with a `code`. The page is newer than the app: whatever is added from now on may not be there. */
   interface HelenApp {
     phone: 'ios' | 'android';
     /** Nothing of his is left in the app. */
@@ -51,5 +51,7 @@ declare global {
     setCar(id: string): Promise<HelenAppStatus>;
     /** The page of the app in the settings of the phone. */
     openSettings(): Promise<void>;
+    /** The hour and the battery: white over her blue, and like the rest of the phone over paper. */
+    bars(blue: boolean): Promise<void>;
   }
 }

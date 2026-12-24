@@ -16,7 +16,7 @@ module.exports = {
     // Her page only talks to her server, and in here too.
     CapacitorHttp: { disabled: true },
     CapacitorCookies: { disabled: true },
-    // The hour and the battery in white: she always has blue behind.
+    // The hour and the battery in white, over her blue. Her page changes it where there is paper (`bars`).
     SystemBars: { style: 'DARK' },
   },
 };

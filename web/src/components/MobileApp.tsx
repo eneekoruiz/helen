@@ -23,13 +23,14 @@ const ALLOWED: Record<HelenAppSwitch['allowed'], string> = {
   no: 'Sin permiso. Se lo das en los ajustes del móvil.',
 };
 
-/** Tells the app what has changed in her. */
-export function InStep() {
+/** Tells the app what has changed in her. `blue`: she is at the top of the page. */
+export function InStep({ blue }: { blue: boolean }) {
   const { session, state } = useData();
   const now = session?.signedIn && !session.locked && state ? JSON.stringify({ spots: state.places?.spots ?? [], timers: state.timers }) : null;
   useEffect(() => {
     if (window.HelenApp && now) void keepInStep(window.HelenApp, JSON.parse(now)).catch(() => undefined);
   }, [now]);
+  useEffect(() => void window.HelenApp?.bars(blue).catch(() => undefined), [blue]);
   return null;
 }
 

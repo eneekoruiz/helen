@@ -20,5 +20,6 @@
     cars: () => ask('cars').then(({ cars }) => cars),
     setCar: (id) => ask('setCar', { id }),
     openSettings: () => ask('openSettings'),
+    bars: (blue) => window.Capacitor.nativePromise('SystemBars', 'setStyle', { style: blue ? 'DARK' : 'DEFAULT' }),
   };
 })();

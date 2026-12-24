@@ -929,6 +929,7 @@ test('in the app of the phone, a switch makes its key, looks out for his places 
       },
       watch: async (places) => void calls.push(['watch', places.map(({ name }) => name)]),
       ring: async () => undefined,
+      bars: async () => undefined,
       openSettings: async () => void calls.push(['settings']),
     };
     Object.assign(window, { calls, HelenApp: app });
