@@ -125,7 +125,7 @@ test('the buttons', async () => {
   assert.notEqual(seen.automations[0]!.what, 'otra cosa', 'what a built-in one does is not his to write');
   assert.equal((await act({ action: 'deleteAutomation', id: 'manana' })).status, 409);
   await act({ action: 'deleteAutomation', id: seen.automations.at(-1)!.id });
-  assert.equal(world.doc('settings').automations.length, 5);
+  assert.equal(world.doc('settings').automations.length, 6);
   assert.equal((await act({ action: 'nada' })).status, 400);
 });
 

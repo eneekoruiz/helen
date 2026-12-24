@@ -850,3 +850,14 @@ test('after closing everything he comes in and opens it, and what he had just sa
   await expect(page.getByText('Apuntado.')).toBeVisible();
   expect(server.asked.map(({ text }) => text)).toEqual(['compra pan']);
 });
+
+test('«he dejado el coche aquí»: the card asks the phone where it is and keeps it', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 40.5, longitude: -3.5, accuracy: 10 });
+  const card: Card = { kind: 'here', as: 'coche', at: new Date().toISOString(), name: 'planta 2' };
+  const server = await open(page, { answers: [says('Apuntado el coche.', [{ type: 'card', card }])] });
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('he dejado el coche aquí, planta 2');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Guardado dónde está el coche.')).toBeVisible();
+  expect(server.actions).toContainEqual({ action: 'here', as: 'coche', lat: 40.5, lon: -3.5, accuracy: 10, name: 'planta 2' });
+});
