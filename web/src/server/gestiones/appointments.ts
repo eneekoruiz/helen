@@ -253,6 +253,7 @@ const listTool: HelenTool<object> = {
   description: 'Cómo van las citas, mensajes, compras y encargos en la web que llevas por él.',
   status: 'Mirando las gestiones',
   readOnly: true,
+  theirs: () => true,
   parameters: { type: 'object', properties: {} },
   async run(_args, ctx) {
     const recent = readErrands(ctx.docs).filter((e) => isOpen(e) || ctx.now.getTime() - Date.parse(e.updatedAt) < 7 * DAY);

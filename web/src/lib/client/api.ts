@@ -1,10 +1,12 @@
-import type { ChatEvent, ChatRequest } from '../contract';
+import type { ChatEvent, ChatRequest, LockedWhy } from '../contract';
 import { noticed } from './version';
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** With a 423: what keeps her closed. */
+    readonly why?: LockedWhy,
   ) {
     super(message);
   }
@@ -31,8 +33,8 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   }
   noticed(response.headers.get('x-helen-version'));
   if (response.ok) return response;
-  const body = (await response.json().catch(() => null)) as { message?: string } | null;
-  throw new ApiError(response.status, body?.message ?? 'Algo ha fallado en el servidor. Vuelve a probar en un momento.');
+  const body = (await response.json().catch(() => null)) as { message?: string; why?: LockedWhy } | null;
+  throw new ApiError(response.status, body?.message ?? 'Algo ha fallado en el servidor. Vuelve a probar en un momento.', body?.why);
 }
 
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {

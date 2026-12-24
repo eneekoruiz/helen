@@ -466,6 +466,7 @@ export const driveTools: HelenTool[] = [
     description:
       'Su Google Drive: buscar y leer archivos, crear documentos, hojas y carpetas, guardar lo que adjunta, ordenar y compartir. Solo crea algo cuando lo pide. Lo que ya existe se nombra con sus palabras, nunca con enlaces.',
     status: 'En tu Drive',
+    theirs: ({ hacer }) => hacer === 'leer',
     // Without the connection it is there to say so, instead of the model making up that it is done.
     when: (ctx) => (connected(ctx) && Boolean(ctx.files)) || mentions(ctx, SPOKEN),
     parameters: {

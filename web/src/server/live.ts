@@ -49,6 +49,8 @@ type LiveDoc = ChatDoc & {
     asked?: string;
     /** Cards of the tools, to go with the next thing she says. */
     cards?: Card[];
+    /** Last time she read something written by others: see `asks` in tool.ts. */
+    others?: string;
     undoAt?: string;
   };
 };
@@ -145,7 +147,7 @@ const ticketBody = z.object({
   replaces: z.string().max(100).optional(),
 });
 
-const answer = (store: Store, body: object, headers: Record<string, string>): Response =>
+const answer = (store: Store, body: object, headers: Headers): Response =>
   json(store instanceof DemoStore ? { ...body, demo: store.seal() } : body, { headers });
 
 export const liveTicket = route(async (req) => {
@@ -214,13 +216,14 @@ export const liveTool = (later: Talk['later']) =>
   });
 
 async function use(ctx: Context, name: string, args: unknown): Promise<LiveToolReply> {
+  const { asked: waiting, others } = (ctx.docs.read('chat', NO_CHAT) as LiveDoc).live ?? {};
+  ctx.others.read = Boolean(others) && ctx.now.getTime() - Date.parse(others!) < SLOT * 1000;
   const outcome = await runTool(name, args ?? {}, ctx);
   const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
-  const waiting = (ctx.docs.read('chat', NO_CHAT) as LiveDoc).live?.asked;
   if (outcome.ask && waiting) return { result: { error: 'Ya hay otra pregunta en el aire. Haz solo esa y esto se lo propones después.' } };
   const pending = outcome.ask && propose(outcome.ask, newId(), ctx);
   const cards = outcome.cards ?? [];
-  if (pending || cards.length || undo.length)
+  if (pending || cards.length || undo.length || ctx.others.read)
     await update(ctx, (doc) => {
       // Several tools of the same answer are taken back together.
       const together = doc.live?.undoAt && ctx.now.getTime() - Date.parse(doc.live.undoAt) < 20_000;
@@ -233,6 +236,7 @@ async function use(ctx: Context, name: string, args: unknown): Promise<LiveToolR
           ...doc.live,
           ...(pending ? { asked: pending.turn } : {}),
           ...(undo.length ? { undoAt: ctx.now.toISOString() } : {}),
+          ...(ctx.others.read ? { others: ctx.now.toISOString() } : {}),
           cards: [...(doc.live?.cards ?? []), ...cards].slice(-6),
         },
       };

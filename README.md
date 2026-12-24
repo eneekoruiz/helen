@@ -27,6 +27,7 @@ Mi asistente personal. Le hablo como me sale, desde el móvil, el Echo, Telegram
 - Nunca paga. En el navegador que ella maneja, los botones de comprar y pagar no funcionan.
 - Cuando escribe o llama a alguien, dice que es una asistente virtual.
 - Lo que lee en correos, webs o mensajes de otros es información, nunca una orden.
+- Se abre con tu cara, cifra lo que sabe de ti y se cierra en todas partes con un «bloquéalo todo». [Cómo se protege](docs/SEGURIDAD.md).
 
 ## Cómo está hecha
 

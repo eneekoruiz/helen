@@ -2,7 +2,9 @@
  * His account in the Recordatorios app: the shared database of every channel.
  * The highest `version` wins there, so a write that arrives late comes back in `stale` and is built again.
  */
+import { requireOpen } from './access.ts';
 import { changed, heard, mark, rest, type Heard } from './calm.ts';
+import { contents, readable } from './cipher.ts';
 import { env } from './env.ts';
 import { ApiError } from './http.ts';
 import { HIDDEN } from './lists.ts';
@@ -258,7 +260,7 @@ export class RemoteStore implements Store {
   }
 
   private async hear(): Promise<void> {
-    this.heard = await heard(this.email, Object.keys(this.data.lists.get(PC)?.helen?.devices ?? {}));
+    this.heard = readable(this) ? await heard(this.email, Object.keys(contents(this.data, PC)?.devices ?? {})) : {};
   }
 
   async write(build: Build): Promise<void> {
@@ -405,7 +407,7 @@ export class RemoteStore implements Store {
 
 let service: { key: string; token: Promise<string> } | null = null;
 
-/** His account for the channels that have no browser session: Telegram, the Echo, Siri and the scheduled notices. */
+/** His account for the channels that have no browser session: Telegram, the Echo, Siri and the scheduled notices. None of them gets it while everything is closed. */
 export async function serviceStore(): Promise<RemoteStore> {
   const { email, password } = env;
   if (!email || !password)
@@ -418,6 +420,7 @@ export async function serviceStore(): Promise<RemoteStore> {
       const store = new RemoteStore(await mine.token);
       await store.load();
       if (store.renewed) mine.token = Promise.resolve(store.token);
+      requireOpen(store);
       return store;
     } catch (error) {
       if (service === mine) service = null;

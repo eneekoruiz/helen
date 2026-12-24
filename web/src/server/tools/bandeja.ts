@@ -82,6 +82,7 @@ const bandeja: HelenTool = {
   },
   when: (ctx) => there(ctx) && mentions(ctx, /correo|mail|bandeja|suscri|invita|factura|recibo|plazo|paquete|pedido|archiv|renuev|renov|netflix|matricula|decid|siempre|pregunt/),
   status: 'Miro lo del correo',
+  theirs: ({ hacer }) => hacer === 'ver' || hacer === 'mirar',
   run: async (args, context) => {
     const ctx = own(context);
     const { hacer, cuales = [], que } = args as Args;

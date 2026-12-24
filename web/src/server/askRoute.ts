@@ -1,6 +1,7 @@
 /** POST /api/ask: the same Helen for the terminal, WhatsApp on the computer and Siri. The other end is `askHelen` in src/assistant/cloudLink.ts. */
 import { z } from 'zod';
 import type { Card, ChatRequest, Proposal } from '../lib/contract.ts';
+import { requireOpen } from './access.ts';
 import { talk, type Talk } from './chat.ts';
 import { StoreDocs } from './docs.ts';
 import { ApiError, errorResponse, json, limit, readBytes, readJson, toApiError } from './http.ts';
@@ -48,6 +49,7 @@ export async function bearer(req: Request): Promise<RemoteStore> {
   requireOwner(token);
   const store = new RemoteStore(token);
   await store.load();
+  requireOpen(store);
   return store;
 }
 

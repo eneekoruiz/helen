@@ -99,6 +99,7 @@ export const correoTools: HelenTool[] = [
     description: 'Mira su correo de Gmail. Sin «buscar» clasifica lo reciente: para «¿tengo algo importante en el correo?». Con «buscar», lo que coincida.',
     status: 'Mirando tu correo',
     readOnly: true,
+    theirs: () => true,
     when: connected,
     parameters: {
       type: 'object',
@@ -131,6 +132,7 @@ export const correoTools: HelenTool[] = [
     description: 'Lee entera una conversación de su correo. Para resumirla, contestarla o, si lo pide, sacar de ella una tarea (apuntar) o una cita (crear_evento).',
     status: 'Leyendo el correo',
     readOnly: true,
+    theirs: () => true,
     when: connected,
     parameters: { type: 'object', properties: { hilo: { type: 'string', pattern: '^[0-9a-zA-Z_-]{1,40}$', description: 'El que dio buscar_correo' } }, required: ['hilo'] },
     async run({ hilo }: { hilo: string }, context) {

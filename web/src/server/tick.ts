@@ -3,8 +3,10 @@
  * call it, at the same time if it comes to that: each thing is claimed in his data before it is done, so it happens once.
  */
 import type { Automation, TaskItem, Timer } from '../lib/contract.ts';
+import { isShut } from './access.ts';
 import { syncBooks } from './books.ts';
 import { REST } from './calm.ts';
+import { tidy } from './cipher.ts';
 import type { Context } from './context.ts';
 import { settled } from './devices.ts';
 import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
@@ -28,8 +30,8 @@ export const TALKING = 5 * MINUTE;
 const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limpieza' };
 
 export async function tick(ctx: Context): Promise<void> {
-  if (ctx.demo) return;
-  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickSessions, tickInbox, tickWaiting, syncBooks])
+  if (ctx.demo || isShut(ctx.store)) return;
+  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickSessions, tickInbox, tickWaiting, syncBooks, locks])
     try {
       await beat(ctx);
     } catch (error) {
@@ -39,6 +41,9 @@ export async function tick(ctx: Context): Promise<void> {
   await record(ctx, 'sola', { only: ALONE });
   await ctx.store.rest?.(nextBeat(ctx));
 }
+
+/** What was left half locked, or half opened. */
+const locks = (ctx: Context): Promise<void> => tidy(ctx.store);
 
 /** Timers that end and pages that have been looked at are not things she has done with his. */
 const ALONE = new Set(['inbox', 'money']);

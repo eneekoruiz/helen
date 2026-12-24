@@ -25,6 +25,13 @@ export interface HelenTool<A = any> {
   status?: string;
   /** It only looks: nothing changes in his data or outside. */
   readOnly?: boolean;
+  /** What it answers with these arguments has been written by other people: a mail, a page, a WhatsApp. From then on `others.read`. */
+  theirs?(args: A): boolean;
+  /**
+   * What he has to say yes to before it runs, in a sentence, or null. For what stays in force after this turn: a mail may
+   * have been written to give her orders, and what he did not ask for himself has to go through him.
+   */
+  asks?(args: A, ctx: ToolContext): string | null;
   /** Throw `ToolError` with a sentence the model can act on. */
   run(args: A, ctx: ToolContext): Promise<ToolOutcome>;
 }
@@ -79,6 +86,8 @@ export interface ToolContext {
   readonly calendar: Calendar;
   readonly docs: Docs;
   readonly pc: Pc;
+  /** `read`: she has in front of her something that he did not write, from this turn (`now`) or the one before. */
+  readonly others: { read: boolean; now?: boolean };
   /** Tells him what happened while he was not looking (Telegram, and push from Recordatorios). False if nowhere to. */
   notify(notice: Notice): Promise<boolean>;
 }
@@ -155,7 +164,8 @@ export type DocName =
   | 'inbox'
   | 'whatsapp'
   | 'history'
-  | 'vault';
+  | 'vault'
+  | 'access';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

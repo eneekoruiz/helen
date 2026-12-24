@@ -1,9 +1,11 @@
 /** Who is asking: his Recordatorios session in a sealed cookie, or the demo that travels in the browser. */
-import type { SessionInfo } from '../lib/contract.ts';
-import { seal, unseal } from './crypto.ts';
+import type { LockedWhy, SessionInfo } from '../lib/contract.ts';
+import { AFTER, barrier, cameIn, closed, closePlace, isGone, placeName, readAccess, visited, type Ticket } from './access.ts';
+import { createContext } from './context.ts';
+import { newId, seal, unseal } from './crypto.ts';
 import { StoreDocs } from './docs.ts';
 import { DemoStore } from './demo.ts';
-import { env } from './env.ts';
+import { env, redact } from './env.ts';
 import { mainModel } from './gemini.ts';
 import { callsEnabled } from './gestiones/index.ts';
 import { googleState } from './google/auth.ts';
@@ -12,30 +14,41 @@ import { claims, RemoteStore, type Store } from './recordatorios.ts';
 import { safeTimeZone } from './time.ts';
 
 const COOKIE = 'helen';
+/** His face was seen a moment ago. */
+const SEEN = 'helen_vista';
 const MONTH_SECONDS = 30 * 86_400;
 
-function cookieToken(req: Request): string | null {
-  const raw = req.headers.get('cookie')?.split(/;\s*/).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
+interface Session extends Ticket {
+  token: string;
+}
+
+const cookieOf = (req: Request, name: string): string | undefined => req.headers.get('cookie')?.split(/;\s*/).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
+const bake = (req: Request, name: string, value: string, seconds: number): string =>
+  `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? seconds : 0}${origin(req).startsWith('https:') ? '; Secure' : ''}`;
+
+function sessionOf(req: Request): Session | null {
+  const raw = cookieOf(req, COOKIE);
   // Without a secret nobody can have a session, and the demo has to go on.
-  return raw && env.secret ? (unseal<{ token: string }>('session', raw)?.token ?? null) : null;
+  return raw && env.secret ? unseal<Session>('session', raw) : null;
 }
+export const sessionCookie = (req: Request, session: Session | null): string => bake(req, COOKIE, session ? seal('session', session, MONTH_SECONDS) : '', MONTH_SECONDS);
 
-export function sessionCookie(req: Request, token: string | null): string {
-  const secure = origin(req).startsWith('https:') ? '; Secure' : '';
-  return `${COOKIE}=${token ? seal('session', { token }, MONTH_SECONDS) : ''}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? MONTH_SECONDS : 0}${secure}`;
-}
+/** Tied to the session it was seen in: taken to another one it is worth nothing. */
+export const seenCookie = (req: Request, id: string, minutes: number): string => bake(req, SEEN, seal('seen', { id, at: Date.now() }, minutes * 60), minutes * 60);
+const seenIn = (req: Request, { id }: Ticket): { at: number } | null => {
+  const seen = unseal<{ id: string; at: number }>('seen', cookieOf(req, SEEN));
+  return seen && id && seen.id === id ? seen : null;
+};
+/** What it was asked to sign, sealed, until it answers. */
+const ASKED = 'helen_reto';
+export const asked = (req: Request): string | undefined => cookieOf(req, ASKED);
+export const askedCookie = (req: Request, value: string, seconds: number): string => bake(req, ASKED, value, seconds);
 
-/** `sessionInfo`, looking in his data to see whether Google is connected. */
-export async function sessionStatus(req: Request): Promise<SessionInfo> {
-  const info = sessionInfo(req);
-  if (!info.signedIn) return info;
-  try {
-    const { store } = await open(req);
-    info.features.google = googleState(new StoreDocs(store));
-  } catch {
-    // Who he is does not depend on his data loading.
-  }
-  return info;
+/** Nothing of his is left in this browser. */
+export function forgotten(req: Request): Headers {
+  const headers = new Headers({ 'set-cookie': sessionCookie(req, null) });
+  if (cookieOf(req, SEEN)) headers.append('set-cookie', bake(req, SEEN, '', 0));
+  return headers;
 }
 
 /** When the server is set up for one account, nobody else gets in, even with a valid one of their own. */
@@ -46,35 +59,108 @@ export function requireOwner(token: string): void {
 export interface Access {
   store: Store;
   /** To add to the answer: a renewed session. */
-  headers: Record<string, string>;
+  headers: Headers;
 }
 
 /** In a conversation one message follows another: what he touches meanwhile in Recordatorios can wait this long to be seen. */
 export const RECENT = 45_000;
 
-/** His account, without reading his data: for what only needs to know who he is. */
-export function account(req: Request): RemoteStore {
-  const token = cookieToken(req);
-  if (!token) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
-  requireOwner(token);
-  const store = new RemoteStore(token);
-  limit(`account ${store.accountId}`, 240, 60);
-  return store;
+export interface Visitor extends Access {
+  store: RemoteStore;
+  session: Session;
+  /** What keeps him out, if anything does. */
+  why: LockedWhy | null;
 }
-export const renewal = (req: Request, store: RemoteStore): Record<string, string> => (store.renewed ? { 'set-cookie': sessionCookie(req, store.token) } : {});
+
+/** Who is at the door: his account and his data, whether or not he can come in yet. */
+export async function knock(req: Request, maxAge = 0): Promise<Visitor> {
+  const session = sessionOf(req);
+  if (!session) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
+  requireOwner(session.token);
+  const store = new RemoteStore(session.token);
+  limit(`account ${store.accountId}`, 240, 60);
+  await store.load(maxAge);
+  const access = readAccess(store);
+  if (isGone(access, session)) throw new ApiError(401, 'signed_out', 'Esta sesión se cerró desde otro sitio. Entra otra vez.', { retry: false });
+  const seen = seenIn(req, session);
+  const why = barrier(store, seen !== null);
+  const headers = new Headers();
+  if (store.renewed) headers.append('set-cookie', sessionCookie(req, { ...session, token: store.token }));
+  // While he uses her she stays open. Not with every request: a quarter of the time is soon enough.
+  const { after = AFTER, faces } = access;
+  if (!why && faces?.length && seen && Date.now() - seen.at > after * 15_000) headers.append('set-cookie', seenCookie(req, session.id!, after));
+  return { store, headers, session, why };
+}
 
 /** His data, as recent as `maxAge` says. In a preview without a session, the demo in `sealed`. */
 export async function open(req: Request, sealed?: unknown, timeZone?: string, maxAge = 0): Promise<Access> {
-  if (!cookieToken(req) && env.demo) {
+  if (!sessionOf(req) && env.demo) {
     limit(`demo ${clientIp(req)}`, 120, 600);
-    return { store: new DemoStore(sealed, new Date(), safeTimeZone(timeZone)), headers: {} };
+    return { store: new DemoStore(sealed, new Date(), safeTimeZone(timeZone)), headers: new Headers() };
   }
-  const store = account(req);
-  await store.load(maxAge);
-  return { store, headers: renewal(req, store) };
+  const { store, headers, why } = await knock(req, maxAge);
+  if (why) throw closed(why);
+  return { store, headers };
 }
 
-export function sessionInfo(req: Request, signedInWith: string | null = cookieToken(req)): SessionInfo {
+/** `sessionInfo`, looking in his data to see whether she is open and whether Google is connected. */
+export async function sessionStatus(req: Request): Promise<{ info: SessionInfo; headers: Headers }> {
+  const info = sessionInfo(req);
+  if (!info.signedIn) return { info, headers: new Headers() };
+  try {
+    const { store, headers, session, why } = await knock(req);
+    const { faces, after = AFTER } = readAccess(store);
+    if (faces?.length) info.lock = after;
+    if (why) info.locked = why;
+    else info.features.google = googleState(new StoreDocs(store));
+    // The ones from before did not say which one they were.
+    const { id = newId(), at = Date.now() } = session;
+    if (!session.id) headers.append('set-cookie', sessionCookie(req, { token: store.token, id, at }));
+    if (why !== 'todo') await visited(createContext(store), id, placeName(req.headers.get('user-agent')), at).catch(() => undefined);
+    return { info, headers };
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'signed_out') return { info: sessionInfo(req, null), headers: new Headers() };
+    // Who he is does not depend on his data loading.
+    return { info, headers: new Headers() };
+  }
+}
+
+/** He has just given his password: a session of its own, and he hears about it wherever else he is. */
+export async function enter(req: Request, token: string): Promise<{ info: SessionInfo; headers: Headers }> {
+  requireOwner(token);
+  const session = { token, id: newId(), at: Date.now() };
+  const info = sessionInfo(req, token);
+  const headers = new Headers({ 'set-cookie': sessionCookie(req, session) });
+  try {
+    const store = new RemoteStore(token);
+    await store.load();
+    const { faces, after = AFTER } = readAccess(store);
+    if (faces?.length) {
+      info.lock = after;
+      headers.append('set-cookie', seenCookie(req, session.id, after));
+    }
+    const why = barrier(store, true);
+    if (why) info.locked = why;
+    await cameIn(createContext(store), session.id, placeName(req.headers.get('user-agent')), session.at);
+  } catch (error) {
+    // He is in all the same: what fails here is only the note of it.
+    console.error('[helen] sign in:', redact(error instanceof Error ? error.message : 'unknown'));
+  }
+  return { info, headers };
+}
+
+/** Out of this browser: a copy of its cookie is worth nothing either. */
+export async function leave(req: Request): Promise<{ info: SessionInfo; headers: Headers }> {
+  const id = sessionOf(req)?.id;
+  // He leaves even if his account does not answer.
+  if (id) await knock(req).then(({ store }) => closePlace(createContext(store), id)).catch(() => undefined);
+  return { info: sessionInfo(req, null), headers: forgotten(req) };
+}
+
+/** The same session with a cookie of now, when all the ones from before have stopped working. */
+export const again = (req: Request, { token, id }: Session): string => sessionCookie(req, { token, id: id ?? newId(), at: Date.now() });
+
+export function sessionInfo(req: Request, signedInWith: string | null = sessionOf(req)?.token ?? null): SessionInfo {
   const who = signedInWith ? claims(signedInWith) : null;
   const signedIn = Boolean(who) && (!env.email || who!.email === env.email);
   return {

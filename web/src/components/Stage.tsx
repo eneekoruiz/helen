@@ -25,7 +25,7 @@ export default function Stage() {
   const mood: HelenMood =
     phase !== 'idle'
       ? phase
-      : session && !session.signedIn && !session.demo
+      : session && (session.locked || (!session.signedIn && !session.demo))
         ? 'sleeping'
         : problem
           ? 'concerned'

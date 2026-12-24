@@ -3,7 +3,7 @@ import { newId } from '../crypto.ts';
 import { likeness, tokens } from '../tasks.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { fold } from '../when.ts';
-import { mentions, plain } from './shared.ts';
+import { mentions, notHis, plain } from './shared.ts';
 
 export interface PlaceItem {
   id: string;
@@ -50,6 +50,7 @@ export const arriveTool: HelenTool<Args> = {
   name: 'al_llegar',
   description: 'Recordatorios al llegar a un sitio: «cuando llegue a casa, recuérdame…». Con día u hora, apuntar.',
   status: 'Apuntándolo para cuando llegues',
+  asks: ({ hacer, lugar, que }, ctx) => (hacer === 'apuntar' && notHis(ctx, /lleg|cuando|vuelv|recuerd|avis/) ? `Al llegar a ${lugar ?? 'ese sitio'}, recordarte: «${que ?? ''}».` : null),
   when: (ctx) => mentions(ctx, /llegu|llegar|llego|al volver|vuelva a|cuando (?:este|vaya|pase por)/) || read(ctx).length > 0,
   parameters: {
     type: 'object',

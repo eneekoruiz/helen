@@ -190,6 +190,7 @@ test('launching a routine by hand', async () => {
   world.add('Pan', { dueDate: new Date().toISOString() });
   const headers = await enter();
   jobs.length = 0;
+  world.pushed.length = 0;
   assert.deepEqual(await json(actions(request('/api/actions', { action: 'runAutomation', id: 'manana' }, headers), undefined)), { ok: true });
   assert.equal(world.doc('chat'), undefined, 'the button does not wait for it');
   for (const job of jobs.splice(0)) await job();

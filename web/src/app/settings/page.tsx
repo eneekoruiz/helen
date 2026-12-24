@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-import { Check, Copy, Trash } from 'lucide-react';
+import { Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
 import Facts from '@/components/mano/Facts';
+import Security from '@/components/Security';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
@@ -20,40 +22,6 @@ interface Key {
   id: string;
   name: string;
   createdAt: string;
-}
-
-function CopyLine({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error('El navegador no deja copiar aquí. Mantén pulsado el texto para copiarlo.');
-    }
-  };
-  return (
-    <div className="copyline">
-      <code>{text}</code>
-      <button type="button" className="icon" aria-label="Copiar" onClick={() => void copy()}>
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      </button>
-    </div>
-  );
-}
-
-function Connection({ id, name, on, state, children }: { id?: string; name: string; on: boolean; state?: string; children?: ReactNode }) {
-  return (
-    <details id={id} className="connection" data-on={on}>
-      <summary>
-        <span className="connection__dot" aria-hidden="true" />
-        <span className="connection__name">{name}</span>
-        <span className="connection__state">{state ?? (on ? 'Funcionando' : 'Falta conectar')}</span>
-      </summary>
-      <div className="connection__how">{children}</div>
-    </details>
-  );
 }
 
 const voicesChanged = (tick: () => void) => {
@@ -439,6 +407,7 @@ export default function SettingsPage() {
       <h1>Ajustes</h1>
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
+      {session.signedIn && <Security />}
       <Contacts />
       <Facts />
       {state && state.devices.length > 0 && (

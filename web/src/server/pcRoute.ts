@@ -1,6 +1,7 @@
 /** POST /api/pc: a computer tells how it is and takes the work it is given. The other end is src/assistant/cloudLink.ts. */
 import { z } from 'zod';
 import type { AgentTask, PcJob, PcReply, PcReport } from '../lib/contract.ts';
+import { isShut } from './access.ts';
 import { listen, shortcut } from './calm.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical } from './crypto.ts';
@@ -73,6 +74,8 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   const nothing = people ? null : await shortcut(store.email, token, report, alike);
   if (nothing) return json(nothing);
   await store.load();
+  // Everything is closed: it is neither listened to nor given anything to do.
+  if (isShut(store)) return json({ ok: true, jobs: [], next: 300, watch: [], look: false } satisfies PcReply);
   const ctx = createContext(store, { channel: 'cron' });
   // First, that it is there: the rest may take a while.
   const kept = await listen(store.email, token, null, report, { next: 60 });

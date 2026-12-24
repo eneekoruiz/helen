@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import type { AgentSession, Card, ChatEvent, Draft, Found, HelenState, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
+import type { AccessInfo, AgentSession, Card, ChatEvent, Draft, Found, HelenState, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -44,6 +44,10 @@ interface Server {
   actionFails: boolean;
   /** The one the server says it is. */
   version?: string;
+  /** What keeps her closed, and what he sees of it in the settings. */
+  locked?: LockedWhy;
+  access: AccessInfo;
+  accessed: Array<Record<string, unknown>>;
 }
 
 const PEOPLE: Found[] = [
@@ -61,12 +65,14 @@ const RECAP: Recap = {
 };
 
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
-  const server: Server = { state: base(), signedIn: true, answers: [], asked: [], actions: [], actionFails: false, ...change };
+  const server: Server = { state: base(), signedIn: true, answers: [], asked: [], actions: [], actionFails: false, access: { places: [{ id: 'aqui', name: 'Android con Chrome', at: day(-3), seen: day(0).slice(0, 10), here: true }], faces: [], after: 5 }, accessed: [], ...change };
   const session = () => ({
     signedIn: server.signedIn,
     name: 'Eneko',
     email: 'eneko@example.com',
     demo: false,
+    ...(server.locked ? { locked: server.locked } : {}),
+    ...(server.access.faces.length ? { lock: server.access.after } : {}),
     features: { model: 'gemini', recordatorios: true, channels: true, telegram: false, alexa: false, google: 'off', calls: false, live: false },
   });
   await page.route('**/api/**', async (route) => {
@@ -83,6 +89,17 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       return route.fulfill({ json: session() });
     }
     if (!server.signedIn) return route.fulfill({ status: 401, json: { message: 'Entra otra vez.' } });
+    if (url.pathname === '/api/access') {
+      if (method === 'GET') return route.fulfill({ json: server.access });
+      server.accessed.push(body);
+      if (body.do === 'reto') return route.fulfill({ json: { ok: true, challenge: 'cmV0by1kZS1wcnVlYmE', rp: 'localhost', user: { id: 'Y3VlbnRh', name: 'Eneko' }, ids: server.access.faces.map(({ id }) => id) } });
+      if (body.do === 'poner') server.access.faces = [{ id: String(body.id), name: 'Android con Chrome', at: new Date().toISOString() }];
+      if (body.do === 'abrir' || body.do === 'reabrir' || body.do === 'recuperar') delete server.locked;
+      if (body.do === 'cifrar') server.access.sealed = new Date().toISOString();
+      if (body.do === 'cerrar_todo') server.signedIn = false;
+      return route.fulfill({ json: { ok: true, ...(body.do === 'cerrar_todo' ? { out: true } : server.access), ...(body.do === 'cifrar' ? { code: 'ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2' } : {}) } });
+    }
+    if (server.locked) return route.fulfill({ status: 423, json: { message: 'Está cerrada.', why: server.locked } });
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state, ...(server.version ? { headers: { 'x-helen-version': server.version } } : {}) });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
@@ -742,4 +759,61 @@ test('his year, one thing per page: she says it is there until he looks at it', 
   await page.keyboard.press('Escape');
   await expect(story).toBeHidden();
   await expect(page.getByRole('link', { name: 'Tu 2026 ya está listo' })).toBeHidden();
+});
+
+test('with his face put, she closes and nothing of his is left until he shows it', async ({ page }) => {
+  const chip = await page.context().newCDPSession(page);
+  await chip.send('WebAuthn.enable');
+  await chip.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+  const server = await open(page, {}, '/settings');
+  await page.getByText('Abrirla con tu cara').click();
+  await page.getByRole('button', { name: 'Poner mi cara o mi huella' }).click();
+  await expect(page.getByText('Se cierra a los 5 min')).toBeVisible();
+  expect(server.accessed.map((asked) => asked.do)).toEqual(['reto', 'poner']);
+
+  await page.goto('/');
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('helen:state'))).toBeNull();
+
+  // He does not touch her for five minutes. What there was on screen goes, and the phone recognises him by itself.
+  await page.clock.install();
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeVisible();
+  server.locked = 'cara';
+  await page.route('**/api/access', (route) => (route.request().postDataJSON()?.do === 'reto' ? new Promise(() => undefined) : route.fallback()));
+  await page.clock.fastForward(5.5 * 60_000);
+  await expect(page.getByRole('heading', { name: 'Está cerrada' })).toBeVisible();
+  await expect(page.getByText('Pagar el alquiler')).toHaveCount(0);
+  await expect(page.getByRole('navigation')).toHaveCount(0);
+  await page.unroute('**/api/access');
+  await page.clock.resume();
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'Pagar el alquiler' }).first()).toBeVisible();
+  expect(server.accessed.at(-1)).toMatchObject({ do: 'abrir', id: server.access.faces[0]!.id, signature: expect.stringMatching(/^[\w-]{60,}$/) });
+});
+
+test('his data are locked with a code he sees once, and everything closes with two taps', async ({ page }) => {
+  const server = await open(page, {}, '/settings');
+  await page.getByText('Datos cifrados').click();
+  await page.getByRole('button', { name: 'Cifrar mis datos' }).click();
+  await expect(page.getByText('ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2')).toBeVisible();
+  await page.getByRole('button', { name: 'Ya lo tengo' }).click();
+  await expect(page.getByText('ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dejar de cifrar' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Cerrarlo todo' }).click();
+  expect(server.accessed.map((asked) => asked.do)).toEqual(['cifrar']);
+  await page.getByRole('button', { name: 'Sí, ciérralo todo ya' }).click();
+  await expect(page.getByRole('heading', { name: 'Despierta a Helen' })).toBeVisible();
+});
+
+test('after closing everything he comes in and opens it, and what he had just said is not lost', async ({ page }) => {
+  const server = await open(page, { answers: [says('Apuntado.')] });
+  await page.getByLabel('Escribe a Helen').fill('compra pan');
+  await page.route('**/api/chat', (route) => ((server.locked = 'todo'), route.fallback()), { times: 1 });
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await page.getByRole('button', { name: 'Volver a abrirla' }).click();
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByText('Apuntado.')).toBeVisible();
+  expect(server.asked.map(({ text }) => text)).toEqual(['compra pan']);
 });

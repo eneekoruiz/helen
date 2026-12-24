@@ -235,9 +235,10 @@ export async function* several({ things, files, doc, reply, ctx, signal }: Omit<
       },
     };
     try {
-      const own = { ...ctx, said, files: file ? ctx.files : undefined };
+      const own = { ...ctx, said, files: file ? ctx.files : undefined, others: { ...ctx.others } };
       // The conversation is already in the words of each thing: it needs nothing else from before.
       for await (const _ of think({ said, files: file ? files : undefined, doc: { ...doc, turns: [] }, reply: part, ctx: own, signal, lane }));
+      ctx.others.now ||= own.others.now;
       return { part };
     } catch (error) {
       return { part, error };
