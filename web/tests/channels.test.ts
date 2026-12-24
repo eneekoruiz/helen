@@ -14,7 +14,9 @@ import { askRoute } from '../src/server/askRoute.ts';
 import { docId } from '../src/server/docs.ts';
 import { telegramRoute } from '../src/server/telegram.ts';
 import { webhookSecret } from '../src/server/telegramApi.ts';
-import { call, EMAIL, say, token, World } from './fakes.ts';
+import { call, EMAIL, realClock, say, token, World } from './fakes.ts';
+
+realClock();
 
 const ORIGIN = 'https://helen.example';
 const PASSWORD = 'una-clave-de-prueba';
