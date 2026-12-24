@@ -20,11 +20,23 @@ export async function googleEvents(docs: Docs, from: Date, to: Date, timeZone: s
   return (found.items ?? []).filter((raw: any) => raw.status !== 'cancelled' && raw.start).map((raw: any) => item(raw, timeZone));
 }
 
-export async function addGoogleEvent(docs: Docs, { title, start, end, allDay, location, notes }: EventInput, timeZone: string): Promise<CalendarItem> {
+/** As Google writes it. */
+function written({ title, start, end, allDay, location, notes }: EventInput, timeZone: string) {
   const from = new Date(start);
   const day = (at: Date) => ({ date: dayOf(at, timeZone) });
   const when = allDay
     ? { start: day(from), end: { date: addDays(dayOf(end ? new Date(Date.parse(end) - 1) : from, timeZone), 1) } }
     : { start: { dateTime: start, timeZone }, end: { dateTime: end ?? new Date(from.getTime() + HOUR).toISOString(), timeZone } };
-  return item(await google(docs, EVENTS, { summary: title, ...when, ...(location ? { location } : {}), ...(notes ? { description: notes } : {}) }), timeZone);
+  return { summary: title, ...when, ...(location === undefined ? {} : { location }), ...(notes ? { description: notes } : {}) };
 }
+
+export const addGoogleEvent = async (docs: Docs, event: EventInput, timeZone: string): Promise<CalendarItem> => item(await google(docs, EVENTS, written(event, timeZone)), timeZone);
+
+/** Of one that repeats, only that day. The side that is not used any more has to be emptied, or Google refuses it. */
+export async function changeGoogleEvent(docs: Docs, id: string, event: EventInput, timeZone: string): Promise<void> {
+  const { start, end, ...rest } = written(event, timeZone);
+  const whole = (side: object) => ({ date: null, dateTime: null, timeZone: null, ...side });
+  await google(docs, `${EVENTS}/${encodeURIComponent(id)}`, { ...rest, start: whole(start), end: whole(end) }, { method: 'PATCH' });
+}
+
+export const removeGoogleEvent = async (docs: Docs, id: string): Promise<void> => void (await google(docs, `${EVENTS}/${encodeURIComponent(id)}`, undefined, { method: 'DELETE' }));

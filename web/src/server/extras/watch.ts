@@ -21,8 +21,6 @@ const MAX_FAILS = 5;
 const PER_TICK = 3;
 
 export interface StoredWatch extends Watch {
-  /** He wants a price under this. */
-  below?: number;
   /** Of what mattered in the page last time. */
   hash?: string;
   /** Whether what he waits for was already true, so it is said once. */
@@ -36,7 +34,7 @@ const update = (docs: Docs, change: (watches: StoredWatch[]) => StoredWatch[]) =
   docs.update<{ watches: StoredWatch[] }>('watches', NO_WATCHES, ({ watches }) => ({ watches: change(watches) }));
 
 /** What the screens get. */
-export const publicWatches = (docs: Docs): Watch[] => read(docs).map(({ below: _b, hash: _h, met: _m, told: _t, fails: _f, ...watch }) => watch);
+export const publicWatches = (docs: Docs): Watch[] => read(docs).map(({ hash: _h, met: _m, told: _t, fails: _f, ...watch }) => watch);
 export const removeWatch = async (docs: Docs, id: string): Promise<void> => void (await update(docs, (all) => all.filter((w) => w.id !== id)));
 
 /** "1.299,90 €", "1,299.90", "12 con 50", "45€" → a number. */
@@ -139,6 +137,19 @@ export async function tickWatches(ctx: ToolContext): Promise<void> {
     await update(ctx.docs, (all) => all.map((w) => (w.id === id ? { ...w, ...patch } : w)));
     if (news) await ctx.notify({ id: `watch-${id}-${hashOf(news)}`, title, text: news, buttons: [{ label: 'Abrir la página', url: watch.url }] });
   }
+}
+
+/** From the form. What it says today, the starting point, is read in the next heartbeat. */
+export async function saveWatch(ctx: ToolContext, { id, what, url, every, below }: Pick<Watch, 'what' | 'url' | 'every' | 'below'> & { id?: string }): Promise<void> {
+  const page = checkUrl(url).href;
+  await update(ctx.docs, (all) => {
+    const old = all.find((watch) => watch.id === id);
+    if (!old && all.length >= MAX_WATCHES) throw new ToolError(`Ya vigilo ${MAX_WATCHES} páginas. Quita alguna.`);
+    // Another page, or something else to wait for: what it knew is worth nothing.
+    const same = old && old.url === page && old.what === what && old.below === below;
+    const next: StoredWatch = same ? { ...old, every } : { id: old?.id ?? newId(), what, url: page, every, checkedAt: null, status: 'watching', ...(below === undefined ? {} : { below }) };
+    return old ? all.map((watch) => (watch === old ? next : watch)) : [...all, next];
+  });
 }
 
 interface Args {

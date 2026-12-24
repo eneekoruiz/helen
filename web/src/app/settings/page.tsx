@@ -9,6 +9,7 @@ import Contacts from '@/components/Contacts';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
+import Facts from '@/components/mano/Facts';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
@@ -439,6 +440,7 @@ export default function SettingsPage() {
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
       <Contacts />
+      <Facts />
       {state && state.devices.length > 0 && (
         <section>
           <h2>Tus ordenadores</h2>

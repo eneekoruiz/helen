@@ -2,23 +2,19 @@
 
 import { useId, useState } from 'react';
 
-import { CalendarDays, Repeat, Trash } from 'lucide-react';
+import { CalendarDays, Pencil, Repeat, Trash } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import type { CalendarItem, TaskItem } from '@/lib/contract';
-import { clock, dayAt, dayName, when } from '@/lib/dates';
+import { clock, dayAt, dayName, localValue, when } from '@/lib/dates';
 
 import { useData } from './HelenProvider';
-
-/** Local value for <input type="datetime-local">. */
-function localValue(iso: string): string {
-  const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
+import { EventForm, TaskForm } from './mano/forms';
 
 function TaskRow({ task, showList }: { task: TaskItem; showList: boolean }) {
   const { act, complete } = useData();
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const now = useNow();
   const id = useId();
   const keepTime = (days: number) => {
@@ -72,19 +68,53 @@ function TaskRow({ task, showList }: { task: TaskItem; showList: boolean }) {
                 }}
               />
             </label>
+            <button type="button" className="chip" onClick={() => setEditing(true)}>
+              <Pencil aria-hidden="true" /> Editar
+            </button>
             <button type="button" className="chip chip--danger" onClick={() => void act({ action: 'delete', id: task.id })}>
               <Trash aria-hidden="true" /> Borrar
             </button>
           </div>
+          {editing && <TaskForm task={task} onClose={() => setEditing(false)} />}
         </div>
       )}
     </li>
   );
 }
 
+function EventRow({ event }: { event: CalendarItem }) {
+  const now = useNow();
+  const [editing, setEditing] = useState(false);
+  const words = (
+    <>
+      <span className="row__title">{event.title}</span>
+      <span className="row__meta">
+        <span className="row__due">
+          {dayName(event.start, now) === 'hoy' ? '' : `${dayName(event.start, now)} `}
+          {event.allDay ? 'todo el día' : `${clock(event.start)} a ${clock(event.end)}`}
+        </span>
+        {event.location && <span>{event.location}</span>}
+      </span>
+    </>
+  );
+  return (
+    <li className="row row--event">
+      <CalendarDays className="row__mark" aria-label="Cita" />
+      {/* When Google does not answer there is a line that says so: that one cannot be changed. */}
+      {event.id === 'google:error' ? (
+        <span className="row__body">{words}</span>
+      ) : (
+        <button type="button" className="row__body" onClick={() => setEditing(true)}>
+          {words}
+        </button>
+      )}
+      {editing && <EventForm event={event} onClose={() => setEditing(false)} />}
+    </li>
+  );
+}
+
 /** A page of the notebook: ticks in the margin, one thing per line. Appointments go in their place by time. */
 export default function TaskSheet({ tasks: all, events = [], showList = true, label, max = 8 }: { tasks: TaskItem[]; events?: CalendarItem[]; showList?: boolean; label?: string; max?: number }) {
-  const now = useNow();
   const [whole, setWhole] = useState(false);
   // One or two more are shown: the button would take the same room.
   const tasks = whole || all.length <= max + 2 ? all : all.slice(0, max);
@@ -99,19 +129,7 @@ export default function TaskSheet({ tasks: all, events = [], showList = true, la
         task ? (
           <TaskRow key={task.id} task={task} showList={showList} />
         ) : event ? (
-          <li key={event.id} className="row row--event">
-            <CalendarDays className="row__mark" aria-label="Cita" />
-            <span className="row__body">
-              <span className="row__title">{event.title}</span>
-              <span className="row__meta">
-                <span className="row__due">
-                  {dayName(event.start, now) === 'hoy' ? '' : `${dayName(event.start, now)} `}
-                  {event.allDay ? 'todo el día' : `${clock(event.start)} a ${clock(event.end)}`}
-                </span>
-                {event.location && <span>{event.location}</span>}
-              </span>
-            </span>
-          </li>
+          <EventRow key={event.id} event={event} />
         ) : null,
       )}
       {tasks.length < all.length && (

@@ -23,7 +23,7 @@ const base = (): HelenState => ({
   money: { movements: [], fixed: [], goals: [], usual: 'Efectivo', accounts: ['Efectivo', 'Banco', 'Ahorros'], supplier: 'Proveedor', prices: [] },
   diets: [],
   logs: [],
-  history: [], emergency: null,
+  history: [], whens: [], lists: [], emergency: null,
   errands: [],
   contacts: [],
   watches: [],
@@ -84,6 +84,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'pairDevice') return route.fulfill({ json: { ok: true, code: 'ABCD-2345' } });
       if (body.action === 'people') return route.fulfill({ json: { ok: true, people: PEOPLE.filter(({ name }) => name.toLowerCase().includes(String(body.q).toLowerCase())) } });
       if (body.action === 'address') {
         const { draft, action: _, ...change } = body as { draft: Draft; action: string; to?: string; name?: string; from?: string };
@@ -382,6 +383,44 @@ test('answers his AIs from the phone: a permission, a question with his words, a
 
   await page.getByRole('button', { name: 'Cerrar: Encargo a' }).click();
   await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'session', id: 'a', do: 'cerrar' });
+});
+
+test('adds and changes by hand, takes back what was done, and gives a code to a computer', async ({ page }) => {
+  const history = [
+    { id: 'h2', at: day(0, 9), by: 'boton' as const, what: 'Borrado: Llamar a Ane.', can: true as const },
+    { id: 'h1', at: day(-1, 20), by: 'voz' as const, what: 'Apuntado: leche.', said: 'apunta leche', undone: true as const },
+  ];
+  const server = await open(page, { state: { ...base(), contacts: [{ id: 'c1', name: 'Javi', role: 'peluquero', phone: '+34600112233', birthday: '1999-03-14' }], history } }, '/control');
+  await page.getByRole('button', { name: /^Javi/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Javi' });
+  await expect(sheet.getByLabel('Cumpleaños')).toHaveValue('14/3/1999');
+  await sheet.getByLabel('Cumpleaños').fill('mañana');
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet.getByRole('alert')).toContainText('14/3');
+  await sheet.getByLabel('Cumpleaños').fill('2/11');
+  await sheet.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sheet).toBeHidden();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'saveContact', contact: { id: 'c1', name: 'Javi', birthday: '11-02', whatsapp: false } });
+
+  await page.getByRole('tab', { name: 'Rutinas' }).click();
+  await page.getByRole('region').or(page.locator('section')).filter({ hasText: 'Cuando pase algo' }).getByRole('button', { name: 'Añadir' }).click();
+  const when = page.getByRole('dialog', { name: 'Cuando pase algo' });
+  await when.getByLabel('Dónde, de qué o quién').fill('casa');
+  await when.getByLabel('Qué te digo').fill('Sacar la basura');
+  await when.getByLabel('No solo la próxima vez').check();
+  await when.getByRole('button', { name: 'Guardar' }).click();
+  await expect(when).toBeHidden();
+  expect(server.actions.at(-1)).toEqual({ action: 'saveWhen', when: { on: 'sitio', about: 'casa', what: 'Sacar la basura', always: true } });
+
+  await page.getByRole('tab', { name: 'Historial' }).click();
+  await expect(page.getByRole('heading', { name: 'Ayer' })).toBeVisible();
+  await expect(page.getByText('«apunta leche»')).toBeVisible();
+  await page.getByRole('button', { name: 'Deshacer: Borrado: Llamar a Ane.' }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'undo', id: 'h2' });
+
+  await page.getByRole('tab', { name: 'Ordenadores' }).click();
+  await page.getByRole('button', { name: 'Darme un código' }).click();
+  await expect(page.getByText('helen conectar --codigo ABCD-2345')).toBeVisible();
 });
 
 const line = (id: string, kind: Movement['kind'], total: number, extra: Partial<Movement> = {}): Movement => ({ id, at: day(-3, 12), kind, total, ...extra });

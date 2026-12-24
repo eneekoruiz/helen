@@ -1,14 +1,16 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { z } from 'zod';
-import type { ActionRequest, Draft, Found, Recap, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Draft, Fact, Found, Recap, TaskItem } from '../lib/contract.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
+import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
-import { NO_CHAT, NO_CONTACTS } from './docs.ts';
+import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
 import { removeWatch } from './extras/index.ts';
+import { saveWatch } from './extras/watch.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { readdress, sendDraft } from './google/send.ts';
@@ -16,6 +18,7 @@ import { undoOne } from './history.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
+import { pairCode } from './pair.ts';
 import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { answerSession } from './sessions.ts';
@@ -54,14 +57,24 @@ const draft = z.object({
   status: z.enum(['draft', 'sent']),
 });
 
+const instant = z.iso.datetime({ offset: true });
+
 export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
-  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule']), id }),
+  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
-  z.object({ action: z.literal('lookAtMail') }),
+  z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice']) }),
+  z.object({
+    action: z.literal('saveTask'),
+    task: z.object({ id: id.optional(), title: z.string().trim().min(1).max(300).optional(), list: id.optional(), due: instant.nullable().optional(), allDay: z.boolean().optional(), repeats: z.enum(['day', 'week', 'month', 'year']).nullable().optional(), priority: z.enum(['high', 'normal', 'low']).optional(), notes: optional(2000) }),
+  }),
+  z.object({ action: z.literal('saveEvent'), event: z.object({ id: id.optional(), title: z.string().trim().min(1).max(300), start: instant, end: instant.optional(), allDay: z.boolean().optional(), location: optional(200) }) }),
+  z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
+  z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200) }) }),
+  z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
   z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional() }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
@@ -85,7 +98,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({
     action: z.literal('saveContact'),
-    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500), birthday: z.string().regex(/^(?:\d{4}-)?\d{2}-\d{2}$/).optional() }),
+    contact: z.object({ id: id.optional(), name, role: optional(60), phone: phone.optional(), whatsapp: z.boolean().optional(), email: z.email().max(200).or(z.literal('')).optional(), notes: optional(500), birthday: z.string().regex(/^(?:(?:\d{4}-)?\d{2}-\d{2})?$/).optional() }),
   }),
   z.object({ action: z.literal('send'), draft: draft.extend({ to: z.string().trim().min(3).max(254) }) }),
   z.object({
@@ -181,7 +194,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('saveLogBook'),
     book: z.object({
-      id,
+      id: id.optional(),
       name: z.string().trim().min(1).max(60),
       fields: z.array(z.object({ key: z.string().regex(/^[a-z0-9_]{1,40}$/), name: z.string().trim().min(1).max(40), type: z.enum(['numero', 'euros', 'minutos', 'texto', 'si_no']), unit: optional(12), sum: z.literal(false).optional() })).max(MAX_FIELDS),
       goal: z.object({ field: z.string().max(40).optional(), amount: z.number().positive().max(1e6), per: z.enum(['day', 'week', 'month']), way: z.enum(['al_menos', 'como_mucho']) }).optional(),
@@ -204,6 +217,9 @@ export interface Done {
   draft?: Draft;
   people?: Found[];
   count?: number;
+  facts?: Fact[];
+  /** To write in the computer that joins. */
+  code?: string;
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -227,6 +243,26 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await pc.cancel(request.id));
     case 'cancelErrand':
       return void (await cancelErrand(ctx, request.id));
+    case 'saveTask':
+      return saveTask(ctx, request.task);
+    case 'saveEvent':
+      return saveEvent(ctx, request.event);
+    case 'deleteEvent':
+      return ctx.calendar.remove(request.id);
+    case 'saveWatch':
+      return saveWatch(ctx, request.watch);
+    case 'saveFact':
+      return saveFact(ctx, request.fact);
+    case 'deleteFact':
+      return deleteFact(ctx, request.id);
+    case 'facts':
+      return { facts: docs.read('memory', NO_MEMORY).facts };
+    case 'pairDevice':
+      return { code: await pairCode(ctx) };
+    case 'saveWhen':
+      return saveWhen(ctx, request.when);
+    case 'deleteWhen':
+      return deleteWhen(ctx, request.id);
     case 'undo':
       return void (await undoOne(ctx, request.id));
     case 'matter':
@@ -262,9 +298,9 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'saveContact': {
       const contact = Object.fromEntries(Object.entries(request.contact).filter(([, value]) => value !== '')) as typeof request.contact;
       return void (await docs.update('contacts', NO_CONTACTS, ({ contacts }) => {
-        // The form does not know about birthdays: saving it must not lose one.
+        // Whoever saves it without saying anything about the birthday must not lose it. An empty one takes it away.
         const { birthday } = contacts.find((item) => item.id === contact.id) ?? {};
-        const saved = { ...(birthday ? { birthday } : {}), ...contact, id: contact.id ?? newId() };
+        const saved = { ...(birthday && request.contact.birthday === undefined ? { birthday } : {}), ...contact, id: contact.id ?? newId() };
         if (!contact.id && contacts.length >= 200) throw new ToolError('Ya hay 200 contactos.');
         return { contacts: contacts.some((item) => item.id === saved.id) ? contacts.map((item) => (item.id === saved.id ? saved : item)) : [...contacts, saved] };
       }));
@@ -314,7 +350,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'deleteEntry':
       return void (await saveLog(docs, now, request.book, { drop: [request.id] }));
     case 'saveLogBook':
-      return void (await saveLog(docs, now, request.book.id, { shape: request.book }));
+      return void (await saveLog(docs, now, request.book.id ?? null, { shape: request.book }));
     case 'deleteLogBook':
       return void (await deleteLog(docs, request.id));
     case 'forgetContact':

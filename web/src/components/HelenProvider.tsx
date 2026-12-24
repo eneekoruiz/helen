@@ -10,7 +10,7 @@ import { Outbox, type Fate } from '@/lib/client/outbox';
 import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
-import type { ActionRequest, Card, ChatRequest, Draft, Found, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
@@ -48,6 +48,8 @@ export interface Done {
   draft?: Draft;
   people?: Found[];
   count?: number;
+  facts?: Fact[];
+  code?: string;
   /** The line of the history that takes it back. */
   undo?: string;
 }
@@ -55,6 +57,9 @@ export interface Done {
 const GONE: Partial<Record<ActionRequest['action'], string>> = {
   delete: 'Borrado',
   forgetContact: 'Contacto borrado',
+  deleteEvent: 'Cita borrada',
+  deleteFact: 'Olvidado',
+  deleteWhen: 'Borrado',
   deleteAutomation: 'Rutina borrada',
   unwatch: 'Ya no la vigilo',
   forgetMailRule: 'Te vuelvo a preguntar',
@@ -638,11 +643,11 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
-        if (request.action !== 'people') void refresh();
-        const { queued, recap, draft, people, count, undo } = reply;
+        if (!['people', 'facts', 'pairDevice'].includes(request.action)) void refresh();
+        const { queued, recap, draft, people, count, facts, code, undo } = reply;
         const gone = GONE[request.action];
-        if (gone && undo) toast(gone, { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } });
-        return { queued, recap, draft, people, count, undo };
+        if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
+        return { queued, recap, draft, people, count, facts, code, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

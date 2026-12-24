@@ -39,6 +39,12 @@ export function when(iso: string, allDay: boolean | undefined, now: Date): strin
   return allDay ? dayName(iso, now) : `${dayName(iso, now)} ${clock(iso)}`;
 }
 
+/** What <input type="datetime-local"> holds: that instant, as the clock of here says it. */
+export function localValue(at: string | Date): string {
+  const date = new Date(at);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
 /** Heading of a group of days: "Hoy", "Mañana", "Ayer", "Jueves 24", "Lunes 12 de enero". */
 export function dayHeading(iso: string, now: Date): string {
   const days = daysFrom(iso, now);

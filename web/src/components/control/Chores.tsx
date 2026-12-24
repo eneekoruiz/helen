@@ -1,48 +1,56 @@
 'use client';
 
-import { CalendarPlus, Mail, MessageCircle, Search, ShoppingBasket, Trash } from 'lucide-react';
+import { useState } from 'react';
+
+import { CalendarPlus, Eye, Mail, MessageCircle, Plus, ShoppingBasket } from 'lucide-react';
 
 import { useAsk } from '@/hooks/useAsk';
 import type { Contact, HelenState } from '@/lib/contract';
 
 import Errands from '../Errands';
-import { useData } from '../HelenProvider';
+import { ContactForm, WatchForm } from '../mano/forms';
 
 const STARTERS = [
   { label: 'Pedir una cita', say: 'Quiero que me pidas una cita', Icon: CalendarPlus },
   { label: 'Escribir un correo', say: 'Ayúdame a escribir un correo', Icon: Mail },
   { label: 'Mandar un WhatsApp', say: 'Quiero mandar un WhatsApp', Icon: MessageCircle },
   { label: 'Hacer la compra', say: 'Llena el carro de Mercadona con la lista de la compra', Icon: ShoppingBasket },
-  { label: 'Vigilar una web', say: 'Quiero que vigiles una web y me avises', Icon: Search },
 ];
 
 function People({ contacts }: { contacts: Contact[] }) {
-  const { act } = useData();
   const ask = useAsk();
-  if (contacts.length === 0) return <p className="empty">Dime, por ejemplo: «mi peluquero es Javi, su número es el 600 11 22 33». Con eso ya puedo pedirle cita.</p>;
+  const [form, setForm] = useState<Contact | 'new' | null>(null);
   return (
-    <ul className="plain">
-      {contacts.map((contact) => (
-        <li key={contact.id}>
-          <span className="plain__two">
-            {contact.name}
-            <small>{[contact.role, contact.phone ?? contact.email].filter(Boolean).join(', ')}</small>
-          </span>
-          <button type="button" className="chip" onClick={() => ask(`Pídeme cita con ${contact.name}`)}>
-            Pedir cita
-          </button>
-          <button type="button" className="icon" aria-label={`Olvidar a ${contact.name}`} onClick={() => void act({ action: 'forgetContact', id: contact.id })}>
-            <Trash aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
+    <section>
+      <div className="headed">
+        <h2>Tus contactos</h2>
+        <button type="button" className="chip" onClick={() => setForm('new')}>
+          <Plus aria-hidden="true" /> Añadir
+        </button>
+      </div>
+      {contacts.length === 0 && <p className="empty">También puedes decírmelo: «mi peluquero es Javi, su número es el 600 11 22 33». Con eso ya puedo pedirle cita.</p>}
+      <ul className="plain">
+        {contacts.map((contact) => (
+          <li key={contact.id}>
+            <button type="button" className="plain__two plain__open" onClick={() => setForm(contact)}>
+              {contact.name}
+              <small>{[contact.role, contact.phone ?? contact.email].filter(Boolean).join(', ')}</small>
+            </button>
+            <button type="button" className="chip" onClick={() => ask(`Pídeme cita con ${contact.name}`)}>
+              Pedir cita
+            </button>
+          </li>
+        ))}
+      </ul>
+      {form && <ContactForm contact={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}
+    </section>
   );
 }
 
 /** What she sorts out for him with other people, and who they are. */
 export default function Chores({ state }: { state: HelenState }) {
   const ask = useAsk();
+  const [watching, setWatching] = useState(false);
   return (
     <>
       <Errands state={state} />
@@ -54,12 +62,13 @@ export default function Chores({ state }: { state: HelenState }) {
               <Icon aria-hidden="true" /> {label}
             </button>
           ))}
+          <button type="button" className="chip" onClick={() => setWatching(true)}>
+            <Eye aria-hidden="true" /> Vigilar una web
+          </button>
         </div>
       </section>
-      <section>
-        <h2>A quién puedo escribir o llamar</h2>
-        <People contacts={state.contacts} />
-      </section>
+      <People contacts={state.contacts} />
+      {watching && <WatchForm onClose={() => setWatching(false)} />}
     </>
   );
 }

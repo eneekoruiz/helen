@@ -30,6 +30,7 @@ const percent = z.number().min(0).max(100);
 
 const reportSchema = z.object({
   device: z.object({ id: z.string().regex(/^[\w-]{1,80}$/), name: text(60), kind: z.enum(['sobremesa', 'portatil']), always: z.boolean().optional() }),
+  hello: z.literal(true).optional(),
   version: text(40),
   load: z.object({ cpu: percent, memory: percent, battery: z.object({ percent, charging: z.boolean() }).optional() }).optional().catch(undefined),
   repos: list(z.object({ name: text(120), url: z.url().max(300), ci: z.enum(['ok', 'failing', 'running', 'none']), since: iso.optional(), prs: z.number(), alerts: z.number().optional(), project: text(260).optional() }), 60),
@@ -64,6 +65,7 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   const kept = await listen(store.email, token, null, report, { next: 60 });
   store.heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
   const reply = await receive(report, ctx, kept);
+  if (reply.leave) return json(reply);
   const { next, watch, peers } = reply;
   later(async () => {
     await tick(ctx);
@@ -78,8 +80,10 @@ const FINAL = new Set<AgentTask['status']>(['done', 'failed']);
  * Takes in a report: closes what has finished, shares out what waits and says when to come back.
  * `kept`: what it says is also in the cache, so the database is only told what calls for something.
  */
-export async function receive({ results = [], messages = [], ...report }: PcReport, ctx: Context, kept = false): Promise<PcReply> {
+export async function receive({ results = [], messages = [], hello, ...report }: PcReport, ctx: Context, kept = false): Promise<PcReply> {
   const id = report.device.id;
+  const removed = ctx.docs.read('pc', NO_PC).left?.includes(id);
+  if (removed && !hello) return { ok: true, jobs: [], next: 3600, leave: true };
   const at = ctx.now.toISOString();
   const closed: Array<{ job: StoredJob; ok: boolean; message?: string }> = [];
   let unsure: StoredJob[] = [];
@@ -117,7 +121,7 @@ export async function receive({ results = [], messages = [], ...report }: PcRepo
     jobs = jobs.map((job) => (job.device === id && !job.sentAt ? { ...job, sentAt: at } : job));
     send = jobs.filter((job) => job.device === id);
     const sessions = followed(doc.sessions, before?.report.sessions, report.sessions, ctx.now);
-    const next: PcDoc = { ...doc, devices, jobs, asked: [...asked].slice(-50), ...(sessions ? { sessions } : {}) };
+    const next: PcDoc = { ...doc, devices, jobs, asked: [...asked].slice(-50), ...(sessions ? { sessions } : {}), ...(removed ? { left: doc.left!.filter((one) => one !== id) } : {}) };
     // Saying the same again every few seconds is not worth a write: only that it is still there, now and then.
     const quiet = before && (kept ? alike(before.report, report) : Date.parse(at) - Date.parse(before.at) < SILENCE / 2 && same(before.report, report));
     return quiet && sessions === doc.sessions && JSON.stringify(doc.jobs) === JSON.stringify(jobs) ? doc : next;

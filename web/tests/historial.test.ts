@@ -50,7 +50,7 @@ test('taking back something old does not step on what he changed later', async (
   new World();
   const made = await tap({ action: 'saveContact', contact: { name: 'Iker', phone: '600111222' } });
   const iker = async () => (await ctx()).docs.read('contacts', NO_CONTACTS).contacts;
-  const [{ id }] = (await iker()) as [{ id: string }];
+  const { id } = (await iker())[0]!;
   const changed = await tap({ action: 'saveContact', contact: { id, name: 'Iker', phone: '600333444' } });
   await tap({ action: 'saveContact', contact: { id, name: 'Iker', phone: '600555666' } });
   await assert.rejects(async () => undoOne(await ctx(), changed!), /ha cambiado después/);

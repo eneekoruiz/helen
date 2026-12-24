@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 
-import { Camera, Lock, Moon, Pencil, Play, Power, SkipBack, SkipForward, Trash, Volume1, Volume2, VolumeX, Zap } from 'lucide-react';
+import { Camera, Copy, Lock, Moon, Pencil, Play, Power, SkipBack, SkipForward, Trash, Volume1, Volume2, VolumeX, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { HelenState, PcAction, PcState } from '@/lib/contract';
@@ -105,23 +105,59 @@ function Details({ device }: { device: PcState }) {
   );
 }
 
+/** The code of one that joins, and what to write there. */
+function Join() {
+  const { act } = useData();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const ask = () => {
+    setBusy(true);
+    void act({ action: 'pairDevice' }).then((done) => {
+      setBusy(false);
+      if (done?.code) setCode(done.code);
+    });
+  };
+  const command = `helen conectar --codigo ${code}`;
+  return (
+    <section>
+      <h2>Añadir un ordenador</h2>
+      <p>Con Helen instalada en él, pide un código y escribe allí la línea que sale. No hace falta tu contraseña.</p>
+      {code ? (
+        <>
+          <p className="join">
+            <code>{command}</code>
+          </p>
+          <div className="chips">
+            <button type="button" className="chip" onClick={() => void navigator.clipboard.writeText(command).then(() => toast('Copiado'), () => toast.error('El navegador no deja copiar aquí.'))}>
+              <Copy aria-hidden="true" /> Copiar
+            </button>
+            <button type="button" className="chip" onClick={ask} disabled={busy}>
+              Otro código
+            </button>
+          </div>
+          <p className="empty">Vale diez minutos y una sola vez. Cuando se conecte sale arriba.</p>
+        </>
+      ) : (
+        <button type="button" className="button" onClick={ask} disabled={busy}>
+          {busy ? 'Un momento…' : 'Darme un código'}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export default function Devices({ state }: { state: HelenState }) {
   const { devices } = state;
-  if (devices.length === 0)
-    return (
-      <section className="note">
-        <h3>Conecta un ordenador</h3>
-        <p>En cada ordenador con Helen instalada escribe esto una vez y contesta a lo que te pregunte. Desde entonces reparte el trabajo entre los que estén encendidos.</p>
-        <p>
-          <code>helen conectar</code>
-        </p>
-      </section>
-    );
-  return devices.map((device) => (
-    <section key={device.id}>
-      <DeviceCard device={device} brief />
-      <Controls device={device} canWake={devices.some((other) => other.online && other.id !== device.id && other.can.includes('wake'))} />
-      <Details device={device} />
-    </section>
-  ));
+  return (
+    <>
+      {devices.map((device) => (
+        <section key={device.id}>
+          <DeviceCard device={device} brief />
+          <Controls device={device} canWake={devices.some((other) => other.online && other.id !== device.id && other.can.includes('wake'))} />
+          <Details device={device} />
+        </section>
+      ))}
+      <Join />
+    </>
+  );
 }

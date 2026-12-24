@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 
 import Link from 'next/link';
 
+import { Plus } from 'lucide-react';
+
 import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
 import type { HelenState, LogBook } from '@/lib/contract';
@@ -12,6 +14,7 @@ import { around, inGoal, inOrder, tellEntry, towards, within } from '@/lib/logs'
 
 import QuickAdd from '../QuickAdd';
 import { here } from './clock';
+import BookForm from './BookForm';
 import Notebook from './Notebook';
 
 const EXAMPLES = ['Las horas que estudio de cada asignatura', 'Cada vez que echo gasolina: litros y euros', 'Las veces que salgo a correr, al menos tres por semana'];
@@ -64,6 +67,7 @@ function Row({ book, onOpen }: { book: LogBook; onOpen(): void }) {
 /** Whatever he wants to keep track of. */
 export default function Notebooks({ state }: { state: HelenState }) {
   const [open, setOpen] = useOpen();
+  const [adding, setAdding] = useState(false);
   const ask = useAsk();
   const { logs } = state;
   const book = logs.find(({ id }) => id === open);
@@ -80,7 +84,13 @@ export default function Notebooks({ state }: { state: HelenState }) {
         </ul>
       )}
       <section>
-        <h2>¿Qué {logs.length ? 'más ' : ''}quieres llevar?</h2>
+        <div className="headed">
+          <h2>¿Qué {logs.length ? 'más ' : ''}quieres llevar?</h2>
+          <button type="button" className="chip" onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" /> A mano
+          </button>
+        </div>
+        {adding && <BookForm onClose={() => setAdding(false)} />}
         {logs.length === 0 && <p className="empty">Lo que sea: dime qué es y yo hago el cuaderno. Después me lo vas contando, lo apunto y te digo cómo vas.</p>}
         <QuickAdd label="Empezar un cuaderno" placeholder="Las horas que duermo" say={(text) => `Quiero llevar un cuaderno nuevo: ${text}`} />
         <div className="chips chips--wrap">

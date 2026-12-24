@@ -183,6 +183,8 @@ const ReplySchema = z.object({
     .array(z.object({ name: z.string().max(80), share: z.string().max(80) }))
     .max(20)
     .catch([]),
+  /** He has removed this computer from the web. */
+  leave: z.literal(true).optional(),
 });
 
 /** What was asked and how it ended, on disk: a restart must never run the same job twice. */
@@ -713,6 +715,12 @@ export function createCloudLink(options: CloudOptions): {
         { fetcher: options.fetcher, signal: options.signal },
       );
       const reply = ReplySchema.parse(result);
+      if (reply.leave) {
+        disconnectCloud(home);
+        ledger.problem = "Lo has quitado desde la web.";
+        save();
+        return 15;
+      }
       for (const { job } of results) ledger.jobs[job]!.reported = true;
       if (news.length)
         await messages.reported(
@@ -850,18 +858,22 @@ export async function connectCloud(
           cloud.url,
           token,
           "/api/pc",
-          buildReport(
-            { ...config, cloud },
-            {
-              id: identity.id,
-              name: identity.name,
-              kind: (await (options.system?.battery ?? readBattery)())
-                ? "portatil"
-                : "sobremesa",
-            },
-            new Date(),
-            options.sources,
-          ),
+          {
+            ...buildReport(
+              { ...config, cloud },
+              {
+                id: identity.id,
+                name: identity.name,
+                kind: (await (options.system?.battery ?? readBattery)())
+                  ? "portatil"
+                  : "sobremesa",
+              },
+              new Date(),
+              options.sources,
+            ),
+            // If he had removed it from the web, this is him bringing it back.
+            hello: true,
+          },
           { fetcher: options.fetcher, signal: options.signal },
         )
       ).result,

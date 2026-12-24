@@ -25,8 +25,12 @@ const EACH: Array<[LogGoal['per'], string]> = [
 ];
 const MAX = 12;
 
-/** Its name, its columns, its goal, and tearing it up. */
-export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; onClose(): void; onDeleted(): void }) {
+/** One that begins: a name to write and a column to name. */
+const BLANK: LogBook = { id: '', name: '', fields: [{ key: 'c1', name: '', type: 'numero' }], entries: [] };
+
+/** Its name, its columns, its goal, and tearing it up. Without a notebook, a new one. */
+export default function BookForm({ book: old, onClose, onDeleted }: { book?: LogBook; onClose(): void; onDeleted?(): void }) {
+  const book = old ?? BLANK;
   const { act } = useData();
   const [fields, setFields] = useState(book.fields);
   const [chosen, setChosen] = useState<LogGoal['way'] | ''>(book.goal?.way ?? '');
@@ -61,7 +65,7 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
     }
     setSaving(true);
     setProblem('');
-    const done = await act({ action: 'saveLogBook', book: { id: book.id, name: String(form.get('name')).trim(), fields: fields.map((field) => ({ ...field, name: field.name.trim() })), ...(goal ? { goal } : {}) } }, undefined, setProblem);
+    const done = await act({ action: 'saveLogBook', book: { ...(old ? { id: old.id } : {}), name: String(form.get('name')).trim(), fields: fields.map((field) => ({ ...field, name: field.name.trim() })), ...(goal ? { goal } : {}) } }, undefined, setProblem);
     setSaving(false);
     if (!done) return;
     onClose();
@@ -69,12 +73,12 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
   };
   const remove = async () => {
     if (!(await act({ action: 'deleteLogBook', id: book.id }, undefined, setProblem))) return;
-    onDeleted();
+    onDeleted?.();
   };
 
   const count = book.entries.length;
   return (
-    <Over title={book.name} onClose={onClose}>
+    <Over title={old ? book.name : 'Cuaderno nuevo'} onClose={onClose}>
       <form className="over__form" onSubmit={(event) => void submit(event)}>
         <div className="over__body">
           <label className="field">
@@ -84,7 +88,7 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
           <fieldset className="columns">
             <legend>Columnas</legend>
             {fields.map((field) => {
-              const old = book.fields.some(({ key }) => key === field.key);
+              const known = Boolean(old) && book.fields.some(({ key }) => key === field.key);
               return (
                 <div key={field.key} className="columns__one">
                   <label className="field">
@@ -94,7 +98,7 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
                   <button type="button" className="icon" aria-label={`Quitar la columna ${field.name}`} onClick={() => setFields((all) => all.filter(({ key }) => key !== field.key))}>
                     <Trash aria-hidden="true" />
                   </button>
-                  {!old && (
+                  {!known && (
                     <label className="field">
                       <span className="sr">Qué se apunta</span>
                       <select value={field.type} onChange={(event) => set(field.key, { type: event.target.value as LogField['type'] })}>
@@ -173,7 +177,7 @@ export default function BookForm({ book, onClose, onDeleted }: { book: LogBook; 
               </>
             )}
           </fieldset>
-          {sure ? (
+          {!old ? null : sure ? (
             <div className="note" role="alert">
               <p>
                 ¿Borro el cuaderno{count ? ` con ${count === 1 ? 'su único apunte' : `sus ${count} apuntes`}` : ''}?

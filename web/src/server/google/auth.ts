@@ -211,7 +211,7 @@ function explain(status: number, detail: string): string {
 
 interface Call {
   /** When it is not one of the usual two: GET without a body and POST with it. */
-  method?: 'PATCH';
+  method?: 'PATCH' | 'DELETE';
   /** The body is already packed, as this. Otherwise it goes as JSON. */
   type?: string;
   /** The answer is a file, not JSON. */
@@ -231,6 +231,7 @@ export async function google<T = any>(docs: Docs, url: string, body?: unknown, {
       },
       type || file ? 40_000 : 15_000,
     );
+    if (response.status === 204) return undefined as T;
     if (response.ok)
       try {
         return (file ? Buffer.from(await response.arrayBuffer()) : await response.json()) as T;

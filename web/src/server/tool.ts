@@ -127,6 +127,9 @@ export interface Calendar {
   between(from: Date, to: Date): Promise<CalendarItem[]>;
   /** In Google Calendar when it is connected; otherwise as a reminder with date and time in Recordatorios. */
   add(event: EventInput): Promise<CalendarItem>;
+  /** By the id that `between` gives. What is not there, like the notes, stays as it was. */
+  change(id: string, event: EventInput): Promise<void>;
+  remove(id: string): Promise<void>;
 }
 
 /** Hidden documents, `user_preferences_helen_<name>` in Recordatorios. */

@@ -755,6 +755,7 @@ function registerSetup(program: Command): void {
     .option("--nombre <name>", "How to call this computer")
     .option("--siempre", "It stays on all day")
     .option("--si", "Ask nothing: take the proposals")
+    .option("--codigo <code>", "The code the web gives, instead of a password")
     .action(async (url: string | undefined, flags: SetupFlags) => {
       try {
         if (!flags.si && !process.stdin.isTTY)

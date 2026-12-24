@@ -217,6 +217,8 @@ export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'no
 /** PC -> cloud, POST /api/pc (Authorization: Bearer <Recordatorios session token>). */
 export interface PcReport {
   device: Device;
+  /** The first one after he connects it: if he had removed it, it is back. */
+  hello?: true;
   version: string;
   load?: DeviceLoad;
   repos?: RepoState[];
@@ -258,6 +260,8 @@ export interface PcReply {
   watch?: string[];
   /** His other computers, to share the folder with. */
   peers?: Array<{ name: string; share: string }>;
+  /** He has removed it from the web: it has to stop reporting. */
+  leave?: true;
 }
 
 // ---------------------------------------------------------------- people and errands
@@ -409,6 +413,8 @@ export interface Watch {
   checkedAt: string | null;
   /** What it said last time, in one line. */
   last?: string;
+  /** He waits for a price below this, in euros. */
+  below?: number;
   status: 'watching' | 'changed' | 'failing';
 }
 
@@ -789,6 +795,33 @@ export interface SessionInfo {
 }
 
 /** GET /api/state: everything the panels need, in one request. In demo mode, POST {demo} answers the view of that state. */
+/** Something she says when it happens. */
+export interface When {
+  id: string;
+  /** sitio: he gets to a place. tema: he talks about it. ia: one of his AIs ends. mensaje: somebody writes to him. */
+  on: 'sitio' | 'tema' | 'ia' | 'mensaje';
+  about: string;
+  what: string;
+  /** Not only the next time. */
+  always?: true;
+}
+/** Something she knows about him. */
+export interface Fact {
+  id: string;
+  text: string;
+  at: string;
+}
+
+/** What the forms save. With `id`, something that was already there. */
+export interface ByHand {
+  /** What is not there does not change. */
+  task: { id?: string; title?: string; list?: string; due?: string | null; allDay?: boolean; repeats?: Repeats | null; priority?: TaskItem['priority']; notes?: string };
+  event: { id?: string; title: string; start: string; end?: string; allDay?: boolean; location?: string };
+  watch: { id?: string; what: string; url: string; every: Watch['every']; below?: number };
+  fact: { id?: string; text: string };
+  when: Omit<When, 'id'> & { id?: string };
+}
+
 /** Something she has changed of his. */
 export interface HistoryLine {
   id: string;
@@ -837,6 +870,10 @@ export interface HelenState {
   inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
   /** What she has changed of his, the newest first. */
   history: HistoryLine[];
+  /** What she will say when something happens. */
+  whens: When[];
+  /** His lists in Recordatorios, to choose one. */
+  lists: Array<{ id: string; name: string }>;
   /** How many people there are from his phone. */
   people?: { count: number; at?: string };
   /** Her folder in his Drive and what she keeps there. Only when Google is connected. */
@@ -854,6 +891,16 @@ export interface HelenState {
 export type ActionRequest =
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
+  | { action: 'saveTask'; task: ByHand['task'] }
+  | { action: 'saveEvent'; event: ByHand['event'] }
+  | { action: 'saveWatch'; watch: ByHand['watch'] }
+  | { action: 'saveFact'; fact: ByHand['fact'] }
+  | { action: 'saveWhen'; when: ByHand['when'] }
+  | { action: 'deleteEvent' | 'deleteFact' | 'deleteWhen'; id: string }
+  /** All that she knows about him: it is only brought when he looks at it. */
+  | { action: 'facts' }
+  /** A code for a computer to join with. It lasts ten minutes and works once. */
+  | { action: 'pairDevice' }
   /** Takes back something of the history. */
   | { action: 'undo'; id: string }
   | { action: 'emergency'; listId: string; active: boolean }
@@ -909,7 +956,7 @@ export type ActionRequest =
   | { action: 'saveEntry'; book: string; entry: Omit<LogEntry, 'id'> & { id?: string } }
   | { action: 'deleteEntry'; book: string; id: string }
   /** Its name, columns and goal. What was noted stays, except in the columns that are no longer there. */
-  | { action: 'saveLogBook'; book: Omit<LogBook, 'entries'> }
+  | { action: 'saveLogBook'; book: Omit<LogBook, 'id' | 'entries'> & { id?: string } }
   | { action: 'deleteLogBook'; id: string }
   | { action: 'forgetChat' };
 

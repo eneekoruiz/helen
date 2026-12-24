@@ -95,6 +95,22 @@ export async function noticeIntents(event: ExtraEvent, ctx: ToolContext): Promis
 /** Numbers to add to `PcReply.watch`, so the computer reports what they write. */
 export const intentNumbers = (ctx: ToolContext): string[] => [...new Set(liveIntents(ctx).flatMap((i) => (i.phone ? [i.phone] : [])))];
 
+export async function addIntent(ctx: ToolContext, { on, about, remind, always }: { on: Intent['on']; about: string; remind?: string; always?: boolean }): Promise<Intent> {
+  if (!about.trim() || !tokens(about).length) throw new ToolError('Falta de qué o de quién depende.');
+  let phone: string | undefined;
+  if (on === 'mensaje') {
+    phone = findContact(ctx.docs.read('contacts', NO_CONTACTS).contacts, about)?.phone;
+    if (!phone) throw new ToolError(`No tengo el teléfono de ${about}: guárdalo antes en tus contactos.`);
+  }
+  const intent: Intent = { id: newId(), on, about: about.trim(), remind: plain(remind ?? `Ya ha pasado: ${about}`, 300), createdAt: ctx.now.toISOString(), times: always ? MAX_TIMES : 1, fired: 0, ...(phone ? { phone } : {}) };
+  await ctx.docs.update('intents', NO_INTENTS, (doc) => {
+    const kept = doc.intents.filter((i) => alive(i, ctx.now));
+    if (kept.length >= 30) throw new ToolError('Ya hay 30 pendientes de este tipo. Que quite alguno.');
+    return { ...doc, intents: [...kept, intent] };
+  });
+  return intent;
+}
+
 interface Args {
   hacer: 'apuntar' | 'ver' | 'quitar';
   al?: Intent['on'];
@@ -128,19 +144,7 @@ export const intentTool: HelenTool<Args> = {
       await ctx.docs.update('intents', NO_INTENTS, (doc) => ({ ...doc, intents: doc.intents.filter((i) => i.id !== found.id) }));
       return { result: { quitado: found.remind } };
     }
-    if (!de?.trim() || !tokens(de).length) throw new ToolError('Falta de qué o de quién depende.');
-    let phone: string | undefined;
-    if (al === 'mensaje') {
-      phone = findContact(ctx.docs.read('contacts', NO_CONTACTS).contacts, de)?.phone;
-      if (!phone) throw new ToolError(`No tengo el teléfono de ${de}. Pídeselo y guárdalo con guardar_contacto.`);
-    }
-    const remind = plain(recordar ?? `Ya ha pasado: ${de}`, 300);
-    const intent: Intent = { id: newId(), on: al, about: de.trim(), remind, createdAt: ctx.now.toISOString(), times: cada_vez ? MAX_TIMES : 1, fired: 0, ...(phone ? { phone } : {}) };
-    await ctx.docs.update('intents', NO_INTENTS, (doc) => {
-      const kept = doc.intents.filter((i) => alive(i, ctx.now));
-      if (kept.length >= 30) throw new ToolError('Ya hay 30 pendientes de este tipo. Que quite alguno.');
-      return { ...doc, intents: [...kept, intent] };
-    });
+    const { remind } = await addIntent(ctx, { on: al, about: de ?? '', remind: recordar, always: cada_vez });
     const computer = al !== 'mensaje' || ctx.pc.state().some((pc) => pc.tools.includes('whatsapp'));
     return { result: { apuntado: remind, cuando: `${al}: ${de}`, ...(computer ? {} : { ojo: 'Para ver si contesta hace falta un ordenador suyo encendido con WhatsApp.' }) } };
   },

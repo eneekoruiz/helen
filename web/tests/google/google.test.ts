@@ -96,6 +96,12 @@ test('the calendar joins Google and the reminders, writes to Google, and never s
   assert.deepEqual([google.events[3].start, google.events[3].end], [{ date: '2026-12-29' }, { date: '2026-12-30' }]);
   assert.equal(google.world.tasks.size, 0);
 
+  // Changed and taken away from the web, by the id that it had there.
+  await ctx.calendar.change('google:e3', { title: 'Dentista', start: '2026-12-29T09:00:00.000Z', end: '2026-12-29T09:30:00.000Z', location: '' });
+  assert.deepEqual([google.events[2].start.dateTime, google.events[2].start.date, google.events[2].end.dateTime, google.events[2].location], ['2026-12-29T09:00:00.000Z', null, '2026-12-29T09:30:00.000Z', '']);
+  await ctx.calendar.remove('google:e4');
+  assert.deepEqual(google.events.map(({ summary }) => summary), ['Tutoría', 'Fiesta', 'Dentista']);
+
   google.calendarDown = true;
   google.world.add('Médico', { dueDate: '2026-12-23T10:00:00.000Z' });
   const broken = await (await context()).calendar.between(NOW, new Date('2026-12-30T00:00:00Z'));
