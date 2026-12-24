@@ -1,9 +1,11 @@
 'use client';
 
+import { useState } from 'react';
+
 import { Eye, X } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import type { HelenState } from '@/lib/contract';
+import type { HelenState, Watch } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { pressing } from '@/lib/matters';
 import { yours } from '@/lib/sessions';
@@ -11,6 +13,7 @@ import { yours } from '@/lib/sessions';
 import { ErrandCard } from './Cards';
 import { AgentLine } from './DeviceCard';
 import { useData } from './HelenProvider';
+import { WatchForm } from './mano/forms';
 import MatterCard from './MatterCard';
 import SessionLine from './SessionLine';
 
@@ -18,6 +21,7 @@ import SessionLine from './SessionLine';
 export default function Errands({ state, brief = false }: { state: HelenState; brief?: boolean }) {
   const { act } = useData();
   const now = useNow();
+  const [watch, setWatch] = useState<Watch | null>(null);
   const tasks = state.devices.flatMap((device) => device.tasks);
   const sessions = state.devices.flatMap((device) => device.sessions);
   const mine = {
@@ -55,6 +59,7 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
           </ul>
         </section>
       )}
+      {watch && <WatchForm watch={watch} onClose={() => setWatch(null)} />}
       <section>
         <h2>En marcha</h2>
         {!working && <p className="empty">Ahora mismo no llevo nada tuyo.</p>}
@@ -69,7 +74,9 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
             <li key={watch.id} className="job">
               <Eye className="job__mark" aria-hidden="true" />
               <div className="job__body">
-                <p className="job__goal">{watch.what}</p>
+                <button type="button" className="job__goal job__open" onClick={() => setWatch(watch)}>
+                  {watch.what}
+                </button>
                 <p className="job__meta">
                   Miro <a href={watch.url}>la web</a> {watch.every === 'hour' ? 'cada hora' : 'cada día'}
                   {watch.status === 'failing' ? ', pero no carga' : watch.checkedAt ? `, la última vez ${ago(watch.checkedAt, now)}` : ''}

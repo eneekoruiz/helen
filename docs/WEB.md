@@ -14,9 +14,28 @@ La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciend
 
 Si tu cuenta de Recordatorios pide código de dos pasos, los canales sin navegador no pueden entrar: no hay nadie que lo escriba.
 
+## A mano
+
+Todo lo que Helen apunta hablando se puede crear, cambiar y borrar también con los dedos:
+
+| Qué | Dónde |
+| --- | --- |
+| Tareas y citas | Toca la línea en la conversación → Editar. Las citas de Google Calendar también. |
+| Contactos y webs que vigila | Control → Gestiones |
+| Reglas del correo | Control → Correo |
+| Cuadernos | Control → Cuadernos → A mano |
+| Rutinas, temporizadores y «cuando pase algo» (llegar a un sitio, hablar de un tema, acabar una IA, que te escriban) | Control → Rutinas |
+| Ordenadores | Control → Ordenadores |
+| Cuentas, fijos y metas; comidas y dietas | Finanzas y Comida |
+| Lo que sabe de ti | Ajustes |
+
+## Historial
+
+Control → Historial guarda los últimos ochenta cambios: lo que le pides, lo que tocas y lo que hace sola. Cada uno tiene su «Deshacer», no solo el último, y deshacer también se puede deshacer. Si algo ha cambiado después, no se pisa: te lo dice. Por voz: «¿qué has hecho hoy?», «deshaz lo del dentista de ayer». Lo que ya salió (un correo, un WhatsApp) queda escrito, pero no se puede recoger; borrar una cita de Google pregunta antes.
+
 ## Ordenadores
 
-En cada uno, una vez: `helen conectar`. Pregunta el nombre, qué le dejas hacer y lo deja en marcha. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
+Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
 
 Quién hace cada cosa:
 

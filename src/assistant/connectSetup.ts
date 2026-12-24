@@ -3,6 +3,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import {
   hasPermissionHook,
   permissionCommand,
@@ -51,6 +52,8 @@ export interface SetupFlags {
   siempre?: boolean;
   /** Ask nothing: take the proposals. */
   si?: boolean;
+  /** The one the web gives: with it his password is not needed. */
+  codigo?: string;
 }
 
 export interface SetupDeps {
@@ -81,12 +84,60 @@ const answered = <T>(value: T | undefined): T => {
 
 // ------------------------------------------------------------------------------------------- his account
 
-async function signIn(deps: SetupDeps, flags: SetupFlags): Promise<void> {
+/** The web gives this computer his session in exchange for the code. */
+async function pair(deps: SetupDeps, web: string, code: string): Promise<void> {
+  const { home } = deps;
+  const response = await (deps.cloud?.fetcher ?? fetch)(
+    new URL("/api/pc/pair", web),
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code: code.trim() }),
+      redirect: "error",
+      signal: AbortSignal.timeout(15_000),
+    },
+  ).catch(() => undefined);
+  if (!response) throw new Error(`No consigo llegar a ${web}.`);
+  if (response.status === 404)
+    throw new Error(
+      "Ese código no vale o ha caducado. Pide otro en la web, en Control, en Ordenadores.",
+    );
+  const { token } = z
+    .object({ token: z.string().min(1).max(16_000) })
+    .parse(await response.json());
+  const saved = readConfig(home).recordatorios;
+  const url = saved?.url ?? DEFAULT_RECORDATORIOS_URL;
+  await authorizeRecordatorios(
+    home,
+    { url, token },
+    {
+      fetcher: deps.cloud?.fetcher,
+      save: () =>
+        writeConfig(
+          { ...readConfig(home), recordatorios: { ...saved, url } },
+          home,
+        ),
+    },
+  );
+}
+
+async function signIn(
+  deps: SetupDeps,
+  flags: SetupFlags,
+  web: string,
+): Promise<void> {
   const { home, ui } = deps;
   if (flags.si)
     throw new Error(
-      "Para entrar en Recordatorios hace falta tu contraseña: repite helen conectar sin --si.",
+      "Para entrar hace falta un código de la web (--codigo) o tu contraseña: repite helen conectar sin --si.",
     );
+  const code = answered(
+    await ui.text(
+      "Código de la web (Control, Ordenadores, Añadir). Vacío, entras con tu correo",
+      "",
+    ),
+  ).trim();
+  if (code) return pair(deps, web, code);
   ui.note("Entra con tu cuenta de Recordatorios.");
   for (let attempt = 1; ; attempt += 1) {
     const email = answered(await ui.text("Correo")).trim();
@@ -353,8 +404,9 @@ export async function setupComputer(
   const before = readConfig(home);
   const web = new URL(url ?? before.cloud?.url ?? DEFAULT_WEB).origin;
 
-  if (!recordatoriosStatus(home, before.recordatorios).connected)
-    await signIn(deps, flags);
+  if (flags.codigo) await pair(deps, web, flags.codigo);
+  else if (!recordatoriosStatus(home, before.recordatorios).connected)
+    await signIn(deps, flags, web);
 
   const known = before.device;
   const name = (
@@ -416,7 +468,7 @@ export async function setupComputer(
   } catch (error) {
     if (!/sesión de Recordatorios/.test(String(error))) throw error;
     // The saved session expired: sign in again, once.
-    await signIn(deps, flags);
+    await signIn(deps, flags, web);
     await connectCloud(home, web, permissions, deps.cloud);
   }
 

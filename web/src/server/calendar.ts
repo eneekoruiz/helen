@@ -1,11 +1,14 @@
 /** Appointments: the tasks of his event lists in Recordatorios, and Google Calendar when it is connected. */
 import type { CalendarItem, TaskItem } from '../lib/contract.ts';
 import { NO_GOOGLE } from './google/auth.ts';
-import { addGoogleEvent, googleEvents } from './google/calendar.ts';
+import { addGoogleEvent, changeGoogleEvent, googleEvents, removeGoogleEvent } from './google/calendar.ts';
 import { ApiError } from './http.ts';
 import type { StoreTasks } from './tasks.ts';
 import { DAY, HOUR, MINUTE } from './time.ts';
-import type { Calendar, Docs, EventInput } from './tool.ts';
+import { ToolError, type Calendar, type Docs, type EventInput } from './tool.ts';
+
+/** What the ids of his Google events begin with. */
+const GOOGLE = 'google:';
 
 export class StoreCalendar implements Calendar {
   private readonly tasks: StoreTasks;
@@ -49,6 +52,22 @@ export class StoreCalendar implements Calendar {
     const list = this.tasks.lists().find(({ kind }) => kind === 'events');
     const [task] = await this.tasks.add([{ title, due: start, allDay, list: list?.id, notes: [location && `Lugar: ${location}`, notes].filter(Boolean).join('\n') || undefined }]);
     return { ...this.event(task!), ...(end ? { end } : {}), ...(location ? { location } : {}) };
+  }
+
+  async change(id: string, { title, start, end, allDay, location, notes }: EventInput): Promise<void> {
+    if (id.startsWith(GOOGLE)) {
+      if (!this.google) throw new ToolError('Google no está conectado.');
+      return changeGoogleEvent(this.google.docs, id.slice(GOOGLE.length), { title, start, end, allDay, location, notes }, this.google.timeZone);
+    }
+    // In Recordatorios the place goes in the notes.
+    const rest = (this.tasks.all().find((task) => task.id === id)?.notes ?? '').split('\n').filter((line) => !line.startsWith('Lugar: '));
+    await this.tasks.change(id, { title, due: start, allDay, notes: [location && `Lugar: ${location}`, ...rest].filter(Boolean).join('\n') });
+  }
+
+  async remove(id: string): Promise<void> {
+    if (!id.startsWith(GOOGLE)) return void (await this.tasks.remove([id]));
+    if (!this.google) throw new ToolError('Google no está conectado.');
+    await removeGoogleEvent(this.google.docs, id.slice(GOOGLE.length));
   }
 
   private event(task: TaskItem): CalendarItem {

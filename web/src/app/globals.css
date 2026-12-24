@@ -1315,6 +1315,11 @@ svg {
   overflow-wrap: anywhere;
 }
 
+.plain [data-undone] .plain__two {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+
 .plain__side {
   color: var(--soft);
   font-size: 15px;
@@ -1905,6 +1910,12 @@ svg {
   height: 100%;
   border-radius: inherit;
   background: var(--ink);
+}
+
+.job__open {
+  align-self: flex-start;
+  min-height: 24px;
+  text-align: left;
 }
 
 .plain__open {

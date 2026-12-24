@@ -101,7 +101,7 @@ export class StorePc implements Pc {
       if (!doc.devices[id]) throw new ToolError('Ese ordenador no está en la lista.');
       const { [id]: device, ...others } = doc.devices;
       if (change) return { ...doc, devices: { ...others, [id]: { ...device!, ...change } } };
-      return { devices: others, jobs: doc.jobs.filter((job) => job.device !== id) };
+      return { ...doc, devices: others, jobs: doc.jobs.filter((job) => job.device !== id), left: [...(doc.left ?? []), id].slice(-20) };
     });
   }
 }

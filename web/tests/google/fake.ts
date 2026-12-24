@@ -84,6 +84,17 @@ export class Google {
       }
       return Response.json({ items: this.events });
     }
+    const event = /\/events\/([^/]+)$/.exec(path)?.[1];
+    if (event) {
+      const at = this.events.findIndex(({ id }) => id === decodeURIComponent(event));
+      if (at < 0) return Response.json({}, { status: 404 });
+      if (init.method === 'DELETE') {
+        this.events.splice(at, 1);
+        return new Response(null, { status: 204 });
+      }
+      Object.assign(this.events[at], JSON.parse(String(init.body)));
+      return Response.json(this.events[at]);
+    }
     if (path.endsWith('/messages/send')) {
       const failure = this.failSend;
       this.failSend = undefined;

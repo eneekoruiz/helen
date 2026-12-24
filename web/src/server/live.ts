@@ -10,6 +10,7 @@ import { createContext, type Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, type ChatDoc } from './docs.ts';
 import { env, redact } from './env.ts';
+import { record } from './history.ts';
 import { ApiError, clientIp, json, limit, readJson, requireSameOrigin, route } from './http.ts';
 import { DemoStore } from './demo.ts';
 import type { Store } from './recordatorios.ts';
@@ -200,15 +201,17 @@ const toolBody = z.object({
   confirm: z.object({ id: z.string().max(100), ok: z.boolean() }).optional(),
 });
 
-export const liveTool = route(async (req) => {
-  requireSameOrigin(req);
-  const { name, args, timeZone, demo, said = '', confirm } = await readJson(req, toolBody, 4_500_000);
-  const { store, headers } = await open(req, demo, timeZone, RECENT);
-  limit(`live tool ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
-  const ctx = createContext(store, { timeZone, said: covered(said), live: true });
-  const reply = name === ANSWER.name ? await decide(ctx, store, said, confirm) : await use(ctx, name, args);
-  return answer(store, reply, headers);
-});
+export const liveTool = (later: Talk['later']) =>
+  route(async (req) => {
+    requireSameOrigin(req);
+    const { name, args, timeZone, demo, said = '', confirm } = await readJson(req, toolBody, 4_500_000);
+    const { store, headers } = await open(req, demo, timeZone, RECENT);
+    limit(`live tool ${store.demo ? clientIp(req) : store.accountId}`, 60, 60);
+    const ctx = createContext(store, { timeZone, said: covered(said), live: true });
+    const reply = name === ANSWER.name ? await decide(ctx, store, said, confirm) : await use(ctx, name, args);
+    if (!ctx.demo) later?.(async () => void (await record(ctx, 'voz', { said: covered(said) })));
+    return answer(store, reply, headers);
+  });
 
 async function use(ctx: Context, name: string, args: unknown): Promise<LiveToolReply> {
   const outcome = await runTool(name, args ?? {}, ctx);

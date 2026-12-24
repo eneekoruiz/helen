@@ -21,11 +21,15 @@ const json = (value: unknown) =>
   new Response(JSON.stringify(value), {
     headers: { "Content-Type": "application/json" },
   });
-const fetcher = (async (url: unknown) => {
+const fetcher = (async (url: unknown, init?: RequestInit) => {
   const where = String(url);
   if (where.endsWith("/api/auth/login"))
     return json({ token: "token-de-prueba", user: { id: "cuenta" } });
   if (where.endsWith("/api/helen/sync")) return json({ accountId: "cuenta" });
+  if (where.endsWith("/api/pc/pair"))
+    return JSON.parse(String(init?.body)).code === "ABCD-2345"
+      ? json({ ok: true, token: "token-del-codigo" })
+      : new Response("{}", { status: 404 });
   return json({ ok: true, jobs: [], next: 60 });
 }) as typeof fetch;
 
@@ -155,4 +159,20 @@ it("lets him answer Claude from his phone, and stops when it may only look", asy
   expect(JSON.parse(fs.readFileSync(settings, "utf8"))).toEqual({
     model: "opus",
   });
+});
+
+it("joins with the code of the web, without his password", async () => {
+  await expect(
+    setupComputer(undefined, { si: true, codigo: "XXXX-XXXX" }, deps()),
+  ).rejects.toThrow("no vale o ha caducado");
+  expect(readConfig(home).cloud).toBeUndefined();
+  await setupComputer(
+    undefined,
+    { si: true, todo: true, codigo: "ABCD-2345" },
+    deps(),
+  );
+  expect(asked).toEqual([]);
+  expect(readConfig(home).cloud?.runAgentTasks).toBe(true);
+  // A new one replaces the session it had.
+  await setupComputer(undefined, { si: true, codigo: "ABCD-2345" }, deps());
 });

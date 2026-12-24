@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 
 import type { Meal, Moment } from '@/lib/contract';
+import { localValue } from '@/lib/dates';
 import { MOMENTS, momentOf, ORDER } from '@/lib/diet';
 
 import Over from '../finanzas/Over';
@@ -16,8 +17,6 @@ export const numberIn = (form: FormData, name: string): number | undefined => {
   const text = String(form.get(name) ?? '').trim();
   return text ? Math.round(Number(text)) : undefined;
 };
-/** Local value for <input type="datetime-local">. */
-const localValue = (date: Date): string => new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
 export function MomentField({ value }: { value: Moment }) {
   return (

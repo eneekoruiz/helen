@@ -230,3 +230,19 @@ it("tells that Claude asks for permission, and takes his answer back only if he 
     "allow",
   );
 });
+
+it("stops reporting when he removes it from the web, and says hello when he connects it again", async () => {
+  await connect({});
+  expect(sent.at(-1)!.body.hello).toBe(true);
+  const link = createCloudLink({
+    ...options(),
+    fetcher: (async () =>
+      new Response(
+        JSON.stringify({ ok: true, jobs: [], next: 3600, leave: true }),
+        { headers: { "content-type": "application/json" } },
+      )) as typeof fetch,
+  });
+  await link.pass();
+  expect(readConfig(home).cloud).toBeUndefined();
+  expect(await link.pass()).toBe(15);
+});

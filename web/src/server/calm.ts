@@ -54,6 +54,20 @@ async function keep(name: string, value: unknown): Promise<boolean> {
   }
 }
 
+/** Where there is no cache, on his own computer, one process is all there is. */
+const beside = new Map<string, unknown>();
+/** Something that waits a few minutes for whoever comes for it, sealed like the rest. */
+export async function leave(name: string, value: unknown): Promise<void> {
+  if (!(await keep(name, value))) beside.set(name, value);
+}
+/** It is given once. */
+export async function take<T>(name: string): Promise<T | null> {
+  const found = (await read<T>(name)) ?? ((beside.get(name) as T | undefined) ?? null);
+  beside.delete(name);
+  if (found) await keep(name, null);
+  return found;
+}
+
 /** Changes every time Helen writes something of his, from any channel. Null without a cache. */
 export async function mark(email: string): Promise<string | null> {
   const known = await read<string>(`mark ${email}`);
