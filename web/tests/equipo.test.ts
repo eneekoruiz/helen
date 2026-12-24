@@ -9,6 +9,7 @@ import { GoogleError } from '../src/server/google/auth.ts';
 import { ApiError } from '../src/server/http.ts';
 import { situation } from '../src/server/prompt.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { runRoutine } from '../src/server/routines.ts';
 import { buildState } from '../src/server/state.ts';
 import { away, fell, HERS, patience, readTeam, TEAM } from '../src/server/team.ts';
 import { nextBeat, tick } from '../src/server/tick.ts';
@@ -173,6 +174,22 @@ test('a beat that breaks does not stop the others, and after three its owner res
   for (const minutes of [41, 42, 43]) await fell(await open(minutes), 'correo', new Error('x'));
   await tick(await open(80, ''));
   assert.equal((await state()).correo.rest, 30);
+});
+
+test('the good morning is told without the one that breaks and the one he has turned off', async () => {
+  const w = world();
+  w.add('Llamar al banco', { dueDate: '2026-12-22T17:00:00.000Z' });
+  w.list('limpieza', 'Limpieza');
+  w.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month', completionHistory: [Date.parse('2026-11-20T10:00:00Z')] });
+  w.list(docId('contacts'), '', { helen: { contacts: [{ id: 'c', name: 'Ane', birthday: '1999-12-22' }] } });
+  w.list(docId('money'), '', { helen: { movements: [null] } });
+  const run = async (kind: 'manana' | 'insistir') => (await runRoutine(await open(0, ''), { kind, what: '', lastAt: null }))?.text;
+  assert.equal(await run('manana'), 'Buenos días. Para hoy: llamar al banco a las 18:00. Hoy cumple años Ane.');
+  assert.equal((await state()).dinero.why, 'un error que no esperaba');
+  assert.match((await run('insistir'))!, /Baño/i);
+  for (const id of ['gente', 'casa'] as const) await act({ action: 'team', id, do: 'apagar' }, await open());
+  assert.equal(await run('manana'), 'Buenos días. Para hoy: llamar al banco a las 18:00.');
+  assert.equal(await run('insistir'), undefined);
 });
 
 test('he turns one off and on, by voice and with a button', async () => {

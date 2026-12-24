@@ -4,6 +4,7 @@
  * `arrivedAt` with each message of his, `morningExtras` in the good morning, `publicWatches` and `removeWatch` for the
  * screens. What the clock does goes in `BEATS`, in `tick.ts`.
  */
+import { away } from '../team.ts';
 import { dayOf } from '../time.ts';
 import type { HelenTool, ToolContext } from '../tool.ts';
 import { arriveTool } from './arrive.ts';
@@ -25,7 +26,7 @@ const SKY = { sol: 'sol', nubes: 'nubes', lluvia: 'lluvia', tormenta: 'tormenta'
 /** A line about the weather and today's birthdays for the good morning; '' when there is nothing to say. */
 export async function morningExtras(ctx: ToolContext): Promise<string> {
   const parts: string[] = [];
-  const city = cityOf(ctx);
+  const city = away(ctx, 'calle') ? null : cityOf(ctx);
   if (city) {
     try {
       const { place, days } = await forecast(city, ctx);
@@ -36,7 +37,7 @@ export async function morningExtras(ctx: ToolContext): Promise<string> {
     }
   }
   const today = dayOf(ctx.now, ctx.timeZone);
-  const birthdays = upcoming(ctx, 0).filter(({ day }) => day === today);
+  const birthdays = away(ctx, 'gente') ? [] : upcoming(ctx, 0).filter(({ day }) => day === today);
   if (birthdays.length) parts.push(`Hoy cumple años ${birthdays.map(({ contact }) => contact.name).join(' y ')}.`);
   return parts.join(' ');
 }

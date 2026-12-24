@@ -26,7 +26,7 @@ Con uno apagado no se ofrece nada suyo ni hace nada por su cuenta. Si le pides a
 - Cuenta como fallo que se rompa de verdad, que no conteste el servicio que usa o que pase de 25 segundos. «No encuentro ese correo» es una respuesta, no un fallo. Si lo que no va es Recordatorios o el modelo, tampoco es culpa suya.
 - Con tres fallos en media hora se aparta 30 minutos y te llega un aviso, uno solo. De noche no te despierta.
 - Al volver está a prueba: si lo primero que hace sale bien, se olvida; si falla, descansa el doble, hasta 6 horas.
-- En un mensaje con varias cosas, y en lo que hace sola a sus horas, lo de los demás se termina igual.
+- En un mensaje con varias cosas, en los buenos días y en lo que hace sola a sus horas, lo de los demás se termina igual.
 
 ## Añadir algo
 
@@ -34,5 +34,6 @@ Todo está en [`web/src/server/team.ts`](../web/src/server/team.ts).
 
 - **Una herramienta**: su nombre va en `tools` de quien la lleve o, si no es de nadie, en `HERS`. Si se te olvida, falla una prueba.
 - **Algo que haga sola**: una línea en `BEATS`, en `web/src/server/tick.ts`, al lado de su dueño (`null` si es de Helen).
+- **Una frase para los buenos días o el cierre**: en `theirs`, dentro de `web/src/server/routines.ts`, también con su dueño.
 - **Un especialista**: su `id` en `Specialist` (`web/src/lib/contract.ts`), su línea en `TEAM` y su icono en `web/src/components/control/Team.tsx`. Si falta algo de eso, no compila.
 - Para que un servicio caído cuente como fallo, lanza `ApiError` con 500 o más; `ToolError` es para lo que tiene que saber él.
