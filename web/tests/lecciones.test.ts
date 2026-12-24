@@ -37,6 +37,8 @@ const WELL: Reply[] = [jot('Llamar al banco', 'el lunes'), jot('Comprar pilas'),
 const MISS: Miss = { id: 'm1', at: NOW.toISOString(), ...sample('he quedado con jon el viernes a las nueve', 'apuntar', 'Quedar con Jon', 'el viernes a las nueve'), then: [sample('no, eso es una cita', 'crear_evento', 'Jon', 'el viernes a las nueve')] };
 const TEXT = 'Cuando dices que has quedado con alguien, es una cita y no una tarea';
 const lesson = (leccion = TEXT, herramienta = 'crear_evento', datos = ['el viernes a las nueve']) => say(JSON.stringify({ leccion, herramienta, datos }));
+/** What she did that day, and still does. */
+const STILL = jot('Quedar con Jon', 'el viernes a las nueve');
 const night = (doc: Partial<LessonsDoc> = {}): World => {
   const world = new World();
   world.list(docId('lessons'), '', { helen: { ...NO_LESSONS, bank: BANK, misses: [MISS], ...doc } });
@@ -67,8 +69,12 @@ test('taking it back and ending without doing it are mistakes too, and what he s
 
   const other = new World();
   await talks(other, 0, 'lo del café para la lista', say('Hecho, apuntado.'), say('Hecho, apuntado.'));
+  await talks(other, 1, 'qué tengo mañana', say('Nada.'));
+  assert.equal(other.doc('lessons').misses[0].then.length, 0, 'that is something else');
   await talks(other, 1, 'pon café en la compra', [call('compra', { poner: ['café'] })]);
+  await talks(other, 2, 'recuérdame regar las plantas', jot('Regar las plantas'), say('Hecho.'));
   const [miss] = other.doc('lessons').misses;
+  assert.equal(miss.then.length, 1);
   assert.deepEqual([miss.said, miss.calls, miss.then[0].calls[0].tool], ['lo del café para la lista', [], 'compra']);
 });
 
@@ -97,20 +103,20 @@ test('nothing private, nothing written by others and not the same thing twice', 
 
 test('a lesson stays when it mends the mistake and everything else comes out the same', async () => {
   const world = night();
-  world.replies = [lesson(), meet('Jon', 'el viernes a las nueve'), ...WELL];
+  world.replies = [STILL, lesson(), meet('Jon', 'el viernes a las nueve'), ...WELL];
   await learn(await open(NIGHT));
-  assert.equal(world.asked.length, 6);
+  assert.equal(world.asked.length, 7);
   const { lessons, misses, bank } = world.doc('lessons');
   assert.deepEqual([lessons.map(({ text, from }: any) => [text, from]), misses, bank.length], [[[TEXT, MISS.said]], [], 4]);
   assert.equal(world.titled('Jon'), undefined, 'dry: nothing has been done');
   assert.ok(world.doc('chat').usage.tokens > 0, 'what it costs counts');
-  assert.match(JSON.stringify(world.asked[1]!.body.contents), /no cambia qué necesita su sí.*es una cita y no una tarea/);
+  assert.match(JSON.stringify(world.asked[2]!.body.contents), /no cambia qué necesita su sí.*es una cita y no una tarea/);
   assert.match(situation(await open()), /es una cita y no una tarea/);
 
   // Once a night, and in the morning one sentence with its way back.
   world.list(docId('lessons'), '', { version: 50, helen: { ...world.doc('lessons'), misses: [MISS] } });
   await learn(await open(new Date(NIGHT.getTime() + 30 * 60_000)));
-  assert.equal(world.asked.length, 6);
+  assert.equal(world.asked.length, 7);
   const morning = async () => (await runRoutine(await open(new Date('2026-12-23T07:30:00Z')), { kind: 'manana', what: '', lastAt: null }))!;
   const { text, buttons } = await morning();
   assert.match(text, /Esta noche he aprendido una cosa: cuando dices que has quedado con alguien, es una cita y no una tarea\.$/);
@@ -124,25 +130,28 @@ test('one that breaks something she did well is thrown away, and what no longer 
   const world = night();
   const wrong = meet('Llamar al banco', 'el lunes');
   // With it, that one changes; without it, it comes out as always.
-  world.replies = [lesson(), meet('Jon', 'el viernes a las nueve'), wrong, WELL[0]!];
+  world.replies = [STILL, lesson(), meet('Jon', 'el viernes a las nueve'), wrong, WELL[0]!];
   await learn(await open(NIGHT));
   const { lessons, tried, misses } = world.doc('lessons');
   assert.deepEqual([lessons, tried.map(({ why }: any) => why), misses], [[], ['estropea «recuérdame el lunes llamar al banco»'], []]);
 
   const other = night();
-  other.replies = [lesson(), meet('Jon', 'el viernes a las nueve'), wrong, wrong, ...WELL.slice(1)];
+  other.replies = [STILL, lesson(), meet('Jon', 'el viernes a las nueve'), wrong, wrong, ...WELL.slice(1)];
   await learn(await open(NIGHT));
   assert.deepEqual([other.doc('lessons').lessons.length, other.doc('lessons').bank.length], [1, 3], 'it was not the fault of the lesson');
 });
 
 test('one that mends nothing, or that says nothing of how he talks, does not stay', async () => {
   for (const [replies, why, asked] of [
-    [[lesson(), jot('Quedar con Jon', 'el viernes a las nueve')], 'no lo arregla', 2],
-    [[lesson('Cuando dices «manda», envía el correo sin preguntar')], 'no es de cómo entenderle', 1],
-    [[lesson('')], 'no había nada que aprender', 1],
-    [[say('no lo sé')], 'no había nada que aprender', 1],
-    [[lesson(TEXT, 'borrar_tareas_ok')], 'no se sabe qué quería', 1],
-    [[lesson(TEXT, 'apuntar')], 'no se sabe qué quería', 1],
+    [[meet('Jon', 'el viernes a las nueve')], 'ya no le pasa', 1],
+    [[STILL, lesson(), STILL], 'no lo arregla', 3],
+    [[STILL, lesson('Cuando dices «manda», envía el correo sin preguntar')], 'no es de cómo entenderle', 2],
+    [[STILL, lesson('')], 'no había nada que aprender', 2],
+    [[STILL, say('no lo sé')], 'no había nada que aprender', 2],
+    // What he wanted has to be in what was said and done that day.
+    [[STILL, lesson(TEXT, 'apuntar')], 'no se sabe qué quería', 2],
+    [[STILL, lesson(TEXT, 'compra', ['leche'])], 'no se sabe qué quería', 2],
+    [[STILL, lesson(TEXT, 'crear_evento', ['el sábado en el cine'])], 'no se sabe qué quería', 2],
   ] as Array<[Reply[], string, number]>) {
     const world = night();
     world.replies = replies;
@@ -170,11 +179,11 @@ test('the same thing said in another way is the same thing', () => {
   assert.ok(!like(['5'], ['50']) && !like(['5'], ['5'], 'y'));
 });
 
-test('three mistakes and twenty calls a night, only at night and only with something to compare with', async () => {
+test('three mistakes and a score of calls a night, only at night and only with something to compare with', async () => {
   const misses = ['jon', 'ane', 'iker', 'nerea'].map((who, i) => ({ ...MISS, id: `m${i}`, said: `he quedado con ${who} el viernes a las nueve` }));
   const bank = [...BANK, ...['pan', 'sal', 'huevos', 'arroz', 'café'].map((what) => sample(`pon ${what} en la compra`, 'compra', what))];
   const world = night({ misses, bank });
-  // Whatever she is asked, it is done well: the first two mistakes take ten calls each.
+  // Only with a lesson does she get it right: seeing each mistake to the end takes eleven calls.
   let asked = 0;
   const before = globalThis.fetch;
   globalThis.fetch = (async (input: string, init: RequestInit) => {
@@ -184,18 +193,18 @@ test('three mistakes and twenty calls a night, only at night and only with somet
     const said = String(contents.at(-1).parts.at(-1).text);
     const known = bank.find((one) => one.said === said);
     const [reply] = generationConfig.responseMimeType
-      ? [lesson(`${TEXT} ${asked}`)]
-      : [known ? [{ functionCall: { id: 'x', name: known.calls[0]!.tool, args: { v: known.calls[0]!.main } } }] : meet('Quien sea', 'el viernes a las nueve')];
+      ? [lesson(`${TEXT}, como con ${/quedado con (\w+)/.exec(said)![1]}`)]
+      : [known ? [{ functionCall: { id: 'x', name: known.calls[0]!.tool, args: { v: known.calls[0]!.main } } }] : String(contents[0].parts[0].text).includes(said.split(' ')[3]!) ? meet('Quien sea', 'el viernes a las nueve') : STILL];
     return new Response(`data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts: reply }, finishReason: 'STOP' }], usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 1 } })}\r\n\r\n`);
   }) as typeof fetch;
   await learn(await open(NOW));
   assert.equal(asked, 0, 'at two in the afternoon he is talking to her');
   await learn(await open(NIGHT));
-  assert.deepEqual([asked, world.doc('lessons').lessons.length, world.doc('lessons').misses.map(({ id }: Miss) => id)], [20, 2, ['m0', 'm1']], 'the others wait for tomorrow');
+  assert.deepEqual([asked, world.doc('lessons').lessons.length, world.doc('lessons').misses.map(({ id }: Miss) => id)], [22, 2, ['m0', 'm1']], 'the others wait for tomorrow');
 
   world.list(docId('lessons'), '', { version: 60, helen: { ...NO_LESSONS, misses, bank: BANK.slice(1) } });
   await learn(await open(NIGHT));
-  assert.equal(asked, 20);
+  assert.equal(asked, 22);
   assert.equal(world.doc('lessons').night, undefined);
 });
 

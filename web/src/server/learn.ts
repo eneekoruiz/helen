@@ -11,15 +11,15 @@ import { newId } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { env, redact } from './env.ts';
 import { ask, generate } from './gemini.ts';
-import { allowed, asBefore, asks, callOf, known, LONGEST, NO_LESSONS, readLessons, withLesson, type Call, type LessonsDoc, type Miss, type Sample } from './lessons.ts';
+import { allowed, asBefore, asks, callOf, known, LONGEST, NO_LESSONS, readLessons, same, withLesson, type Call, type LessonsDoc, type Miss, type Sample } from './lessons.ts';
 import { rules, situation } from './prompt.ts';
 import { usedToday } from './think.ts';
 import { dayOf, wall } from './time.ts';
 import { toolDeclarations } from './tools/index.ts';
 
-/** In a night. */
+/** In a night: enough to see two of them to the end. */
 const MISSES = 3;
-const CALLS = 20;
+const CALLS = 22;
 /** Things she does well that have to come out the same, and how few of them are too few to know. */
 const [CHECKS, ENOUGH] = [8, 4];
 /** Milliseconds: the server gives a minute for everything. */
@@ -85,6 +85,8 @@ type Verdict = { text: string; why?: string; stale: Sample[] };
 async function study(ctx: Context, night: Night, miss: Miss, { bank, tried }: LessonsDoc): Promise<Verdict> {
   const offered = (said: string) => toolDeclarations(saying(ctx, said)).map(({ name }) => name);
   const tools = offered(miss.said);
+  const before = readLessons(ctx.docs);
+  if (!asBefore(await dry(ctx, night, miss.said, before), miss.calls)) return { text: '', why: 'ya no le pasa', stale: [] };
   const { text } = await spend(night, () =>
     ask({
       light: true,
@@ -106,11 +108,14 @@ async function study(ctx: Context, night: Night, miss: Miss, { bank, tried }: Le
   const no = (why: string): Verdict => ({ text: lesson.text, why, stale });
   if (!lesson.text) return no('no había nada que aprender');
   if (!allowed(lesson.text)) return no('no es de cómo entenderle');
+  // What he wanted comes from what was said and done that day, and not from what the model fancies.
   const want = datos.map(String);
+  const day = [miss, ...miss.then];
+  const facts = day.flatMap(({ said, calls }) => [said, ...calls.flatMap(({ hacer, main }) => [hacer ?? '', ...main])]);
+  const seen = day.some(({ calls }) => calls.some(({ tool }) => tool === herramienta)) && want.every((one) => facts.some((fact) => same(fact, one)));
   const does = (calls: Call[]): boolean => calls.some(({ tool, hacer, main }) => asks({ tool, main: hacer ? [hacer, ...main] : main }, { tool: herramienta, main: want }));
-  if (!tools.includes(herramienta) || does(miss.calls)) return no('no se sabe qué quería');
+  if (!seen || !tools.includes(herramienta) || does(miss.calls)) return no('no se sabe qué quería');
 
-  const before = readLessons(ctx.docs);
   const after = withLesson(before, lesson);
   if (!does(await dry(ctx, night, miss.said, after))) return no('no lo arregla');
   for (const sample of pick(bank, miss, offered)) {
@@ -137,7 +142,7 @@ export async function learn(ctx: Context): Promise<void> {
   try {
     for (const miss of mine) {
       const doc = ctx.docs.read('lessons', NO_LESSONS);
-      if (night.calls + 2 + Math.min(CHECKS, doc.bank.length) > CALLS) break;
+      if (night.calls + 3 + Math.min(CHECKS, doc.bank.length) > CALLS) break;
       const { text, why, stale } = await study(ctx, night, miss, doc);
       const at = ctx.now.toISOString();
       await ctx.docs.update('lessons', NO_LESSONS, (doc) => ({

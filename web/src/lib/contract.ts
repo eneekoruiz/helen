@@ -608,13 +608,52 @@ export interface LogBook {
   entries: LogEntry[];
 }
 
+// ---------------------------------------------------------------- his places and his day
+
+export type SpotType = 'casa' | 'estudio' | 'deporte' | 'clase' | 'trabajo' | 'otro';
+
+/** Somewhere he goes: home, the library, the gym. */
+export interface Spot {
+  id: string;
+  /** As he calls it: "la biblioteca". */
+  name: string;
+  type: SpotType;
+  /** Without them only its name is known, which is enough for his iPhone to say that he has got there. */
+  lat?: number;
+  lon?: number;
+  /** Metres around that still are that place. */
+  radius: number;
+  /** The last time he got there. */
+  last?: string;
+}
+
+/** Where he left the car. */
+export interface Car {
+  at: string;
+  lat?: number;
+  lon?: number;
+  /** "Planta 2, plaza 14". */
+  note?: string;
+}
+
+/** What a good day has a bit of. */
+export type Thing = 'estudio' | 'cuerpo' | 'bienestar' | 'casa' | 'gente';
+
+export interface Balance {
+  /** What she looks at. */
+  things: Thing[];
+  /** What he wants of a day: steps, and hours of study. */
+  steps: number;
+  hours: number;
+}
+
 // ---------------------------------------------------------------- what she does by herself, and its controls
 
 /** Something Helen does at a time without being asked. */
 export interface Automation {
   id: string;
   /** Built in ones have code behind; "orden" sends `what` to Helen as if he had said it, and tells him the answer. */
-  kind: 'manana' | 'noche' | 'repos' | 'insistir' | 'orden';
+  kind: 'manana' | 'noche' | 'repos' | 'insistir' | 'equilibrio' | 'orden';
   name: string;
   /** What she does, in his words. */
   what: string;
@@ -759,6 +798,9 @@ export type Card =
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** A password for his manager: he writes it here and it never goes with the card. `saved`: it is on its way. */
   | { kind: 'secret'; id: string; what: 'contraseña' | 'PIN' | 'código'; service?: string; user?: string; saved?: true }
+  /** Only his phone knows where he is: the card asks it and answers with `here`. `at`: when he said it. `saved`: it is done. */
+  | { kind: 'here'; as: 'coche' | 'sitio'; at: string; name?: string; type?: SpotType; saved?: true }
+  | { kind: 'car'; car: Car }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
   | { kind: 'link'; label: string; href: string; hint?: string };
 
@@ -928,6 +970,7 @@ export interface ByHand {
   watch: { id?: string; what: string; url: string; every: Watch['every']; below?: number };
   fact: { id?: string; text: string };
   when: Omit<When, 'id'> & { id?: string };
+  spot: Omit<Spot, 'id' | 'last'> & { id?: string };
 }
 
 /** Something she has changed of his. */
@@ -958,6 +1001,16 @@ export interface HistoryLine {
 }
 
 /** The specialists who work for Helen. */
+/** The small things she says without being asked; each one can be turned off. */
+export type DetailId = 'umbrella' | 'laundry' | 'coat' | 'run' | 'leave' | 'bag' | 'holiday' | 'bedtime' | 'chores' | 'dinner' | 'trash' | 'loans' | 'sizes' | 'pcoff';
+export interface DetailsView {
+  off: DetailId[];
+  trashAt: string;
+  sleepHours: number;
+  holidays: Array<{ id: string; day: string; what: string }>;
+  /** What he has told her of his home, a line each. */
+  house: Array<{ id: string; text: string }>;
+}
 export type Specialist = 'correo' | 'gente' | 'casa' | 'cuerpo' | 'dinero' | 'estudio' | 'calle' | 'ordenadores';
 export interface Teammate {
   id: Specialist;
@@ -971,7 +1024,93 @@ export interface Teammate {
   fail?: { at: string; why: string };
 }
 
+/** A part of a subject: what it weighs, over 100, the least it asks for and what he got. */
+export interface GradePart {
+  name: string;
+  weight: number;
+  min?: number;
+  score?: number;
+}
+export interface Subject {
+  id: string;
+  name: string;
+  parts: GradePart[];
+  /** What he takes to its exams. */
+  bring?: string[];
+}
+export interface ExamDate {
+  day: string;
+  time?: string;
+  room?: string;
+}
+/** An exam, a hand-in or a review that a mail told of. */
+export interface MailExam extends ExamDate {
+  id: string;
+  subject: string;
+  type: 'examen' | 'entrega' | 'revision';
+  /** "parcial", "práctica 2". */
+  what?: string;
+  bring: string[];
+  /** What she made of it, in his calendar or in his tasks. */
+  ref?: string;
+  /** Where it was before the last change of date. */
+  before?: ExamDate;
+  /** She is not sure: it waits for his yes. */
+  ask?: ExamDate;
+  no?: true;
+}
+export interface Uni {
+  max: number;
+  pass: number;
+  subjects: Subject[];
+  exams: MailExam[];
+  /** Whoever writes from here is his university. */
+  domains: string[];
+  suggested?: string;
+  /** Minutes to get to class. */
+  travel?: number;
+  classAsk: boolean;
+}
+export interface Trip {
+  id: string;
+  /** Where to. */
+  name: string;
+  /** One she opened because he said so while far from home: it lasts until he is back. */
+  away?: true;
+  from: string;
+  to: string;
+  /** Time zone there. */
+  zone?: string;
+  /** When he has to leave home, "07:30". */
+  leave?: string;
+  packing: Array<{ id: string; name: string; done?: true }>;
+  bookings: Array<{ id: string; name: string; url: string }>;
+  /** The forecast the last time she looked, only the days of the trip that it reaches. */
+  sky: Array<{ date: string; min: number; max: number; rain: number }>;
+}
+
+/** Something he has told her about somebody: a present they would like, what is going on with them or what he promised them. */
+export interface Life {
+  id: string;
+  who: string;
+  kind: 'regalo' | 'suyo' | 'promesa';
+  text: string;
+  /** Day it happens, or by which he promised it. */
+  date?: string;
+  at: string;
+  done?: true;
+  /** She has already reminded him. */
+  told?: true;
+}
+
 export interface HelenState {
+  /** Grades and what goes with them. */
+  uni?: Uni;
+  /** `spent`: cents, what he noted as of the trip on those days. `hour`: how the clock is there, if it differs. */
+  trips?: Array<Trip & { spent: number; hour: string }>;
+  /** What he has told her about others, and the notices about money and people he has turned off. */
+  lives?: Life[];
+  nudgesOff?: string[];
   turns: Turn[];
   overdue: TaskItem[];
   today: TaskItem[];
@@ -1008,6 +1147,7 @@ export interface HelenState {
   history: HistoryLine[];
   /** Who works for her and how each one is. */
   team?: Teammate[];
+  details?: DetailsView;
   /** What she will say when something happens. */
   whens: When[];
   /** His lists in Recordatorios, to choose one. */
@@ -1018,6 +1158,10 @@ export interface HelenState {
   drive?: { folder?: string; books: BookState[] };
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
   vault?: { key: VaultKey; since: string; waiting: number };
+  /** Where he goes, where he left the car and the last day his iPhone has told about. */
+  places?: { spots: Spot[]; car?: Car; health?: { day: string; steps?: number; minutes?: number } };
+  /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
+  balance?: Balance;
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -1027,6 +1171,16 @@ export interface HelenState {
  * In demo mode the body also carries `demo` and the answer brings the new one.
  */
 export type ActionRequest =
+  | { action: 'saveSubject'; subject: Omit<Subject, 'id'> & { id?: string } }
+  | { action: 'deleteSubject' | 'deleteTrip'; id: string }
+  | { action: 'uniPrefs'; prefs: { max?: number; pass?: number; domains?: string[]; travel?: number; classAsk?: boolean } }
+  | { action: 'saveTrip'; trip: { place: string; from: string; to: string; leave?: string } }
+  | { action: 'exam'; id: string; do: 'apuntar' | 'deshacer' | 'no' }
+  /** Ticks, adds (`text`) or removes something of the suitcase. */
+  | { action: 'packing'; id: string; item?: string; text?: string; done?: boolean; remove?: boolean }
+  | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
+  | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
+  | { action: 'normal'; key: string }
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
   | { action: 'move'; id: string; due: string | null }
   | { action: 'saveTask'; task: ByHand['task'] }
@@ -1104,7 +1258,23 @@ export type ActionRequest =
   | { action: 'deleteLogBook'; id: string }
   /** One of her specialists. probar: the one that rests does not wait for its hour. */
   | { action: 'team'; id: Specialist; do: 'apagar' | 'encender' | 'probar' }
-  | { action: 'forgetChat' };
+  /** Where he is right now, for the card that has asked. `accuracy`, in metres. */
+  | { action: 'here'; as: 'coche' | 'sitio'; lat: number; lon: number; accuracy?: number; name?: string; type?: SpotType }
+  | { action: 'saveSpot'; spot: ByHand['spot'] }
+  | { action: 'deleteSpot'; id: string }
+  | { action: 'forgetCar' }
+  | { action: 'setBalance'; balance: Balance }
+  /** «Hoy no»: not another word about how his day goes until tomorrow. */
+  | { action: 'notToday' }
+  /** What he answers to «¿vas de viaje?». */
+  | { action: 'trip'; yes: boolean }
+  | { action: 'forgetChat' }
+  /** A chore done today, or something lent that has come back. */
+  | { action: 'settleHouse'; id: string }
+  /** A thing of `house`, or a holiday he added. */
+  | { action: 'forgetDetail'; id: string }
+  /** The switches and values of the small warnings. `holiday.day` is "MM-DD". */
+  | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */
 export interface AppAddress {

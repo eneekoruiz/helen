@@ -838,6 +838,17 @@ test('with his face put, she closes and nothing of his is left until he shows it
   expect(server.accessed.at(-1)).toMatchObject({ do: 'abrir', id: server.access.faces[0]!.id, signature: expect.stringMatching(/^[\w-]{60,}$/) });
 });
 
+test('details: one is turned off and what he lent can be seen and removed', async ({ page }) => {
+  const details = { off: [], trashAt: '21:00', sleepHours: 8, holidays: [], house: [{ id: 'h1', text: 'Prestado a Jon: el taladro, desde el 10/12/2026' }] };
+  const server = await open(page, { state: { ...base(), details } }, '/settings');
+  await page.getByText('Detalles', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Qué basura toca' }).click();
+  await expect(page.getByRole('switch', { name: 'Qué basura toca' })).not.toBeChecked();
+  await expect(page.getByText('Prestado a Jon: el taladro')).toBeVisible();
+  await page.getByRole('button', { name: /Borrar Prestado a Jon/ }).click();
+  await expect.poll(() => server.actions).toEqual([{ action: 'setDetails', toggle: { id: 'trash', on: false } }, { action: 'forgetDetail', id: 'h1' }]);
+});
+
 test('his data are locked with a code he sees once, and everything closes with two taps', async ({ page }) => {
   const server = await open(page, {}, '/settings');
   await page.getByText('Datos cifrados').click();
@@ -862,4 +873,40 @@ test('after closing everything he comes in and opens it, and what he had just sa
   await page.getByRole('button', { name: 'Reintentar' }).click();
   await expect(page.getByText('Apuntado.')).toBeVisible();
   expect(server.asked.map(({ text }) => text)).toEqual(['compra pan']);
+});
+
+test('sees on the screen what he needs in the final, and puts his grade', async ({ page }) => {
+  const parts = [{ name: 'Parcial', weight: 40, score: 6.5 }, { name: 'Prácticas', weight: 20, score: 7 }, { name: 'Final', weight: 40, min: 4 }];
+  const uni = { max: 10, pass: 5, subjects: [{ id: 'r', name: 'Redes', parts }], exams: [], domains: [], classAsk: true };
+  const server = await open(page, { state: { ...base(), uni } }, '/control#universidad');
+  await expect(page.getByText('En Redes necesitas un 4 en Final para aprobar; para el 7, un 7,5')).toBeVisible();
+  await page.locator('summary', { hasText: 'Redes' }).click();
+  await page.getByRole('group', { name: 'Final' }).getByLabel('Nota').fill('6');
+  await page.getByRole('button', { name: 'Guardar' }).first().click();
+  await expect.poll(() => server.actions.at(-1)).toMatchObject({ action: 'saveSubject', subject: { id: 'r', parts: [{}, {}, { name: 'Final', score: 6, min: 4 }] } });
+});
+
+test('sees what he can spend a day, and what he promised on the contact', async ({ page }) => {
+  const state = base();
+  state.money = { ...state.money, movements: [{ id: 'paga', at: new Date().toISOString(), kind: 'ingreso', total: 30000, account: 'Banco' }], fixed: [], goals: [] };
+  state.contacts = [{ id: 'c', name: 'Mikel' }];
+  state.lives = [{ id: 'p', who: 'Mikel', kind: 'promesa', text: 'pasarle los apuntes', at: new Date().toISOString() }];
+  const server = await open(page, { state }, '/finanzas');
+  await expect(page.getByText(/Puedes gastar unos .* al día/)).toBeVisible();
+  await page.goto('/control#gestiones');
+  await page.getByRole('button', { name: 'Mikel', exact: false }).first().click();
+  await expect(page.getByRole('dialog').getByText('pasarle los apuntes')).toBeVisible();
+  await page.getByRole('button', { name: 'Hecho: pasarle los apuntes' }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'life', id: 'p', do: 'hecho' });
+});
+
+test('«he dejado el coche aquí»: the card asks the phone where it is and keeps it', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 40.5, longitude: -3.5, accuracy: 10 });
+  const card: Card = { kind: 'here', as: 'coche', at: new Date().toISOString(), name: 'planta 2' };
+  const server = await open(page, { answers: [says('Apuntado el coche.', [{ type: 'card', card }])] });
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('he dejado el coche aquí, planta 2');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Guardado dónde está el coche.')).toBeVisible();
+  expect(server.actions).toContainEqual({ action: 'here', as: 'coche', lat: 40.5, lon: -3.5, accuracy: 10, name: 'planta 2' });
 });

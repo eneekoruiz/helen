@@ -5,6 +5,7 @@
 import type { Automation, Specialist, TaskItem, Timer } from '../lib/contract.ts';
 import { isShut } from './access.ts';
 import { syncBooks } from './books.ts';
+import { tickUni } from './classes.ts';
 import { REST } from './calm.ts';
 import { tidy } from './cipher.ts';
 import type { Context } from './context.ts';
@@ -12,18 +13,25 @@ import { settled } from './devices.ts';
 import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
 import { redact } from './env.ts';
 import { tickBirthdays } from './extras/birthdays.ts';
+import { detailTimes } from './extras/details.ts';
+import { tickHouse } from './extras/house.ts';
+import { tickOut, tickPcOff } from './extras/out.ts';
 import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
 import { record } from './history.ts';
 import { tickInbox } from './inbox.ts';
+import { tickLives, tickMoney, tickRest } from './nudges.ts';
 import { learn } from './learn.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
+import { nextAway, tickAway } from './spots.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
+import { tickTrips } from './trips.ts';
+import { readUni } from './uni.ts';
 import { nextWaiting, tickWaiting } from './whatsapp.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
@@ -48,11 +56,20 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, routines],
   ['gente', tickErrands],
   ['gente', tickBirthdays],
+  ['gente', tickLives],
+  ['dinero', tickMoney],
+  ['estudio', tickRest],
   ['ordenadores', tickWatches],
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
+  ['estudio', tickUni],
+  ['calle', tickTrips],
   ['gente', tickWaiting],
+  ['calle', tickAway],
   ['correo', books],
+  ['casa', tickHouse],
+  ['calle', tickOut],
+  ['ordenadores', tickPcOff],
   [null, locks],
   [null, learn],
 ];
@@ -94,10 +111,13 @@ export function nextBeat(ctx: Context): number {
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
     nextWaiting(ctx),
+    nextAway(ctx),
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
     ...comebacks(ctx),
+    Date.parse(readUni(ctx).wake ?? '') || Infinity,
+    ...detailTimes(ctx),
     // While he talks, the computers come back often.
     lastTurn + TALKING,
   ].filter((at) => at > now.getTime());

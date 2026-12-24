@@ -7,11 +7,14 @@ import { toast } from 'sonner';
 
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
+import Nudges from '@/components/Nudges';
+import Details from '@/components/Details';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
 import Facts from '@/components/mano/Facts';
 import Security from '@/components/Security';
+import Spots from '@/components/Spots';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
@@ -407,8 +410,11 @@ export default function SettingsPage() {
       <h1>Ajustes</h1>
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
+      <Spots origin={origin} />
       {session.signedIn && <Security />}
+      {state?.details && <Details details={state.details} />}
       <Contacts />
+      <Nudges />
       <Facts />
       {state && state.devices.length > 0 && (
         <section>

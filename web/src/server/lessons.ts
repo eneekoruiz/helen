@@ -55,7 +55,7 @@ export const callOf = ({ name, args: { hacer, ...args } = {} }: FunctionCall): C
 
 /** "veinte minutos" and "20 min", "5 €" and "5". */
 const bare = (text: string): string => digits(fold(text)).replace(/€|\b(?:euros?|minutos?|min|horas?|kilos?|kg|litros?)\b/g, ' ');
-const same = (got: string, want: string): boolean => likeness(bare(got), bare(want)) >= 0.6;
+export const same = (got: string, want: string): boolean => likeness(bare(got), bare(want)) >= 0.6;
 /** That call, with at least those values. */
 export const asks = (got: Call, want: Call): boolean => got.tool === want.tool && (!want.hacer || got.hacer === want.hacer) && want.main.every((one) => got.main.some((other) => same(other, one)));
 /** The same tools for the same thing. */
@@ -106,7 +106,8 @@ export async function judge(ctx: Pick<ToolContext, 'docs' | 'now'>, before: (Dee
   const corrects = CORRECTS.test(fold(said)) || next.calls.some(({ tool }) => tool === 'deshacer');
   await ctx.docs.update('lessons', NO_LESSONS, (doc) => {
     const open = doc.misses.at(-1);
-    if (open && soon(open.at) && !known(open)) return { ...doc, misses: [...doc.misses.slice(0, -1), { ...open, then: [...open.then, next].slice(-3) }] };
+    // Something else that he asks for next explains nothing.
+    if (open && soon(open.at) && !known(open) && (corrects || likeness(open.said, said) > 0)) return { ...doc, misses: [...doc.misses.slice(0, -1), { ...open, then: [...open.then, next].slice(-3) }] };
     let { bank, misses } = doc;
     if (before?.calls.length && alone(before.said)) {
       if (corrects && soon(before.at)) misses = [...misses, { id, at, said: before.said, calls: before.calls, then: [next] }];

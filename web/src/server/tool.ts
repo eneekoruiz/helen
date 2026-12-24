@@ -158,8 +158,11 @@ export type DocName =
   | 'errands'
   | 'watches'
   | 'money'
+  | 'lives'
+  | 'nudgeprefs'
   | 'logs'
   | 'places'
+  | 'spots'
   | 'intents'
   | 'study'
   | 'settings'
@@ -169,6 +172,11 @@ export type DocName =
   | 'vault'
   | 'access'
   | 'team'
+  | 'grades'
+  | 'quiz'
+  | 'trips'
+  | 'details'
+  | 'house'
   | 'lessons';
 
 export interface Docs {

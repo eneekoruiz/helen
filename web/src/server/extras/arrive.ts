@@ -31,10 +31,18 @@ export async function arrivedAt(text: string, ctx: ToolContext): Promise<string 
   const found = ARRIVAL.exec(fold(text).replace(/,/g, '').trim());
   if (!found) return null;
   const place = placeOf(found[1]!);
+  const due = await arrived(place, ctx);
+  if (due) return due;
+  // "Estoy en un lío" is not a place.
+  return /llega|llegue/.test(found[0]) && tokens(place).length <= 2 ? `No tenías nada apuntado para ${place}.` : null;
+}
+
+/** What he wanted to hear on getting there, or null. The ones said are dropped unless they are for every time. */
+export async function arrived(name: string, ctx: ToolContext): Promise<string | null> {
+  const place = placeOf(name);
   const here = (item: PlaceItem) => placeOf(item.place) === place;
   const items = read(ctx).filter(here);
-  // "Estoy en un lío" is not a place.
-  if (!items.length) return /llega|llegue/.test(found[0]) && tokens(place).length <= 2 ? `No tenías nada apuntado para ${place}.` : null;
+  if (!items.length) return null;
   await ctx.docs.update('places', NO_PLACES, (doc) => ({ items: doc.items.filter((item) => !here(item) || item.always) }));
   return `Has llegado a ${place}. Recuerda: ${items.map((item) => item.what).join('; ')}.`;
 }
