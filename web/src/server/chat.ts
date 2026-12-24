@@ -8,6 +8,7 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
+import { judge, type Deed } from './lessons.ts';
 import { archive } from './memory.ts';
 import { readMoney } from './money.ts';
 import { rules } from './prompt.ts';
@@ -158,10 +159,12 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   const pending = reply.asked.map((item) => propose(item, turn.id, ctx));
   // Nothing was done and nobody is there any more: as if it had not been said.
   if (signal?.aborted && !reply.text && !reply.cards.length) return;
-  await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open });
+  // What she has read of others, and what was in a photo, cannot be said again to see what she would do. If she has asked him something, it is not over.
+  const deed = channel === 'cron' || guarded || ctx.others.read || request.files?.length || (/\?$/.test(turn.text) && !reply.deed?.lost) ? undefined : reply.deed;
+  await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open, deed });
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
-  if (!ctx.demo) later?.(() => keep(ctx, [user, turn]));
+  if (!ctx.demo) later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed }));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */
@@ -255,17 +258,19 @@ interface Said {
   answered?: Array<string | undefined>;
   tokens: number;
   open?: Reply['open'];
+  deed?: Deed;
 }
 
-export async function remember(ctx: Context, { user, turn, pending = [], answered = [], tokens, open: unknown }: Said): Promise<void> {
+export async function remember(ctx: Context, { user, turn, pending = [], answered = [], tokens, open: unknown, deed }: Said): Promise<void> {
   const day = dayOf(ctx.now, ctx.timeZone);
   const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
   const stored = turn.cards ? { ...turn, cards: slim(turn.cards) } : turn;
   try {
-    await ctx.docs.update('chat', NO_CHAT, (doc) => {
+    await ctx.docs.update('chat', NO_CHAT, ({ last: _, ...doc }) => {
       const open = (doc.pending ?? []).filter((item) => !answered.includes(item.id) && item.until > ctx.now.toISOString());
       return {
         ...doc,
+        ...(deed ? { last: { ...deed, at: turn.at } } : {}),
         turns: [...doc.turns, ...(user.text || user.files ? [user] : []), stored].slice(-KEEP),
         usage: { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens },
         pending: [...open, ...pending].slice(-10),
@@ -281,8 +286,10 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
 }
 
 /** Once he has his answer: what was said goes to his journal, and what is about to be forgotten, to the summary. */
-export async function keep(ctx: Context, turns: Turn[]): Promise<void> {
-  await record(ctx, ctx.channel === 'cron' ? 'sola' : 'voz', { said: turns.find(({ role }) => role === 'user')?.text });
+export async function keep(ctx: Context, turns: Turn[], went?: { before?: Deed & { at: string }; deed?: Deed }): Promise<void> {
+  const said = turns.find(({ role }) => role === 'user')?.text;
+  await record(ctx, ctx.channel === 'cron' ? 'sola' : 'voz', { said });
+  if (went && said) await judge(ctx, went.before, said, went.deed);
   await archive(ctx, turns);
   await summarize(ctx.store, ctx.now);
 }

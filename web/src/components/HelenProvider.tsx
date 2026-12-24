@@ -10,7 +10,7 @@ import { Outbox, type Fate } from '@/lib/client/outbox';
 import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
-import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, Lesson, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
@@ -49,6 +49,7 @@ export interface Done {
   people?: Found[];
   count?: number;
   facts?: Fact[];
+  lessons?: Lesson[];
   code?: string;
   /** The line of the history that takes it back. */
   undo?: string;
@@ -59,6 +60,7 @@ const GONE: Partial<Record<ActionRequest['action'], string>> = {
   forgetContact: 'Contacto borrado',
   deleteEvent: 'Cita borrada',
   deleteFact: 'Olvidado',
+  forgetLesson: 'Olvidada',
   deleteWhen: 'Borrado',
   deleteAutomation: 'Rutina borrada',
   unwatch: 'Ya no la vigilo',
@@ -706,10 +708,10 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
         if (!['people', 'facts', 'pairDevice'].includes(request.action)) void refresh();
-        const { queued, recap, draft, people, count, facts, code, undo } = reply;
+        const { queued, recap, draft, people, count, facts, lessons, code, undo } = reply;
         const gone = GONE[request.action];
         if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
-        return { queued, recap, draft, people, count, facts, code, undo };
+        return { queued, recap, draft, people, count, facts, lessons, code, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

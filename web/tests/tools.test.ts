@@ -183,7 +183,7 @@ test('temporizador and rutinas', async () => {
   assert.equal((await run('rutinas', { hacer: 'apagar', nombre: 'cierre del día' })).queda.encendida, false);
   assert.match((await run('rutinas', { hacer: 'borrar', nombre: 'cierre del día' })).error, /viene de serie/);
   await run('rutinas', { hacer: 'borrar', nombre: 'dime la semana' });
-  assert.equal((await run('rutinas', { hacer: 'ver' })).rutinas.length, 5);
+  assert.equal((await run('rutinas', { hacer: 'ver' })).rutinas.length, 6);
 });
 
 test('when a routine is due', () => {

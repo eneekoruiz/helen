@@ -162,6 +162,7 @@ export type DocName =
   | 'nudgeprefs'
   | 'logs'
   | 'places'
+  | 'spots'
   | 'intents'
   | 'study'
   | 'settings'
@@ -170,7 +171,10 @@ export type DocName =
   | 'history'
   | 'vault'
   | 'access'
-  | 'team';
+  | 'team'
+  | 'details'
+  | 'house'
+  | 'lessons';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;
