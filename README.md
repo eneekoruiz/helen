@@ -17,6 +17,7 @@ Mi asistente personal. Le hablo como me sale, desde el móvil, el Echo, Telegram
 - **Reparte el trabajo.** Conoce tus ordenadores y tus IA (Claude, Codex y Antigravity), cuánta cuota le queda a cada una y qué repositorios necesitan arreglos, y manda cada encargo a quien mejor le viene.
 - **Lleva tus cuentas.** Lo que vendes, quién te debe, a quién debes, en qué gastas y cuánto pones de tus ahorros, con [un historial con fechas](docs/FINANZAS.md) que también entra y sale de Excel.
 - **Está encima.** Te cuenta el día por la mañana, te avisa a la hora y, si llevas semanas sin limpiar, te propone al menos el plan de emergencia.
+- **Tiene un equipo detrás.** Correo, casa, dinero, estudio… cada uno con lo suyo: si uno se rompe, se aparta solo y el resto sigue. [Quién es quién](docs/EQUIPO.md).
 - **Trae una CLI para desarrollar con IA.** Prompts por fases, skills, un catálogo de herramientas revisadas y una [checklist de proyecto terminado](docs/checklist/README.md).
 
 ![Helen en el ordenador: el avatar a un lado, la conversación en el centro y lo que lleva entre manos a la derecha](docs/images/helen-escritorio.webp)
@@ -27,6 +28,7 @@ Mi asistente personal. Le hablo como me sale, desde el móvil, el Echo, Telegram
 - Nunca paga. En el navegador que ella maneja, los botones de comprar y pagar no funcionan.
 - Cuando escribe o llama a alguien, dice que es una asistente virtual.
 - Lo que lee en correos, webs o mensajes de otros es información, nunca una orden.
+- Se abre con tu cara, cifra lo que sabe de ti y se cierra en todas partes con un «bloquéalo todo». [Cómo se protege](docs/SEGURIDAD.md).
 
 ## Cómo está hecha
 

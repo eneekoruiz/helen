@@ -2,7 +2,7 @@
  * The heartbeat: whatever is due happens now. The clock of Vercel, every report of a computer and every look at the web
  * call it, at the same time if it comes to that: each thing is claimed in his data before it is done, so it happens once.
  */
-import type { Automation, TaskItem, Timer } from '../lib/contract.ts';
+import type { Automation, Specialist, TaskItem, Timer } from '../lib/contract.ts';
 import { isShut } from './access.ts';
 import { syncBooks } from './books.ts';
 import { REST } from './calm.ts';
@@ -11,14 +11,17 @@ import type { Context } from './context.ts';
 import { settled } from './devices.ts';
 import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
 import { redact } from './env.ts';
-import { tickExtras } from './extras/index.ts';
+import { tickBirthdays } from './extras/birthdays.ts';
+import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
 import { record } from './history.ts';
 import { tickInbox } from './inbox.ts';
+import { learn } from './learn.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
+import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
 import { nextWaiting, tickWaiting } from './whatsapp.ts';
@@ -29,23 +32,57 @@ const GRACE = 3 * HOUR;
 export const TALKING = 5 * MINUTE;
 const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limpieza' };
 
-export async function tick(ctx: Context): Promise<void> {
-  if (ctx.demo || isShut(ctx.store)) return;
-  for (const beat of [timers, dueTasks, wakeUp, ensureWebhook, routines, tickErrands, tickExtras, tickSessions, tickInbox, tickWaiting, syncBooks, locks])
-    try {
-      await beat(ctx);
-    } catch (error) {
-      console.error(`[helen] tick ${beat.name}:`, redact(error instanceof Error ? error.message : 'unknown'));
-    }
-  // What she has decided by herself, because he had told her to, can be seen and taken back like the rest.
-  await record(ctx, 'sola', { only: ALONE });
-  await ctx.store.rest?.(nextBeat(ctx));
-}
+type Beat = (ctx: Context) => Promise<unknown>;
 
 /** What was left half locked, or half opened. */
-const locks = (ctx: Context): Promise<void> => tidy(ctx.store);
+const locks: Beat = (ctx) => tidy(ctx.store);
+/** Each spreadsheet keeps its own failures. */
+const books: Beat = async (ctx) => (await syncBooks(ctx), false);
 
-/** Timers that end and pages that have been looked at are not things she has done with his. */
+/** What happens by itself, in order, and whose it is: `null` is hers. `false` says nothing about how its owner is: it was not its time. */
+export const BEATS: Array<[Specialist | null, Beat]> = [
+  [null, timers],
+  [null, dueTasks],
+  [null, wakeUp],
+  [null, ensureWebhook],
+  [null, routines],
+  ['gente', tickErrands],
+  ['gente', tickBirthdays],
+  ['ordenadores', tickWatches],
+  ['ordenadores', tickSessions],
+  ['correo', tickInbox],
+  ['gente', tickWaiting],
+  ['correo', books],
+  [null, locks],
+  [null, learn],
+];
+
+export async function tick(ctx: Context): Promise<void> {
+  if (ctx.demo || isShut(ctx.store)) return;
+  const jobs: Array<Promise<unknown>> = [];
+  const well = new Map<Specialist, boolean>();
+  for (const [who, beat] of BEATS) {
+    if (who && away(ctx, who)) continue;
+    try {
+      const job = beat(ctx);
+      jobs.push(job);
+      // Hers wait for what they need; the others cannot keep everyone waiting.
+      if ((await (who ? inTime(job) : job)) !== false && who) well.set(who, well.get(who) ?? true);
+    } catch (error) {
+      console.error(`[helen] tick ${who ?? 'helen'} ${beat.name}:`, redact(error instanceof Error ? error.message : 'unknown'));
+      if (who) well.set(who, false);
+      await fell(ctx, who, error);
+    }
+  }
+  for (const [who, all] of well) if (all) await stood(ctx, who);
+  // What she has decided by herself, because he had told her to, can be seen and taken back like the rest.
+  await record(ctx, 'sola', { only: ALONE, who: ['correo'] });
+  await ctx.store.rest?.(nextBeat(ctx));
+  // The one that was taking too long may still make it.
+  await Promise.allSettled(jobs);
+}
+
+/** Timers that end and pages that have been looked at are not things she has done with his. His mail is the only one that decides alone. */
 const ALONE = new Set(['inbox', 'money']);
 
 /** When there will be something to do again. What is not here (pages she watches, errands, birthdays) can wait for the longest rest. */
@@ -60,6 +97,7 @@ export function nextBeat(ctx: Context): number {
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
+    ...comebacks(ctx),
     // While he talks, the computers come back often.
     lastTurn + TALKING,
   ].filter((at) => at > now.getTime());

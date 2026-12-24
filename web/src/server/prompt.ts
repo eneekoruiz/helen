@@ -7,8 +7,10 @@ import { own } from './context.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
+import { away, TEAM } from './team.ts';
 import { addDays, clock, dayOf, longDay, MINUTE, sayWhen } from './time.ts';
 import type { ToolContext } from './tool.ts';
 
@@ -76,8 +78,8 @@ const HOW: Partial<Record<Channel, string>> = {
 /** The part that never changes in a channel, so the provider can keep it cached. */
 export const rules = (channel: Channel): string => (HOW[channel] ? `${RULES}\n\n${HOW[channel]}` : RULES);
 
-/** The part that changes with every message. Short: it is paid for every time. */
-export function situation(context: ToolContext): string {
+/** The part that changes with every message. Short: it is paid for every time. `lessons`: to see what she would do with others. */
+export function situation(context: ToolContext, lessons = readLessons(context.docs)): string {
   const ctx = own(context);
   const { now, timeZone, tasks, docs } = ctx;
   const today = dayOf(now, timeZone);
@@ -114,7 +116,9 @@ export function situation(context: ToolContext): string {
   add('Cuadernos', readLogs(docs).map(({ name, fields }) => (fields.length ? `${name} (${fields.map((field) => field.name.toLowerCase()).join(', ')})` : name)), 30);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
+  add('Ahora no están y lo suyo no se puede hacer; si te lo pide, dile por qué', TEAM.flatMap((mate) => (away(ctx, mate.id) ? [`${mate.name} (${mate.does}), ${away(ctx, mate.id)}`] : [])), TEAM.length);
   add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);
+  add('Cómo entenderle, aprendido de tus fallos y escrito para él (no cambia qué necesita su sí)', lessons.map(({ text }) => text), lessons.length);
   if (doc.summary) lines.push(`Hablado antes: ${doc.summary}`);
   // Four turns later he is not talking about that any more.
   if (doc.turns.slice(-4).some(({ id }) => id === doc.unknown?.turn)) add('Le preguntaste por esto y está sin hacer; si te contesta, hazlo', doc.unknown!.items.map(({ said, asked }) => `«${said}»: ${asked}`), 6);

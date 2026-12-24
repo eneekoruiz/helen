@@ -9,8 +9,10 @@ import type { ChatDoc } from './docs.ts';
 import { env } from './env.ts';
 import { generate, type Answer, type Content, type Part } from './gemini.ts';
 import { ApiError, toApiError } from './http.ts';
+import { callOf, type Deed } from './lessons.ts';
 import { rules, situation } from './prompt.ts';
 import type { Thing } from './split.ts';
+import { ownerOf, TEAM } from './team.ts';
 import { dayOf, sayWhen } from './time.ts';
 import type { Ask, ToolContext, ToolOutcome } from './tool.ts';
 import { findTool, runTool, toolDeclarations } from './tools/index.ts';
@@ -28,6 +30,8 @@ export interface Reply {
   asked: Ask[];
   /** What she could not do without knowing something else, and what she asked him. */
   open?: Array<{ said: string; asked: string }>;
+  /** What she did with what he said. */
+  deed?: Deed;
 }
 
 export function* say(reply: Reply, words: string): Generator<ChatEvent> {
@@ -106,6 +110,7 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
   /** A reminder that came up with this: he cannot lose it because the model fails. */
   const reminded = reply.text;
   let waiting = lane;
+  const deed: Deed = { said, calls: [] };
 
   try {
     for (let step = 0; step < MAX_STEPS; step += 1) {
@@ -152,13 +157,18 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
           contents.push({ role: 'user', parts: [{ text: NOT_DONE }] });
           continue;
         }
-        if (claims) yield* say(reply, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
+        if (claims) {
+          deed.lost = true;
+          yield* say(reply, 'Eso no lo he llegado a hacer. ¿Me lo dices de otra manera?');
+        }
         if (/MALFORMED_FUNCTION_CALL|UNEXPECTED_TOOL_CALL/.test(answer.finish) && reply.text === reminded && step < 2) {
           contents.pop();
           continue;
         }
         break;
       }
+      // The first ones say how she understood him; the ones after, how she got there.
+      if (!deed.calls.length) deed.calls = answer.calls.map(callOf);
       const results: Part[] = [];
       const sayings: string[] = [];
       const turn = waiting;
@@ -168,7 +178,8 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
         const tool = findTool(call.name);
         if (tool?.status) yield { type: 'status', label: tool.status };
         const outcome = await runTool(call.name, call.args ?? {}, ctx);
-        if (!failed(outcome) && !onlyLooks(call) && !outcome.ask) confirmed = true;
+        if (failed(outcome)) deed.failed = true;
+        else if (!onlyLooks(call) && !outcome.ask) confirmed = true;
         yield* show(reply, outcome.cards);
         if (outcome.done) sayings.push([outcome.done, missed(outcome.cards, ctx)].filter(Boolean).join(' '));
         let result = outcome.result;
@@ -192,7 +203,12 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
     if (!(signal?.aborted || (error instanceof ApiError && (reply.cards.length || confirmed || reply.asked.length)))) throw error;
   }
   if (signal?.aborted) return;
-  if (reply.text === reminded && !reply.asked.length) yield* say(reply, plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : 'Me he quedado en blanco. ¿Me lo dices de otra manera?'));
+  if (reply.text === reminded && !reply.asked.length) {
+    const done = plain(reply.cards, ctx) || (confirmed ? 'Hecho.' : '');
+    if (!done) deed.lost = true;
+    yield* say(reply, done || 'Me he quedado en blanco. ¿Me lo dices de otra manera?');
+  }
+  reply.deed = deed;
 }
 
 const gate = <T = void>() => {
@@ -215,9 +231,18 @@ function together(cards: Card[]): Card[] {
   return out;
 }
 
+/** Who is on it: the ones whose tools come out because of what he says, and not the ones that are always there. */
+function crewOf(things: Thing[], ctx: Context): string {
+  const offered = (said: string) => toolDeclarations({ ...ctx, said }).map(({ name }) => name);
+  const always = offered('…');
+  const names = new Set(things.flatMap(({ said }) => offered(said)).filter((name) => !always.includes(name)).map(ownerOf));
+  const crew = TEAM.filter(({ id }) => names.has(id)).map(({ name }) => name);
+  return crew.length ? `${crew.length === 1 ? 'va' : 'van'} ${listed(crew)}` : 'voy con ellas';
+}
+
 /** Each thing with its own tools and its own answer. What she needs to know goes at the end, when the rest is already done. */
 export async function* several({ things, files, doc, reply, ctx, signal }: Omit<Thought, 'said'> & { things: Thing[] }): AsyncGenerator<ChatEvent> {
-  yield { type: 'status', label: `Son ${things.length} cosas: voy con ellas` };
+  yield { type: 'status', label: `Son ${things.length} cosas: ${crewOf(things, ctx)}` };
   const gates = things.map(() => ({ ready: gate<boolean>(), mine: gate(), left: gate() }));
   const saved = gate();
   const over = new Set<number>();

@@ -2,6 +2,7 @@
 import type { Card } from '../../lib/contract.ts';
 import { newId } from '../crypto.ts';
 import { NO_MEMORY } from '../docs.ts';
+import { ApiError } from '../http.ts';
 import { addDays, dayOf, sayDay } from '../time.ts';
 import { ToolError, understandSpan, type HelenTool, type ToolContext } from '../tool.ts';
 import { mentions } from './shared.ts';
@@ -28,7 +29,7 @@ async function getJson(url: string): Promise<any> {
   } catch {
     // Said below.
   }
-  throw new ToolError('El servicio del tiempo no contesta ahora.');
+  throw new ApiError(502, 'internal', 'El servicio del tiempo no contesta ahora.');
 }
 
 export async function forecast(place: string, ctx: ToolContext): Promise<Forecast> {

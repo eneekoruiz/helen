@@ -50,7 +50,7 @@ test('each thing goes on its own, in his order, saved in one trip, and what she 
   );
   assert.equal(pushes(world), 2, 'what was done, and the conversation');
   assert.deepEqual(of('card').map(({ card }: any) => `${card.kind} ${card.action ?? card.title}`), ['money Apuntado', 'tasks created', 'money Cuentas con Javi'], 'one card for all that was noted');
-  assert.equal((of('status') as any[]).at(-1).label, 'Son 5 cosas: voy con ellas');
+  assert.equal((of('status') as any[]).at(-1).label, 'Son 5 cosas: van Cuerpo y Dinero');
 
   // Each one reached the model alone, with the tools it may need.
   const [splitter, ...parts] = world.asked;
