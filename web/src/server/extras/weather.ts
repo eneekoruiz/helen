@@ -35,6 +35,41 @@ async function getJson(url: string): Promise<any> {
   throw new ApiError(502, 'internal', 'El servicio del tiempo no contesta ahora.');
 }
 
+export async function locate(place: string): Promise<{ name: string; latitude: number; longitude: number; timezone?: string }> {
+  const found = (await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=${encodeURIComponent(place)}`)).results?.[0];
+  if (!found) throw new ToolError(`No encuentro ningún sitio llamado «${place}». Pregúntale el pueblo o la ciudad.`);
+  return found;
+}
+
+/** Open-Meteo reaches sixteen days at most. */
+export async function daysAt({ latitude, longitude }: { latitude: number; longitude: number }, timeZone: string, count: number): Promise<Day[]> {
+  return (await askSky({ latitude, longitude }, timeZone, count)).days;
+}
+
+async function askSky({ latitude, longitude }: { latitude: number; longitude: number }, timeZone: string, count: number, hourly?: string): Promise<{ days: Day[]; hourly?: any }> {
+  const query = new URLSearchParams({
+    latitude: String(latitude),
+    longitude: String(longitude),
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    ...(hourly ? { hourly } : {}),
+    timezone: timeZone,
+    forecast_days: String(count),
+  });
+  const found = await getJson(`https://api.open-meteo.com/v1/forecast?${query}`);
+  const { daily } = found;
+  if (!daily?.time?.length) throw new ToolError('El servicio del tiempo ha contestado vacío.');
+  return {
+    hourly: found.hourly,
+    days: (daily.time as string[]).map((date, i) => ({
+      date,
+      min: Math.round(daily.temperature_2m_min[i]),
+      max: Math.round(daily.temperature_2m_max[i]),
+      rain: Math.round(daily.precipitation_probability_max?.[i] ?? 0),
+      sky: skyOf(daily.weather_code[i]),
+    })),
+  };
+}
+
 export async function forecast(place: string, ctx: ToolContext): Promise<Forecast> {
   if (ctx.demo) {
     const today = dayOf(ctx.now, ctx.timeZone);
@@ -43,27 +78,11 @@ export async function forecast(place: string, ctx: ToolContext): Promise<Forecas
     const hours = days.flatMap(({ date, min, max, rain }) => Array.from({ length: 24 }, (_, h) => ({ at: `${date}T${String(h).padStart(2, '0')}:00`, temp: h >= 12 && h < 18 ? max : min + 2, rain, damp: rain > 50 ? 90 : 60, light: h >= 8 && h < 19 })));
     return { place, days, hours };
   }
-  const found = (await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=es&name=${encodeURIComponent(place)}`)).results?.[0];
-  if (!found) throw new ToolError(`No encuentro ningún sitio llamado «${place}». Pregúntale el pueblo o la ciudad.`);
-  const query = new URLSearchParams({
-    latitude: String(found.latitude),
-    longitude: String(found.longitude),
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
-    hourly: 'temperature_2m,precipitation_probability,relative_humidity_2m,is_day',
-    timezone: ctx.timeZone,
-    forecast_days: '7',
-  });
-  const { daily, hourly } = await getJson(`https://api.open-meteo.com/v1/forecast?${query}`);
-  if (!daily?.time?.length) throw new ToolError('El servicio del tiempo ha contestado vacío.');
+  const found = await locate(place);
+  const { days, hourly } = await askSky(found, ctx.timeZone, 7, 'temperature_2m,precipitation_probability,relative_humidity_2m,is_day');
   return {
     place: String(found.name),
-    days: (daily.time as string[]).map((date, i) => ({
-      date,
-      min: Math.round(daily.temperature_2m_min[i]),
-      max: Math.round(daily.temperature_2m_max[i]),
-      rain: Math.round(daily.precipitation_probability_max?.[i] ?? 0),
-      sky: skyOf(daily.weather_code[i]),
-    })),
+    days,
     hours: ((hourly?.time ?? []) as string[]).map((at, i) => ({
       at,
       temp: Math.round(hourly.temperature_2m[i]),

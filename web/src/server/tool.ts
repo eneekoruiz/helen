@@ -172,6 +172,9 @@ export type DocName =
   | 'vault'
   | 'access'
   | 'team'
+  | 'grades'
+  | 'quiz'
+  | 'trips'
   | 'details'
   | 'house'
   | 'lessons';

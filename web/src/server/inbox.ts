@@ -11,6 +11,7 @@ import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { env } from './env.ts';
+import { aboutExams, examsIn } from './exams.ts';
 import { ask } from './gemini.ts';
 import { accounts, as } from './google/accounts.ts';
 import { archive, search, sort, thread, type Message, type Thread } from './google/gmail.ts';
@@ -50,7 +51,7 @@ const SIGNS =
 function worthReading(found: Thread): boolean {
   const last = found.messages.at(-1)!;
   if (last.mine) return false;
-  return SIGNS.test(fold(`${last.subject} ${last.text}`)) || sort(found) === 'contestar';
+  return SIGNS.test(fold(`${last.subject} ${last.text}`)) || aboutExams(last) || sort(found) === 'contestar';
 }
 
 // ---------------------------------------------------------------- what the model takes out of them
@@ -356,7 +357,8 @@ export async function lookAtMail(ctx: Context, by = false): Promise<{ fresh: Mat
     const last = (await thread(as(ctx.docs, account), found.id)).messages.at(-1);
     return last && !last.mine ? { id: found.id, account, last } : null;
   }))).filter((letter) => letter !== null);
-  const taken = await take(letters, ctx);
+  const exams = await examsIn(letters, ctx);
+  const taken = await take(letters.filter(({ id }) => !exams.has(id)), ctx);
 
   const read = new Map([...news.filter((one) => !worth.includes(one)), ...batch].map(({ found }) => [found.id, found.messages.at(-1)!.date]));
   let fresh: Stored[] = [];

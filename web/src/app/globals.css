@@ -3838,6 +3838,33 @@ svg {
   }
 }
 
+/* ------------------------------------------------------------------ university and trips */
+.subject summary small {
+  display: block;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.part__name {
+  grid-column: 1 / -1;
+}
+
+.plain li > .packed {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
 /* ------------------------------------------------------------ his places and his day */
 
 .here {
