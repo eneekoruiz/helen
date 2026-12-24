@@ -127,6 +127,17 @@ test('a date from someone else waits for his yes', async () => {
   assert.equal((await events(world)).length, 1);
 });
 
+test('somebody who knows the name of his subject cannot move an exam that is already down', async () => {
+  const { world, google } = await mailbox([['m1', UNI, 'El examen de Redes es el 14 de enero a las 9:00 en el aula 2.1.']]);
+  world.replies = [found(EXAM)];
+  await lookAtMail(await open(), true);
+  google.threads.m2 = message('Profesor <profe@ejemplo.com>', 'El examen de Redes pasa al 20 de enero.');
+  world.replies = [found({ n: 1, asignatura: 'Redes', tipo: 'examen', fecha: '2027-01-20' })];
+  await lookAtMail(await open({ now: new Date(NOW.getTime() + 120_000) }), true);
+  assert.equal((await events(world))[0]![1], '2027-01-14T08:00:00.000Z');
+  assert.match(JSON.stringify(world.pushed.at(-1)), /No sé si es de tu universidad: ¿lo apunto\?/);
+});
+
 test('after class she asks once, and the evening before an exam she says what to take', async () => {
   const world = new World();
   world.list('fechas', 'Fechas', { list_type: 'events' });

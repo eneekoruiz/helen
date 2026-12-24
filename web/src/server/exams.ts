@@ -77,7 +77,8 @@ function checked(raw: any, letters: Letter[], doc: UniDoc, ctx: Context): Found 
     ...(room ? { room } : {}),
     ...(what ? { what } : {}),
     bring: (['calculadora', 'DNI'] as const).filter((thing) => raw.llevar?.includes(thing) && all.includes(fold(thing))),
-    trusted: Boolean(his) || doc.domains.some((own) => domain === own || domain.endsWith(`.${own}`)),
+    // Knowing the name of his subject is not enough to put a date in his calendar, let alone to move one.
+    trusted: doc.domains.some((own) => domain === own || domain.endsWith(`.${own}`)),
   };
 }
 
