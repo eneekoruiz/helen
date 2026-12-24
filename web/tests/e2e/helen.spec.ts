@@ -42,6 +42,8 @@ interface Server {
   asked: Array<Record<string, unknown>>;
   actions: Array<Record<string, unknown>>;
   actionFails: boolean;
+  /** The one the server says it is. */
+  version?: string;
 }
 
 const PEOPLE: Found[] = [
@@ -81,7 +83,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       return route.fulfill({ json: session() });
     }
     if (!server.signedIn) return route.fulfill({ status: 401, json: { message: 'Entra otra vez.' } });
-    if (url.pathname === '/api/state') return route.fulfill({ json: server.state });
+    if (url.pathname === '/api/state') return route.fulfill({ json: server.state, ...(server.version ? { headers: { 'x-helen-version': server.version } } : {}) });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
       if (body.action === 'pairDevice') return route.fulfill({ json: { ok: true, code: 'ABCD-2345' } });
@@ -421,6 +423,30 @@ test('adds and changes by hand, takes back what was done, and gives a code to a 
   await page.getByRole('tab', { name: 'Ordenadores' }).click();
   await page.getByRole('button', { name: 'Darme un código' }).click();
   await expect(page.getByText('helen conectar --codigo ABCD-2345')).toBeVisible();
+});
+
+test('changes to a new version by itself, once, and never while he is writing', async ({ page }) => {
+  const server = await open(page);
+  const field = page.getByRole('textbox', { name: 'Escribe a Helen' });
+  await field.fill('Una cosa a medias');
+  let loads = 0;
+  page.on('load', () => (loads += 1));
+  const back = () => page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  server.version = 'nueva';
+  await back();
+  await page.waitForTimeout(1200);
+  expect(loads).toBe(0);
+  await expect(field).toHaveValue('Una cosa a medias');
+
+  await field.fill('');
+  await field.blur();
+  await back();
+  await expect.poll(() => loads).toBe(1);
+  // The server still says the same: going round and round would be worse than an old page.
+  await expect(field).toBeVisible();
+  await back();
+  await page.waitForTimeout(1200);
+  expect(loads).toBe(1);
 });
 
 const line = (id: string, kind: Movement['kind'], total: number, extra: Partial<Movement> = {}): Movement => ({ id, at: day(-3, 12), kind, total, ...extra });

@@ -373,7 +373,7 @@ export const cuadernosTools: HelenTool[] = [
   {
     name: 'cuadernos',
     description:
-      'Cuadernos para llevar la cuenta de cualquier cosa que se repite (gasolina, horas de estudio, sueño, salir a correr, plantas, luz, cosas prestadas): los crea, apunta lo que va contando y saca estadísticas. Lo que ya tiene cuaderno va ahí, aunque lleve euros. No es para dinero y deudas (finanzas), comidas, tareas (apuntar), la compra ni datos sueltos sobre él (memoria), y si hay herramienta para el gimnasio, el peso, el ánimo o las series, tampoco para eso.',
+      'Cuadernos para llevar la cuenta de cualquier cosa que se repite (gasolina, horas de estudio, sueño, salir a correr, plantas, luz, cosas prestadas): los crea, apunta lo que va contando y saca estadísticas. Lo que ya tiene cuaderno va ahí, aunque lleve euros, salvo que diga que lo ha gastado o pagado: «me he gastado 47 en gasolina» es de finanzas. No es para dinero y deudas (finanzas), comidas, tareas (apuntar), la compra ni datos sueltos sobre él (memoria), y si hay herramienta para el gimnasio, el peso, el ánimo o las series, tampoco para eso.',
     status: 'Con tus cuadernos',
     when: (ctx) => mentions(ctx, SPOKEN) || mentions(ctx, his(ctx) ?? /$^/),
     parameters: {

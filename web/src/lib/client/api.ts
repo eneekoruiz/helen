@@ -1,4 +1,5 @@
 import type { ChatEvent, ChatRequest } from '../contract';
+import { noticed } from './version';
 
 export class ApiError extends Error {
   constructor(
@@ -28,6 +29,7 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   } finally {
     clearTimeout(tired);
   }
+  noticed(response.headers.get('x-helen-version'));
   if (response.ok) return response;
   const body = (await response.json().catch(() => null)) as { message?: string } | null;
   throw new ApiError(response.status, body?.message ?? 'Algo ha fallado en el servidor. Vuelve a probar en un momento.');

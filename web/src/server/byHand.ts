@@ -3,7 +3,7 @@ import type { ByHand, When } from '../lib/contract.ts';
 import { secretIn } from '../lib/secret.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { NO_MEMORY } from './docs.ts';
+import { MAX_FACTS, NO_MEMORY } from './docs.ts';
 import { NO_PLACES, placeOf } from './extras/arrive.ts';
 import { addIntent, liveIntents, NO_INTENTS } from './extras/intents.ts';
 import { ToolError, type ToolContext } from './tool.ts';
@@ -19,7 +19,6 @@ export async function saveEvent({ calendar }: Context, { id, ...event }: ByHand[
   await (id ? calendar.change(id, event) : calendar.add(event));
 }
 
-const MAX_FACTS = 200;
 export async function saveFact(ctx: Context, { id, text }: ByHand['fact']): Promise<void> {
   if (secretIn(text)) throw new ToolError('Las contraseñas y los números de tarjeta no se guardan aquí: van en tu gestor.');
   await ctx.docs.update('memory', NO_MEMORY, ({ facts }) => {

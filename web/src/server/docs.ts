@@ -38,6 +38,8 @@ export interface MemoryDoc {
   facts: Array<{ id: string; text: string; at: string }>;
 }
 export const NO_MEMORY: MemoryDoc = { facts: [] };
+/** What fits in her head at once. */
+export const MAX_FACTS = 80;
 
 export interface MealsDoc {
   meals: Meal[];

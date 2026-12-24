@@ -690,7 +690,7 @@ export const finanzasTools: HelenTool[] = [
   {
     name: 'finanzas',
     description:
-      'Sus cuentas: las tarjetas regalo que vende y compra, quién le debe, a quién debe, préstamos, gastos, ingresos, lo que se repite cada mes, ahorros, metas y el historial con fechas. También el total de un tique en foto. Lo que hará otro día va en apuntar; lo del súper, en compra. Nunca hagas sumas ni inventes importes.',
+      'Sus cuentas: las tarjetas regalo que vende y compra, quién le debe, a quién debe, préstamos, gastos («me he gastado 47 con 30 en gasolina»), ingresos, lo que se repite cada mes, ahorros, metas y el historial con fechas. También el total de un tique en foto. Lo que hará otro día va en apuntar; lo del súper, en compra. Nunca hagas sumas ni inventes importes.',
     status: 'Con tus cuentas',
     // A photo of a receipt comes without words, or with "apunta esto".
     when: (ctx) => Boolean(ctx.files) || !ctx.said || mentions(ctx, SPOKEN) || names(ctx),
@@ -733,7 +733,7 @@ export const finanzasTools: HelenTool[] = [
         },
         que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'fijos', 'historial'], description: 'Al ver. ventas: también lo que ha ganado. cuentas: lo que hay en cada una y cuánto falta para una meta. fijos: lo que se repite; también al borrarlo o corregirlo' },
         quien: { type: 'string', description: 'Al ver, borrar, corregir o renombrar: de quién' },
-        cuando: { type: 'string', description: 'Al ver: «este mes», «noviembre», «este año». En una meta, para cuándo' },
+        cuando: { type: 'string', description: 'Al ver: «este mes», «noviembre», «este año». En una meta, para cuándo: «el verano», «Navidad»' },
         cual: { type: 'string', description: 'Al corregir o borrar: palabras de ese movimiento. Sin él, el último. Al ver gastos: solo de eso, «cafés»' },
         nombre: { type: 'string', description: 'Al renombrar, el nombre bueno. En una meta, para qué es: «viaje»' },
         tope: { type: 'number', minimum: 0, description: 'Lo que no quiere pasar al mes. En una meta, lo que quiere juntar. 0 lo quita' },

@@ -23,6 +23,8 @@ export class ApiError extends Error {
 export function json(body: unknown, init: { status?: number; headers?: HeadersInit } = {}): Response {
   const headers = new Headers(init.headers);
   headers.set('cache-control', 'no-store');
+  // An open page finds out like this that there is a newer one.
+  if (process.env.NEXT_PUBLIC_VERSION) headers.set('x-helen-version', process.env.NEXT_PUBLIC_VERSION);
   return Response.json(body, { status: init.status ?? 200, headers });
 }
 

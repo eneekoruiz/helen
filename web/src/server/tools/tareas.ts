@@ -7,11 +7,11 @@ import { findDone, readHistory, undoneTurn, undoOne } from '../history.ts';
 import type { Undo } from '../tasks.ts';
 import { addDays, DAY, dayOf, instant, MINUTE, sayWhen, startOfDay, wall } from '../time.ts';
 import { ToolError, type HelenTool, type TaskInput } from '../tool.ts';
-import { repeatsIn, understandSpan, understandWhen } from '../when.ts';
+import { fold, repeatsIn, understandSpan, understandWhen } from '../when.ts';
 
 export const REPEATS: Record<string, Repeats> = { diario: 'day', semanal: 'week', mensual: 'month', anual: 'year' };
 const RHYTHM: Record<Repeats, string> = { day: 'cada día', week: 'cada semana', month: 'cada mes', year: 'cada año' };
-export const CUANDO = 'Sus palabras sobre la fecha, sin calcular nada: «luego», «el jueves por la tarde», «en tres semanas», «dentro de un año»';
+export const CUANDO = 'Sus palabras sobre la fecha, sin calcular nada: «luego», «el jueves por la tarde», «en tres semanas», «una semana antes del 15 de marzo»';
 const CUALES = { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' }, description: 'Unas palabras del título de cada una' };
 
 /** "Llamar al dentista, el jueves a las 17:00 y Pan". */
@@ -31,8 +31,9 @@ export const tell = (task: TaskItem, ctx: Context) => ({
 export const card = (action: Extract<Card, { kind: 'tasks' }>['action'], items: TaskItem[], title = items.length > 1 ? `${items.length} cosas` : ''): Card => ({ kind: 'tasks', action, title, items });
 
 /** The instant he means, or an error the model can act on. */
-export function moment(words: string, ctx: Context, from?: Date) {
-  const when = understandWhen(words, { ...ctx, from });
+export function moment(words: string, ctx: Context, { from, about }: { from?: Date; about?: string } = {}) {
+  const when = understandWhen(words, { ...ctx, from, about });
+  if (!when && !from && /\bantes$/.test(fold(words).trim())) throw new ToolError(`¿Antes de qué? Pasa la fecha entera: «${words.trim()} del 15 de marzo».`);
   if (!when) throw new ToolError(`No se entiende la fecha «${words}». Pásala como «mañana a las 9», «el 3 de marzo» o AAAA-MM-DD HH:MM.`);
   // What was still to come when he said it is noted, even if by now it is gone: he is told that it is.
   const then = ctx.saidAt ?? ctx.now;
@@ -88,11 +89,14 @@ export const tareasTools: HelenTool[] = [
       const ctx = own(context);
       const items: TaskInput[] = [];
       const failed: Array<{ titulo: string; motivo: string }> = [];
+      /** "Y avísame una semana antes": before what he has just said. */
+      let last: Date | undefined;
       for (const { titulo, cuando, repite, lista, urgente, notas } of cosas) {
         try {
           const repeats = rhythm(repite, cuando);
           // "todos los días" says how often, not when it starts.
-          const when = cuando?.trim() && !(repeats && !understandWhen(cuando, ctx)) ? moment(cuando, ctx) : null;
+          const when = cuando?.trim() && !(repeats && !understandWhen(cuando, ctx)) ? moment(cuando, ctx, { about: titulo, from: /\b(?:antes|despues)$/.test(fold(cuando).trim()) ? last : undefined }) : null;
+          last = when?.at ?? last;
           items.push({ title: titulo, due: when?.at.toISOString() ?? null, allDay: when?.allDay, repeats, list: lista, priority: urgente ? 'high' : 'normal', notes: notas });
         } catch (error) {
           if (!(error instanceof ToolError)) throw error;
@@ -296,7 +300,7 @@ export const tareasTools: HelenTool[] = [
     },
     async run({ titulo, cuando, minutos, lugar, notas }: { titulo: string; cuando: string; minutos?: number; lugar?: string; notas?: string }, context) {
       const ctx = own(context);
-      const { at, allDay } = moment(cuando, ctx);
+      const { at, allDay } = moment(cuando, ctx, { about: titulo });
       const end = minutos && !allDay ? new Date(at.getTime() + minutos * MINUTE).toISOString() : undefined;
       const event = await ctx.calendar.add({ title: titulo, start: at.toISOString(), end, allDay, location: lugar, notes: notas });
       const near = (await ctx.calendar.between(new Date(event.start), new Date(event.end))).filter((other) => other.id !== event.id && !other.allDay && !event.allDay);
@@ -327,7 +331,7 @@ export function askToRemove(items: TaskItem[]) {
 /** Moving something keeps what he does not mention: the hour when he names a day, the day when he names an hour. */
 function moveTo(task: TaskItem, words: string, ctx: Context): Pick<TaskInput, 'due' | 'allDay'> {
   const before = task.due ? new Date(task.due) : undefined;
-  const when = moment(words, ctx, before);
+  const when = moment(words, ctx, { from: before, about: task.title });
   if (!when.allDay || !before || task.allDay) return { due: when.at.toISOString(), allDay: when.allDay };
   const { hh, mm } = wall(before, ctx.timeZone);
   return { due: instant(dayOf(when.at, ctx.timeZone), hh, mm, ctx.timeZone).toISOString(), allDay: false };

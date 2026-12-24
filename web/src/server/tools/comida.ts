@@ -40,11 +40,17 @@ export const comidaTools: HelenTool[] = [
       }
       if (comprado.length) {
         const all = comprado.some((name) => /^tod[oa]s?$/i.test(name.trim()));
-        const bought = all ? list().filter((item) => !item.done) : tasks.find(comprado, { done: false, kind: 'shopping' });
+        const waiting = list().filter((item) => !item.done);
+        // He may have bought something that was never on the list: there is nothing to tick, and nothing wrong.
+        const there = comprado.filter((name) => tasks.search(name, waiting).length);
+        const bought = all ? waiting : there.length ? tasks.find(there, { done: false, kind: 'shopping' }) : [];
+        if (!all && there.length < comprado.length) result.no_estaba = comprado.filter((name) => !there.includes(name)).map((name) => name.trim());
         // A list that long is not one trip to the shop.
         if (all && bought.length > 15) throw new ToolError(`Tiene ${bought.length} cosas en la lista. Pregúntale cuáles ha comprado.`);
-        if (bought.length) cards.push(card('completed', await tasks.setDone(bought.map(({ id }) => id), true), 'comprado'));
-        result.comprado = bought.map((item) => item.title);
+        if (bought.length) {
+          cards.push(card('completed', await tasks.setDone(bought.map(({ id }) => id), true), 'comprado'));
+          result.comprado = bought.map((item) => item.title);
+        } else if (all) result.comprado = [];
       }
       if (quitar.length) {
         const out = tasks.find(quitar, { kind: 'shopping' });
@@ -64,7 +70,8 @@ export const comidaTools: HelenTool[] = [
       const names = new Intl.ListFormat('es');
       const said = [
         ...(result.puesto ? [`En la compra: ${names.format(result.puesto as string[])}.`] : []),
-        ...(result.comprado ? [`Tachado: ${names.format(result.comprado as string[])}.`] : []),
+        ...((result.comprado as string[] | undefined)?.length ? [`Tachado: ${names.format(result.comprado as string[])}.`] : result.comprado ? ['No quedaba nada por comprar.'] : []),
+        ...(result.no_estaba ? [`No estaba en la lista, así que no hay nada que tachar: ${names.format(result.no_estaba as string[])}.`] : []),
         ...(result.quitado ? [`Quitado: ${names.format(result.quitado as string[])}.`] : []),
       ];
       const simple = !ask && !result.ya_estaba && said.length > 0;
