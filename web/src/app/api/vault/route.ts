@@ -4,14 +4,15 @@ import { createContext, type Context } from '../../../server/context.ts';
 import { ApiError, clientIp, json, limit, readJson, requireSameOrigin, route } from '../../../server/http.ts';
 import { serviceStore } from '../../../server/recordatorios.ts';
 import { open } from '../../../server/session.ts';
-import { drop, isCode, leave, pair, unlink, waiting } from '../../../server/vault.ts';
+import { settle, settleSaved } from '../../../server/signups.ts';
+import { drop, isCode, know, leave, pair, unlink, waiting } from '../../../server/vault.ts';
 
 export const runtime = 'nodejs';
 
 /** Of all the pages in the world, only his manager can read what this answers. */
 function forManager(response: Response): Response {
   response.headers.set('access-control-allow-origin', VAULT_APP);
-  response.headers.set('access-control-allow-methods', 'GET, PUT, DELETE');
+  response.headers.set('access-control-allow-methods', 'GET, PUT, PATCH, DELETE');
   response.headers.set('access-control-allow-headers', 'authorization, content-type');
   response.headers.set('access-control-max-age', '86400');
   return response;
@@ -48,10 +49,20 @@ export const PUT = withCode(async (ctx, code, req) => {
 
 export const GET = withCode(async ({ docs }, code, req) => json({ packets: waiting(docs, code) ?? refuse(req) }));
 
+/** Prints of the names, never the names. */
+const known = z.strictObject({ salt: z.string().regex(/^[\w-]{16,64}$/), known: z.array(z.string().regex(/^[0-9a-f]{16}$/)).max(2000) });
+
+export const PATCH = withCode(async (ctx, code, req) => {
+  const { salt, known: prints } = await readJson(req, known, 48_000);
+  if (!(await know(ctx.docs, code, { salt, prints }))) refuse(req);
+  await settleSaved(ctx);
+  return json({ ok: true });
+});
+
 export const DELETE = withCode(async ({ docs }, code, req) => {
-  const body = await readJson(req, z.union([z.strictObject({ id: z.string().min(1).max(40) }), z.strictObject({ unlink: z.literal(true) })]), 1024);
+  const body = await readJson(req, z.union([z.strictObject({ id: z.string().min(1).max(40) }), z.strictObject({ unlink: z.literal(true) }), z.strictObject({ known: z.literal(true) })]), 1024);
   if (!waiting(docs, code)) refuse(req);
-  await ('id' in body ? drop(docs, body.id) : unlink(docs));
+  await ('id' in body ? drop(docs, body.id) : 'known' in body ? know(docs, code, undefined) : unlink(docs));
   return json({ ok: true });
 });
 
@@ -64,6 +75,9 @@ export const POST = route(async (req) => {
   const { card, since, ...packet } = await readJson(req, sealed, 16_000);
   const { store, headers } = await open(req);
   if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
-  await leave(createContext(store), card, since, packet);
+  const ctx = createContext(store);
+  await leave(ctx, card, since, packet);
+  // The card of an account seen in his mail: saving it closes it.
+  if (card.startsWith('signup-')) await settle(ctx, [card.slice(7)], 'have');
   return json({ ok: true }, { headers });
 });
