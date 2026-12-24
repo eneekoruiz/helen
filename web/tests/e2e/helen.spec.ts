@@ -825,6 +825,17 @@ test('with his face put, she closes and nothing of his is left until he shows it
   expect(server.accessed.at(-1)).toMatchObject({ do: 'abrir', id: server.access.faces[0]!.id, signature: expect.stringMatching(/^[\w-]{60,}$/) });
 });
 
+test('details: one is turned off and what he lent can be seen and removed', async ({ page }) => {
+  const details = { off: [], trashAt: '21:00', sleepHours: 8, holidays: [], house: [{ id: 'h1', text: 'Prestado a Jon: el taladro, desde el 10/12/2026' }] };
+  const server = await open(page, { state: { ...base(), details } }, '/settings');
+  await page.getByText('Detalles', { exact: true }).click();
+  await page.getByRole('switch', { name: 'Qué basura toca' }).click();
+  await expect(page.getByRole('switch', { name: 'Qué basura toca' })).not.toBeChecked();
+  await expect(page.getByText('Prestado a Jon: el taladro')).toBeVisible();
+  await page.getByRole('button', { name: /Borrar Prestado a Jon/ }).click();
+  await expect.poll(() => server.actions).toEqual([{ action: 'setDetails', toggle: { id: 'trash', on: false } }, { action: 'forgetDetail', id: 'h1' }]);
+});
+
 test('his data are locked with a code he sees once, and everything closes with two taps', async ({ page }) => {
   const server = await open(page, {}, '/settings');
   await page.getByText('Datos cifrados').click();

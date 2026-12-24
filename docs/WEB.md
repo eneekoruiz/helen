@@ -121,6 +121,17 @@ Desde otra app, dale a compartir y elige Helen: un enlace, una foto, un PDF o un
 - **Android.** Instala Helen desde el navegador («Añadir a pantalla de inicio») y ya sale en el menú de compartir.
 - **iPhone.** Apple no deja a las webs salir ahí, así que se hace con un atajo: los pasos están en Ajustes, «Siri en el iPhone», al crear la clave.
 
+## Detalles
+
+Cosas cortas que dice sin que se las pidas, cada una una sola vez y con su interruptor en Ajustes, «Detalles», donde también se cambian la hora de la basura, las horas de sueño y los festivos propios, y se ve y se borra lo apuntado de casa.
+
+- Tiempo: paraguas si llueve a la vuelta (buenos días), abrigo si mañana cambia de verdad (cierre), «¿cuándo tiendo?», «¿a qué hora salgo a correr?».
+- Salir: «tardo 20 minutos a la uni» (hora de salir y aviso), «los martes llevo la raqueta», «a las prácticas, el portátil» (cierre), víspera de festivo, hora de acostarte si madrugas.
+- Casa: «he regado las plantas», «las sábanas cada 15 días», «orgánico lunes y jueves», «le he dejado el taladro a Mikel», «me lo ha devuelto», «el tóner es el TN-2420», «¿qué ceno?».
+- Ordenadores: a las 22:00, si uno está encendido sin trabajo y no está marcado como siempre encendido, pregunta si lo apaga.
+
+Los avisos salen del reloj de siempre; los festivos nacionales de España se calculan aquí y los locales se añaden a mano.
+
 ## Avisos
 
 Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo apagado, Vercel la despierta cada cuarto de hora (`web/vercel.json`); solo necesita tu cuenta de Recordatorios en las variables. En el plan gratuito puede llegar hasta quince minutos tarde. Se ve en Vercel, Observability, Schedules.
