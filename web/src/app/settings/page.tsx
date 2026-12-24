@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
+import Nudges from '@/components/Nudges';
 import Details from '@/components/Details';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
@@ -413,6 +414,7 @@ export default function SettingsPage() {
       {session.signedIn && <Security />}
       {state?.details && <Details details={state.details} />}
       <Contacts />
+      <Nudges />
       <Facts />
       {state && state.devices.length > 0 && (
         <section>

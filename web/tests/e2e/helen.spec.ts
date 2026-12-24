@@ -875,6 +875,20 @@ test('after closing everything he comes in and opens it, and what he had just sa
   expect(server.asked.map(({ text }) => text)).toEqual(['compra pan']);
 });
 
+test('sees what he can spend a day, and what he promised on the contact', async ({ page }) => {
+  const state = base();
+  state.money = { ...state.money, movements: [{ id: 'paga', at: new Date().toISOString(), kind: 'ingreso', total: 30000, account: 'Banco' }], fixed: [], goals: [] };
+  state.contacts = [{ id: 'c', name: 'Mikel' }];
+  state.lives = [{ id: 'p', who: 'Mikel', kind: 'promesa', text: 'pasarle los apuntes', at: new Date().toISOString() }];
+  const server = await open(page, { state }, '/finanzas');
+  await expect(page.getByText(/Puedes gastar unos .* al día/)).toBeVisible();
+  await page.goto('/control#gestiones');
+  await page.getByRole('button', { name: 'Mikel', exact: false }).first().click();
+  await expect(page.getByRole('dialog').getByText('pasarle los apuntes')).toBeVisible();
+  await page.getByRole('button', { name: 'Hecho: pasarle los apuntes' }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'life', id: 'p', do: 'hecho' });
+});
+
 test('«he dejado el coche aquí»: the card asks the phone where it is and keeps it', async ({ page, context }) => {
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: 40.5, longitude: -3.5, accuracy: 10 });

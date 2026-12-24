@@ -19,6 +19,7 @@ import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
 import { record } from './history.ts';
 import { tickInbox } from './inbox.ts';
+import { tickLives, tickMoney, tickRest } from './nudges.ts';
 import { learn } from './learn.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
@@ -52,6 +53,9 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, routines],
   ['gente', tickErrands],
   ['gente', tickBirthdays],
+  ['gente', tickLives],
+  ['dinero', tickMoney],
+  ['estudio', tickRest],
   ['ordenadores', tickWatches],
   ['ordenadores', tickSessions],
   ['correo', tickInbox],

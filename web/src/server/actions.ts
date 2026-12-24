@@ -1,4 +1,7 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
+import { NUDGES, type Nudge } from '../lib/nudges.ts';
+import { moveLives, NO_LIVES } from './extras/lives.ts';
+import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
 import type { ActionRequest, Draft, Fact, Found, Lesson, Recap, TaskItem } from '../lib/contract.ts';
 import { notToday, setBalance } from './balance.ts';
@@ -220,6 +223,9 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('deleteLogBook'), id }),
   z.object({ action: z.literal('team'), id: z.enum(TEAM.map(({ id }) => id)), do: z.enum(['apagar', 'encender', 'probar']) }),
+  z.object({ action: z.literal('life'), id, do: z.enum(['hecho', 'borrar']) }),
+  z.object({ action: z.literal('nudge'), id: z.enum(Object.keys(NUDGES) as [Nudge, ...Nudge[]]), on: z.boolean() }),
+  z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({
@@ -357,6 +363,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'setPolicy':
       return setPolicy(docs, request.policy);
     case 'saveContact': {
+      const was = docs.read('contacts', NO_CONTACTS).contacts.find(({ id }) => id === request.contact.id);
+      if (was && was.name !== request.contact.name) await moveLives(docs, was.name, request.contact.name);
       const contact = Object.fromEntries(Object.entries(request.contact).filter(([, value]) => value !== '')) as typeof request.contact;
       return void (await docs.update('contacts', NO_CONTACTS, ({ contacts }) => {
         // Whoever saves it without saying anything about the birthday must not lose it. An empty one takes it away.
@@ -415,7 +423,11 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'deleteLogBook':
       return void (await deleteLog(docs, request.id));
     case 'forgetContact':
+    {
+      const gone = docs.read('contacts', NO_CONTACTS).contacts.find(({ id }) => id === request.id);
+      if (gone) await moveLives(docs, gone.name);
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
+    }
     case 'send':
       await sendDraft(request.draft, ctx);
       return request.draft.via === 'whatsapp' ? { queued: true } : {};
@@ -425,6 +437,12 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await look(ctx, request.on));
     case 'team':
       return setMate(ctx, request.id, request.do);
+    case 'life':
+      return void (await docs.update('lives', NO_LIVES, ({ items }) => ({ items: request.do === 'borrar' ? items.filter(({ id }) => id !== request.id) : items.map((item) => (item.id === request.id ? { ...item, done: true as const } : item)) })));
+    case 'nudge':
+      return setNudge(ctx, request.id, request.on);
+    case 'normal':
+      return sayNormal(ctx, request.key);
     case 'settleHouse':
       return settleHouse(ctx, request.id);
     case 'forgetDetail':

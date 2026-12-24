@@ -6,6 +6,7 @@ import { localValue } from '@/lib/dates';
 
 import { useData } from '../HelenProvider';
 import EditSheet, { type Field } from './EditSheet';
+import Lives from './Lives';
 
 interface Sheet {
   onClose(): void;
@@ -114,7 +115,9 @@ export function ContactForm({ contact, onClose }: Sheet & { contact?: Contact })
         return act({ action: 'saveContact', contact: { ...(contact ? { id: contact.id } : {}), name: name!, role: role!, phone: phone!, whatsapp: whatsapp === 'on', email: email!, birthday: born, notes: notes! } }, undefined, tell);
       }}
       remove={contact && { label: 'Borrar', run: (tell) => act({ action: 'forgetContact', id: contact.id }, undefined, tell) }}
-    />
+    >
+      {contact && <Lives who={contact.name} />}
+    </EditSheet>
   );
 }
 
