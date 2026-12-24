@@ -189,7 +189,7 @@ test('what breaks on the screen is written down, not twice, and only so many tim
   const world = new World();
   process.env.VERCEL_ENV = 'production';
   const cookie = sessionCookie(new Request('https://helen.test'), { token: token(), id: 's', at: Date.now() }).split(';')[0]!;
-  const send = (message: string) => failuresRoute(new Request('https://helen.test/api/fallo', { method: 'POST', headers: { cookie, origin: 'https://helen.test' }, body: JSON.stringify({ kind: 'pantalla', message, where: '/control?q=algo' }) }), {});
+  const send = (message: string) => failuresRoute(new Request('https://helen.test/api/fallo', { method: 'POST', headers: { cookie, origin: 'https://helen.test' }, body: JSON.stringify({ kind: 'pantalla', message, where: '/control?1=algo' }) }), {});
   for (let i = 0; i < 2; i += 1) assert.equal((await send('TypeError x is null')).status, 200);
   assert.deepEqual([list(world)[0]!.count, list(world)[0]!.what], [2, 'Falló la pantalla /control.']);
   for (let i = 0; i < 8; i += 1) await send('otro');
