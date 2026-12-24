@@ -1,10 +1,10 @@
 /**
  * What a Helen tool is and what it can reach. Types only.
  *
- * To add tools: write a module that exports `HelenTool[]` and list it in `tools/index.ts`. The chat, every channel
- * and the live voice pick it up from there through `runTool`, `toolDeclarations` and `systemPrompt`.
+ * To add tools: write a module that exports `HelenTool[]`, list it in `tools/index.ts` and say whose they are in
+ * `team.ts`. The chat, every channel and the live voice pick them up through `runTool`, `toolDeclarations` and `systemPrompt`.
  */
-import type { ActionRequest, Attachment, CalendarItem, Card, Channel, PcJob, PcState, Repeats, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Attachment, CalendarItem, Card, Channel, PcJob, PcState, Repeats, Specialist, TaskItem } from '../lib/contract.ts';
 import type { ListKind } from './lists.ts';
 
 export interface HelenTool<A = any> {
@@ -88,6 +88,8 @@ export interface ToolContext {
   readonly pc: Pc;
   /** `read`: she has in front of her something that he did not write, from this turn (`now`) or the one before. */
   readonly others: { read: boolean; now?: boolean };
+  /** Which of her specialists have changed something in this request. */
+  readonly crew: Set<Specialist>;
   /** Tells him what happened while he was not looking (Telegram, and push from Recordatorios). False if nowhere to. */
   notify(notice: Notice): Promise<boolean>;
 }
@@ -165,7 +167,8 @@ export type DocName =
   | 'whatsapp'
   | 'history'
   | 'vault'
-  | 'access';
+  | 'access'
+  | 'team';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

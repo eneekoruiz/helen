@@ -1,9 +1,11 @@
 /** Every tool Helen has. The chat, the channels and the live voice only use what this file exports. */
 import { z } from 'zod';
+import { own } from '../context.ts';
 import { extraTools } from '../extras/index.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
+import { away, fell, inTime, nameOf, ownerOf, stood } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { bandejaTools } from './bandeja.ts';
 import { bibliotecaTools } from './biblioteca.ts';
@@ -15,6 +17,7 @@ import { cuerpoTools } from './cuerpo.ts';
 import { dietaTools } from './dieta.ts';
 import { driveTools } from './drive.ts';
 import { entrenoTools } from './entreno.ts';
+import { equipoTools } from './equipo.ts';
 import { finanzasTools } from './finanzas.ts';
 import { gestorTools } from './gestor.ts';
 import { iaTools } from './ia.ts';
@@ -29,8 +32,8 @@ import { whatsappTools } from './whatsapps.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
-/** Register a module here. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools];
+/** Register a module here, and each of its tools in `team.ts`. */
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -40,11 +43,12 @@ for (const tool of modules.flat()) {
 }
 
 export const findTool = (name: string): HelenTool | undefined => byName.get(name);
+export const toolNames = (): string[] => [...byName.keys()];
 
 /** What the model is told it can do right now. */
 export function toolDeclarations(ctx: ToolContext): Array<{ name: string; description: string; parameters: object }> {
   return [...byName.values()]
-    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true))
+    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)))
     .map(({ name, description, parameters }) => ({ name, description, parameters }));
 }
 
@@ -71,7 +75,13 @@ const failed = (message: string): ToolOutcome => ({ result: { error: message } }
 /** They write down what has already happened to him, so for them it is still the moment he said it. */
 const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
 
+/** How many things of his this request has changed so far. */
+const touched = (ctx: ToolContext): number => own(ctx).tasks.undo().length + own(ctx).docs.touched;
+
 async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approved = false): Promise<ToolOutcome> {
+  const who = ownerOf(tool.name);
+  const out = away(ctx, who);
+  if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);
   let check = checks.get(tool.name);
   if (!check) checks.set(tool.name, (check = z.fromJSONSchema(tool.parameters as never)));
   const parsed = check.safeParse(args ?? {});
@@ -80,11 +90,16 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? null);
   if (detail) return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } } };
   try {
-    return await tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx);
+    const before = touched(ctx);
+    const outcome = await inTime(tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx));
+    if (who && touched(ctx) > before) ctx.crew.add(who);
+    await stood(ctx, who);
+    return outcome;
   } catch (error) {
     if (error instanceof ToolError) return failed(error.message);
     // Without a session nothing else is going to work: he has to sign in again.
     if (error instanceof ApiError && error.code === 'signed_out') throw error;
+    await fell(ctx, who, error);
     if (error instanceof ApiError) return failed(error.message);
     console.error(`[helen] ${tool.name}:`, error instanceof Error ? error.message : 'unknown error');
     return failed('Ha fallado y no se ha hecho nada seguro. Díselo y que lo pruebe otra vez.');

@@ -24,6 +24,7 @@ import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { setMate, TEAM } from './team.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -205,6 +206,7 @@ export const actionSchema = z.discriminatedUnion('action', [
     }),
   }),
   z.object({ action: z.literal('deleteLogBook'), id }),
+  z.object({ action: z.literal('team'), id: z.enum(TEAM.map(({ id }) => id)), do: z.enum(['apagar', 'encender', 'probar']) }),
   z.object({ action: z.literal('forgetChat') }),
 ]);
 
@@ -383,6 +385,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return onTalk(ctx, request);
     case 'lookAtWhatsApp':
       return void (await look(ctx, request.on));
+    case 'team':
+      return setMate(ctx, request.id, request.do);
     case 'forgetChat':
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }

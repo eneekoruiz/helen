@@ -57,12 +57,12 @@ function tell(ctx: Context, undo: Array<Undo | DocUndo>): string {
  * Writes down what this request has changed. `what`: what to say when there is nothing to take back, like a message
  * that has gone out. Answers with its id only when it can be undone.
  */
-export async function record(ctx: Context, by: HistoryLine['by'], { said, what = '', only, head }: { said?: string; what?: string; only?: ReadonlySet<string>; head?: string } = {}): Promise<string | null> {
+export async function record(ctx: Context, by: HistoryLine['by'], { said, what = '', only, head, who = [...ctx.crew] }: { said?: string; what?: string; only?: ReadonlySet<string>; head?: string; who?: HistoryLine['who'] } = {}): Promise<string | null> {
   const all: Array<Undo | DocUndo> = [...ctx.tasks.undo(), ...ctx.docs.undo().filter(({ doc }) => !only || only.has(doc))].slice(0, 60);
   const text = [head, (all.length && tell(ctx, all)) || what].filter(Boolean).join('. ');
   if (!text) return null;
   const undo = all.length && JSON.stringify(all).length <= HEAVY ? all : undefined;
-  const entry: Entry = { id: newId(), at: ctx.now.toISOString(), by, what: text.slice(0, 300), ...(said?.trim() ? { said: said.trim().slice(0, 120) } : {}), ...(undo ? { undo } : {}) };
+  const entry: Entry = { id: newId(), at: ctx.now.toISOString(), by, what: text.slice(0, 300), ...(said?.trim() ? { said: said.trim().slice(0, 120) } : {}), ...(who.length ? { who } : {}), ...(undo ? { undo } : {}) };
   await ctx.docs.update('history', NO_HISTORY, (doc) => {
     let left = TOTAL;
     const entries = [...doc.entries, entry].slice(-KEEP).reverse().map(({ undo: way, ...rest }): Entry => {

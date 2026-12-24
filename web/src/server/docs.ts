@@ -142,6 +142,11 @@ export class StoreDocs implements Docs {
     return true;
   }
 
+  /** How many documents and entries of his this request has changed. */
+  get touched(): number {
+    return this.before.size + this.entries.size;
+  }
+
   /** What this request has changed in his lists and in his journal. */
   undo(): DocUndo[] {
     const entries = [...this.entries.values()].map(([was, is]): DocUndo => ({ id: newId(), doc: 'journal', field: is.kind, drop: [], put: [{ ...was }, { ...is }] }));

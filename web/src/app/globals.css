@@ -3274,6 +3274,101 @@ svg {
 
 /* ------------------------------------------------------------------ wide screens: Helen on one side, the paper on the other */
 
+/* ------------------------------------------------------------------ her team */
+
+.boss {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.boss img {
+  flex: none;
+  border-radius: 50%;
+}
+
+.boss p,
+.mate__how {
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+/* A line goes down from her face to each one of them. */
+.mates {
+  position: relative;
+}
+
+.mates::before {
+  position: absolute;
+  top: 0;
+  bottom: 56px;
+  left: 31px;
+  width: 2px;
+  background: var(--rule);
+  content: '';
+}
+
+.mate {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 0 14px;
+  padding-top: 16px;
+}
+
+.mate > svg {
+  box-sizing: content-box;
+  justify-self: center;
+  padding: 9px;
+  border: 1.5px solid var(--rule);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.mate > div {
+  min-width: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+.mate__how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mate[data-how='off'] > svg {
+  color: var(--soft);
+}
+
+.mate[data-how='rest'] > svg {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+.mate[data-how='rest'] .mate__how {
+  color: var(--red);
+}
+
+.mate__did,
+.mate .fold {
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.mate__did {
+  padding: 8px 0 4px;
+}
+
+.mate .fold li {
+  padding: 4px 0;
+}
+
 /* ------------------------------------------------------------------ his week, his month and his year */
 
 .story {

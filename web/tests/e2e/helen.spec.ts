@@ -121,6 +121,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
         if (body.action === 'mailRule') server.state.inbox!.rules = [{ id: 'r1', ...(body.rule as Omit<MailRule, 'id'>), who: 'Netflix' }];
         if (body.action === 'forgetMailRule') server.state.inbox!.rules = [];
         if (body.action === 'saveMeal') server.state.meals = [...server.state.meals, body.meal as Meal];
+        if (body.action === 'team') for (const mate of server.state.team!) if (mate.id === body.id) Object.assign(mate, { off: body.do === 'apagar' || undefined, until: undefined });
         if (body.action === 'deleteMeal') server.state.meals = server.state.meals.filter(({ id }) => id !== body.id);
       }
       return route.fulfill({ json: server.actionFails ? { ok: false, message: 'Recordatorios no contesta.' } : { ok: true } });
@@ -477,6 +478,38 @@ test('adds and changes by hand, takes back what was done, and gives a code to a 
   await page.getByRole('tab', { name: 'Ordenadores' }).click();
   await page.getByRole('button', { name: 'Darme un código' }).click();
   await expect(page.getByText('helen conectar --codigo ABCD-2345')).toBeVisible();
+});
+
+test('sees who works for her, tries again the one that rests and turns another off', async ({ page }) => {
+  const until = new Date(Date.now() + 30 * 60_000).toISOString();
+  const server = await open(
+    page,
+    {
+      state: {
+        ...base(),
+        team: [
+          { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', until, fail: { at: new Date().toISOString(), why: 'no he podido hablar con Google' } },
+          { id: 'dinero', name: 'Dinero', does: 'Tus cuentas' },
+        ],
+        history: [
+          { id: 'h2', at: new Date().toISOString(), by: 'voz', what: 'Apuntado: pan, 5 €.', who: ['dinero'] },
+          { id: 'h1', at: day(-1, 20), by: 'voz', what: 'Apuntado: leche.' },
+        ],
+      },
+    },
+    '/control#equipo',
+  );
+  const mate = (name: string) => page.getByRole('list', { name: 'Quién trabaja para Helen' }).locator('> li').filter({ has: page.getByRole('switch', { name: new RegExp(`^${name}`) }) });
+  await expect(page.getByRole('heading', { name: 'Helen' })).toBeVisible();
+  await expect(mate('Correo')).toContainText(/Apartado hasta las \d\d:\d\d: no he podido hablar con Google/);
+  await expect(mate('Dinero')).toContainText('Apuntado: pan, 5 €.');
+  await expect(page.getByText('Apuntado: leche.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Probar ya a Correo' }).click();
+  await expect(mate('Correo')).toContainText('Bien');
+  expect(server.actions.at(-1)).toEqual({ action: 'team', id: 'correo', do: 'probar' });
+  await page.getByRole('switch', { name: /^Dinero/ }).click();
+  await expect(mate('Dinero')).toContainText('Apagado');
+  expect(server.actions.at(-1)).toEqual({ action: 'team', id: 'dinero', do: 'apagar' });
 });
 
 test('changes to a new version by itself, once, and never while he is writing', async ({ page }) => {

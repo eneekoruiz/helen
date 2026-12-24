@@ -34,6 +34,7 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     demo: store.demo,
     google: googleState(docs),
     others: { read: false },
+    crew: new Set(),
     store,
     tasks,
     calendar: new StoreCalendar(tasks, store.demo ? undefined : { docs, timeZone }),
