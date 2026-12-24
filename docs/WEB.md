@@ -49,6 +49,18 @@ Cuando no te entiende a la primera (la corriges, deshaces lo que ha hecho o se q
 - Solo van de qué quieres decir. Una que hable de contraseñas, permisos, enviar, pagar, borrar o cerrar no pasa, y lo que necesita tu sí no depende de ellas.
 - Como mucho mira tres fallos por noche, con unas veinte llamadas al modelo pequeño. Guarda hasta 30 lecciones y 40 frases tuyas de ejemplo; estas se van con «Borrar la conversación».
 
+## El correo al día
+
+En Control → Correo, «Ponme al día» cuenta todo el Gmail (por cuenta, con búsquedas, sin pasar por el modelo) y lo pone en montones con lo que propone: a la papelera, archivar o marcar como leído. Un toque por montón, o «Haz todo lo que propones». Se puede sacar a remitentes concretos antes, rescatar lo bueno del spam y darse de baja de las listas que lo permiten con un toque.
+
+Hablando: «ponme al día el Gmail», «borra las promociones viejas», «borra todo lo de LinkedIn», «¿qué tengo sin leer que importe?», «mira si hay algo bueno en el spam», «date de baja de Zara», «deshaz lo del correo». Antes de borrar o archivar en bloque dice cuántos son, enseña ejemplos y espera el sí.
+
+- Borrar es mandar a la papelera, nunca borrar del todo. Cada tanda queda etiquetada «Helen/fecha» y «Deshacer» la devuelve entera durante 30 días (lo que Gmail guarda la papelera). Si vacías la papelera, ya no vuelve.
+- No entran en los montones de borrar: destacados, importantes de personas, lo que tiene etiqueta tuya, lo de tus contactos y la gente a la que escribes (mira los últimos 2.000 enviados), los dominios de tus cuentas de estudios o trabajo, lo que lleva un PDF y los asuntos con factura, billete, reserva, matrícula, nómina, banco, médico, cita y parecidos. Tampoco lo de los últimos 30 días, salvo redes (14) y códigos o avisos de inicio de sesión (2).
+- Va por trozos: con la web cerrada sigue en el latido y avisa al acabar.
+- «Siempre así» lo repite una vez al día; se ve y se quita en la misma pantalla.
+- Hace falta el permiso `gmail.modify`. Si una cuenta no lo tiene, la pantalla lo dice y lleva a conectarla otra vez.
+
 ## Ordenadores
 
 Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).

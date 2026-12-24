@@ -1038,7 +1038,7 @@ export interface Life {
   told?: true;
 }
 
-/** read: marked as read and out of the inbox. trash: to the bin of Gmail, never deleted for good. */
+/** archive: out of the inbox and read. read: only marked as read. trash: to the bin of Gmail, never deleted for good. */
 export type CleanupDo = 'trash' | 'archive' | 'read';
 export interface CleanupMail {
   from: string;

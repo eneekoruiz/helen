@@ -98,7 +98,7 @@ const PAGE = 500;
 const KEPT_DAYS = 30;
 const SENT_PAGES = 20;
 const MAX_PEOPLE = 1600;
-const PER_QUERY = 80;
+const PER_QUERY = 50;
 const LOUD = 20;
 
 // ---------------------------------------------------------------- what is protected
@@ -139,6 +139,8 @@ async function guardOf(docs: Docs, people: string[]): Promise<(days: number, spa
 }
 
 // ---------------------------------------------------------------- Gmail
+
+const slowDown = (error: unknown): boolean => error instanceof GoogleError && (error.google === 429 || /despacio/.test(error.message));
 
 async function list(docs: Docs, q: string, { page, label, max = PAGE }: { page?: string; label?: string; max?: number } = {}): Promise<{ ids: string[]; next?: string }> {
   const query = new URLSearchParams({ maxResults: String(max), ...(q ? { q } : {}), ...(page ? { pageToken: page } : {}), ...(label ? { labelIds: label } : {}) });
@@ -221,7 +223,7 @@ const PILES: Array<{ key: string; title: string; q: string; do: CleanupDo; days:
   { key: 'forums', title: 'Foros y listas de hace más de un mes', q: 'category:forums older_than:30d', do: 'archive', days: 30 },
   { key: 'updates', title: 'Avisos automáticos de hace más de tres meses', q: `category:updates older_than:90d -${CODES} -${PARCELS}`, do: 'trash', days: 90 },
   { key: 'invites', title: 'Invitaciones de calendario antiguas', q: 'filename:ics older_than:30d', do: 'archive', days: 30 },
-  { key: 'old', title: 'Lo demás sin leer de hace más de un año', q: `is:unread older_than:365d ${OFFERS} -category:forums -category:updates`, do: 'read', days: 365 },
+  { key: 'old', title: 'Lo demás sin leer de hace más de un año', q: `is:unread older_than:365d ${OFFERS} -category:forums -category:updates`, do: 'archive', days: 365 },
 ];
 const RECENT = `is:unread newer_than:30d ${OFFERS} -category:forums`;
 const STEPS = ['unread', 'people', 'loud', ...PILES.map(({ key }) => key), 'spam'];
@@ -252,7 +254,10 @@ async function meet(docs: Docs, known: string[], page?: string): Promise<{ peopl
   if (!page) {
     for (const path of ['people/me/connections?personFields=emailAddresses&pageSize=1000', 'otherContacts?readMask=emailAddresses&pageSize=1000']) {
       // He may not have given that permission: then only what he has sent counts.
-      const answer: any = await google(docs, `${PEOPLE}/${path}`).catch(() => ({}));
+      const answer: any = await google(docs, `${PEOPLE}/${path}`).catch((error) => {
+        if (slowDown(error)) throw error;
+        return {};
+      });
       for (const one of answer.connections ?? answer.otherContacts ?? []) for (const { value } of one.emailAddresses ?? []) found.add(String(value).toLowerCase());
     }
   }
@@ -302,7 +307,7 @@ async function scanStep(ctx: Context, scan: Scan): Promise<void> {
     const counts = { unread: (await every(docs, 'is:unread')).length, recent: (await every(docs, RECENT)).length };
     change = (doc) => ({ ...doc, counts: { ...doc.counts, [account]: counts } });
   } else if (step === 'people') {
-    const { people, next: page } = await meet(docs, scan.page ? known : [], scan.page);
+    const { people, next: page } = await meet(docs, known, scan.page);
     const pages = (scan.pages ?? 0) + 1;
     again = Boolean(page) && pages < SENT_PAGES;
     next = again ? { page, pages } : { page: undefined, pages: undefined };
@@ -347,6 +352,7 @@ async function scanStep(ctx: Context, scan: Scan): Promise<void> {
 const KINDS: Record<CleanupDo, Array<{ q: string; unread?: true; inbox?: true }>> = {
   trash: [{ q: 'is:unread in:inbox', unread: true, inbox: true }, { q: 'is:unread -in:inbox', unread: true }, { q: 'is:read in:inbox', inbox: true }, { q: 'is:read -in:inbox' }],
   archive: [{ q: 'is:unread in:inbox', unread: true, inbox: true }, { q: 'is:unread -in:inbox', unread: true }, { q: 'is:read in:inbox', inbox: true }],
+  // Only that: they stay where they are.
   read: [{ q: 'is:unread', unread: true }],
 };
 const kindsOf = (part: Part) => (part.spam ? [{ q: 'is:unread', unread: true as const }, { q: 'is:read' }] : KINDS[part.do]);
@@ -367,7 +373,8 @@ async function lotStep(ctx: Context, lot: Lot, cache: Map<string, Set<string>>):
     const n = Math.min(2000, lot.state === 'undoing' ? lot.done : lot.total - lot.done);
     const done = lot.state === 'undoing' ? lot.done - n : lot.done + n;
     const over = lot.state === 'undoing' ? done === 0 : done === lot.total;
-    return void (await save(ctx.docs, lot.id, (old) => ({ ...old, done, ...(over ? { state: old.state === 'undoing' ? 'undone' : 'done' } : {}) })));
+    const what = lot.parts[0]!.do;
+    return void (await save(ctx.docs, lot.id, (old) => ({ ...old, done, did: { ...old.did, [what]: done }, ...(over ? { state: old.state === 'undoing' ? 'undone' : 'done' } : {}) })));
   }
   const ids = lot.ids ?? (await marks(docs, lot.label));
   if (!lot.ids) await save(ctx.docs, lot.id, (old) => ({ ...old, ids }));
@@ -400,7 +407,7 @@ async function lotStep(ctx: Context, lot: Lot, cache: Map<string, Set<string>>):
   }
   if (!chosen.length) return void (await save(ctx.docs, lot.id, (old) => ({ ...old, c: old.c + 1 })));
   const add = [ids.all, ...(kind.unread ? [ids.unread] : []), ...(kind.inbox ? [ids.inbox] : []), ...(part.spam ? [ids.spam] : []), ...(part.do === 'trash' ? ['TRASH'] : [])];
-  const remove = part.spam ? ['SPAM'] : part.do === 'archive' ? ['INBOX', 'UNREAD'] : part.do === 'read' ? ['UNREAD', 'INBOX'] : [];
+  const remove = part.spam ? ['SPAM'] : part.do === 'archive' ? ['INBOX', 'UNREAD'] : part.do === 'read' ? ['UNREAD'] : [];
   await modify(docs, chosen, add, remove);
   await save(ctx.docs, lot.id, (old) => ({ ...old, fails: 0, done: old.done + chosen.length, total: Math.max(old.total, old.done + chosen.length), did: { ...old.did, [part.do]: old.did[part.do] + chosen.length } }));
 }
@@ -428,7 +435,7 @@ export async function work(ctx: Context, budget = BUDGET): Promise<void> {
         else await scanStep(ctx, doc.scan!);
       } catch (error) {
         if (!(error instanceof GoogleError)) throw error;
-        if (error.google === 429 || /despacio/.test(error.message)) {
+        if (slowDown(error)) {
           await write(ctx.docs, (old) => ({ ...old, wait: Date.now() + MINUTE }));
         } else if (lot) {
           await save(ctx.docs, lot.id, (old) => ({ ...old, fails: (old.fails ?? 0) + 1, ...((old.fails ?? 0) >= 4 ? { state: 'failed' as const, error: error.message } : {}) }));
@@ -526,9 +533,17 @@ export async function fromSender(ctx: Context, words: string): Promise<Pile[]> {
     let people = read(ctx.docs).people[email];
     // Without knowing who he writes to, nothing is deleted.
     if (!people) people = (await meet(docs, [])).people;
-    const known = people;
+    const known = [...people];
+    const part: Part = { key: `from:${who}`, title: who, q: `from:(${who})`, do: 'trash', days: 30, guard: true };
+    let pile = await measure(docs, email, part, await guardOf(docs, known));
+    // His sent mail may not have been read that far back: asked about these ones by name.
+    const written: string[] = [];
+    for (const { address } of pile?.senders ?? []) if (!known.includes(address) && (await list(docs, `in:sent to:${address}`, { max: 1 })).ids.length) written.push(address);
+    if (written.length) {
+      known.unshift(...written);
+      pile = await measure(docs, email, part, await guardOf(docs, known));
+    }
     await write(ctx.docs, (doc) => ({ ...doc, people: { ...doc.people, [email]: known } }));
-    const pile = await measure(docs, email, { key: `from:${who}`, title: who, q: `from:(${who})`, do: 'trash', days: 30, guard: true }, await guardOf(docs, known));
     if (pile) found.push(pile);
   }
   await write(ctx.docs, (doc) => ({ ...doc, piles: [...doc.piles.filter((old) => !found.some((pile) => pileId(pile) === pileId(old))), ...found] }));
@@ -631,7 +646,8 @@ export function readCleanup(ctx: Pick<Context, 'docs' | 'now' | 'demo'>): Cleanu
       .sort((a, b) => rank(a) - rank(b) || b.count - a.count)
       .map((pile) => ({ id: pileId(pile), account: pile.account, key: pile.key, title: pile.title, count: pile.count, do: pile.do, examples: pile.examples, senders: pile.senders, ...(pile.good ? { good: pile.good.map(({ from, subject }) => ({ from, subject })) } : {}), ...(pile.leave ? { leave: pile.leave } : {}) })),
     lots: recentLots(lots, ctx.now)
-      .filter((lot) => running(lot) || lot.done > 0 || lot.state === 'failed')
+      // A rule that found nothing is not news.
+      .filter((lot) => lot.state !== 'done' || lot.done > 0)
       .reverse()
       .map(({ id, account, at: when, state, done, total, did, parts, error: why }) => ({ id, account, at: when, state, done, total, did, parts: parts.map(({ key, title, spam, ruled }) => ({ key, title, ...(ruled || spam ? { ruled: true as const } : {}) })), ...(why ? { error: why } : {}) })),
     rules: rules.map(({ id, title, do: what, account }) => ({ id, title, do: what, account })),

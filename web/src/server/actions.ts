@@ -292,7 +292,8 @@ async function cleanUp(ctx: Context, { do: what, id = '', key = '', how, without
   else if (what === 'always') return cleanup.always(ctx, id, key);
   else if (what === 'forget') return cleanup.forget(ctx, id);
   else if (what === 'leave') return { leave: await cleanup.unsubscribe(ctx, id) };
-  await cleanup.work(ctx);
+  // Short, so that the screen moves: it asks again while there is something left.
+  await cleanup.work(ctx, 5000);
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {

@@ -3894,3 +3894,131 @@ svg {
   flex: 1 1 9rem;
   min-width: 0;
 }
+
+/* Mail up to date: the big number, the piles and how it goes. */
+.cleanup {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 32px;
+  min-width: 0;
+}
+
+.cleanup p {
+  margin: 0;
+}
+
+.cleanup__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cleanup__head strong {
+  font-size: 2.6rem;
+  line-height: 1.1;
+}
+
+.cleanup__head small {
+  display: block;
+  color: var(--soft);
+}
+
+.cleanup__all ul {
+  padding-left: 20px;
+}
+
+.cleanup ul.cleanup__list {
+  display: grid;
+  gap: 0;
+}
+
+.cleanup li.pile,
+.cleanup div.pile {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pile__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+}
+
+.pile__top h3 {
+  margin: 0;
+}
+
+.pile__top strong {
+  flex: none;
+  font-size: 1.4rem;
+}
+
+.cleanup .chip {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.pile__mail {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.cleanup .pile__mail li {
+  display: block;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pile__senders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.pile__senders [aria-pressed='true'] {
+  text-decoration: line-through;
+  color: var(--soft);
+}
+
+.pile__note {
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.pile__state {
+  font-weight: 600;
+}
+
+.pile__bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.pile__bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}

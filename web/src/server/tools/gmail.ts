@@ -23,7 +23,7 @@ const WORDS: Record<string, RegExp> = {
   old: /antigu|viej|sin leer/,
 };
 const HOW: Record<string, CleanupDo> = { borrar: 'trash', archivar: 'archive', leidos: 'read' };
-const VERB: Record<CleanupDo, (n: string) => string> = { trash: (n) => `¿Mando ${n} a la papelera?`, archive: (n) => `¿Archivo ${n}?`, read: (n) => `¿Marco como leídos y archivo ${n}?` };
+const VERB: Record<CleanupDo, (n: string) => string> = { trash: (n) => `¿Mando ${n} a la papelera?`, archive: (n) => `¿Archivo ${n}?`, read: (n) => `¿Marco como leídos ${n}?` };
 const PROPOSED: Record<CleanupDo, string> = { trash: 'a la papelera', archive: 'archivar', read: 'marcar como leídos' };
 const count = (n: number) => `${n.toLocaleString('es-ES', { useGrouping: 'always' })} ${n === 1 ? 'correo' : 'correos'}`;
 const small = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
