@@ -15,31 +15,66 @@ La primera vez te pregunta la dirección de tu Helen. Lo demás se enciende en A
 
 Los sitios son los que tienes en Ajustes, «Tus sitios», con ubicación. Lo que pasa sin cobertura se queda en el móvil y sale después, con la hora a la que pasó.
 
+## Bajar el archivo
+
+Se baja de GitHub, desde el ordenador y con tu cuenta de GitHub abierta (sin entrar no deja):
+
+1. Abre [las compilaciones de la app](https://github.com/eneekoruiz/helen/actions/workflows/app.yml).
+2. Toca la primera de la lista que tenga la marca verde y ponga `main`.
+3. Baja hasta el final, a «Artifacts». `Helen-iPhone` es la del iPhone y `Helen-Android`, la de Android.
+4. Lo que se baja es un `.zip`: ábrelo y saca lo de dentro, `Helen.ipa` o `Helen.apk`.
+
+GitHub los borra a los 90 días. Si ya no están, arriba a la derecha dale a «Run workflow», espera unos cinco minutos y sale otra.
+
+## Instalarla en el iPhone, sin pagar
+
+Vale para cualquier iPhone con iOS 16 o más, como el 16. Apple no deja instalar una app de fuera de su tienda sin firmarla. Firmarla con una cuenta de Apple normal es gratis, pero dura siete días: luego hay que repetir los pasos 4 a 6. No se pierde nada de lo que tenías puesto.
+
+Lo hace un programa del ordenador, [Sideloadly](https://sideloadly.io), que no es de Apple y te pide la contraseña de la cuenta con la que firma. Créate una cuenta de Apple solo para esto en [account.apple.com](https://account.apple.com) y no uses la tuya de siempre. En el iPhone no hay que cambiar de cuenta.
+
+1. En Windows, instala iTunes y iCloud bajándolos de la web de Apple, no de la tienda de Microsoft: Sideloadly no ve el móvil con los de la tienda. En un Mac no hace falta.
+2. Instala Sideloadly y ábrelo.
+3. Conecta el iPhone con el cable, desbloquéalo y toca «Confiar» cuando pregunte por este ordenador.
+4. Arrastra `Helen.ipa` a la ventana de Sideloadly. Comprueba que arriba sale tu iPhone.
+5. En «Apple ID» escribe el correo de la cuenta que has creado y dale a Start. Te pide la contraseña y el código que llega a esa cuenta.
+6. Espera a que ponga «Done». Helen ya está en la pantalla del iPhone, pero todavía no se abre.
+7. En el iPhone: Ajustes, General, «VPN y gestión de dispositivos». Toca esa cuenta y luego «Confiar». Solo la primera vez.
+8. En el iPhone: Ajustes, «Privacidad y seguridad», abajo del todo, «Modo de desarrollador». Actívalo, deja que se reinicie y di que sí al volver. También solo la primera vez, y no sale en la lista hasta que hay una app así instalada.
+
+Con una cuenta gratuita caben tres apps instaladas de esta forma a la vez.
+
+**Para no repetirlo cada semana.** [AltStore Classic](https://altstore.io) la renueva sola si el ordenador está encendido en la misma wifi que el iPhone. Se instala parecido: AltServer en el ordenador, desde él AltStore en el iPhone y, dentro de AltStore, «My Apps», el «+» y `Helen.ipa`, que antes tienes que pasar al móvil. Con la cuenta de desarrollador de Apple (99 dólares al año), la firma dura un año.
+
+**Con un Mac y Xcode.** `cd app && npm ci && npx cap sync ios`, abre `ios/App/App.xcodeproj`, elige tu cuenta en «Signing & Capabilities» y dale a Run con el iPhone conectado. Hace falta Node 24. También dura siete días.
+
+Mientras está caducada no se abre ni cuenta nada. La web sigue igual.
+
 ## Instalarla en Android
 
-1. En GitHub, con tu cuenta abierta: Actions, «App», la última en verde. Abajo, en Artifacts, baja `Helen-Android` y descomprímelo.
-2. Abre el `.apk` en el móvil. Te pide permiso para instalar apps de fuera de Google Play.
-3. Al encender «Mis sitios», en Ubicación elige «Permitir siempre».
+1. Pasa `Helen.apk` al móvil: por cable, por Drive o mandándotelo a ti por Telegram.
+2. Tócalo en el móvil. Dirá que no puede instalar apps de esa procedencia: toca «Ajustes», activa «Permitir de esta fuente» y vuelve atrás.
+3. Toca «Instalar». Si Play Protect avisa de que no conoce al desarrollador, «Más detalles» e «Instalar de todas formas»: es verdad, la has compilado tú.
 
-Cada compilación va firmada con una clave distinta, así que para cambiar de versión hay que quitar la anterior. Casi nunca hace falta: lo que cambia es la web.
+No caduca. Cada compilación va firmada con una clave distinta, así que para poner otra más nueva hay que quitar antes la que hay. Casi nunca hace falta, porque lo que cambia es la web.
 
-## Instalarla en el iPhone
+## La primera vez que la abres
 
-Apple no deja instalar una app de fuera de su tienda sin firmarla. Con tu cuenta de Apple de siempre es gratis, pero la firma dura siete días. Baja `Helen-iPhone` de la misma página y elige una de estas:
+1. Escribe la dirección de tu Helen, la misma que abres en el navegador, y toca «Abrir».
+2. Entra con tu correo y tu contraseña de siempre.
+3. Ajustes, «Seguridad», «Abrirla con tu cara»: toca «Poner mi cara o mi huella», o «Añadir la de este dispositivo» si ya la tenías en otro.
+4. Ajustes, «App del móvil»: enciende lo que quieras.
+   - **Mis sitios, en el iPhone.** Pregunta dos veces. Primero «Permitir al usar la app» y después «Cambiar a Permitir siempre». Deja puesta «Ubicación exacta».
+   - **Mis sitios, en Android.** Primero «Mientras se usa la app» y después, en la pantalla que se abre, «Permitir siempre».
+   - **Dónde dejo el coche, en Android.** Al encenderlo sale la lista de tus Bluetooth: elige el del coche.
+5. Para que sepa que llegas a un sitio tiene que saber dónde está: en Ajustes, «Tus sitios», añádelo estando allí y marca «Está donde estoy ahora».
 
-- **AltStore Classic.** Se instala desde un ordenador con AltServer. Abres el `.ipa` con AltStore y la renueva sola si ese ordenador está encendido en la misma wifi.
-- **Sideloadly.** En el ordenador, arrastras el `.ipa`, conectas el iPhone y pones tu cuenta. Cada semana, otra vez.
-- **Xcode.** En un Mac: `cd app && npm ci && npx cap sync ios`, abre `ios/App/App.xcodeproj`, elige tu equipo en Signing y dale a Run.
-
-En el iPhone, la primera vez: Ajustes, General, VPN y gestión de dispositivos, confía en tu cuenta. Y en Privacidad y seguridad, activa el modo de desarrollador.
-
-Si caduca, la app no se abre hasta que la firmas otra vez, y mientras tanto no cuenta nada; lo que tenías puesto sigue ahí. La cuenta de desarrollador de Apple (99 dólares al año) alarga la firma a un año.
+Debajo de cada interruptor pone si tiene permiso. Si dijiste que no sin querer, «Abrir los ajustes del móvil» te lleva a donde se cambia.
 
 ## Lo que Apple no deja a una app
 
 Se hace con la app Atajos, y con la de Helen instalada no hay que copiar direcciones ni claves:
 
-- **El coche.** Automatización, «Bluetooth», elige el de tu coche, «Se desconecta» y «Ejecutar inmediatamente». Añade la acción «He aparcado» de Helen. Necesita «Mis sitios» encendido con el permiso «Siempre».
+- **El coche.** En Atajos, pestaña «Automatización», toca el «+» y elige «Bluetooth». Elige el de tu coche, «Se desconecta» y «Ejecutar inmediatamente». En la lista de acciones busca «Helen» y toca «He aparcado». Necesita «Mis sitios» encendido y con permiso siempre.
 - **Minutos de ejercicio y entrenos.** Están en Salud, y con la firma gratuita no es seguro que se pueda leer desde la app. Van con el atajo de Ajustes, «Tus sitios», «Atajos del iPhone».
 - **Compartir con ella** una foto o un enlace desde otra app. Con el atajo de Ajustes, «Siri en el iPhone».
 

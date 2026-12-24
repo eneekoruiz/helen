@@ -56,12 +56,14 @@ jobs:
       - name: Open it
         continue-on-error: true
         run: |
+          set +e
+          sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq libpulse0 libxkbfile1 libnss3 libxcb-cursor0 libgl1 > /dev/null
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules > /dev/null && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH JAVA_HOME=$JAVA_HOME_21_X64
           sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" > /dev/null
           echo no | avdmanager create avd -n t -k "system-images;android-35;google_apis;x86_64" -d pixel_7 > /dev/null
-          (emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /dev/null 2>&1 &)
-          timeout 400 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
+          (emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot > /tmp/emulator.log 2>&1 &)
+          timeout 500 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done' || { ls -l /dev/kvm; emulator -accel-check; tail -40 /tmp/emulator.log; }
           sleep 15; mkdir -p shots
           adb install android/Helen.apk
           open() { adb shell am force-stop app.helen.asistente; adb shell am start -W -n app.helen.asistente/.MainActivity > /dev/null; sleep $2; adb exec-out screencap -p > shots/$1.png; }
@@ -114,12 +116,13 @@ jobs:
       - name: Open it
         continue-on-error: true
         run: |
+          set +e
           (cd ios/App && xcodebuild -quiet -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ARCHS=arm64 CODE_SIGN_IDENTITY=- build)
           APP=ios/App/sim/Build/Products/Release-iphonesimulator/App.app
           ID=$(xcrun simctl list devices available | grep "iPhone 17 (" | tail -1 | grep -oE '[0-9A-F-]{36}')
           xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b > /dev/null
           xcrun simctl install $ID $APP; mkdir -p shots
-          open() { xcrun simctl terminate $ID app.helen.asistente 2> /dev/null; xcrun simctl launch $ID app.helen.asistente; sleep $2; xcrun simctl io $ID screenshot shots/$1.png; }
+          open() { xcrun simctl terminate $ID app.helen.asistente 2> /dev/null || true; xcrun simctl launch $ID app.helen.asistente; sleep $2; xcrun simctl io $ID screenshot shots/$1.png; }
           open 1-first 25
           xcrun simctl spawn $ID defaults write app.helen.asistente address https://example.com; open 3-example.com 20
           xcrun simctl spawn $ID defaults write app.helen.asistente address https://nobody.invalid; open 3-nobody.invalid 15
