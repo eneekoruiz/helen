@@ -5,6 +5,20 @@ import { wakeModels, type Part } from '../src/server/gemini.ts';
 import { resetCopies, resetService, type JournalEntry, type Raw } from '../src/server/recordatorios.ts';
 
 export const NOW = new Date('2026-12-22T13:20:00Z'); // Tuesday, 14:20 in Madrid
+
+/** The clock of the tests starts there too, whatever the calendar says: the routes look at it by themselves. */
+const Real = Date;
+const SHIFT = NOW.getTime() - Real.now();
+globalThis.Date = class extends Real {
+  constructor(...args: [] | ConstructorParameters<typeof Date>) {
+    super(...((args.length ? args : [Real.now() + SHIFT]) as ConstructorParameters<typeof Date>));
+  }
+  static override now(): number {
+    return Real.now() + SHIFT;
+  }
+} as DateConstructor;
+/** For the tests with certificates: openssl makes them with today's date. */
+export const realClock = (): void => void (globalThis.Date = Real);
 export const EMAIL = 'eneko@example.com';
 const PASSWORD = 'una-clave-de-prueba';
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
