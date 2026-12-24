@@ -1,7 +1,7 @@
 /** His mailbox up to date, by voice: the same piles as in Control. Anything in bulk is shown with its numbers and waits for his yes. */
 import type { CleanupDo, CleanupView } from '../../lib/contract.ts';
 import { listed } from '../../lib/money.ts';
-import { always, fromSender, pileId, readCleanup, rescue, resolve, sayDid, startScan, undo, unsubscribe, work } from '../cleanup.ts';
+import { always, fromSender, pileId, readCleanup, rescue, resolve, REST, sayDid, startScan, undo, unsubscribe, work } from '../cleanup.ts';
 import { own, type Context } from '../context.ts';
 import { mentions, notHis } from '../extras/shared.ts';
 import { lookAtMail, tell, waiting } from '../inbox.ts';
@@ -144,7 +144,7 @@ const gmail: HelenTool<Args> = {
     const total = piles.reduce((sum, pile) => sum + pile.count, 0);
     const detail =
       hacer === 'todo'
-        ? piles.map((pile) => `${pile.title}: ${pile.count}, ${PROPOSED[pile.do]}`)
+        ? [...piles.filter(({ key }) => key !== REST.key).map((pile) => `${pile.title}: ${pile.count}, ${PROPOSED[pile.do]}`), `${REST.title}: ${PROPOSED.read}`]
         : piles.flatMap((pile) => pile.examples).slice(0, 3).map((one) => `${one.from}: ${one.subject}`);
     return {
       result: { pendiente: 'Se lo he preguntado, con cuántos son y ejemplos.', cuantos: total },
@@ -153,25 +153,25 @@ const gmail: HelenTool<Args> = {
         detail: [...detail, KEPT].join('\n'),
         confirm: 'Sí, hazlo',
         cancel: 'No',
-        run: { tool: 'gmail_ok', args: { ids: piles.map((pile) => pile.id), ...(how ? { how } : {}) } },
+        run: { tool: 'gmail_ok', args: { ids: piles.map((pile) => pile.id), ...(how ? { how } : {}), ...(hacer === 'todo' ? { all: true } : {}) } },
       },
     };
   },
 };
 
 /** What he has said yes to. */
-const ok: HelenTool<{ ids: string[]; how?: CleanupDo | 'leave' }> = {
+const ok: HelenTool<{ ids: string[]; how?: CleanupDo | 'leave'; all?: boolean }> = {
   name: 'gmail_ok',
   description: 'Lo que ha aprobado.',
-  parameters: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } }, how: { type: 'string', enum: ['trash', 'archive', 'read', 'leave'] } }, required: ['ids'] },
+  parameters: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string' } }, how: { type: 'string', enum: ['trash', 'archive', 'read', 'leave'] }, all: { type: 'boolean' } }, required: ['ids'] },
   approvedOnly: true,
-  run: async ({ ids, how }, context: ToolContext) => {
+  run: async ({ ids, how, all }, context: ToolContext) => {
     const ctx = own(context);
     if (how === 'leave') {
       const { left, url } = await unsubscribe(ctx, ids[0]!);
       return { result: { ok: left }, done: left ? 'Hecho, dado de baja.' : `No me han dejado hacerlo sola. Ábrelo tú: ${url}` };
     }
-    const total = await resolve(ctx, ids, how);
+    const total = await resolve(ctx, ids, how, { all });
     await work(ctx, 8000);
     const [lot] = readCleanup(ctx).lots;
     return { result: { ok: true }, done: lot?.state === 'done' ? `Hecho: ${sayDid(lot.did)}.` : `Voy con ${count(total)}. Puedes cerrar la web, sigo sola y te aviso al acabar.` };

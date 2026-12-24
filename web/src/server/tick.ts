@@ -5,6 +5,7 @@
 import type { Automation, Specialist, TaskItem, Timer } from '../lib/contract.ts';
 import { isShut } from './access.ts';
 import { syncBooks } from './books.ts';
+import { tickUni } from './classes.ts';
 import { REST } from './calm.ts';
 import { tidy } from './cipher.ts';
 import { pending, tickCleanup } from './cleanup.ts';
@@ -30,6 +31,8 @@ import { nextAway, tickAway } from './spots.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
+import { tickTrips } from './trips.ts';
+import { readUni } from './uni.ts';
 import { nextWaiting, tickWaiting } from './whatsapp.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
@@ -61,6 +64,8 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
   ['correo', tickCleanup],
+  ['estudio', tickUni],
+  ['calle', tickTrips],
   ['gente', tickWaiting],
   ['calle', tickAway],
   ['correo', books],
@@ -115,6 +120,7 @@ export function nextBeat(ctx: Context): number {
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
     ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
     ...comebacks(ctx),
+    Date.parse(readUni(ctx).wake ?? '') || Infinity,
     ...detailTimes(ctx),
     // While he talks, the computers come back often.
     lastTurn + TALKING,

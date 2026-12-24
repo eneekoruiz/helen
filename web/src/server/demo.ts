@@ -400,9 +400,9 @@ function invent(now: Date, timeZone: string): DemoState {
           [
             ['promos', 'Promociones de hace más de un mes', 'trash', 6240, 'Tienda Norte', 'ofertas@tiendanorte.example', 'Solo hoy: 40 % en todo'],
             ['social', 'Redes sociales de hace más de dos semanas', 'trash', 2180, 'Red Social', 'avisos@redsocial.example', 'Tienes 12 notificaciones nuevas'],
-            ['codes', 'Códigos y avisos de inicio de sesión', 'trash', 410, 'Banca Ejemplo', 'no-reply@acceso.example', 'Tu código de verificación'],
+            ['codes', 'Códigos de verificación caducados', 'trash', 410, 'Banca Ejemplo', 'no-reply@acceso.example', 'Tu código de verificación'],
             ['from:boletin@cursos.example', 'Cursos Ya', 'trash', 320, 'Cursos Ya', 'boletin@cursos.example', 'Tu curso te espera'],
-            ['old', 'Lo demás sin leer de hace más de un año', 'read', 1900, 'Asociación', 'info@asociacion.example', 'Convocatoria de la asamblea'],
+            ['old', 'Lo demás sin leer de hace más de un año', 'archive', 1900, 'Asociación', 'info@asociacion.example', 'Convocatoria de la asamblea'],
           ] as const
         ).map(([key, title, what, count, from, address, subject]) => ({
           key, title, do: what, count, q: '', days: 30, guard: what === 'trash', account: 'alex@ejemplo.es',

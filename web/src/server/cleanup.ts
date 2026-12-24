@@ -14,6 +14,7 @@ import { GMAIL, google, GoogleError, NO_GOOGLE, PEOPLE } from './google/auth.ts'
 import { person } from './google/people.ts';
 import { dayOf, MINUTE, DAY } from './time.ts';
 import { ToolError, type Docs } from './tool.ts';
+import { readUni } from './uni.ts';
 
 interface Part {
   key: string;
@@ -55,6 +56,8 @@ interface Lot {
   fails?: number;
   error?: string;
   told?: true;
+  /** From a rule: he has not asked for it today, so its label stays out of his list. */
+  quiet?: true;
 }
 /** The labels of a lot: everything it touched, and how it was before. */
 interface Marks {
@@ -90,8 +93,8 @@ export interface CleanupDoc {
 }
 export const NO_CLEANUP: CleanupDoc = { people: {}, counts: {}, piles: [], lots: [], rules: [] };
 
-/** Of a request of at most a minute. */
-const BUDGET = 20_000;
+/** Of a heartbeat, where nobody waits more than 25 s for one of them: it starts nothing after this. */
+const BUDGET = 13_000;
 const LEASE = 90_000;
 /** A page of Gmail. At most 1,000 fit in one change. */
 const PAGE = 500;
@@ -106,12 +109,15 @@ const LOUD = 20;
 /** In the subject: what one looks for a year later. Spanish, English and basic Basque. */
 const KEEP =
   'factura facturas recibo recibos ticket tickets garantía garantia contrato billete billetes reserva entrada entradas matrícula matricula nómina nomina seguro impuesto impuestos banco médico medico cita certificado ' +
-  'invoice receipt warranty contract booking reservation payslip insurance tax bank doctor appointment certificate ' +
-  'faktura ordainagiri berme kontratu txartel erreserba sarrera matrikula aseguru zerga banku mediku hitzordu ziurtagiri';
+  'confirmación confirmacion confirmado confirmada "tu compra" "su compra" pago devolución devolucion reembolso licencia beca examen entrevista candidatura ' +
+  'invoice receipt warranty contract booking reservation payslip insurance tax bank doctor appointment certificate confirmation confirmed "your purchase" payment refund license scholarship exam interview ' +
+  'faktura ordainagiri ordainketa berme kontratu txartel erreserba sarrera matrikula aseguru zerga banku mediku hitzordu ziurtagiri berrespen lizentzia beka azterketa';
 /** Addresses of these are anybody's: they say nothing about where he studies or works. */
 const ANYONE = /^(?:gmail|googlemail|hotmail|outlook|live|yahoo|icloud|me|protonmail|proton)\./;
 
-const domains = (docs: Docs): string[] => [...new Set(accounts(docs).flatMap(({ email, aliases = [] }) => [email, ...aliases].map((one) => one.split('@')[1] ?? '')).filter((domain) => domain && !ANYONE.test(domain)))];
+const domains = (docs: Docs): string[] => [
+  ...new Set([...readUni({ docs }).domains, ...accounts(docs).flatMap(({ email, aliases = [] }) => [email, ...aliases].map((one) => one.split('@')[1] ?? ''))].filter((domain) => domain && !ANYONE.test(domain))),
+];
 
 /** His own labels, not the ones she puts, as a search says them. */
 async function labelsOf(docs: Docs): Promise<Array<{ id: string; name: string; type?: string }>> {
@@ -133,7 +139,7 @@ async function guardOf(docs: Docs, people: string[]): Promise<(days: number, spa
   for (let i = 0; i < people.length; i += PER_QUERY) groups.push(`from:{${people.slice(i, i + PER_QUERY).join(' ')}}`);
   return (days, spam = false) => {
     // In the spam folder a subject that says "factura" is the oldest trick: only who and what he has marked count.
-    const any = ['is:starred', ...his, ...(spam ? [] : ['(is:important category:primary)', `subject:{${KEEP}}`, 'filename:pdf', ...(sites.length ? [`from:{${sites.join(' ')}}`] : []), `newer_than:${Math.max(1, Math.min(days || 30, 30))}d`])];
+    const any = ['is:starred', ...his, ...(spam ? [] : ['from:me', '(is:important category:primary)', `subject:{${KEEP}}`, 'filename:pdf', ...(sites.length ? [`from:{${sites.join(' ')}}`] : []), `newer_than:${Math.max(1, Math.min(days || 30, 30))}d`])];
     return { not: [...any, ...groups.slice(0, 1)].map((one) => `-${one}`).join(' '), also: [`{${any.join(' ')}}`, ...groups] };
   };
 }
@@ -161,30 +167,25 @@ async function every(docs: Docs, q: string): Promise<string[]> {
   return ids;
 }
 
-/** What is protected among what a search finds. */
-async function held(docs: Docs, q: string, guard: Guard): Promise<Set<string>> {
-  const out = new Set<string>();
-  for (const also of guard.also) for (const id of await every(docs, `${q} ${also}`)) out.add(id);
+/** A handful at a time: Gmail limits how much can be asked at once. */
+async function some<T, R>(all: T[], ask: (one: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = [];
+  for (let i = 0; i < all.length; i += 5) out.push(...(await Promise.all(all.slice(i, i + 5).map(ask))));
   return out;
 }
 
+/** What is protected among what a search finds. */
+const held = async (docs: Docs, q: string, guard: Guard): Promise<Set<string>> => new Set((await some(guard.also, (also) => every(docs, `${q} ${also}`))).flat());
+
 const modify = (docs: Docs, ids: string[], add: string[], remove: string[]) => google(docs, `${GMAIL}/messages/batchModify`, { ids, addLabelIds: add, removeLabelIds: remove });
 
-/** Headers of a few, a handful at a time: Gmail limits how much can be asked at once. */
 async function headers(docs: Docs, ids: string[], names: string[]): Promise<Array<Record<string, string> & { id: string }>> {
   const query = new URLSearchParams({ format: 'metadata' });
   for (const name of names) query.append('metadataHeaders', name);
-  const out: Array<Record<string, string> & { id: string }> = [];
-  for (let i = 0; i < ids.length; i += 5)
-    out.push(
-      ...(await Promise.all(
-        ids.slice(i, i + 5).map(async (id) => {
-          const raw = await google(docs, `${GMAIL}/messages/${id}?${query}`);
-          return Object.assign(Object.fromEntries(((raw.payload?.headers ?? []) as Array<{ name: string; value: string }>).map(({ name, value }) => [name.toLowerCase(), value])), { id });
-        }),
-      )),
-    );
-  return out;
+  return some(ids, async (id) => {
+    const raw = await google(docs, `${GMAIL}/messages/${id}?${query}`);
+    return Object.assign(Object.fromEntries(((raw.payload?.headers ?? []) as Array<{ name: string; value: string }>).map(({ name, value }) => [name.toLowerCase(), value])), { id });
+  });
 }
 
 const line = (text = '') => text.replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim().slice(0, 120);
@@ -212,21 +213,25 @@ function leaveOf(found: Record<string, string> | undefined): Pile['leave'] {
 // ---------------------------------------------------------------- the piles
 
 const OFFERS = '-category:promotions -category:social';
-const CODES = 'subject:{"código de verificación" "codigo de verificacion" "verification code" "código de acceso" "código de seguridad" "security code" "one-time" "inicio de sesión" "nuevo inicio" "new sign-in" "security alert" "alerta de seguridad" "login code"}';
-const PARCELS = 'subject:{"tu pedido" "tu envío" "tu paquete" "en reparto" "ha sido entregado" "your order" "your package" "has shipped" "out for delivery"}';
+const CODES = 'subject:{"código de verificación" "codigo de verificacion" "verification code" "código de acceso" "codigo de acceso" "código de seguridad" "codigo de seguridad" "security code" "one-time" "login code"}';
+const PARCELS = 'subject:{"en reparto" "en camino" "ha sido entregado" "ha sido enviado" "hemos enviado" "tu envío" "tu envio" "tu paquete" "out for delivery" "has shipped" "has been delivered" "your package" "your shipment"}';
+/** What he bought, and when, is a proof: it is never in a pile to delete. */
+const ORDERS = 'subject:{pedido pedidos order eskaera}';
 
 const PILES: Array<{ key: string; title: string; q: string; do: CleanupDo; days: number }> = [
   { key: 'promos', title: 'Promociones de hace más de un mes', q: 'category:promotions older_than:30d', do: 'trash', days: 30 },
   { key: 'social', title: 'Redes sociales de hace más de dos semanas', q: 'category:social older_than:14d', do: 'trash', days: 14 },
-  { key: 'codes', title: 'Códigos y avisos de inicio de sesión', q: `${CODES} older_than:2d ${OFFERS}`, do: 'trash', days: 2 },
+  { key: 'codes', title: 'Códigos de verificación caducados', q: `${CODES} older_than:2d ${OFFERS}`, do: 'trash', days: 2 },
   { key: 'parcels', title: 'Envíos y repartos de hace más de un mes', q: `${PARCELS} older_than:30d ${OFFERS} -${CODES}`, do: 'trash', days: 30 },
   { key: 'forums', title: 'Foros y listas de hace más de un mes', q: 'category:forums older_than:30d', do: 'archive', days: 30 },
-  { key: 'updates', title: 'Avisos automáticos de hace más de tres meses', q: `category:updates older_than:90d -${CODES} -${PARCELS}`, do: 'trash', days: 90 },
-  { key: 'invites', title: 'Invitaciones de calendario antiguas', q: 'filename:ics older_than:30d', do: 'archive', days: 30 },
-  { key: 'old', title: 'Lo demás sin leer de hace más de un año', q: `is:unread older_than:365d ${OFFERS} -category:forums -category:updates`, do: 'archive', days: 365 },
+  { key: 'updates', title: 'Avisos automáticos de hace más de tres meses', q: `category:updates older_than:90d -${CODES} -${PARCELS} -${ORDERS}`, do: 'trash', days: 90 },
+  { key: 'invites', title: 'Invitaciones de calendario antiguas', q: `filename:ics older_than:30d ${OFFERS} -category:forums -category:updates`, do: 'archive', days: 30 },
+  { key: 'old', title: 'Lo demás sin leer de hace más de un año', q: `is:unread older_than:365d ${OFFERS} -category:forums -category:updates -${CODES} -${PARCELS} -filename:ics`, do: 'archive', days: 365 },
 ];
+/** What the others leave, the protected too: only read, so that the number of unread means something again. */
+export const REST: Part = { key: 'rest', title: 'Lo que queda sin leer de hace más de un mes', q: 'is:unread older_than:30d', do: 'read', days: 30, guard: false };
 const RECENT = `is:unread newer_than:30d ${OFFERS} -category:forums`;
-const STEPS = ['unread', 'people', 'loud', ...PILES.map(({ key }) => key), 'spam'];
+const STEPS = ['unread', 'people', 'loud', ...PILES.map(({ key }) => key), REST.key, 'spam'];
 
 const without = (addresses: string[] = []) => addresses.map((address) => ` -from:${address}`).join('');
 
@@ -243,7 +248,7 @@ async function members(docs: Docs, part: Pick<Part, 'q' | 'days' | 'guard' | 'sp
 async function measure(docs: Docs, account: string, part: Part, guard: (days: number, spam?: boolean) => Guard): Promise<Pile | null> {
   const ids = await members(docs, part, guard);
   if (!ids.length) return null;
-  const sample = await headers(docs, ids.slice(0, 100), ['From', 'Subject', 'List-Unsubscribe', 'List-Unsubscribe-Post']);
+  const sample = await headers(docs, ids.slice(0, 60), ['From', 'Subject', 'List-Unsubscribe', 'List-Unsubscribe-Post']);
   const leave = part.key.startsWith('from:') ? leaveOf(sample.find((one) => one['list-unsubscribe'])) : undefined;
   return { ...part, account, count: ids.length, examples: sample.slice(0, 3).map(shown), senders: senders(sample).slice(0, 5), ...(leave ? { leave } : {}) };
 }
@@ -268,22 +273,20 @@ async function meet(docs: Docs, known: string[], page?: string): Promise<{ peopl
 
 /** Who writes him a lot and he never opens: at least twenty, not one read, never written to. */
 async function loudest(docs: Docs, people: string[]): Promise<string[]> {
-  const sample = await headers(docs, (await list(docs, 'is:unread older_than:30d', { max: 300 })).ids, ['From']);
+  const sample = await headers(docs, (await list(docs, 'is:unread older_than:30d', { max: 200 })).ids, ['From']);
   const mine = new Set([...people, ...domains(docs)]);
-  const out: string[] = [];
-  for (const { address, count } of senders(sample)) {
-    if (out.length === 15 || count < 3) break;
-    if (mine.has(address) || mine.has(address.split('@')[1]!)) continue;
-    if ((await list(docs, `from:${address} is:unread`, { max: LOUD })).ids.length < LOUD) continue;
-    if ((await list(docs, `from:${address} is:read`, { max: 1 })).ids.length || (await list(docs, `in:sent to:${address}`, { max: 1 })).ids.length) continue;
-    out.push(address);
-  }
-  return out;
+  const likely = senders(sample).filter(({ address, count }) => count >= 3 && !mine.has(address) && !mine.has(address.split('@')[1]!));
+  const any = async (q: string, max = 1) => (await list(docs, q, { max })).ids.length >= max;
+  const loud = await some(likely.slice(0, 20), async ({ address }) => (await any(`from:${address} is:unread`, LOUD)) && !(await any(`from:${address} is:read`)) && !(await any(`in:sent to:${address}`)));
+  return likely.filter((_, i) => loud[i]).map(({ address }) => address);
 }
 
 const read = (docs: Docs) => docs.read('cleanup', NO_CLEANUP);
 const write = (docs: Docs, change: (doc: CleanupDoc) => CleanupDoc) => docs.update('cleanup', NO_CLEANUP, change, true);
 const tidies = (docs: Docs, account: string): boolean => Boolean(as(docs, account).read('google', NO_GOOGLE).tidies);
+
+/** The rest is only offered when there is nothing else to decide: until then its number would count the others too. */
+const othersLeft = (doc: CleanupDoc, account: string) => doc.piles.some((pile) => pile.account === account && pile.count > 0 && !pile.spam && pile.key !== REST.key);
 
 /** Looks at all of it again. What he has already asked for goes on. */
 export async function startScan(ctx: Context): Promise<void> {
@@ -325,6 +328,8 @@ async function scanStep(ctx: Context, scan: Scan): Promise<void> {
       const rest = all.filter((id) => !stay.has(id));
       const sample = await headers(docs, rest.slice(0, 3), ['From', 'Subject']);
       change = add(all.length ? { key: 'spam', title: 'Spam', account, q: 'in:spam', do: 'trash', days: 0, guard: true, spam: true, count: rest.length, examples: sample.map(shown), senders: [], ...(good.length ? { good } : {}) } : null);
+    } else if (step === REST.key) {
+      change = add(othersLeft(read(ctx.docs), account) ? null : await measure(docs, account, REST, guard));
     } else if (step.startsWith('from:')) {
       const address = step.slice(5);
       const pile = await measure(docs, account, { key: step, title: address, q: `${step} older_than:30d`, do: 'trash', days: 30, guard: true }, guard);
@@ -357,11 +362,11 @@ const KINDS: Record<CleanupDo, Array<{ q: string; unread?: true; inbox?: true }>
 };
 const kindsOf = (part: Part) => (part.spam ? [{ q: 'is:unread', unread: true as const }, { q: 'is:read' }] : KINDS[part.do]);
 
-async function marks(docs: Docs, name: string): Promise<Marks> {
+async function marks(docs: Docs, { label: name, quiet }: Lot): Promise<Marks> {
   const have = await labelsOf(docs);
-  const make = async (full: string, hidden: boolean): Promise<string> =>
+  const make = async (full: string, hidden = true): Promise<string> =>
     have.find((label) => label.name === full)?.id ?? (await google(docs, `${GMAIL}/labels`, { name: full, ...(hidden ? { labelListVisibility: 'labelHide', messageListVisibility: 'hide' } : {}) })).id;
-  return { all: await make(name, false), unread: await make(`${name}/sin leer`, true), inbox: await make(`${name}/entrada`, true), spam: await make(`${name}/spam`, true) };
+  return { all: await make(name, Boolean(quiet)), unread: await make(`${name}/sin leer`), inbox: await make(`${name}/entrada`), spam: await make(`${name}/spam`) };
 }
 
 const save = (docs: Docs, id: string, change: (lot: Lot) => Lot) => write(docs, (doc) => ({ ...doc, lots: doc.lots.map((lot) => (lot.id === id ? change(lot) : lot)) }));
@@ -376,15 +381,15 @@ async function lotStep(ctx: Context, lot: Lot, cache: Map<string, Set<string>>):
     const what = lot.parts[0]!.do;
     return void (await save(ctx.docs, lot.id, (old) => ({ ...old, done, did: { ...old.did, [what]: done }, ...(over ? { state: old.state === 'undoing' ? 'undone' : 'done' } : {}) })));
   }
-  const ids = lot.ids ?? (await marks(docs, lot.label));
-  if (!lot.ids) await save(ctx.docs, lot.id, (old) => ({ ...old, ids }));
   if (lot.state === 'undoing') {
-    const back: Array<[string, string[], string[]]> = [[ids.unread, ['UNREAD'], []], [ids.inbox, ['INBOX'], []], [ids.spam, ['SPAM'], []], [ids.all, [], ['TRASH']]];
+    const { ids } = lot;
+    // Without labels it never touched anything.
+    const back: Array<[string, string[], string[]]> = ids ? [[ids.unread, ['UNREAD'], []], [ids.inbox, ['INBOX'], []], [ids.spam, ['SPAM'], []], [ids.all, [], ['TRASH']]] : [];
     for (const [label, add, remove] of back) {
       const found = await list(docs, '', { label });
       if (!found.ids.length) continue;
       await modify(docs, found.ids, add, [...remove, label]);
-      return void (await save(ctx.docs, lot.id, (old) => ({ ...old, fails: 0, ...(label === ids.all ? { done: Math.max(0, old.done - found.ids.length) } : {}) })));
+      return void (await save(ctx.docs, lot.id, (old) => ({ ...old, fails: 0, ...(label === ids!.all ? { done: Math.max(0, old.done - found.ids.length) } : {}) })));
     }
     return void (await save(ctx.docs, lot.id, (old) => ({ ...old, state: 'undone', done: 0 })));
   }
@@ -394,6 +399,9 @@ async function lotStep(ctx: Context, lot: Lot, cache: Map<string, Set<string>>):
   if (!kind) return void (await save(ctx.docs, lot.id, (old) => ({ ...old, i: old.i + 1, c: 0 })));
   const q = `${part.q} ${kind.q}`;
   const its = part.guard ? (await guardOf(docs, read(ctx.docs).people[lot.account] ?? []))(part.days, part.spam) : null;
+  // Gmail's search takes a moment to notice what has just changed.
+  const touched = cache.get(lot.id) ?? new Set<string>();
+  cache.set(lot.id, touched);
   let page: string | undefined;
   let chosen: string[] = [];
   for (let i = 0; i < 60 && !chosen.length; i += 1) {
@@ -402,13 +410,17 @@ async function lotStep(ctx: Context, lot: Lot, cache: Map<string, Set<string>>):
     // Asked again, on its own, right before touching them.
     const key = `${lot.id} ${lot.i} ${lot.c}`;
     if (its && !cache.has(key)) cache.set(key, await held(docs, q, its));
-    chosen = found.ids.filter((id) => !cache.get(key)?.has(id));
+    chosen = found.ids.filter((id) => !touched.has(id) && !cache.get(key)?.has(id));
     if (!(page = found.next)) break;
   }
   if (!chosen.length) return void (await save(ctx.docs, lot.id, (old) => ({ ...old, c: old.c + 1 })));
+  // Its labels, only when there is something to put them on.
+  const ids = lot.ids ?? (await marks(docs, lot));
+  if (!lot.ids) await save(ctx.docs, lot.id, (old) => ({ ...old, ids }));
   const add = [ids.all, ...(kind.unread ? [ids.unread] : []), ...(kind.inbox ? [ids.inbox] : []), ...(part.spam ? [ids.spam] : []), ...(part.do === 'trash' ? ['TRASH'] : [])];
   const remove = part.spam ? ['SPAM'] : part.do === 'archive' ? ['INBOX', 'UNREAD'] : part.do === 'read' ? ['UNREAD'] : [];
   await modify(docs, chosen, add, remove);
+  for (const id of chosen) touched.add(id);
   await save(ctx.docs, lot.id, (old) => ({ ...old, fails: 0, done: old.done + chosen.length, total: Math.max(old.total, old.done + chosen.length), did: { ...old.did, [part.do]: old.did[part.do] + chosen.length } }));
 }
 
@@ -466,7 +478,12 @@ async function finished(ctx: Context): Promise<void> {
       const its = as(ctx.docs, account);
       // Only the big number: if Google does not answer now, the old one stays.
       const counts = await Promise.all([every(its, 'is:unread'), every(its, RECENT)]).catch(() => null);
-      if (counts) await write(ctx.docs, (old) => ({ ...old, counts: { ...old.counts, [account]: { unread: counts[0].length, recent: counts[1].length } } }));
+      const rest = othersLeft(doc, account) ? null : await measure(its, account, REST, () => ({ not: '', also: [] })).catch(() => null);
+      await write(ctx.docs, (old) => ({
+        ...old,
+        ...(counts ? { counts: { ...old.counts, [account]: { unread: counts[0].length, recent: counts[1].length } } } : {}),
+        piles: [...old.piles.filter((pile) => pile.account !== account || pile.key !== REST.key), ...(rest ? [rest] : [])],
+      }));
     }
   await write(ctx.docs, (old) => ({ ...old, lots: old.lots.map((lot) => (over.some(({ id }) => id === lot.id) ? { ...lot, told: true } : lot)) }));
   const did = { trash: 0, archive: 0, read: 0 };
@@ -498,8 +515,8 @@ function newLot(doc: CleanupDoc, ctx: Context, account: string, parts: Part[], t
 
 const recentLots = (lots: Lot[], now: Date) => lots.filter((lot) => running(lot) || now.getTime() - Date.parse(lot.at) < KEPT_DAYS * DAY);
 
-/** Does with these piles what is said, or what she proposes. One lot per account. `out`: senders he has taken out. */
-export async function resolve(ctx: Context, ids: string[], how?: CleanupDo | 'keep', out: string[] = []): Promise<number> {
+/** Does with these piles what is said, or what she proposes. One lot per account. `out`: senders he has taken out. `all`: and what is left, read. */
+export async function resolve(ctx: Context, ids: string[], how?: CleanupDo | 'keep', { out = [], all = false }: { out?: string[]; all?: boolean } = {}): Promise<number> {
   const chosen = read(ctx.docs).piles.filter((pile) => ids.includes(pileId(pile)) && (pile.count > 0 || how === 'keep'));
   if (!chosen.length) throw new ToolError('Ese montón ya no está. Pulsa «Ponme al día» para mirar otra vez.');
   if (how !== 'keep') for (const pile of chosen) allowed(ctx, pile.account);
@@ -516,9 +533,10 @@ export async function resolve(ctx: Context, ids: string[], how?: CleanupDo | 'ke
         const what = spam ? 'trash' : (how ?? proposed);
         return { key, title, q: q + without(away), do: what, days, guard: guard || what === 'trash', ...(spam ? { spam } : {}) };
       });
+      if (all && !parts.some(({ key }) => key === REST.key)) parts.push(REST);
       return newLot(doc, ctx, account, parts, own.reduce((sum, { count }) => sum + count, 0));
     });
-    return { ...doc, piles, lots: [...recentLots(doc.lots, ctx.now), ...lots] };
+    return { ...doc, piles, lots: [...doc.lots, ...lots] };
   });
   return total;
 }
@@ -612,17 +630,44 @@ async function follow(ctx: Context): Promise<void> {
       .filter((account) => tidies(ctx.docs, account))
       .map((account) => newLot(doc, ctx, account, doc.rules.filter((rule) => rule.account === account).map(({ id: _, account: __, ...part }) => ({ ...part, ruled: true as const })), 0))
       // Silently: he already said so.
-      .map((lot) => ({ ...lot, told: true as const }));
-    return { ...doc, ruled: today, lots: [...recentLots(doc.lots, ctx.now), ...lots] };
+      .map((lot) => ({ ...lot, told: true as const, quiet: true as const }));
+    return { ...doc, ruled: today, lots: [...doc.lots, ...lots] };
   });
+}
+
+/** After a month it can no longer be taken back: its labels go, and the messages stay as they are. */
+async function expire(ctx: Context): Promise<void> {
+  const { lots } = read(ctx.docs);
+  const old = lots.filter((lot) => !recentLots([lot], ctx.now).length);
+  if (!old.length) return;
+  for (const { account, ids } of old)
+    for (const id of Object.values(ids ?? {}))
+      await google(as(ctx.docs, account), `${GMAIL}/labels/${id}`, undefined, { method: 'DELETE' }).catch((error) => {
+        // He has deleted it himself, or that account is no longer here.
+        if (!(error instanceof GoogleError) || slowDown(error)) throw error;
+      });
+  await write(ctx.docs, (doc) => ({ ...doc, lots: doc.lots.filter(({ id }) => !old.some((lot) => lot.id === id)) }));
 }
 
 /** Part of the heartbeat. */
 export async function tickCleanup(ctx: Context): Promise<boolean> {
   if (ctx.google !== 'connected') return false;
+  await expire(ctx);
   await follow(ctx);
   if (!pending(ctx)) return false;
+  const counting = Boolean(read(ctx.docs).scan);
   await work(ctx);
+  const { scan, piles, counts, at } = read(ctx.docs);
+  if (!counting || scan || !at) return true;
+  // He had gone, so he is told that it is his turn.
+  const total = piles.reduce((sum, { count }) => sum + count, 0);
+  const unread = Object.values(counts).reduce((sum, one) => sum + one.unread, 0);
+  await ctx.notify({
+    id: `cleanup-counted-${at}`,
+    title: 'El correo',
+    text: total ? `Ya he contado tu Gmail: ${number(unread)} sin leer. Te lo tengo en montones, ${number(total)} correos, para que digas qué hago.` : `Ya he mirado tu Gmail: ${number(unread)} sin leer y nada que limpiar.`,
+    buttons: total && env.address ? [{ label: 'Verlo en Control', url: `${env.address}/control#correo` }] : [],
+  });
   return true;
 }
 

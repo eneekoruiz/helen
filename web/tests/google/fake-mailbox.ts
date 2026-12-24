@@ -24,6 +24,7 @@ function parse(q: string, leaky: boolean): (mail: Fake) => boolean {
     if (field === 'newer_than') return mail.days < Number.parseInt(word, 10);
     if (field === 'label') return has(`Label_${word}`);
     if (field === 'filename') return false;
+    if (field === 'from' && word === 'me') return has('SENT');
     if (field === 'to') return (mail.to ?? '').includes(word);
     return (field === 'from' ? mail.from : field === 'subject' ? mail.subject : `${mail.from} ${mail.subject}`).toLowerCase().includes(word);
   };
@@ -49,7 +50,8 @@ function parse(q: string, leaky: boolean): (mail: Fake) => boolean {
 
 export class Mailbox {
   mails: Fake[];
-  labels = [{ id: 'Label_uni', name: 'uni', type: 'user' }];
+  labels: Array<{ id: string; name: string; type: string; hidden?: boolean }> = [{ id: 'Label_uni', name: 'uni', type: 'user' }];
+  private made = 0;
   calls: string[] = [];
   leaky = false;
   /** How many changes it still refuses for going too fast, and how many it has made. */
@@ -61,9 +63,15 @@ export class Mailbox {
     const rest = globalThis.fetch;
     globalThis.fetch = (async (input: string | URL | Request, init: RequestInit = {}) => {
       const url = new URL(String(input instanceof Request ? input.url : input));
-      const path = /^\/gmail\/v1\/users\/me\/(messages(?:\/(?!send)\w+)?|labels)$/.exec(url.pathname)?.[1];
+      const path = /^\/gmail\/v1\/users\/me\/(messages(?:\/(?!send)\w+)?|labels(?:\/\w+)?)$/.exec(url.pathname)?.[1];
       if (url.hostname !== 'gmail.googleapis.com' || !path) return rest(input, init);
       this.calls.push(`${init.method ?? 'GET'} ${path}`);
+      if (init.method === 'DELETE') {
+        const gone = path.split('/')[1]!;
+        this.labels = this.labels.filter(({ id }) => id !== gone);
+        for (const mail of this.mails) mail.labels = mail.labels.filter((label) => label !== gone);
+        return new Response(null, { status: 204 });
+      }
       return this.answer(path, url.searchParams, init.body ? JSON.parse(String(init.body)) : undefined);
     }) as typeof fetch;
   }
@@ -79,7 +87,7 @@ export class Mailbox {
   private answer(path: string, query: URLSearchParams, body: any): Response {
     if (path === 'labels') {
       if (!body) return Response.json({ labels: this.labels });
-      const made = { id: `Label_new${this.labels.length}`, name: String(body.name), type: 'user' };
+      const made = { id: `Label_new${(this.made += 1)}`, name: String(body.name), type: 'user', ...(body.labelListVisibility ? { hidden: true } : {}) };
       this.labels.push(made);
       return Response.json(made);
     }

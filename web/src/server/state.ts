@@ -26,6 +26,8 @@ import { balanceOf } from './balance.ts';
 import { publicPlaces, readSpots } from './spots.ts';
 import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
+import { hourThere, readTrips, spentOn } from './trips.ts';
+import { uniState } from './uni.ts';
 import { vaultState } from './vault.ts';
 import { readWhatsApp } from './whatsapp.ts';
 
@@ -117,6 +119,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     whatsapp,
     history: readHistory(ctx),
     team: readTeam(ctx),
+    uni: uniState(ctx),
+    trips: readTrips(ctx).map((trip) => ({ ...trip, spent: spentOn(money, trip, timeZone), hour: hourThere(trip, timeZone, now) })),
     ...(places ? { places } : {}),
     balance: balanceOf(ctx),
     details: detailsView(ctx),

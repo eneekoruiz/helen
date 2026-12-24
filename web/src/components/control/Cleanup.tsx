@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { Archive, ChevronDown, ExternalLink, Sparkles, Trash2, Undo2, X } from 'lucide-react';
+import { Archive, ChevronDown, ExternalLink, MailOpen, Sparkles, Trash2, Undo2, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { CleanupDo, CleanupView, HelenState } from '@/lib/contract';
@@ -16,7 +16,7 @@ const n = (value: number) => value.toLocaleString('es-ES', { useGrouping: 'alway
 const DO: Record<CleanupDo, { label: string; said: string; Icon: typeof Trash2 }> = {
   trash: { label: 'Borrar', said: 'a la papelera', Icon: Trash2 },
   archive: { label: 'Archivar', said: 'archivar y marcar como leídos', Icon: Archive },
-  read: { label: 'Solo leídos', said: 'solo marcar como leídos', Icon: Archive },
+  read: { label: 'Marcar como leídos', said: 'solo marcar como leídos', Icon: MailOpen },
 };
 const STATE: Record<Lot['state'], string> = { doing: 'Van', done: 'Hecho', undoing: 'Deshaciendo, quedan', undone: 'Deshecho', failed: 'Se ha parado' };
 
@@ -88,16 +88,15 @@ function PileCard({ pile, may, account }: { pile: Pile; may: boolean; account?: 
               <proposed.Icon aria-hidden="true" /> {spam ? 'Vaciar a la papelera' : proposed.label}
             </button>
           )}
-          {!spam && pile.do !== 'archive' && (
-            <button type="button" className="chip" disabled={busy} onClick={() => run('archive')}>
-              Archivar
-            </button>
-          )}
-          {!spam && (
-            <button type="button" className="chip" disabled={busy} onClick={() => run('read')}>
-              Solo leídos
-            </button>
-          )}
+          {!spam &&
+            (['trash', 'archive', 'read'] as const)
+              // What is left has not been told apart: it is not for deleting.
+              .filter((how) => how !== pile.do && !(how === 'trash' && pile.key === 'rest'))
+              .map((how) => (
+                <button key={how} type="button" className="chip" disabled={busy} onClick={() => run(how)}>
+                  {how === 'read' ? 'Solo leídos' : DO[how].label}
+                </button>
+              ))}
           <button type="button" className="chip" disabled={busy} onClick={() => run('keep')}>
             Dejar
           </button>
@@ -243,6 +242,7 @@ export default function Cleanup({ state: { cleanup } }: { state: HelenState }) {
                 {pile.title}: {n(pile.count)}, {pile.key === 'spam' ? 'a la papelera' : DO[pile.do].said}
               </li>
             ))}
+            {!doable.some(({ key }) => key === 'rest') && <li>Lo que quede sin leer de hace más de un mes, marcar como leído</li>}
           </ul>
           <button type="button" className="button button--main" disabled={busy} onClick={() => send({ action: 'cleanup', do: 'all' })}>
             Hacerlo

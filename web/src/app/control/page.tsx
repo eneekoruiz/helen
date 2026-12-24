@@ -13,6 +13,8 @@ import History from '@/components/control/History';
 import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
 import Team from '@/components/control/Team';
+import Trips from '@/components/control/Trips';
+import University from '@/components/control/University';
 import WhatsApp from '@/components/control/WhatsApp';
 import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
@@ -32,6 +34,8 @@ const TABS = [
   { id: 'correo', label: 'Correo', View: Mail },
   { id: 'whatsapp', label: 'WhatsApp', View: WhatsApp },
   { id: 'cuadernos', label: 'Cuadernos', View: Notebooks },
+  { id: 'universidad', label: 'Universidad', View: University },
+  { id: 'viajes', label: 'Viajes', View: Trips },
   { id: 'auto', label: 'Rutinas', View: Automations },
   { id: 'equipos', label: 'Ordenadores', View: Devices },
   { id: 'ia', label: 'IA', View: Agents },

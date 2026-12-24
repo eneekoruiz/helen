@@ -234,7 +234,8 @@ export async function google<T = any>(docs: Docs, url: string, body?: unknown, {
     if (response.status === 204) return undefined as T;
     if (response.ok)
       try {
-        return (file ? Buffer.from(await response.arrayBuffer()) : await response.json()) as T;
+        // Some answer a change with nothing at all.
+        return (file ? Buffer.from(await response.arrayBuffer()) : JSON.parse((await response.text()) || 'null')) as T;
       } catch {
         throw lost();
       }

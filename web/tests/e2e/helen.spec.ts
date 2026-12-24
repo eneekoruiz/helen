@@ -886,6 +886,17 @@ test('after closing everything he comes in and opens it, and what he had just sa
   expect(server.asked.map(({ text }) => text)).toEqual(['compra pan']);
 });
 
+test('sees on the screen what he needs in the final, and puts his grade', async ({ page }) => {
+  const parts = [{ name: 'Parcial', weight: 40, score: 6.5 }, { name: 'Prácticas', weight: 20, score: 7 }, { name: 'Final', weight: 40, min: 4 }];
+  const uni = { max: 10, pass: 5, subjects: [{ id: 'r', name: 'Redes', parts }], exams: [], domains: [], classAsk: true };
+  const server = await open(page, { state: { ...base(), uni } }, '/control#universidad');
+  await expect(page.getByText('En Redes necesitas un 4 en Final para aprobar; para el 7, un 7,5')).toBeVisible();
+  await page.locator('summary', { hasText: 'Redes' }).click();
+  await page.getByRole('group', { name: 'Final' }).getByLabel('Nota').fill('6');
+  await page.getByRole('button', { name: 'Guardar' }).first().click();
+  await expect.poll(() => server.actions.at(-1)).toMatchObject({ action: 'saveSubject', subject: { id: 'r', parts: [{}, {}, { name: 'Final', score: 6, min: 4 }] } });
+});
+
 test('sees what he can spend a day, and what he promised on the contact', async ({ page }) => {
   const state = base();
   state.money = { ...state.money, movements: [{ id: 'paga', at: new Date().toISOString(), kind: 'ingreso', total: 30000, account: 'Banco' }], fixed: [], goals: [] };

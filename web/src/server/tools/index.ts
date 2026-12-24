@@ -23,19 +23,21 @@ import { gestorTools } from './gestor.ts';
 import { gmailTools } from './gmail.ts';
 import { iaTools } from './ia.ts';
 import { memoriaTools } from './memoria.ts';
+import { notasTools } from './notas.ts';
 import { papelTools } from './papel.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
 import { seguridadTools } from './seguridad.ts';
 import { sitiosTools } from './sitios.ts';
 import { tareasTools } from './tareas.ts';
+import { viajeTools } from './viajes.ts';
 import { vidaTools } from './vida.ts';
 import { whatsappTools } from './whatsapps.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, gmailTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, sitiosTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, gmailTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, actionSchema } from '../../src/server/actions.ts';
-import { pending, readCleanup, resolve, tickCleanup, work } from '../../src/server/cleanup.ts';
+import { pending, readCleanup, resolve, startScan, tickCleanup, work } from '../../src/server/cleanup.ts';
 import { createContext, type Context } from '../../src/server/context.ts';
 import { transport } from '../../src/server/extras/page.ts';
 import { finishConnect, startConnect } from '../../src/server/google/auth.ts';
 import { RemoteStore } from '../../src/server/recordatorios.ts';
 import { shortcut } from '../../src/server/shortcuts.ts';
 import { runApproved, runTool } from '../../src/server/tools/index.ts';
+import { setUni } from '../../src/server/uni.ts';
 import { NOW, token } from '../fakes.ts';
 import { Google, SCOPES } from './fake.ts';
 import { Mailbox, type Fake } from './fake-mailbox.ts';
@@ -137,6 +138,53 @@ test('when Google asks to go slower it waits and then goes on', async () => {
   assert.ok(box.by('Rebajas').labels.includes('TRASH'));
 });
 
+test('what he bought, his university, what he wrote and a security alert are never in a pile to delete', async () => {
+  const updates = ['INBOX', 'UNREAD', 'CATEGORY_UPDATES'];
+  const { box } = await setup([
+    mail('Avisos <avisos@web.example>', 'Cambios en las condiciones', 120, updates),
+    mail('Tienda <hola@tienda.example>', 'Tu pedido 4411', 120, updates),
+    mail('Tienda <hola@tienda.example>', 'Gracias por tu compra', 120, updates),
+    mail('Campus <campus@egela.uni.example>', 'Nueva entrega', 120, updates),
+    mail('Programa <ventas@programa.example>', 'Tu licencia', 120, updates),
+    mail('Yo <yo@gmail.com>', 'Re: tu paquete', 120, ['SENT'], { to: 'soporte@reparto.example' }),
+    mail('Reparto <avisos@reparto.example>', 'Tu paquete está en reparto', 120, updates),
+    mail('Cuenta <no-reply@cuenta.example>', 'Alerta de seguridad', 10, updates),
+  ]);
+  await setUni(await context(), { domains: ['uni.example'] });
+  await scan();
+  await does({ do: 'all' });
+  await finish();
+  const bin = box.mails.filter(({ labels }) => labels.includes('TRASH')).map(({ subject }) => subject);
+  assert.deepEqual(bin, ['Cambios en las condiciones', 'Tu paquete está en reparto']);
+  // They are there, but they no longer count. The recent one still does.
+  assert.deepEqual(box.mails.filter(({ labels }) => labels.includes('UNREAD') && !labels.includes('TRASH')).map(({ subject }) => subject), ['Alerta de seguridad']);
+  assert.equal((await view()).unread, 1);
+});
+
+test('pile by pile, what is left unread is offered at the end, with its number', async () => {
+  const { box } = await setup(inbox());
+  box.mails.push(mail('Alguien <alguien@example.net>', 'Una pregunta', 70));
+  await scan();
+  assert.equal(await pile('rest'), undefined);
+  for (const key of ['promos', 'social', 'codes', 'old']) {
+    await does({ do: 'pile', id: (await pile(key))!.id });
+    await finish();
+  }
+  const rest = (await pile('rest'))!;
+  assert.deepEqual([rest.count, rest.do, rest.examples[0]!.subject], [1, 'read', 'Una pregunta']);
+  await does({ do: 'pile', id: rest.id });
+  await finish();
+  assert.deepEqual(box.by('Una pregunta').labels.filter((label) => !label.startsWith('Label_new')), ['INBOX']);
+  assert.equal((await view()).unread, 0);
+});
+
+test('counted while he was away: he is told that it is his turn', async () => {
+  const { google } = await setup(inbox());
+  await startScan(await context());
+  while (await tickCleanup(await context())) if (!(await view()).scanning) break;
+  assert.match(JSON.stringify(google.world.pushed.at(-1)), /Ya he contado tu Gmail/);
+});
+
 test('without the permission nothing is touched, and it says which account', async () => {
   const { box } = await setup(inbox(), SCOPES);
   await scan();
@@ -174,6 +222,13 @@ test('«siempre así» deals with what arrives, once a day, and can be removed',
   await tickCleanup(await context('', DAY));
   assert.ok(box.by('Más rebajas').labels.includes('TRASH'));
   untouched(box);
+  assert.deepEqual(box.labels.filter(({ name }) => name.startsWith('Helen/2026-12-23')).map(({ hidden }) => hidden), [true, true, true, true], 'its labels do not get in his way');
+  // A day with nothing to do leaves nothing behind, and after a month the labels go and the mail stays as it is.
+  await tickCleanup(await context('', 2 * DAY));
+  assert.ok(!box.labels.some(({ name }) => name.startsWith('Helen/2026-12-24')));
+  await tickCleanup(await context('', 32 * DAY));
+  assert.deepEqual(box.labels.map(({ name }) => name), ['uni']);
+  assert.ok(box.by('Más rebajas').labels.includes('TRASH'));
   const [rule] = (await view()).rules;
   await does({ do: 'forget', id: rule!.id });
   assert.equal((await view()).rules.length, 0);

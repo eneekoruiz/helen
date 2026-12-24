@@ -1024,6 +1024,71 @@ export interface Teammate {
   fail?: { at: string; why: string };
 }
 
+/** A part of a subject: what it weighs, over 100, the least it asks for and what he got. */
+export interface GradePart {
+  name: string;
+  weight: number;
+  min?: number;
+  score?: number;
+}
+export interface Subject {
+  id: string;
+  name: string;
+  parts: GradePart[];
+  /** What he takes to its exams. */
+  bring?: string[];
+}
+export interface ExamDate {
+  day: string;
+  time?: string;
+  room?: string;
+}
+/** An exam, a hand-in or a review that a mail told of. */
+export interface MailExam extends ExamDate {
+  id: string;
+  subject: string;
+  type: 'examen' | 'entrega' | 'revision';
+  /** "parcial", "práctica 2". */
+  what?: string;
+  bring: string[];
+  /** What she made of it, in his calendar or in his tasks. */
+  ref?: string;
+  /** Where it was before the last change of date. */
+  before?: ExamDate;
+  /** She is not sure: it waits for his yes. */
+  ask?: ExamDate;
+  no?: true;
+}
+export interface Uni {
+  max: number;
+  pass: number;
+  subjects: Subject[];
+  exams: MailExam[];
+  /** Whoever writes from here is his university. */
+  domains: string[];
+  suggested?: string;
+  /** Minutes to get to class. */
+  travel?: number;
+  classAsk: boolean;
+}
+export interface Trip {
+  id: string;
+  /** Where to. */
+  name: string;
+  /** One she opened because he said so while far from home: it lasts until he is back. */
+  away?: true;
+  from: string;
+  to: string;
+  /** Time zone there. */
+  zone?: string;
+  /** When he has to leave home, "07:30". */
+  leave?: string;
+  packing: Array<{ id: string; name: string; done?: true }>;
+  bookings: Array<{ id: string; name: string; url: string }>;
+  /** The forecast the last time she looked, only the days of the trip that it reaches. */
+  sky: Array<{ date: string; min: number; max: number; rain: number }>;
+}
+
 /** Something he has told her about somebody: a present they would like, what is going on with them or what he promised them. */
 export interface Life {
   id: string;
@@ -1085,6 +1150,10 @@ export interface CleanupView {
 }
 
 export interface HelenState {
+  /** Grades and what goes with them. */
+  uni?: Uni;
+  /** `spent`: cents, what he noted as of the trip on those days. `hour`: how the clock is there, if it differs. */
+  trips?: Array<Trip & { spent: number; hour: string }>;
   /** What he has told her about others, and the notices about money and people he has turned off. */
   lives?: Life[];
   nudgesOff?: string[];
@@ -1150,6 +1219,13 @@ export interface HelenState {
  * In demo mode the body also carries `demo` and the answer brings the new one.
  */
 export type ActionRequest =
+  | { action: 'saveSubject'; subject: Omit<Subject, 'id'> & { id?: string } }
+  | { action: 'deleteSubject' | 'deleteTrip'; id: string }
+  | { action: 'uniPrefs'; prefs: { max?: number; pass?: number; domains?: string[]; travel?: number; classAsk?: boolean } }
+  | { action: 'saveTrip'; trip: { place: string; from: string; to: string; leave?: string } }
+  | { action: 'exam'; id: string; do: 'apuntar' | 'deshacer' | 'no' }
+  /** Ticks, adds (`text`) or removes something of the suitcase. */
+  | { action: 'packing'; id: string; item?: string; text?: string; done?: boolean; remove?: boolean }
   | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }
