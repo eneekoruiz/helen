@@ -169,6 +169,8 @@ export type DocName =
   | 'vault'
   | 'access'
   | 'team'
+  | 'details'
+  | 'house'
   | 'lessons';
 
 export interface Docs {

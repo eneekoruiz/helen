@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
+import Details from '@/components/Details';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
@@ -408,6 +409,7 @@ export default function SettingsPage() {
       <VoiceSettings live={session.features.live} />
       <Connections features={session.features} origin={origin} />
       {session.signedIn && <Security />}
+      {state?.details && <Details details={state.details} />}
       <Contacts />
       <Facts />
       {state && state.devices.length > 0 && (

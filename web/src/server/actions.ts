@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { ActionRequest, Draft, Fact, Found, Lesson, Recap, TaskItem } from '../lib/contract.ts';
 import { shut } from './access.ts';
+import { DETAILS } from '../lib/details.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
@@ -10,6 +11,8 @@ import { newId } from './crypto.ts';
 import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
+import { forgetDetail, setDetails } from './extras/details.ts';
+import { settleHouse } from './extras/house.ts';
 import { removeWatch } from './extras/index.ts';
 import { saveWatch } from './extras/watch.ts';
 import { cancelErrand } from './gestiones/index.ts';
@@ -209,6 +212,14 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deleteLogBook'), id }),
   z.object({ action: z.literal('team'), id: z.enum(TEAM.map(({ id }) => id)), do: z.enum(['apagar', 'encender', 'probar']) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
+  z.object({
+    action: z.literal('setDetails'),
+    toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
+    trashAt: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+    sleepHours: z.int().min(4).max(12).optional(),
+    holiday: z.object({ day: z.string().regex(/^(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/), what: z.string().trim().min(1).max(60) }).optional(),
+  }),
 ]);
 
 export type Action = z.infer<typeof actionSchema>;
@@ -391,6 +402,12 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await look(ctx, request.on));
     case 'team':
       return setMate(ctx, request.id, request.do);
+    case 'settleHouse':
+      return settleHouse(ctx, request.id);
+    case 'forgetDetail':
+      return forgetDetail(ctx, request.id);
+    case 'setDetails':
+      return setDetails(ctx, request);
     case 'forgetChat':
       await forgetWords(docs);
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));

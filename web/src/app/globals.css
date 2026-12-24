@@ -3837,3 +3837,16 @@ svg {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Details: the form to add a holiday. */
+.details__add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.details__add .field {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
