@@ -1021,3 +1021,18 @@ test('a new account seen in his mail opens its card already filled in', async ({
   await page.getByRole('button', { name: 'No me hace falta' }).click();
   expect(server.actions).toContainEqual({ action: 'signup', do: 'ignore', keys: ['figma'] });
 });
+
+test('what looks done waits under its task and among the loose ends', async ({ page }) => {
+  const threads: NonNullable<HelenState['threads']> = { done: [{ id: 'c1', task: 'late', title: 'Llamar a la aseguradora', said: 'Parece hecho: llamada recibida de Seguros del Norte' }], asks: [], decide: [], others: ['Que conteste Ane, desde hoy'], late: [], loans: [], rules: [] };
+  await page.setViewportSize({ width: 320, height: 700 });
+  const server = await open(page, { state: { ...base(), threads } });
+  await expect(page.getByText('Parece hecho: llamada recibida de Seguros del Norte').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Tacharla' }).first().click();
+  expect(server.actions).toContainEqual({ action: 'thread', id: 'c1', do: 'tachar' });
+  await page.goto('/control#gestiones');
+  const loose = page.getByRole('region', { name: 'Cabos sueltos' });
+  await expect(loose).toContainText('Que conteste Ane');
+  await loose.getByRole('button', { name: 'No tiene que ver' }).click();
+  expect(server.actions).toContainEqual({ action: 'thread', id: 'c1', do: 'no' });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

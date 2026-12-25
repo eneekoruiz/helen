@@ -4281,3 +4281,28 @@ svg {
     display: none;
   }
 }
+
+/* Loose ends */
+
+.cabo {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row__cabo {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.cabo__group {
+  margin-top: 14px;
+}
+
+.cabo__group h3 {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.cabo__group ul {
+  padding-left: 18px;
+}

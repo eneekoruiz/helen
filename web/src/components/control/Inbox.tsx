@@ -8,7 +8,7 @@ import { ChevronDown, RefreshCw, Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useNow } from '@/hooks/useNow';
-import type { HelenState, MailRule, MatterKind } from '@/lib/contract';
+import type { HelenState, MailRule, MatterKind, ThreadRule } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { KIND } from '@/lib/matters';
 
@@ -32,7 +32,7 @@ function Does({ kind, ...select }: { kind?: MatterKind } & React.ComponentProps<
 }
 
 /** What she decides without asking. It is only what is in this list, and he writes it. */
-function Rules({ rules }: { rules: MailRule[] }) {
+function Rules({ rules, ticks }: { rules: MailRule[]; ticks: ThreadRule[] }) {
   const { act } = useData();
   const [open, setOpen] = useState(false);
   const add = (event: FormEvent<HTMLFormElement>) => {
@@ -48,7 +48,7 @@ function Rules({ rules }: { rules: MailRule[] }) {
   return (
     <section>
       <h2>Lo que decido sola</h2>
-      {rules.length === 0 && <p className="empty">Nada: te pregunto siempre. Cuando decidas algo, pulsa «Siempre así» y con los próximos lo hago yo.</p>}
+      {rules.length === 0 && ticks.length === 0 && <p className="empty">Nada: te pregunto siempre. Cuando decidas algo, pulsa «Siempre así» y con los próximos lo hago yo.</p>}
       <ul className="plain">
         {rules.map((rule) => (
           <li key={rule.id}>
@@ -58,6 +58,17 @@ function Rules({ rules }: { rules: MailRule[] }) {
             </span>
             <Does kind={rule.kind} className="rule__does" aria-label={`Qué hago con lo de ${rule.who}`} value={rule.do} onChange={({ target }) => void act({ action: 'mailRule', rule: { from: rule.from, who: rule.who, ...(rule.kind ? { kind: rule.kind } : {}), do: target.value as MailRule['do'] } })} />
             <button type="button" className="icon" aria-label={`Volver a preguntarme por lo de ${rule.who}`} onClick={() => void act({ action: 'forgetMailRule', id: rule.id })}>
+              <Trash aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+        {ticks.map((rule) => (
+          <li key={rule.id}>
+            <span className="plain__two">
+              {rule.who}
+              <small>Tacho sola lo que cierran sus avisos</small>
+            </span>
+            <button type="button" className="icon" aria-label={`Volver a preguntarme antes de tachar lo de ${rule.who}`} onClick={() => void act({ action: 'thread', id: rule.id, do: 'preguntar' })}>
               <Trash aria-hidden="true" />
             </button>
           </li>
@@ -97,7 +108,7 @@ function Rules({ rules }: { rules: MailRule[] }) {
 }
 
 /** What his mail asks him to decide. */
-export default function Inbox({ state: { inbox } }: { state: HelenState }) {
+export default function Inbox({ state: { inbox, threads } }: { state: HelenState }) {
   const { act } = useData();
   const now = useNow();
   const [busy, setBusy] = useState(false);
@@ -129,7 +140,7 @@ export default function Inbox({ state: { inbox } }: { state: HelenState }) {
           <MatterCard key={matter.id} matter={matter} />
         ))}
       </section>
-      <Rules rules={inbox.rules} />
+      <Rules rules={inbox.rules} ticks={threads?.rules ?? []} />
       {done.length > 0 && (
         <details className="fold">
           <summary>

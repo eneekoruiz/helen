@@ -317,6 +317,10 @@ function invent(now: Date, timeZone: string): DemoState {
       list('limpieza', 'Limpieza', { order: 4 }),
       list('gimnasio', 'Gimnasio', { order: 5 }),
       list('biblioteca_vida', 'Biblioteca de vida', { order: 6, listType: 'library' }),
+      // A mail that looks like it closes a task: it waits under it for his yes.
+      doc('threads', {
+        proposals: tasks.filter(({ title }) => title === 'Pagar el recibo del seguro').map(({ id, title }) => ({ id: 'demo-cabo', target: `task:${id}`, title, at: ago(2 * HOUR), clue: { id: 'demo-pista', source: 'correo', kind: 'pago', from: 'avisos@seguros.example', who: 'Seguros del Norte', text: 'pago recibido', said: 'pago recibido de Seguros del Norte' } })),
+      }),
       doc('chat', {
         turns: [
           { id: 'demo-turno-1', at: time(-1, 19, 12), channel: 'alexa', role: 'user', text: 'apunta leche y huevos' },
