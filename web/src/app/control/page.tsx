@@ -13,6 +13,7 @@ import Failures from '@/components/control/Failures';
 import History from '@/components/control/History';
 import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
+import Signups from '@/components/control/Signups';
 import Team from '@/components/control/Team';
 import Trips from '@/components/control/Trips';
 import University from '@/components/control/University';
@@ -25,6 +26,7 @@ import { useRecordatorios } from '@/components/Recordatorios';
 const Mail = (props: Parameters<typeof Inbox>[0]) => (
   <>
     <Cleanup {...props} />
+    <Signups />
     <Inbox {...props} />
   </>
 );

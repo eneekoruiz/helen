@@ -4102,3 +4102,31 @@ svg {
   height: 100%;
   background: var(--ink);
 }
+
+/* Accounts not saved */
+.signups ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.signups__one {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.signups__one p {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.signups__one small {
+  color: var(--pencil);
+}
+
+.signups[data-home] {
+  max-height: 45dvh;
+  overflow-y: auto;
+  flex-shrink: 0;
+  padding: 0 1rem;
+}

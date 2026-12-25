@@ -16,6 +16,8 @@ export interface VaultDoc {
   /** `seal` ties the key to the code: writing another one in his data is not enough to read what he saves. */
   link?: { print: string; key: VaultKey; seal: string; since: string };
   packets: Array<Packet & { card: string }>;
+  /** Which sites it has an account in, as prints made with a salt of its own: only if he has said it may say so. */
+  known?: { salt: string; prints: string[] };
 }
 export const NO_VAULT: VaultDoc = { packets: [] };
 
@@ -74,6 +76,13 @@ export function waiting(docs: Docs, code: string): Packet[] | null {
 
 /** Collected or thrown away. */
 export const drop = async (docs: Docs, id: string): Promise<void> => void (await docs.update('vault', NO_VAULT, (doc) => ({ ...doc, packets: doc.packets.filter((packet) => packet.id !== id) })));
+
+/** What the manager says it has, or nothing at all when he takes it back. False when the code is not the one. */
+export async function know(docs: Docs, code: string, known: VaultDoc['known']): Promise<boolean> {
+  if (!waiting(docs, code)) return false;
+  await docs.update('vault', NO_VAULT, (doc) => ({ ...doc, known }));
+  return true;
+}
 
 /** From either side. What was waiting goes with it: without that key nobody can open it. */
 export const unlink = async (docs: Docs): Promise<void> => void (await docs.update('vault', NO_VAULT, () => NO_VAULT));

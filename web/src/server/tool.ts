@@ -171,6 +171,7 @@ export type DocName =
   | 'whatsapp'
   | 'history'
   | 'vault'
+  | 'signups'
   | 'access'
   | 'team'
   | 'grades'
