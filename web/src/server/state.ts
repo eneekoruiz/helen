@@ -129,7 +129,6 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     failures: openOnes(readFailures(docs).list).length,
-    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx) } : {}),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };
