@@ -142,7 +142,7 @@ export default function ControlPage() {
         <a className="control__back" href="#">
           <ChevronLeft aria-hidden="true" /> <span className="sr">Volver a </span>Control
         </a>
-        <h2 className="control__title">{shown.label}</h2>
+        <h1 className="control__title">{shown.label}</h1>
         <div className="panel" key={shown.id}>
           <shown.View state={state} />
         </div>

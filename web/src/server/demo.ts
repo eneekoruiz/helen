@@ -2,15 +2,19 @@
  * A life to try Helen without an account: invented data that travels in the browser, sealed, and changes for real.
  * Nothing leaves the server and no computer or person is ever contacted.
  */
-import type { AgentQuota, Diet, DietMeal, LogBook, LogEntry, MatterKind, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
+import type { AgentQuota, Diet, DietMeal, Life, LogBook, LogEntry, MatterKind, Meal, Money, Moment, Movement, PcReport, RepoState, Watch } from '../lib/contract.ts';
 import { eatenAt, lookOne, timeOf } from '../lib/diet.ts';
 import { newId, seal, unseal } from './crypto.ts';
 import { NO_HOUSE, type HouseDoc } from './extras/details.ts';
+import { NO_FAILURES, type FailuresDoc } from './failures.ts';
 import { docId, type ChatDoc, type MealsDoc, type MemoryDoc, type PcDoc } from './docs.ts';
 import type { InboxDoc } from './inbox.ts';
 import type { CleanupDoc } from './cleanup.ts';
 import type { SignupsDoc } from './signups.ts';
 import { NO_LESSONS, type LessonsDoc } from './lessons.ts';
+import { NO_SPOTS, type SpotsDoc } from './spots.ts';
+import type { TripsDoc } from './trips.ts';
+import { NO_UNI, type UniDoc } from './uni.ts';
 import type { WhatsAppDoc } from './whatsapp.ts';
 import { NO_MONEY } from './money.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
@@ -421,6 +425,45 @@ function invent(now: Date, timeZone: string): DemoState {
         lots: [],
         rules: [],
       } satisfies CleanupDoc),
+      doc('grades', {
+        ...NO_UNI,
+        subjects: [
+          { id: 'demo-asig-1', name: 'Redes', parts: [{ name: 'Parcial', weight: 30, score: 6.5 }, { name: 'Prácticas', weight: 30, score: 8 }, { name: 'Final', weight: 40 }], bring: ['calculadora', 'carné'] },
+          { id: 'demo-asig-2', name: 'Sistemas', parts: [{ name: 'Trabajo', weight: 50, score: 7 }, { name: 'Final', weight: 50 }] },
+        ],
+        exams: [{ id: 'demo-examen-1', subject: 'Redes', type: 'examen', what: 'final', day: addDays(today, 19), time: '09:00', room: 'Aula 2.4', bring: ['calculadora', 'carné'] }],
+        domains: ['universidad.example'],
+      } satisfies UniDoc),
+      doc('trips', {
+        trips: [{ id: 'demo-viaje-1', name: 'Lisboa', from: addDays(today, 24), to: addDays(today, 28), leave: '07:30', packing: [{ id: 'a', name: 'DNI', done: true }, { id: 'b', name: 'Cargador' }], bookings: [{ id: 'a', name: 'Vuelo a Lisboa', url: 'https://ejemplo.es/vuelo' }], sky: [] }],
+      } satisfies TripsDoc),
+      doc('spots', {
+        ...NO_SPOTS,
+        spots: [
+          { id: 'demo-sitio-1', name: 'la biblioteca', type: 'estudio', lat: 43.31, lon: -2.01, radius: 150, last: ago(26 * HOUR) },
+          { id: 'demo-sitio-2', name: 'el gimnasio', type: 'deporte', lat: 43.32, lon: -1.98, radius: 120, last: ago(50 * HOUR) },
+        ],
+        car: { at: ago(4 * HOUR), note: 'Planta 2, plaza 14' },
+      } satisfies SpotsDoc),
+      doc('lives', {
+        items: [
+          { id: 'demo-vida-1', who: 'Ane', kind: 'regalo', text: 'un libro de cocina japonesa', at: ago(9 * DAY) },
+          { id: 'demo-vida-2', who: 'Jon', kind: 'promesa', text: 'pasarle las fotos del viaje', date: addDays(today, 2), at: ago(3 * DAY) },
+        ],
+      } satisfies { items: Life[] }),
+      doc('failures', {
+        ...NO_FAILURES,
+        next: 2,
+        list: [
+          {
+            id: 'demo-fallo-1', n: 1, at: ago(30 * HOUR), last: ago(30 * HOUR), count: 1, kind: 'dicho', key: 'dicho:demo', status: 'por_comprobar', since: ago(6 * HOUR),
+            what: 'Me has dicho que fallé con «pon leche en la lista de casa».',
+            why: 'Lo apunté en la compra y querías la lista «Casa».',
+            convo: [{ role: 'user', text: 'pon leche en la lista de casa' }, { role: 'helen', text: 'Leche, a la compra.' }],
+            did: [],
+          },
+        ],
+      } satisfies FailuresDoc),
       doc('house', {
         ...NO_HOUSE,
         chores: [{ id: 'demo-casa-1', what: 'las plantas', every: 4, last: addDays(today, -1) }],
