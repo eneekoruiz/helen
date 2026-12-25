@@ -1,5 +1,5 @@
 // Draws everything that has to look like Helen with her own stage: picture for browsers without WebGL2, app icons, favicon and social image.
-//   node web/scripts/avatar/render.mjs [poster|icons|social ...]
+//   node web/scripts/avatar/render.mjs [poster|icons|app|social ...]
 // Needs esbuild, playwright and a Chrome (CHROME=/path); NODE_PATH works when they live outside the project.
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
@@ -38,13 +38,14 @@ window.pose = async ({ mood = 'idle', time = 0.5, target = null, hour = 10, calm
 };
 window.poster = async (quality) => (await window.pose({ calm: true, unit: 230, height: POSTER.height })).toDataURL('image/webp', quality);
 /** A square with the studio behind her. "view" is the side in world units, "at" its centre height. */
-window.icon = async ({ size, view, at, ...shot }) => {
+window.icon = async ({ size, view, at, bare, round, ...shot }) => {
   const unit = Math.max(size / view, 260), her = await window.pose({ ...shot, unit });
   const o = document.createElement('canvas'); o.width = o.height = size;
   const g = o.getContext('2d'); g.imageSmoothingQuality = 'high';
   const light = g.createRadialGradient(size * 0.42, size * 0.34, 0, size * 0.5, size * 0.5, size * 0.8);
   for (const [stop, colour] of [[0, '#9db6ff'], [0.45, '#5b7cf0'], [1, '#2340c7']]) light.addColorStop(stop, colour);
-  g.fillStyle = light; g.fillRect(0, 0, size, size);
+  if (round) { g.arc(size / 2, size / 2, size / 2, 0, 7); g.clip(); }
+  if (!bare) { g.fillStyle = light; g.fillRect(0, 0, size, size); }
   // halve until close: one big jump would leave jagged hair
   let from = her, k = size / view / unit;
   while (k < 0.5) { const half = document.createElement('canvas'); half.width = from.width / 2; half.height = from.height / 2; const h = half.getContext('2d'); h.imageSmoothingQuality = 'high'; h.drawImage(from, 0, 0, half.width, half.height); from = half; k *= 2; }
@@ -155,6 +156,13 @@ if (doing('icons')) {
     return offset + png.length;
   }, head.length);
   save('favicon.ico', Buffer.concat([head, ...small]));
+}
+if (doing('app')) {
+  const app = (name) => path.join('../../app', name);
+  save(app('ios/App/App/Assets.xcassets/AppIcon.appiconset/icon.png'), await icon({ size: 1024, view: 2.94, at: 0.42 }));
+  save(app('ios/App/App/Assets.xcassets/Splash.imageset/helen.png'), await icon({ size: 720, view: 3.96, at: 0.42, round: true }));
+  // Android draws the two layers a third bigger than what is seen of them
+  save(app('android/app/src/main/res/drawable-xxxhdpi/helen.png'), await icon({ size: 432, view: 3.96 * 1.5, at: 0.42, bare: true }));
 }
 if (doing('social')) {
   if (!existsSync(font)) throw new Error(`Font not found: ${font}`);

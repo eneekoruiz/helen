@@ -1,6 +1,6 @@
 # Helen en la web: ordenadores, canales y avisos
 
-La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [cuadernos](CUADERNOS.md), [Recordatorios dentro de Helen](RECORDATORIOS.md), [contraseñas y papeles](GESTOR.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md) y [extras](EXTRAS.md).
+La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [cuadernos](CUADERNOS.md), [Recordatorios dentro de Helen](RECORDATORIOS.md), [contraseñas y papeles](GESTOR.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md), [extras](EXTRAS.md) y [la app del móvil](APP.md).
 
 | Para tener | Hace falta |
 |---|---|
@@ -133,6 +133,10 @@ De una vez también vale: «Alexa, pídele a asistente helen que me recuerde ma�
 - **Terminal y WhatsApp del ordenador.** `helen ask` y tu chat contigo mismo preguntan a la web sin hacer nada más.
 
 Es la misma conversación en todas partes: lo que te pregunta en el Echo lo puedes contestar en el móvil.
+
+## App del móvil
+
+Para iPhone y Android, con [su guía](APP.md) para instalarla. Se abre con tu cara, sabe cuándo llegas a tus sitios y cuánto andas, y en el iPhone contesta a «Oye Siri, pregúntale a Helen». Cada cosa se enciende en Ajustes, «App del móvil», que solo sale dentro de ella.
 
 ## Sin cobertura
 

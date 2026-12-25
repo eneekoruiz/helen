@@ -1,0 +1,12 @@
+.DS_Store
+/.build
+/Packages
+/Package.resolved
+/*.xcodeproj
+xcuserdata/
+DerivedData/
+.swiftpm/config/registries.json
+.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
+.netrc
+# Made by `cap sync`: it points at node_modules.
+/symlinks

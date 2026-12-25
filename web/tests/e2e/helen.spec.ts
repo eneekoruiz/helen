@@ -1036,3 +1036,40 @@ test('what looks done waits under its task and among the loose ends', async ({ p
   expect(server.actions).toContainEqual({ action: 'thread', id: 'c1', do: 'no' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('in the app of the phone, a switch makes its key, looks out for his places and says what permission is missing', async ({ page }) => {
+  await page.addInitScript(() => {
+    const status: HelenAppStatus = { key: '', waiting: 2, places: { on: false, allowed: 'ask' }, steps: { on: false, allowed: 'ask' } };
+    const calls: unknown[] = [];
+    const app: Partial<HelenApp> = {
+      phone: 'ios',
+      status: async () => structuredClone(status),
+      turn: async (what, on) => {
+        calls.push([what, on]);
+        Object.assign(status[what]!, { on, allowed: what === 'places' ? 'part' : 'yes' });
+        return structuredClone(status);
+      },
+      setKey: async (key) => {
+        calls.push(['key', key]);
+        status.key = 'abcdefghijkl';
+      },
+      watch: async (places) => void calls.push(['watch', places.map(({ name }) => name)]),
+      ring: async () => undefined,
+      bars: async () => undefined,
+      openSettings: async () => void calls.push(['settings']),
+    };
+    Object.assign(window, { calls, HelenApp: app });
+  });
+  const spot = { type: 'estudio' as const, radius: 150 };
+  await open(page, { state: { ...base(), places: { spots: [{ ...spot, id: 'b', name: 'la biblioteca', lat: 43.3, lon: -2 }, { ...spot, id: 'c', name: 'la academia' }] } } }, '/settings');
+  await page.route('**/api/devices', (route) => route.fulfill({ json: { token: 'hln_abcdefghijkl-firma', devices: [] } }));
+  const section = page.locator('#app');
+  await expect(section.getByText('Hay 2 cosas por contarle')).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Abrir los ajustes del móvil' })).toHaveCount(0);
+  await section.getByRole('switch', { name: 'Mis pasos' }).check();
+  await section.getByRole('switch', { name: 'Mis sitios' }).check();
+  await expect(section.getByText('Permiso a medias')).toBeVisible();
+  await section.getByRole('button', { name: 'Abrir los ajustes del móvil' }).click();
+  expect(await page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([['watch', ['la biblioteca']], ['key', 'hln_abcdefghijkl-firma'], ['steps', true], ['places', true], ['settings']]);
+  await expect(page.getByRole('link', { name: 'Conectar Google' })).toHaveCount(0);
+});

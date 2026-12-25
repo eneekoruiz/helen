@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Helen</title>
+    <!-- All in one file: when she cannot be reached, Android only gives this one. -->
+    <style>
+      * { box-sizing: border-box; margin: 0; font: inherit; }
+      body { min-height: 100vh; min-height: 100dvh; display: grid; align-content: center; padding: max(32px, env(safe-area-inset-top)) 24px max(32px, env(safe-area-inset-bottom)); color: #fff; font: 17px/24px system-ui, sans-serif; background: linear-gradient(#ffffff14 1px, transparent 1px) 0 -1px / 24px 24px, linear-gradient(90deg, #ffffff14 1px, transparent 1px) -1px 0 / 24px 24px, #2340c7; }
+      main { width: 100%; max-width: 420px; margin: auto; display: grid; gap: 24px; }
+      h1 { font-size: 64px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; }
+      h1 svg { display: block; width: 168px; margin: 6px 0 0 -2px; }
+      form, label { display: grid; gap: 8px; }
+      form { gap: 16px; }
+      input { width: 100%; height: 48px; padding: 0 12px; border: 0; border-radius: 6px; color: #1d2230; background: #fff; font-size: 17px; }
+      button { min-height: 48px; border: 0; border-radius: 6px; background: #ffc83d; color: #1d2230; font-weight: 650; }
+      button.link { background: none; color: #fff; font-weight: 400; text-decoration: underline; }
+      :focus-visible { outline: 3px solid #ffc83d; outline-offset: 3px; }
+      button:focus-visible { outline-color: #fff; }
+      [hidden] { display: none; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>
+        Helen
+        <svg viewBox="0 0 412 22" fill="none" aria-hidden="true"><path d="M5 14C78 5 190 4 262 8s108 8 144 3" stroke="#ffc83d" stroke-width="9" stroke-linecap="round" /></svg>
+      </h1>
+      <p id="say" role="status"></p>
+      <form novalidate>
+        <label id="field">
+          Su dirección
+          <input name="address" type="url" inputmode="url" autocomplete="url" autocapitalize="none" spellcheck="false" placeholder="helen.ejemplo.com" />
+        </label>
+        <button></button>
+        <button type="button" class="link" hidden>Cambiar la dirección</button>
+      </form>
+    </main>
+    <script>
+      const app = window.HelenApp;
+      const [say, field, form] = ['#say', '#field', 'form'].map((name) => document.querySelector(name));
+      const [main, change] = form.querySelectorAll('button');
+      /** There is a Helen there: her picture comes from any page. */
+      const there = (origin) =>
+        new Promise((resolve) => {
+          const picture = new Image();
+          picture.onload = () => resolve(true);
+          picture.onerror = () => resolve(false);
+          picture.src = `${origin}/icons/icon-192x192.png?${Date.now()}`;
+          setTimeout(resolve, 15_000, false);
+        });
+      let address = '';
+      const ask = () => {
+        address = '';
+        say.textContent = 'Dime dónde está tu Helen y no te lo vuelvo a preguntar. Es la dirección que abres en el navegador.';
+        main.textContent = 'Abrir';
+        field.hidden = false;
+        change.hidden = true;
+      };
+      /** He had an address, and she does not answer. */
+      const wait = () => {
+        say.textContent = `No llego a ${new URL(address).host}. En cuanto haya conexión, se abre sola.`;
+        main.textContent = 'Probar otra vez';
+        field.hidden = true;
+        change.hidden = false;
+      };
+      const back = async () => {
+        const going = address;
+        if (going && (await there(going)) && going === address) location.replace(going);
+      };
+      change.onclick = () => {
+        ask();
+        form.address.focus();
+      };
+      form.onsubmit = async (event) => {
+        event.preventDefault();
+        main.disabled = true;
+        if (address) await back();
+        else
+          try {
+            const text = form.address.value.trim();
+            const { protocol, origin } = new URL(text.includes('://') ? text : `https://${text}`);
+            if (protocol !== 'https:') throw new Error();
+            if (!(await there(origin))) say.textContent = 'Ahí no encuentro a Helen. Mira que esté bien escrita y que tengas conexión.';
+            // The app closes this page and opens hers.
+            else await app.setAddress(origin);
+          } catch {
+            say.textContent = 'Esa dirección no vale. Es algo como helen.ejemplo.com.';
+          }
+        main.disabled = false;
+      };
+      app.address().then((known) => {
+        address = known;
+        (known ? wait : ask)();
+        if (known) setInterval(back, 5000);
+      });
+      window.addEventListener('online', back);
+    </script>
+  </body>
+</html>

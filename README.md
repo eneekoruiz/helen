@@ -57,6 +57,7 @@ flowchart LR
 | Carpeta | Qué hay |
 |---|---|
 | `web/` | La asistente: interfaz en Next.js, avatar 3D en WebGL y el servidor con sus herramientas |
+| `app/` | La app para iPhone y Android: la misma web, con [lo que una web no puede hacer](docs/APP.md) |
 | `src/assistant/` | La parte que vive en cada ordenador: conexión con la nube, cola de IA, navegador, «Oye Helen» |
 | `src/commands/`, `src/core/` | La CLI de desarrollo |
 | `docs/prompts/`, `skills/` | Prompts y skills que usan las IA |
