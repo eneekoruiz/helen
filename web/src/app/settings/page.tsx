@@ -27,6 +27,10 @@ interface Key {
   id: string;
   name: string;
   createdAt: string;
+  kind?: 'device' | 'agent';
+  scopes?: string[];
+  expiresAt?: string;
+  revokedAt?: string;
 }
 
 const voicesChanged = (tick: () => void) => {
@@ -110,6 +114,7 @@ function VoiceSettings({ live }: { live: boolean }) {
 function SiriSetup({ origin }: { origin: string }) {
   const [keys, setKeys] = useState<Key[]>([]);
   const [fresh, setFresh] = useState('');
+  const [freshAgent, setFreshAgent] = useState('');
   const now = useNow();
   const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices), () => setKeys([]));
   useEffect(() => {
@@ -121,6 +126,18 @@ function SiriSetup({ origin }: { origin: string }) {
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave.');
+    }
+  };
+  const createAgent = async () => {
+    try {
+      const reply = await api<{ token: string }>('/api/devices', {
+        name: 'Agente externo',
+        agent: { scopes: ['ask', 'tools:read', 'tasks:create', 'tasks:read'], expiresDays: 90, dailyBudget: 50 },
+      });
+      setFreshAgent(reply.token);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de agente.');
     }
   };
   const revoke = async (id: string) => {
@@ -174,13 +191,29 @@ function SiriSetup({ origin }: { origin: string }) {
           {keys.map((key) => (
             <li key={key.id}>
               <span>{key.name}</span>
-              <span className="plain__side">creada {ago(key.createdAt, now)}</span>
+              <span className="plain__side">
+                {key.kind === 'agent' ? `agente · ${(key.scopes ?? []).join(', ')}${key.revokedAt ? ' · revocada' : key.expiresAt ? ` · caduca ${ago(key.expiresAt, now)}` : ''}` : `creada ${ago(key.createdAt, now)}`}
+              </span>
               <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
                 <Trash aria-hidden="true" />
               </button>
             </li>
           ))}
         </ul>
+      )}
+      <h3>Clave para un agente externo</h3>
+      <p>
+        Para que otro agente tuyo, como Helen/Muse, pueda consultarla y encargarle cosas sin ser tú: solo lee, crea tareas y lo demás te lo propone para que lo apruebes aquí. Caduca en 90 días y tiene un presupuesto de 50 turnos al día.
+      </p>
+      {freshAgent ? (
+        <>
+          <p>Solo se enseña esta vez. Guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código:</p>
+          <CopyLine text={`Bearer ${freshAgent}`} />
+        </>
+      ) : (
+        <button type="button" className="button" onClick={() => void createAgent()}>
+          Crear la clave de agente
+        </button>
       )}
     </>
   );

@@ -51,12 +51,21 @@ for (const tool of modules.flat()) {
 }
 
 export const findTool = (name: string): HelenTool | undefined => byName.get(name);
+
+/**
+ * What an outside agent may use on /api/agent/v1: tools that only look, minus the ones that hand over secrets.
+ * Everything else it asks for becomes a proposal for Eneko, never something it runs itself.
+ */
+const AGENT_NEVER = new Set(['contrasena']);
+export const agentAllowed = (tool: HelenTool): boolean => Boolean(tool.readOnly) && !tool.approvedOnly && !AGENT_NEVER.has(tool.name);
+export const agentTools = (ctx: ToolContext): Array<{ name: string; description: string }> =>
+  [...byName.values()].filter((tool) => agentAllowed(tool) && (tool.when?.(ctx) ?? true)).map(({ name, description }) => ({ name, description }));
 export const toolNames = (): string[] => [...byName.keys()];
 
 /** What the model is told it can do right now. */
 export function toolDeclarations(ctx: ToolContext): Array<{ name: string; description: string; parameters: object }> {
   return [...byName.values()]
-    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)))
+    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)) && (!ctx.agent || agentAllowed(tool)))
     .map(({ name, description, parameters }) => ({ name, description, parameters }));
 }
 
@@ -70,6 +79,11 @@ export async function runTool(name: string, args: unknown, ctx: ToolContext): Pr
   // Heard in the live voice, or read in a photo or a mail: it is neither written nor looked for anywhere.
   const secret = secretInside(args);
   if (secret) return secretCard(secret, ctx);
+  // An outside agent never writes by itself: what it wants done waits for Eneko's yes, like any other proposal.
+  if (ctx.agent && !agentAllowed(tool)) {
+    const detail = `El agente «${ctx.agent.name}» quiere usar ${tool.name} con ${JSON.stringify(args ?? {}).slice(0, 500)}.`;
+    return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: args ?? {} } } };
+  }
   const outcome = await execute(tool, args, ctx);
   if (tool.theirs?.(args ?? {})) Object.assign(ctx.others, { read: true, now: true });
   return outcome;

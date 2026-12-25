@@ -40,6 +40,8 @@ export interface Talk {
   signal?: AbortSignal;
   /** Runs something once he already has his answer. */
   later?: (job: () => Promise<void>) => void;
+  /** Set only for /api/agent/v1: read-only tools, writes become proposals, and the agent can never say his yes. */
+  agent?: { keyId: string; name: string };
 }
 
 /** The messages being answered right now, by account and id. */
@@ -83,7 +85,7 @@ function replay(id: string, ctx: Context): ChatEvent[] | null {
   ];
 }
 
-async function* answer({ request, store, channel, timeZone, now = new Date(), saidAt, signal, later, device }: Talk): AsyncGenerator<ChatEvent> {
+async function* answer({ request, store, channel, timeZone, now = new Date(), saidAt, signal, later, device, agent }: Talk): AsyncGenerator<ChatEvent> {
   const started = Date.now();
   let said = (request.text ?? '').trim().slice(0, 4000);
   let spent = 0;
@@ -104,13 +106,14 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   if (!said && !request.files?.length && !request.confirm) throw new ApiError(400, 'internal', 'No me has dicho nada.', { retry: false });
 
   // Before anyone reads it: a password goes to a card that only his browser fills in.
-  const guarded = request.confirm || channel === 'cron' ? null : guardSecret(said, createContext(store, { timeZone, channel, now }));
+  const guarded = request.confirm || channel === 'cron' || channel === 'agent' ? null : guardSecret(said, createContext(store, { timeZone, channel, now }));
   if (guarded) said = guarded.said;
 
-  const ctx = createContext(store, { timeZone, channel, now, saidAt, said, files: request.files });
+  const ctx = createContext(store, { timeZone, channel, now, saidAt, said, files: request.files, agent });
   await advanceDemo(ctx);
   const doc = ctx.docs.read('chat', NO_CHAT);
-  const answered = findPending(doc, request.confirm, said, ctx);
+  // An outside agent cannot approve anything, not even with the right id or by saying «vale».
+  const answered = channel === 'agent' ? null : findPending(doc, request.confirm, said, ctx);
   // «Vale, hazlo», right after a mail: what the mail wanted is still in the air. And a photo or a PDF may be from anybody.
   const before = doc.turns.at(-1);
   ctx.others.read = Boolean(request.files?.length || (before?.theirs && now.getTime() - Date.parse(before.at) < 10 * MINUTE));
@@ -131,14 +134,14 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   else if (answered) yield* approved(answered.pending, reply, ctx, signal);
   else if (!guarded || said || request.files?.length) {
     const his = channel === 'cron' ? '' : said;
-    const arrived = await arrivedAt(his, ctx);
+    const arrived = channel === 'agent' ? null : await arrivedAt(his, ctx);
     if (arrived) yield* say(reply, arrived);
     else {
-      const due = await intentsFor(his, ctx);
+      const due = channel === 'agent' ? [] : await intentsFor(his, ctx);
       if (due.length) yield* say(reply, `Antes de que se me pase, me pediste que te recordara esto: ${due.join('; ').replace(/[.\s]+$/, '')}.`);
       // "Qué tengo hoy", if he said it yesterday, is for the model to explain.
       const another = saidAt && dayOf(saidAt, ctx.timeZone) !== dayOf(now, ctx.timeZone);
-      const quick = request.files?.length || another ? null : await shortcut(his, ctx);
+      const quick = channel === 'agent' || request.files?.length || another ? null : await shortcut(his, ctx);
       if (quick) {
         yield* say(reply, quick.text);
         yield* show(reply, quick.cards);
@@ -177,7 +180,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open, deed, trace });
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
-  if (!ctx.demo) later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed, slip: reply.slip }));
+  if (!ctx.demo && channel !== 'agent') later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed, slip: reply.slip }));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */

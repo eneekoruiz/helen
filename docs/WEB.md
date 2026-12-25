@@ -134,6 +134,8 @@ De una vez también vale: «Alexa, pídele a asistente helen que me recuerde ma�
 
 Es la misma conversación en todas partes: lo que te pregunta en el Echo lo puedes contestar en el móvil.
 
+- **Otro agente tuyo.** Con una clave de agente, limitada y con caducidad, puede consultarla y encargarle cosas por [`/api/agent/v1`](AGENT-API.md). Solo lee y crea tareas; lo demás te lo propone a ti.
+
 ## App del móvil
 
 Para iPhone y Android, con [su guía](APP.md) para instalarla. Se abre con tu cara, sabe cuándo llegas a tus sitios y cuánto andas, y en el iPhone contesta a «Oye Siri, pregúntale a Helen». Cada cosa se enciende en Ajustes, «App del móvil», que solo sale dentro de ella.
