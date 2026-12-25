@@ -4130,3 +4130,154 @@ svg {
   flex-shrink: 0;
   padding: 0 1rem;
 }
+
+/* Control: a list that already says how each thing is. On a phone, the list or the section; on a wide screen, both. */
+.control:not([data-open]) .control__section,
+.control[data-open] .control__index {
+  display: none;
+}
+
+.control__index,
+.control__index nav,
+.control__section {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.control__index h1,
+.page .control__title {
+  font-size: 34px;
+  font-weight: 650;
+  line-height: 40px;
+  letter-spacing: -0.015em;
+}
+
+.control__index h2 {
+  margin: 0 0 8px;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.control__index ul {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--sheet);
+  list-style: none;
+  overflow: hidden;
+}
+
+.control__index li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.control__index li a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 62px;
+  padding: 8px 12px 8px 14px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.control__index li a:focus-visible {
+  outline-offset: -3px;
+}
+
+.control__index li a > span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.control__index small {
+  display: block;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.control__index svg {
+  flex: none;
+  color: var(--ink);
+}
+
+.control__index a > svg:last-child {
+  width: 18px;
+  color: var(--soft);
+}
+
+.control__index b {
+  flex: none;
+  min-width: 24px;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: var(--red);
+  color: var(--sheet);
+  font-size: 14px;
+  line-height: 24px;
+  text-align: center;
+}
+
+.control__back {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  min-height: 44px;
+  margin: -12px 0 -16px -6px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+@media (min-width: 900px) {
+  .page.control {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 720px);
+    gap: 48px;
+    align-items: start;
+    justify-content: center;
+    max-width: 1160px;
+  }
+
+  .control[data-open] .control__index,
+  .control:not([data-open]) .control__section {
+    display: flex;
+  }
+
+  .control__index {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+  }
+
+  .page .control__title {
+    font-size: 26px;
+    line-height: 40px;
+  }
+
+  .control__back {
+    display: none;
+  }
+
+  .control__index li a {
+    min-height: 54px;
+  }
+
+  .control__index [data-shown] {
+    background: var(--wash);
+  }
+
+  .control__index a > svg:last-child {
+    display: none;
+  }
+}

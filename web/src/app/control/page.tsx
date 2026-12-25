@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
-import { ListChecks } from 'lucide-react';
+import { Bot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, UsersRound } from 'lucide-react';
 
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
@@ -21,6 +21,9 @@ import WhatsApp from '@/components/control/WhatsApp';
 import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
 import { useRecordatorios } from '@/components/Recordatorios';
+import { useNow } from '@/hooks/useNow';
+import type { HelenState } from '@/lib/contract';
+import { lines, type Section } from '@/lib/control';
 
 /** His whole mailbox first, and under it what it asks him to decide. */
 const Mail = (props: Parameters<typeof Inbox>[0]) => (
@@ -31,52 +34,118 @@ const Mail = (props: Parameters<typeof Inbox>[0]) => (
   </>
 );
 
-const TABS = [
-  { id: 'gestiones', label: 'Gestiones', View: Chores },
-  { id: 'equipo', label: 'Equipo', View: Team },
-  { id: 'correo', label: 'Correo', View: Mail },
-  { id: 'whatsapp', label: 'WhatsApp', View: WhatsApp },
-  { id: 'cuadernos', label: 'Cuadernos', View: Notebooks },
-  { id: 'universidad', label: 'Universidad', View: University },
-  { id: 'viajes', label: 'Viajes', View: Trips },
-  { id: 'auto', label: 'Rutinas', View: Automations },
-  { id: 'equipos', label: 'Ordenadores', View: Devices },
-  { id: 'ia', label: 'IA', View: Agents },
-  { id: 'repos', label: 'Repos', View: Repos },
-  { id: 'historial', label: 'Historial', View: History },
-  { id: 'fallos', label: 'Fallos', View: Failures },
+type Item = { id: Section; label: string; Icon: typeof Bot; View: (props: { state: HelenState }) => ReactNode };
+const GROUPS: Array<{ title: string; items: Item[] }> = [
+  {
+    title: 'Pendiente de ti',
+    items: [
+      { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, View: Chores },
+      { id: 'correo', label: 'Correo', Icon: Envelope, View: Mail },
+      { id: 'whatsapp', label: 'WhatsApp', Icon: MessageCircle, View: WhatsApp },
+    ],
+  },
+  {
+    title: 'Tu vida',
+    items: [
+      { id: 'universidad', label: 'Universidad', Icon: GraduationCap, View: University },
+      { id: 'viajes', label: 'Viajes', Icon: Plane, View: Trips },
+      { id: 'cuadernos', label: 'Cuadernos', Icon: NotebookPen, View: Notebooks },
+    ],
+  },
+  {
+    title: 'Cómo trabaja Helen',
+    items: [
+      { id: 'auto', label: 'Rutinas', Icon: Repeat, View: Automations },
+      { id: 'equipo', label: 'Equipo', Icon: UsersRound, View: Team },
+      { id: 'historial', label: 'Historial', Icon: Clock, View: History },
+      { id: 'fallos', label: 'Fallos', Icon: Bug, View: Failures },
+    ],
+  },
+  {
+    title: 'Tus máquinas',
+    items: [
+      { id: 'equipos', label: 'Ordenadores', Icon: Monitor, View: Devices },
+      { id: 'ia', label: 'IA', Icon: Bot, View: Agents },
+      { id: 'repos', label: 'Repos', Icon: GitBranch, View: Repos },
+    ],
+  },
 ];
+const ITEMS = GROUPS.flatMap(({ items }) => items);
+
+/** The section goes in the address: the gesture to go back closes it, and a notice can open it. */
+const MOVES = ['hashchange', 'popstate'];
+function onMove(tell: () => void): () => void {
+  // The router moves without telling anybody. Where there is no `navigation`, the other two are most of it.
+  const { navigation } = window as { navigation?: EventTarget };
+  navigation?.addEventListener('currententrychange', tell);
+  for (const move of MOVES) window.addEventListener(move, tell);
+  return () => {
+    navigation?.removeEventListener('currententrychange', tell);
+    for (const move of MOVES) window.removeEventListener(move, tell);
+  };
+}
+const where = () => window.location.hash.slice(1);
 
 export default function ControlPage() {
   const { state } = useData();
   const openApp = useRecordatorios();
-  const [tab, setTab] = useState(TABS[0]!);
+  const now = useNow();
+  const hash = useSyncExternalStore(onMove, where, () => '');
+  const chosen = ITEMS.find(({ id }) => hash === id || hash.startsWith(`${id}=`) || (id === 'cuadernos' && hash.startsWith('cuaderno=')));
   useEffect(() => {
-    // The link of a card or of a notice opens its place. The address has already changed when this runs, and not before.
-    const { hash } = window.location;
-    const there = TABS.find(({ id }) => hash === `#${id}` || (id === 'cuadernos' && hash.startsWith('#cuaderno=')) || hash.startsWith(`#${id}=`));
-    if (there) setTab(there);
-  }, []);
+    document.querySelector('.view')?.scrollTo(0, 0);
+  }, [chosen]);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
+  // On a wide screen there is always one beside the list.
+  const shown = chosen ?? ITEMS[0]!;
+  const how = lines(state, now);
   return (
-    <div className="page">
-      <div className="headed">
-        <h1>Control</h1>
-        {openApp && (
-          <button type="button" className="chip" onClick={() => openApp('hoy')}>
-            <ListChecks aria-hidden="true" /> Recordatorios
-          </button>
-        )}
+    <div className="page control" data-open={chosen ? '' : undefined}>
+      <div className="control__index">
+        <div className="headed">
+          <h1>Control</h1>
+          {openApp && (
+            <button type="button" className="chip" onClick={() => openApp('hoy')}>
+              <ListChecks aria-hidden="true" /> Recordatorios
+            </button>
+          )}
+        </div>
+        <nav aria-label="Apartados de Control">
+          {GROUPS.map(({ title, items }) => (
+            <section key={title}>
+              <h2>{title}</h2>
+              <ul>
+                {items.map(({ id, label, Icon }) => (
+                  <li key={id}>
+                    <a href={`#${id}`} aria-current={id === chosen?.id ? 'true' : undefined} data-shown={id === shown.id || undefined}>
+                      <Icon aria-hidden="true" />
+                      <span>
+                        {label}
+                        <small>{how[id].text}</small>
+                      </span>
+                      {how[id].n ? (
+                        <b>
+                          {how[id].n}
+                          <span className="sr"> por atender</span>
+                        </b>
+                      ) : null}
+                      <ChevronRight aria-hidden="true" />
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
       </div>
-      <div className="tabs" role="tablist" aria-label="Apartados de Control">
-        {TABS.map((item) => (
-          <button key={item.id} type="button" role="tab" id={`tab-${item.id}`} aria-selected={item.id === tab.id} aria-controls="panel" onClick={() => setTab(item)}>
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <div id="panel" className="panel" role="tabpanel" aria-labelledby={`tab-${tab.id}`}>
-        <tab.View state={state} />
+      <div className="control__section">
+        <a className="control__back" href="#">
+          <ChevronLeft aria-hidden="true" /> <span className="sr">Volver a </span>Control
+        </a>
+        <h2 className="control__title">{shown.label}</h2>
+        <div className="panel" key={shown.id}>
+          <shown.View state={state} />
+        </div>
       </div>
     </div>
   );

@@ -68,6 +68,14 @@ const RECAP: Recap = {
 
 const MISTAKE: Failure = { id: 'f1', n: 1, at: day(0), last: day(0), count: 1, kind: 'dicho', key: 'dicho:x', what: 'Me has dicho que fallé con «apunta leche».', status: 'abierto', since: day(0), convo: [{ role: 'user', text: 'apunta leche' }], did: [] };
 
+/** Into a part of Control, going back to its list first if there is one open. */
+async function section(page: Page, name: string): Promise<void> {
+  const back = page.getByRole('link', { name: 'Volver a Control' });
+  if (await back.isVisible()) await back.click();
+  await page.getByRole('navigation', { name: 'Apartados de Control' }).getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+}
+
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
   const server: Server = { state: base(), signedIn: true, lessons: [], answers: [], asked: [], actions: [], actionFails: false, access: { places: [{ id: 'aqui', name: 'Android con Chrome', at: day(-3), seen: day(0).slice(0, 10), here: true }], faces: [], after: 5 }, accessed: [], ...change };
   const session = () => ({
@@ -364,9 +372,31 @@ test('signs in with the second step', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Eneko');
 });
 
+test('Control says how each thing is before opening it, and going back returns to the list', async ({ page }) => {
+  const matters: Matter[] = [{ id: 'a1', account: 'yo@example.com', kind: 'respuesta', who: 'Nerea', address: 'nerea@example.com', what: 'Te pregunta si vienes el jueves', at: day(-1) }];
+  await open(page, { state: { ...base(), inbox: { matters, rules: [], at: day(0) }, failures: 2 } }, '/control');
+  const list = page.getByRole('navigation', { name: 'Apartados de Control' });
+  await expect(list.getByRole('link', { name: 'Correo' })).toContainText('1 por decidir');
+  await expect(list.getByRole('link', { name: 'Fallos' })).toContainText('2 abiertos');
+  await list.getByRole('link', { name: 'Correo' }).click();
+  await expect(page.getByText('Te pregunta si vienes el jueves')).toBeVisible();
+  await expect(list).toBeHidden();
+  await page.goBack();
+  await expect(list).toBeVisible();
+  await list.getByRole('link', { name: 'Correo' }).click();
+  // Its own place in the bar below also takes him back.
+  await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: /Control/ }).click();
+  await expect(list).toBeVisible();
+  // On a wide screen both are seen.
+  await list.getByRole('link', { name: 'Correo' }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(list).toBeVisible();
+  await expect(page.getByText('Te pregunta si vienes el jueves')).toBeVisible();
+});
+
 test('turns a routine off from Control', async ({ page }) => {
   const server = await open(page, {}, '/control');
-  await page.getByRole('tab', { name: 'Rutinas' }).click();
+  await section(page, 'Rutinas');
   await page.getByRole('switch', { name: /Buenos días/ }).click();
   await expect(page.getByRole('switch', { name: /Buenos días/ })).not.toBeChecked();
   expect(server.actions[0]).toMatchObject({ action: 'saveAutomation', automation: { id: 'am', on: false, at: '08:30' } });
@@ -465,7 +495,7 @@ test('adds and changes by hand, takes back what was done, and gives a code to a 
     { id: 'h2', at: day(0, 9), by: 'boton' as const, what: 'Borrado: Llamar a Ane.', can: true as const },
     { id: 'h1', at: day(-1, 20), by: 'voz' as const, what: 'Apuntado: leche.', said: 'apunta leche', undone: true as const },
   ];
-  const server = await open(page, { state: { ...base(), contacts: [{ id: 'c1', name: 'Javi', role: 'peluquero', phone: '+34600112233', birthday: '1999-03-14' }], history } }, '/control');
+  const server = await open(page, { state: { ...base(), contacts: [{ id: 'c1', name: 'Javi', role: 'peluquero', phone: '+34600112233', birthday: '1999-03-14' }], history } }, '/control#gestiones');
   await page.getByRole('button', { name: /^Javi/ }).click();
   const sheet = page.getByRole('dialog', { name: 'Javi' });
   await expect(sheet.getByLabel('Cumpleaños')).toHaveValue('14/3/1999');
@@ -477,7 +507,7 @@ test('adds and changes by hand, takes back what was done, and gives a code to a 
   await expect(sheet).toBeHidden();
   expect(server.actions.at(-1)).toMatchObject({ action: 'saveContact', contact: { id: 'c1', name: 'Javi', birthday: '11-02', whatsapp: false } });
 
-  await page.getByRole('tab', { name: 'Rutinas' }).click();
+  await section(page, 'Rutinas');
   await page.getByRole('region').or(page.locator('section')).filter({ hasText: 'Cuando pase algo' }).getByRole('button', { name: 'Añadir' }).click();
   const when = page.getByRole('dialog', { name: 'Cuando pase algo' });
   await when.getByLabel('Dónde, de qué o quién').fill('casa');
@@ -487,13 +517,13 @@ test('adds and changes by hand, takes back what was done, and gives a code to a 
   await expect(when).toBeHidden();
   expect(server.actions.at(-1)).toEqual({ action: 'saveWhen', when: { on: 'sitio', about: 'casa', what: 'Sacar la basura', always: true } });
 
-  await page.getByRole('tab', { name: 'Historial' }).click();
+  await section(page, 'Historial');
   await expect(page.getByRole('heading', { name: 'Ayer' })).toBeVisible();
   await expect(page.getByText('«apunta leche»')).toBeVisible();
   await page.getByRole('button', { name: 'Deshacer: Borrado: Llamar a Ane.' }).click();
   await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'undo', id: 'h2' });
 
-  await page.getByRole('tab', { name: 'Ordenadores' }).click();
+  await section(page, 'Ordenadores');
   await page.getByRole('button', { name: 'Darme un código' }).click();
   await expect(page.getByText('helen conectar --codigo ABCD-2345')).toBeVisible();
 });
@@ -719,7 +749,7 @@ test('a card takes him to its notebook, and going back closes it', async ({ page
 
 test('corrects what is in a notebook, and what does not fit is not saved', async ({ page }) => {
   const server = await open(page, { state: { ...base(), logs: [notebook] } }, '/control');
-  await page.getByRole('tab', { name: 'Cuadernos' }).click();
+  await section(page, 'Cuadernos');
   await page.getByRole('button', { name: /Estudio/ }).click();
   await expect(page.getByRole('button', { name: /: .*h.* en / }).last()).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /^Redes/ }).click();

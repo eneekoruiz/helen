@@ -1222,6 +1222,8 @@ export interface HelenState {
   places?: { spots: Spot[]; car?: Car; health?: { day: string; steps?: number; minutes?: number } };
   /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
   balance?: Balance;
+  /** Mistakes of hers that are not mended yet. */
+  failures?: number;
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }

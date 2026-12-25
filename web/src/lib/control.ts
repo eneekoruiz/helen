@@ -1,0 +1,54 @@
+/** What each part of Control says about itself in one line, so that he knows how everything is without opening it. */
+import type { HelenState } from './contract.ts';
+import { ago, dayKey, dayName } from './dates.ts';
+import { listed } from './money.ts';
+
+export type Section = 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'equipos' | 'ia' | 'repos';
+export interface Line {
+  text: string;
+  /** How many wait for him. */
+  n?: number;
+}
+
+const figure = (n: number) => n.toLocaleString('es-ES', { useGrouping: 'always' });
+const few = (n: number, one: string, many: string) => `${figure(n)} ${n === 1 ? one : many}`;
+const all = (parts: Array<string | false | undefined>, none: string) => {
+  const text = parts.filter(Boolean).join(', ') || none;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+export function lines(state: HelenState, now: Date): Record<Section, Line> {
+  const { errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0 } = state;
+  const today = dayKey(now);
+  const mine = errands.filter(({ status }) => status === 'needs_you').length;
+  const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
+  const undecided = inbox?.matters.filter(({ outcome }) => !outcome).length ?? 0;
+  const waiting = whatsapp?.waiting.filter(({ seldom }) => !seldom).length ?? 0;
+  const exam = uni?.exams.filter(({ no, day }) => !no && day >= today).sort((a, b) => a.day.localeCompare(b.day))[0];
+  const unsure = uni?.exams.filter(({ ask, no }) => ask && !no).length ?? 0;
+  const trip = trips.filter(({ to }) => to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+  const out = team.filter(({ off, until }) => off || until).map(({ name }) => name);
+  const routines = automations.filter(({ on }) => on).length;
+  const online = devices.filter((device) => device.online).map(({ name }) => name);
+  const sessions = devices.flatMap((device) => device.sessions);
+  const working = devices.flatMap((device) => device.tasks).filter(({ status }) => status === 'running').length + sessions.filter(({ state: how }) => how === 'working').length;
+  const asks = sessions.filter(({ state: how }) => how === 'waiting').length;
+  const repos = new Map(devices.flatMap((device) => device.repos.map((repo) => [repo.url, repo] as const)));
+  const red = [...repos.values()].filter(({ ci }) => ci === 'failing').length;
+  const noon = (day: string) => `${day}T12:00:00`;
+  return {
+    gestiones: { text: all([mine > 0 && few(mine, 'espera tu decisión', 'esperan tu decisión'), going > 0 && `${going} en marcha`, watches.length > 0 && `vigilo ${few(watches.length, 'web', 'webs')}`], 'Citas, encargos y contactos'), n: mine },
+    correo: { text: inbox ? all([undecided > 0 && `${undecided} por decidir`, Boolean(cleanup?.unread) && `${figure(cleanup!.unread)} sin leer`], 'Al día') : 'Sin conectar', n: undecided },
+    whatsapp: { text: waiting ? few(waiting, 'espera respuesta', 'esperan respuesta') : whatsapp?.linked ? 'Al día' : 'Sin conectar', n: waiting },
+    universidad: { text: exam ? `${exam.subject}, ${dayName(noon(exam.day), now)}` : uni?.subjects.length ? few(uni.subjects.length, 'asignatura', 'asignaturas') : 'Notas, exámenes y clases', n: unsure },
+    viajes: { text: trip ? `${trip.name}, ${trip.from <= today ? `hasta ${dayName(noon(trip.to), now)}` : dayName(noon(trip.from), now)}` : 'Ninguno a la vista' },
+    cuadernos: { text: logs.length ? listed(logs.slice(0, 3).map(({ name }) => name)) : 'Apunta lo que quieras contar' },
+    equipo: { text: out.length ? `En pausa: ${listed(out)}` : 'Todos bien' },
+    auto: { text: routines ? few(routines, 'activa', 'activas') : 'Ninguna activa' },
+    historial: { text: history[0] ? `${ago(history[0].at, now)}: ${history[0].what}` : 'Lo que cambio, para deshacerlo' },
+    fallos: { text: failures ? few(failures, 'abierto', 'abiertos') : 'Ninguno abierto' },
+    equipos: { text: online.length ? `${listed(online)} en marcha` : devices.length ? 'Ninguno encendido' : 'Conecta el primero' },
+    ia: { text: all([asks > 0 && few(asks, 'te espera', 'te esperan'), working > 0 && `${working} trabajando`], 'Nadie trabajando'), n: asks },
+    repos: { text: red ? few(red, 'falla', 'fallan') : repos.size ? few(repos.size, 'proyecto, todo bien', 'proyectos, todo bien') : 'Hace falta un ordenador' },
+  };
+}
