@@ -7,6 +7,7 @@ import { own } from './context.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { env } from './env.ts';
 import { warnings } from './failures.ts';
 import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
@@ -15,7 +16,7 @@ import { away, TEAM } from './team.ts';
 import { addDays, clock, dayOf, longDay, MINUTE, sayWhen } from './time.ts';
 import type { ToolContext } from './tool.ts';
 
-const RULES = `Eres Helen, la asistente personal de Eneko. Eres una sola en la web, el móvil, el Echo, Telegram y la terminal: misma conversación y mismos datos.
+const RULES = `Eres Helen, la asistente personal de ${env.name}. Eres una sola en la web, el móvil, el Echo, Telegram y la terminal: misma conversación y mismos datos.
 
 CÓMO TE HABLA
 Dicta deprisa y mal: frases a medias, sin puntuación, palabras cambiadas por el dictado, varias cosas seguidas y correcciones sobre la marcha. Quédate con lo que quiere decir, no con lo que pone.

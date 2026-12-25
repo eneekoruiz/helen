@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { Card, Contact, PcReport, Slot } from '../../lib/contract.ts';
 import { NO_CONTACTS } from '../docs.ts';
+import { env } from '../env.ts';
 import { ask as askModel } from '../gemini.ts';
 import { likeness } from '../tasks.ts';
 import { clock, DAY, dayOf, longDay, MINUTE, parseWhen } from '../time.ts';
@@ -22,7 +23,7 @@ const waLink = (phone: string, text: string): Card => ({
 const telLink = (contact: Contact, hint: string): Card => ({ kind: 'link', label: `Llamar a ${contact.name}`, href: `tel:${contact.phone}`, hint });
 
 const message = (reason: string, slots: Slot[], ctx: ToolContext): string =>
-  `Hola, soy Helen, la asistente virtual de Eneko. Quería pedir cita para ${reason}. A él le viene bien ${saySlots(slots, ctx.now, ctx.timeZone)}. ¿Tenéis hueco?`;
+  `Hola, soy Helen, la asistente virtual de ${env.name}. Quería pedir cita para ${reason}. A él le viene bien ${saySlots(slots, ctx.now, ctx.timeZone)}. ¿Tenéis hueco?`;
 
 /** Queues a WhatsApp of this errand for whichever computer can send it. */
 async function send(ctx: ToolContext, errand: Gestion, text: string): Promise<void> {
