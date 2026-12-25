@@ -22,6 +22,8 @@ const copy = async (text: string) => {
 };
 
 /** Her own mistakes: what happened, how each one is and what he can do about it. */
+const one = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+
 export default function Failures() {
   const { act } = useData();
   const now = useNow();
@@ -50,7 +52,7 @@ export default function Failures() {
   return (
     <section>
       <p>
-        {count(['abierto', 'vuelto', 'en_ello'])} abiertos, {count(['por_comprobar'])} por comprobar y {list.filter(({ status, since }) => status === 'arreglado' && since.startsWith(month)).length} arreglados este mes.
+        {one(count(['abierto', 'vuelto', 'en_ello']), 'abierto')}, {count(['por_comprobar'])} por comprobar y {one(list.filter(({ status, since }) => status === 'arreglado' && since.startsWith(month)).length, 'arreglado')} este mes.
       </p>
       <div className="failures__tools">
         <label>
@@ -64,7 +66,7 @@ export default function Failures() {
             ))}
           </select>
         </label>
-        {count(['abierto', 'vuelto', 'por_comprobar']) > 0 && (
+        {count(['abierto', 'vuelto']) > 0 && (
           <button type="button" className="chip" onClick={() => void hand()}>
             Pasar los abiertos a Claude
           </button>

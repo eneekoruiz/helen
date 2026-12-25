@@ -435,7 +435,7 @@ function invent(now: Date, timeZone: string): DemoState {
           { id: 'demo-asig-1', name: 'Redes', parts: [{ name: 'Parcial', weight: 30, score: 6.5 }, { name: 'Prácticas', weight: 30, score: 8 }, { name: 'Final', weight: 40 }], bring: ['calculadora', 'carné'] },
           { id: 'demo-asig-2', name: 'Sistemas', parts: [{ name: 'Trabajo', weight: 50, score: 7 }, { name: 'Final', weight: 50 }] },
         ],
-        exams: [{ id: 'demo-examen-1', subject: 'Redes', type: 'examen', what: 'final', day: addDays(today, 19), time: '09:00', room: 'Aula 2.4', bring: ['calculadora', 'carné'] }],
+        exams: [{ id: 'demo-examen-1', subject: 'Redes', type: 'examen', what: 'final', day: addDays(today, 19), time: '09:00', room: '2.4', bring: ['calculadora', 'carné'] }],
         domains: ['universidad.example'],
       } satisfies UniDoc),
       doc('trips', {
