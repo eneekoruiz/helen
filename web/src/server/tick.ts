@@ -25,14 +25,16 @@ import { tickInbox } from './inbox.ts';
 import { tickLives, tickMoney, tickRest } from './nudges.ts';
 import { learn } from './learn.ts';
 import { review, verify } from './verify.ts';
-import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
+import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
-import { FACTORY, previousRun, readSettings } from './settings.ts';
+import { FACTORY, previousRun, readQuiet, readSettings } from './settings.ts';
+import { isOff } from './switches.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
+import { backupBeat } from './backup.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
 import { tickTrips } from './trips.ts';
@@ -49,6 +51,8 @@ type Beat = (ctx: Context) => Promise<unknown>;
 
 /** What was left half locked, or half opened. */
 const locks: Beat = (ctx) => tidy(ctx.store);
+/** A copy a day, unless he has turned copies off. */
+const copies: Beat = async (ctx) => (isOff(ctx, 'copias') ? false : backupBeat(ctx));
 /** Each spreadsheet keeps its own failures. */
 const books: Beat = async (ctx) => (await syncBooks(ctx), false);
 
@@ -79,6 +83,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
   [null, locks],
+  [null, copies],
   [null, learn],
   [null, verify],
   [null, review],
@@ -117,6 +122,7 @@ const ALONE = new Set(['inbox', 'money', 'lives']);
 export function nextBeat(ctx: Context): number {
   const { now, timeZone, docs } = ctx;
   const today = dayOf(now, timeZone);
+  const quietTo = readQuiet(docs).to;
   const lastTurn = Date.parse(docs.read('chat', NO_CHAT).turns.at(-1)?.at ?? '');
   const coming = [
     nextTimer(ctx) ?? Infinity,
@@ -127,7 +133,7 @@ export function nextBeat(ctx: Context): number {
     nextAway(ctx),
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),
-    ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, MORNING, 0, timeZone).getTime()) : []),
+    ...(docs.read('nudges', NO_NUDGES).held.length ? [today, addDays(today, 1)].map((day) => instant(day, Number(quietTo.slice(0, 2)), Number(quietTo.slice(3, 5)), timeZone).getTime()) : []),
     ...comebacks(ctx),
     Date.parse(readUni(ctx).wake ?? '') || Infinity,
     ...detailTimes(ctx),
@@ -194,6 +200,7 @@ async function dueTasks(ctx: Context): Promise<void> {
 }
 
 async function routines(ctx: Context): Promise<void> {
+  if (isOff(ctx, 'rutinas')) return;
   const due = (item: Omit<Automation, 'nextAt'> & { since?: string }): boolean => {
     const at = previousRun(item, ctx.now, ctx.timeZone);
     if (!at || ctx.now.getTime() - at.getTime() > GRACE) return false;
@@ -225,6 +232,7 @@ export async function launch(ctx: Context, item: Omit<Automation, 'nextAt'>): Pr
 
 /** The one of the button in Control: now, whatever its hour is. */
 export async function launchById(ctx: Context, id: string): Promise<void> {
+  if (isOff(ctx, 'rutinas')) throw new ToolError('Las rutinas están apagadas. Puedes encenderlas en Control, en Funciones.');
   const item = readSettings(ctx.docs, ctx.now, ctx.timeZone).automations.find((other) => other.id === id);
   if (!item) throw new ToolError('Esa automatización ya no existe.');
   await launch(ctx, { ...item, lastAt: null });

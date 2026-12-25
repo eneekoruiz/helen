@@ -13,7 +13,15 @@ Helen es la única que habla contigo y la única que te pide permiso. Detrás ti
 | Calle       | El tiempo y lo que quieres recordar al llegar a un sitio                           |
 | Ordenadores | Tus ordenadores, tus IA, los repositorios, y las webs que vigila o donde hace algo |
 
-Las tareas, las citas, la compra, los temporizadores, las rutinas, la memoria, buscar, deshacer y cerrarlo todo son de Helen: van directas y no se pueden apagar. «Apunta leche» no pasa por nadie.
+Las tareas, las citas, la compra, los temporizadores, las rutinas, la memoria, buscar, deshacer y cerrarlo todo son de Helen: van directas, sin pasar por ningún especialista. «Apunta leche» no pasa por nadie.
+
+## Interruptores de funciones
+
+En Control, Equipo, «Funciones»: compra, tareas y citas, memoria, rutinas, sugerencias, avisos y copias de seguridad se pueden apagar enteras. Todo viene encendido, la compra también. Apagada una función, sus herramientas ni se ofrecen ni se ejecutan, y no se borra nada de lo tuyo: al encenderla vuelve tal cual. Con los avisos apagados, los que no son urgentes se descartan; los temporizadores siguen sonando. La contraseña, cerrar todo, el equipo, los fallos y deshacer no se pueden apagar nunca.
+
+## Modo tranquilo
+
+En Ajustes, «Modo tranquilo»: las horas en que no quieres avisos (de serie, de 23:00 a 08:00) y cuántos avisos como mucho al día (0 es sin límite). En esas horas, mientras estás en una cita y pasado el máximo del día, los avisos que no son urgentes esperan y llegan juntos después, contando como uno. Los temporizadores y lo que tiene hora suenan igual.
 
 ## Dónde se ve
 

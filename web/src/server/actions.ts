@@ -38,6 +38,12 @@ import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
 import { setMate, TEAM } from './team.ts';
+import { forgetSuggestion, readSuggestions, setSuggestionStatus, suggest } from './suggestions.ts';
+import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggestions.ts';
+import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
+import { setQuiet } from './settings.ts';
+import { makeBackup, readBackups, restoreBackup } from './backup.ts';
+import type { BackupMeta } from '../lib/contract.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -111,7 +117,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('saveEvent'), event: z.object({ id: id.optional(), title: z.string().trim().min(1).max(300), start: instant, end: instant.optional(), allDay: z.boolean().optional(), location: optional(200) }) }),
   z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
-  z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200) }) }),
+  z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
   z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional() }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
@@ -253,6 +259,11 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
   z.object({ action: z.literal('failures') }),
+  z.object({ action: z.literal('suggestions') }),
+  z.object({ action: z.literal('suggestion'), do: z.enum(['apuntar', 'estado', 'borrar']), id: id.optional(), text: z.string().trim().min(2).max(400).optional(), status: z.enum(SUGGESTION_STATUSES).optional() }),
+  z.object({ action: z.literal('feature'), id: z.enum(FEATURES.map(({ id }) => id)), on: z.boolean() }),
+  z.object({ action: z.literal('setQuiet'), quiet: z.object({ from: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), max: z.int().min(0).max(500).optional() }) }),
+  z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
   z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({
@@ -280,6 +291,8 @@ export interface Done {
   facts?: Fact[];
   lessons?: Lesson[];
   failures?: Failure[];
+  suggestions?: Suggestion[];
+  backups?: BackupMeta[];
   project?: string;
   /** To write in the computer that joins. */
   code?: string;
@@ -390,6 +403,29 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return mistakes(ctx);
     case 'failure':
       return onFailure(ctx, request);
+    case 'suggestions':
+      return { suggestions: readSuggestions(docs).list.toSorted((a, b) => b.last.localeCompare(a.last)) };
+    case 'suggestion': {
+      if (request.do === 'apuntar') {
+        if (isOff(ctx, 'sugerencias')) throw new ToolError('Las sugerencias están apagadas. Puedes encenderlas en Control, en Funciones.');
+        if (!request.text) throw new ToolError('Falta la sugerencia.');
+        await suggest(ctx, { text: request.text, from: 'eneko' });
+      } else if (request.do === 'estado' && request.id && request.status) await setSuggestionStatus(ctx, request.id, request.status);
+      else if (request.do === 'borrar') await forgetSuggestion(docs, request.id);
+      return { suggestions: readSuggestions(docs).list.toSorted((a, b) => b.last.localeCompare(a.last)) };
+    }
+    case 'feature':
+      return setFeature(ctx, request.id as FeatureId, request.on);
+    case 'setQuiet':
+      return void (await setQuiet(docs, request.quiet));
+    case 'backup': {
+      if (request.do === 'hacer') await makeBackup(ctx, 'manual');
+      else {
+        if (!request.id) throw new ToolError('Falta qué copia restaurar.');
+        await restoreBackup(ctx, request.id);
+      }
+      return { backups: readBackups(docs) };
+    }
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
     case 'thread':

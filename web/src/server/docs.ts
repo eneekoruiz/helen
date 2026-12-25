@@ -58,7 +58,7 @@ export interface ChatDoc {
 export const NO_CHAT: ChatDoc = { turns: [], usage: { day: '', tokens: 0 } };
 
 export interface MemoryDoc {
-  facts: Array<{ id: string; text: string; at: string }>;
+  facts: Array<{ id: string; text: string; at: string; by?: string }>;
 }
 export const NO_MEMORY: MemoryDoc = { facts: [] };
 /** What fits in her head at once. */
@@ -96,6 +96,14 @@ export interface PcDoc {
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 
+/** Quiet hours for notices that are not loud. `max`: most of them in a day; 0 or missing is no limit. */
+export interface Quiet {
+  /** "HH:MM" on his wall clock. The same `from` and `to` means no quiet hours. */
+  from: string;
+  to: string;
+  max?: number;
+}
+
 export interface SettingsDoc {
   /** `nextAt` is worked out when it is read. `since`: last time he changed it, so a new one does not run for an hour already gone. */
   automations: Array<Omit<Automation, 'nextAt'> & { since?: string }>;
@@ -103,6 +111,7 @@ export interface SettingsDoc {
   gone?: string[];
   timers: Timer[];
   policy: AgentPolicy;
+  quiet?: Quiet;
   /** The recaps he has already looked at, the last ones. */
   recaps?: string[];
 }

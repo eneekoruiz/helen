@@ -22,7 +22,7 @@ import { readLives } from './extras/lives.ts';
 import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
-import { readSettings } from './settings.ts';
+import { readQuiet, readSettings } from './settings.ts';
 import { balanceOf } from './balance.ts';
 import { publicPlaces, readSpots } from './spots.ts';
 import { readTeam } from './team.ts';
@@ -33,6 +33,11 @@ import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
 import { readWhatsApp } from './whatsapp.ts';
+import { pendingCount, readSuggestions } from './suggestions.ts';
+import { readFeatures } from './switches.ts';
+import { quietSent } from './notices.ts';
+import { buildStatus } from './status.ts';
+import { readBackups } from './backup.ts';
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
 const RHYTHM = { day: 1, week: 2, month: 3, year: 4 };
@@ -130,6 +135,12 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     failures: openOnes(readFailures(docs).list).length,
+    suggestions: pendingCount(readSuggestions(docs)),
+    features: readFeatures(ctx),
+    quiet: readQuiet(docs),
+    quietSent: quietSent(ctx),
+    status: await buildStatus(ctx),
+    backups: readBackups(docs),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
     ...((found) => (found ? { threads: found } : {}))(readThreads(ctx)),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },

@@ -1,4 +1,7 @@
-/** Questions about his notes, one at a time. The ones he gets wrong come back after 1, 3, 7 and 16 days. */
+/**
+ * Questions about his notes, one at a time. The ones he gets wrong come back after 1, 3, 7 and 16 days, and a new one
+ * he gets right the first time too: it is only learnt once he has confirmed it on the later rounds.
+ */
 import { NO_CHAT } from './docs.ts';
 import { ask } from './gemini.ts';
 import { newId } from './crypto.ts';
@@ -11,14 +14,14 @@ export interface Question {
   subject: string;
   q: string;
   a: string;
-  /** Which interval it is waiting for. Without it, he has not got it wrong yet. */
+  /** Which interval it is waiting for. Without it, he has not answered it yet. */
   step?: number;
   due?: string;
 }
 export interface QuizDoc {
   cards: Question[];
-  /** The round he is on. */
-  now?: { subject: string; queue: string[]; asked: number; right: number; missed: number; at: string };
+  /** The round he is on. `again`: how many of it come back tomorrow, missed or still to confirm. */
+  now?: { subject: string; queue: string[]; asked: number; right: number; missed: number; again?: number; at: string };
   stats: Record<string, { asked: number; right: number }>;
 }
 export const NO_QUIZ: QuizDoc = { cards: [], stats: {} };
@@ -79,20 +82,21 @@ export async function answer(ctx: ToolContext, his: string): Promise<string> {
   const { bien, comentario } = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1)) as { bien?: boolean; comentario?: string };
   const right = bien === true;
   const today = dayOf(ctx.now, ctx.timeZone);
-  const step = right ? (card.step === undefined ? INTERVALS.length : card.step + 1) : 0;
+  // Right the first time does not drop it: like a miss, it comes back tomorrow to be confirmed, but it counts as right.
+  const step = right && card.step !== undefined ? card.step + 1 : 0;
   const after = await save(ctx, ({ cards, stats, now }) => {
     if (now?.queue[0] !== card.id) return { cards, stats, ...(now ? { now } : {}) };
     const old = stats[card.subject] ?? { asked: 0, right: 0 };
     return {
       stats: { ...stats, [card.subject]: { asked: old.asked + 1, right: old.right + Number(right) } },
-      // Right the first time, or after the last interval, it does not come back.
+      // Only after the last interval does it not come back.
       cards: step >= INTERVALS.length ? cards.filter(({ id }) => id !== card.id) : cards.map((one) => (one.id === card.id ? { ...one, step, due: addDays(today, INTERVALS[step]!) } : one)),
-      now: { ...now, queue: now.queue.slice(1), asked: now.asked + 1, right: now.right + Number(right), missed: now.missed + Number(!right), at: ctx.now.toISOString() },
+      now: { ...now, queue: now.queue.slice(1), asked: now.asked + 1, right: now.right + Number(right), missed: now.missed + Number(!right), again: (now.again ?? 0) + Number(step === 0), at: ctx.now.toISOString() },
     };
   });
   const said = String(comentario ?? '').replace(/\s+/g, ' ').trim().slice(0, 400) || (right ? 'Bien.' : `No: ${card.a}`);
   if (after.now!.queue.length) return `${said}\n\n${asking(after)}`;
-  const { right: ok, asked, missed } = after.now!;
+  const { right: ok, asked, missed, again = missed } = after.now!;
   await stopQuiz(ctx);
-  return `${said}\n\nHas acertado ${ok} de ${asked}.${missed ? ` ${missed === 1 ? 'La que has fallado te la vuelvo' : 'Las que has fallado te las vuelvo'} a preguntar mañana.` : ''}`;
+  return `${said}\n\nHas acertado ${ok} de ${asked}.${again ? ` ${again === 1 ? 'Una queda' : `Quedan ${again}`} por confirmar: te ${again === 1 ? 'la' : 'las'} vuelvo a preguntar mañana.` : ''}`;
 }

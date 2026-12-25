@@ -3,9 +3,11 @@ import type { ActionRequest } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { env, redact } from './env.ts';
+import { readQuiet } from './settings.ts';
+import { isOff } from './switches.ts';
 import { telegram, webhookSecret } from './telegramApi.ts';
-import { DAY, wall } from './time.ts';
-import type { Notice } from './tool.ts';
+import { DAY, dayOf, MINUTE, wall } from './time.ts';
+import type { Docs, Notice } from './tool.ts';
 
 /** What a button under a Telegram message does. The message only carries its key. */
 export interface Tap {
@@ -19,8 +21,10 @@ export interface Tap {
 export interface NudgesDoc {
   /** Every notice already given, and when. */
   told: Record<string, string>;
-  /** What came at night and waits for the morning. */
+  /** What waits: quiet hours, a meeting, or the day's maximum of notices already reached. */
   held: Notice[];
+  /** Notices that are not loud and have gone out today, against his daily maximum. */
+  sent?: { day: string; n: number };
   taps: Record<string, Tap>;
   /** Address Telegram sends his messages to. */
   webhook?: string;
@@ -29,10 +33,34 @@ export const NO_NUDGES: NudgesDoc = { told: {}, held: [], taps: {} };
 
 const NIGHT = 23;
 export const MORNING = 8;
-export const asleep = ({ now, timeZone }: Pick<Context, 'now' | 'timeZone'>): boolean => {
-  const { hh } = wall(now, timeZone);
-  return hh >= NIGHT || hh < MORNING;
+const minutes = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+
+/** In his quiet hours. Without his documents to read them from, the factory ones: 23:00 to 08:00. */
+export const asleep = (ctx: Pick<Context, 'now' | 'timeZone'> & { docs?: Docs }): boolean => {
+  const { from, to } = ctx.docs ? readQuiet(ctx.docs) : { from: `${NIGHT}:00`, to: `0${MORNING}:00` };
+  const { hh, mm } = wall(ctx.now, ctx.timeZone);
+  const now = hh * 60 + mm;
+  const [start, end] = [minutes(from), minutes(to)];
+  if (start === end) return false;
+  return start < end ? now >= start && now < end : now >= start || now < end;
 };
+
+/** How many notices that are not loud have gone out today. */
+export function quietSent(ctx: Pick<Context, 'now' | 'timeZone' | 'docs'>): number {
+  const sent = ctx.docs.read('nudges', NO_NUDGES).sent;
+  return sent?.day === dayOf(ctx.now, ctx.timeZone) ? sent.n : 0;
+}
+
+/** In a meeting right now: an appointment with a clock time that has begun and not ended. A whole day, and studying alone, do not count: the break notice has to reach him then. */
+async function inMeeting(ctx: Context): Promise<boolean> {
+  try {
+    const events = await ctx.calendar.between(ctx.now, new Date(ctx.now.getTime() + MINUTE));
+    return events.some((event) => !event.allDay && event.id !== 'google:error' && !/estudi|repaso/i.test(event.title) && Date.parse(event.start) <= ctx.now.getTime() && Date.parse(event.end) > ctx.now.getTime());
+  } catch {
+    // Not knowing his calendar is no reason to swallow a notice.
+    return false;
+  }
+}
 
 const recent = <T>(items: Record<string, T>, at: (item: T) => string, now: Date, days: number, max: number): Record<string, T> =>
   // The database gives the keys back in its own order.
@@ -51,33 +79,60 @@ export function keyboard(doc: NudgesDoc, buttons: NonNullable<Notice['buttons']>
   return { doc: { ...doc, taps }, rows: rows.length === 2 && buttons.every(({ label }) => label.length <= 18) ? [rows.flat()] : rows };
 }
 
-/** False when it had been told already or there is nowhere to tell it. At night it waits, unless it is `loud`. */
+/**
+ * False when it had been told already, when notices are turned off, or when there is nowhere to tell it.
+ * Unless it is `loud` (a timer, something with an hour), it waits through his quiet hours, a meeting and
+ * past his daily maximum; what waits goes out together in `wakeUp`.
+ */
 export async function notify(ctx: Context, notice: Notice): Promise<boolean> {
   if (ctx.demo) return false;
+  const off = !notice.loud && isOff(ctx, 'avisos');
+  const meeting = !notice.loud && !off && !asleep(ctx) && (await inMeeting(ctx));
+  const { max } = readQuiet(ctx.docs);
+  const today = dayOf(ctx.now, ctx.timeZone);
   let mine = false;
-  const wait = !notice.loud && asleep(ctx);
+  let wait = false;
   await ctx.docs.update('nudges', NO_NUDGES, (doc) => {
     mine = !doc.told[notice.id];
     if (!mine) return doc;
     const told = { ...recent(doc.told, (at) => at, ctx.now, 40, 400), [notice.id]: ctx.now.toISOString() };
-    return { ...doc, told, held: wait ? [...doc.held, notice].slice(-20) : doc.held };
+    // Turned off: dropped, but marked told so it is not tried again when he turns them back on.
+    if (off) return { ...doc, told };
+    const sent = doc.sent?.day === today ? doc.sent : { day: today, n: 0 };
+    wait = !notice.loud && (asleep(ctx) || meeting || Boolean(max && sent.n >= max));
+    return {
+      ...doc,
+      told,
+      held: wait ? [...doc.held, notice].slice(-20) : doc.held,
+      sent: !notice.loud && !wait ? { day: today, n: sent.n + 1 } : sent,
+    };
   });
-  return mine && (wait || deliver(ctx, notice));
+  return mine && !off && (wait || deliver(ctx, notice));
 }
 
-/** What waited for him to wake up, in one message. */
+/** What waited, in one message, once he is up, out of his meeting and under his daily maximum. It counts as one. */
 export async function wakeUp(ctx: Context): Promise<void> {
   if (asleep(ctx) || !ctx.docs.read('nudges', NO_NUDGES).held.length) return;
+  if (isOff(ctx, 'avisos')) {
+    // He turned them off while they waited: they go, like the ones that come with them off.
+    await ctx.docs.update('nudges', NO_NUDGES, (doc) => ({ ...doc, held: [] }));
+    return;
+  }
+  const { max } = readQuiet(ctx.docs);
+  if (max && quietSent(ctx) >= max) return;
+  if (await inMeeting(ctx)) return;
+  const today = dayOf(ctx.now, ctx.timeZone);
   let held: Notice[] = [];
   await ctx.docs.update('nudges', NO_NUDGES, (doc) => {
     held = doc.held;
-    return { ...doc, held: [] };
+    const sent = doc.sent?.day === today ? doc.sent : { day: today, n: 0 };
+    return { ...doc, held: [], sent: held.length ? { day: today, n: sent.n + 1 } : sent };
   });
   if (held.length === 1) await deliver(ctx, held[0]!);
   else if (held.length)
     await deliver(ctx, {
       id: 'held',
-      title: 'Mientras dormías',
+      title: wall(ctx.now, ctx.timeZone).hh < 12 ? 'Mientras dormías' : 'Mientras tanto',
       text: held.map(({ title, text }) => `${title}: ${text}`).join('\n\n'),
       buttons: held.flatMap(({ buttons = [] }) => buttons).slice(0, 6),
       sensitive: held.some(({ sensitive }) => sensitive),

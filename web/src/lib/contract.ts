@@ -982,6 +982,8 @@ export interface Fact {
   id: string;
   text: string;
   at: string;
+  /** Who said it, when it was not him: a real person's advice outranks hers. */
+  by?: string;
 }
 
 /** What the forms save. With `id`, something that was already there. */
@@ -990,7 +992,7 @@ export interface ByHand {
   task: { id?: string; title?: string; list?: string; due?: string | null; allDay?: boolean; repeats?: Repeats | null; priority?: TaskItem['priority']; notes?: string };
   event: { id?: string; title: string; start: string; end?: string; allDay?: boolean; location?: string };
   watch: { id?: string; what: string; url: string; every: Watch['every']; below?: number };
-  fact: { id?: string; text: string };
+  fact: { id?: string; text: string; by?: string };
   when: Omit<When, 'id'> & { id?: string };
   spot: Omit<Spot, 'id' | 'last'> & { id?: string };
 }
@@ -1181,6 +1183,32 @@ export interface SignupsView {
   swept?: string;
 }
 
+export interface FeatureState {
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias';
+  name: string;
+  does: string;
+  off?: boolean;
+}
+export interface QuietConfig {
+  from: string;
+  to: string;
+  /** Notices a day at most; 0 or absent, no limit. */
+  max?: number;
+}
+export interface StatusLine {
+  id: string;
+  label: string;
+  how: 'bien' | 'mal' | 'apagado' | 'sin_datos';
+  detail: string;
+  since?: string;
+}
+export interface BackupMeta {
+  id: string;
+  at: string;
+  bytes: number;
+  why: 'auto' | 'manual';
+}
+
 export interface HelenState {
   /** Grades and what goes with them. */
   uni?: Uni;
@@ -1247,6 +1275,14 @@ export interface HelenState {
   balance?: Balance;
   /** Mistakes of hers that are not mended yet. */
   failures?: number;
+  /** Suggestions still pending. */
+  suggestions?: number;
+  /** Her own functions and whether he has turned any off. */
+  features?: FeatureState[];
+  quiet?: QuietConfig;
+  quietSent?: number;
+  status?: StatusLine[];
+  backups?: BackupMeta[];
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -1266,6 +1302,11 @@ export type ActionRequest =
   | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
   /** Her own mistakes: they are only brought when he looks at them. */
   | { action: 'failures' }
+  | { action: 'suggestions' }
+  | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias'; on: boolean }
+  | { action: 'setQuiet'; quiet: QuietConfig }
+  | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }

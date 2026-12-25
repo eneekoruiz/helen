@@ -10,6 +10,7 @@ import Contacts from '@/components/Contacts';
 import FailureSettings from '@/components/FailureSettings';
 import Nudges from '@/components/Nudges';
 import Details from '@/components/Details';
+import Quiet from '@/components/Quiet';
 import GoogleKeys from '@/components/GoogleKeys';
 import { useData, useTalk } from '@/components/HelenProvider';
 import MailAccounts from '@/components/MailAccounts';
@@ -421,6 +422,7 @@ export default function SettingsPage() {
       <Spots origin={origin} />
       {session.signedIn && <Security />}
       {state?.details && <Details details={state.details} />}
+      <Quiet />
       <Contacts />
       <Nudges />
       <Facts />

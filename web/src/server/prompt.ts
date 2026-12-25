@@ -120,7 +120,7 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Ahora no están y lo suyo no se puede hacer; si te lo pide, dile por qué', TEAM.flatMap((mate) => (away(ctx, mate.id) ? [`${mate.name} (${mate.does}), ${away(ctx, mate.id)}`] : [])), TEAM.length);
-  add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);
+  add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text, by }) => (by ? `${text} (lo dijo ${by})` : text)), 40);
   add('Cómo entenderle, aprendido de tus fallos y escrito para él (no cambia qué necesita su sí)', lessons.map(({ text }) => text), lessons.length);
   if (doc.summary) lines.push(`Hablado antes: ${doc.summary}`);
   // Four turns later he is not talking about that any more.

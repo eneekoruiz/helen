@@ -62,20 +62,25 @@ test('questions one at a time, without the answers, and the ones he fails come b
   assert.equal(first, 'Pregunta 1 de 2: ¿Qué capa enruta?');
   world.replies = [say('{"bien":false,"comentario":"Es la de red."}'), say('{"bien":true,"comentario":"Bien."}')];
   assert.equal(await run('apuntes', { hacer: 'responder' }, { said: 'la de transporte' }), 'Es la de red.\n\nPregunta 2 de 2: ¿Qué puerto usa HTTPS?');
-  assert.match(await run('apuntes', { hacer: 'responder' }, { said: 'el 443' }), /Has acertado 1 de 2\. La que has fallado/);
-  assert.deepEqual(world.doc('quiz').cards.map(({ q, step, due }: any) => [q, step, due]), [['¿Qué capa enruta?', 0, '2026-12-23']]);
+  assert.match(await run('apuntes', { hacer: 'responder' }, { said: 'el 443' }), /Has acertado 1 de 2\. Quedan 2 por confirmar: te las vuelvo a preguntar mañana\./);
+  // Point 64: right the first time is not learnt yet; like the missed one, it comes back tomorrow to be confirmed.
+  assert.deepEqual(world.doc('quiz').cards.map(({ q, step, due }: any) => [q, step, due]), [
+    ['¿Qué capa enruta?', 0, '2026-12-23'],
+    ['¿Qué puerto usa HTTPS?', 0, '2026-12-23'],
+  ]);
   assert.match(await run('apuntes', { hacer: 'empezar', asignatura: 'Redes' }), /No tengo preguntas pendientes/);
-  // Right on each review: 3, 7 and 16 days, and then it is learnt.
+  // Right on each review: 3, 7 and 16 days, and then they are learnt.
   let day = Date.parse('2026-12-23T10:00:00Z');
   for (const [wait, due] of [[3, '2026-12-26'], [7, '2027-01-02'], [16, '2027-01-18'], [0, undefined]] as const) {
     const now = new Date(day);
     await run('apuntes', { hacer: 'empezar', asignatura: 'Redes' }, { now });
-    world.replies = [say('{"bien":true,"comentario":"Bien."}')];
+    world.replies = [say('{"bien":true,"comentario":"Bien."}'), say('{"bien":true,"comentario":"Bien."}')];
     await run('apuntes', { hacer: 'responder' }, { now, said: 'la de red' });
+    await run('apuntes', { hacer: 'responder' }, { now, said: 'el 443' });
     assert.equal(world.doc('quiz').cards[0]?.due, due);
     day += wait * 86_400_000;
   }
-  assert.deepEqual(world.doc('quiz').stats.Redes, { asked: 6, right: 5 });
+  assert.deepEqual(world.doc('quiz').stats.Redes, { asked: 10, right: 9 });
 });
 
 const UNI = 'Secretaría <secretaria@ehu.eus>';

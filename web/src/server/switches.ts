@@ -1,0 +1,43 @@
+/** Whole features he can turn off. Off means not offered and not run; nothing of his is deleted. */
+import { ToolError, type Docs } from './tool.ts';
+
+/**
+ * Everything starts on, shopping included, so nothing he uses today breaks: he turns it off in Control if he wants.
+ * Safety tools (contrasena, cerrar_todo, equipo, fallo, deshacer) are in no feature, so they can never be turned off.
+ */
+export const FEATURES = [
+  { id: 'compra', name: 'Compra', does: 'La lista de la compra y llenar el carro', tools: ['compra', 'llenar_carro', 'llenar_carro_ok'], whenOff: 'La compra está apagada. Puedes encenderla en Control, en Funciones.' },
+  { id: 'tareas', name: 'Tareas y citas', does: 'Apuntar, ver y cambiar tus tareas y tus citas', tools: ['apuntar', 'ver_tareas', 'cambiar_tareas', 'completar_tareas', 'borrar_tareas', 'borrar_tareas_ok', 'crear_evento'], whenOff: 'Las tareas y citas están apagadas. Puedes encenderlas en Control, en Funciones.' },
+  { id: 'memoria', name: 'Memoria', does: 'Lo que recuerda de ti y buscar en todo', tools: ['memoria', 'buscar_en_todo'], whenOff: 'La memoria está apagada. Puedes encenderla en Control, en Funciones.' },
+  { id: 'rutinas', name: 'Rutinas', does: 'Lo que hace sola a su hora: buenos días, cierre y demás', tools: ['rutinas'], whenOff: 'Las rutinas están apagadas. Puedes encenderlas en Control, en Funciones.' },
+  { id: 'sugerencias', name: 'Sugerencias', does: 'Las ideas que te propone sin que se lo pidas', tools: ['sugerencia'], whenOff: 'Las sugerencias están apagadas. Puedes encenderlas en Control, en Funciones.' },
+  { id: 'avisos', name: 'Avisos', does: 'Los avisos que no son urgentes. Los temporizadores siguen sonando', tools: [], whenOff: 'Los avisos están apagados. Puedes encenderlos en Control, en Funciones.' },
+  { id: 'copias', name: 'Copias de seguridad', does: 'Las copias de seguridad de tus datos', tools: [], whenOff: 'Las copias de seguridad están apagadas. Puedes encenderlas en Control, en Funciones.' },
+] as const;
+
+export type FeatureId = (typeof FEATURES)[number]['id'];
+export type Feature = (typeof FEATURES)[number];
+
+export interface SwitchesDoc {
+  /** The ones he has turned off. The rest are on. */
+  off: string[];
+}
+export const NO_SWITCHES: SwitchesDoc = { off: [] };
+
+type WithDocs = { docs?: Docs };
+
+/** The feature a tool belongs to, if any. Safety tools belong to none. */
+export const featureOf = (tool: string): Feature | undefined => FEATURES.find(({ tools }) => (tools as readonly string[]).includes(tool));
+
+export const isOff = (ctx: WithDocs, id: FeatureId): boolean => Boolean(ctx.docs?.read('switches', NO_SWITCHES).off?.includes(id));
+
+/** For Control: every feature and whether he has it off. */
+export function readFeatures(ctx: WithDocs): Array<{ id: FeatureId; name: string; does: string; off: boolean }> {
+  const off = new Set(ctx.docs?.read('switches', NO_SWITCHES).off ?? []);
+  return FEATURES.map(({ id, name, does }) => ({ id, name, does, off: off.has(id) }));
+}
+
+export async function setFeature(ctx: { docs: Docs }, id: string, on: boolean): Promise<void> {
+  if (!FEATURES.some((feature) => feature.id === id)) throw new ToolError('Esa función no existe.');
+  await ctx.docs.update('switches', NO_SWITCHES, (doc) => ({ off: on ? (doc.off ?? []).filter((one) => one !== id) : [...new Set([...(doc.off ?? []), id])] }));
+}
