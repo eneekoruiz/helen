@@ -30,6 +30,7 @@ import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
 import { readSignups } from './signups.ts';
+import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
 import { readWhatsApp } from './whatsapp.ts';
 
@@ -130,6 +131,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     failures: openOnes(readFailures(docs).list).length,
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
+    ...((found) => (found ? { threads: found } : {}))(readThreads(ctx)),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };
 }

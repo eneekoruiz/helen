@@ -430,6 +430,28 @@ export interface MailRule {
   do: Exclude<MatterDo, 'hecho'>;
 }
 
+/** Something of one sender and kind that he has told her to tick off without asking. */
+export interface ThreadRule {
+  id: string;
+  key: string;
+  who: string;
+}
+/** What he has half done. */
+export interface LooseEnds {
+  /** Looks done, or has another day (`move`): it waits for him. `task`: the one it goes under. */
+  done: Array<{ id: string; task?: string; title: string; said: string; move?: true }>;
+  /** What is missing after a purchase or an appointment. */
+  asks: Array<{ id: string; text: string; buttons: Array<{ label: string; do: 'dos' | 'gasto' | 'avisar' | 'poner' | 'nada' }> }>;
+  /** Lines: what waits for him, what he waits for, what he keeps putting off and old debts. */
+  decide: string[];
+  others: string[];
+  late: string[];
+  loans: string[];
+  rules: ThreadRule[];
+  /** Three times in a row with the same: whether to do it always. */
+  offer?: { id: string; who: string };
+}
+
 export interface Draft {
   id: string;
   via: 'gmail' | 'whatsapp';
@@ -1197,6 +1219,7 @@ export interface HelenState {
   mail?: MailAccount[];
   /** What his mail asks him to decide, what is already decided and what she decides alone. Only when Google is connected. */
   inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
+  threads?: LooseEnds;
   /** His whole mailbox in piles. Only when Google is connected. */
   cleanup?: CleanupView;
   /** Accounts his mail says he has opened, changed or closed, still to be dealt with in his password manager. */
@@ -1274,6 +1297,8 @@ export type ActionRequest =
   | { action: 'mailRule'; rule: Omit<MailRule, 'id'> }
   | { action: 'forgetMailRule'; id: string }
   | { action: 'lookAtMail' }
+  /** `tachar` and `no` answer a proposal; `siempre` and `preguntar` make and remove a rule; the rest answer a question. */
+  | { action: 'thread'; id: string; do: 'tachar' | 'no' | 'siempre' | 'preguntar' | 'dos' | 'gasto' | 'avisar' | 'poner' | 'nada' }
   /**
    * His whole mailbox. scan: count the piles. more: go on with what is half done. all: what she proposes for each pile.
    * pile: one, `how` or as proposed, `without` some senders. leave: answers {leave}. The tap is his permission.

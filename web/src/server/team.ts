@@ -13,7 +13,7 @@ import { clock, HOUR, MINUTE } from './time.ts';
 import { ToolError, type ToolContext } from './tool.ts';
 
 export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the model reads it when it is missing. */ does: string; tools: readonly string[] }> = [
-  { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok'] },
+  { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok', 'cabos'] },
   { id: 'gente', name: 'Gente', does: 'WhatsApp, contactos, cumpleaños y citas con otros', tools: ['whatsapps', 'redactar_whatsapp', 'guardar_contacto', 'cumpleanos', 'pedir_cita', 'pedir_cita_ok', 'responder_gestion', 'responder_gestion_ok', 'ver_gestiones', 'buscar_huecos', 'de_otros'] },
   { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles y el carro del súper', tools: ['limpieza', 'papel', 'llenar_carro', 'llenar_carro_ok', 'casa'] },
   { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo'] },

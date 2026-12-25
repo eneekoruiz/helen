@@ -45,6 +45,7 @@ const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> =
   // Before anything else, and without waiting for any model.
   [/^(?:bloquea(?:lo|la|te)?|cierra(?:lo|la|te)?) (?:todo|en todas partes|en todos los sitios)(?: ya| ahora)?$|^(?:bloquealo|cierralo) todo(?: ya| ahora)?$/, () => ({ tool: 'cerrar_todo', args: {} })],
   [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
+  [/^que (?:tengo|hay) a medias$|^(?:que |cuales )?cabos sueltos(?: tengo| hay| me quedan)?$/, () => ({ tool: 'cabos', args: {} })],
   [/^que (?:me )?(?:falta|queda|tengo) (?:por|de|que) comprar$|^que hay en la (?:lista de la )?compra$/, () => ({ tool: 'compra', args: {} })],
   [/^(?:quien(?:es)?|cuanto(?: dinero)?|que) me (?:debe|deben)(?: dinero| pasta| algo)?$|^(?:cuanto(?: dinero)?|a quien(?: le)?|que) debo(?: dinero)?$/, () => MONEY('deudas')],
   [/^(?:cuanto(?: dinero)?|que) me debe ((?!dinero|pasta)[a-z]+(?: [a-z]+)?)$/, ([who]) => MONEY('deudas', { quien: who })],
