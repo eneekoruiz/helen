@@ -4,7 +4,7 @@ name: App
 
 on:
   push:
-    branches: [main, claude/app]
+    branches: [main]
     paths: ['app/**', '.github/workflows/app.yml']
   workflow_dispatch:
 
@@ -52,39 +52,8 @@ jobs:
           path: app/android/Helen.apk
           if-no-files-found: error
 
-      # Only once, to see that it opens. It goes away in the next commit.
-      - name: Open it
-        continue-on-error: true
-        timeout-minutes: 14
-        run: |
-          set +e
-          sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq libpulse0 libxkbfile1 libnss3 libxcb-cursor0 libgl1 > /dev/null 2>&1
-          sudo chmod 666 /dev/kvm; ls -l /dev/kvm
-          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
-          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH JAVA_HOME=$JAVA_HOME_21_X64
-          sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" > /dev/null; emulator -accel-check
-          echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_7 > /dev/null
-          (emulator -avd t -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics > /tmp/emulator.log 2>&1 &)
-          for i in $(seq 60); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" = 1 ] && break; sleep 5; done
-          echo "booted after $((i * 5)) s"; tail -15 /tmp/emulator.log; sleep 15
-          timeout 90 adb install android/Helen.apk
-          see() { echo "== $1"; timeout 40 adb shell uiautomator dump /sdcard/ui.xml > /dev/null; timeout 10 adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc|hint)="[^"]+"' | sort -u | head -20; }
-          start() { timeout 10 adb shell am force-stop app.helen.asistente; timeout 40 adb shell am start -W -n app.helen.asistente/.MainActivity | grep -E "Status|TotalTime"; sleep $1; }
-          start 25; see first
-          timeout 10 adb shell input keyevent 61; sleep 1; timeout 20 adb shell input text example.com; sleep 1; timeout 10 adb shell input keyevent 66; sleep 10; see "nobody there"
-          timeout 20 adb root; sleep 5
-          D=/data/data/app.helen.asistente; OWNER=$(timeout 10 adb shell stat -c %u $D | tr -d '\r')
-          for to in https://example.com https://nobody.invalid; do
-            echo "<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><string name=\"address\">$to</string></map>" > helen.xml
-            timeout 10 adb shell am force-stop app.helen.asistente; timeout 20 adb push helen.xml $D/shared_prefs/helen.xml > /dev/null; timeout 10 adb shell "chown $OWNER:$OWNER $D/shared_prefs/helen.xml; restorecon $D/shared_prefs/helen.xml"
-            start 15; see $to
-          done
-          timeout 10 adb shell pidof app.helen.asistente && echo "STILL RUNNING"
-          timeout 30 adb logcat -d | grep -E "AndroidRuntime|FATAL EXCEPTION" | tail -40
-
   ios:
     name: iPhone
-    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -110,26 +79,3 @@ jobs:
           name: Helen-iPhone
           path: app/ios/App/build/Helen.ipa
           if-no-files-found: error
-
-      # Only once, to see that it opens. It goes away in the next commit.
-      - name: Open it
-        continue-on-error: true
-        timeout-minutes: 20
-        run: |
-          set +e
-          (cd ios/App && xcodebuild -quiet -project App.xcodeproj -scheme App -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath sim ARCHS=arm64 CODE_SIGN_IDENTITY=- build)
-          ID=$(xcrun simctl list devices available | grep "iPhone 17 (" | tail -1 | grep -oE '[0-9A-F-]{36}')
-          xcrun simctl boot $ID; xcrun simctl bootstatus $ID -b > /dev/null
-          xcrun simctl install $ID ios/App/sim/Build/Products/Release-iphonesimulator/App.app
-          cat > /tmp/read.swift <<'END'
-          import AppKit
-          import Vision
-          let picture = NSImage(contentsOfFile: CommandLine.arguments[1])!.cgImage(forProposedRect: nil, context: nil, hints: nil)!
-          let request = VNRecognizeTextRequest()
-          request.recognitionLanguages = ["es-ES"]
-          try VNImageRequestHandler(cgImage: picture).perform([request])
-          print(request.results!.compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | "))
-          END
-          see() { xcrun simctl terminate $ID app.helen.asistente 2> /dev/null; xcrun simctl launch $ID app.helen.asistente; sleep $2; xcrun simctl io $ID screenshot /tmp/shot.png 2> /dev/null; echo "== $1"; swift /tmp/read.swift /tmp/shot.png; }
-          see first 25
-          for to in https://example.com https://nobody.invalid; do xcrun simctl spawn $ID defaults write app.helen.asistente address $to; see $to 20; done
