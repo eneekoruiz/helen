@@ -10,6 +10,7 @@ import { DETAILS } from '../lib/details.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import * as cleanup from './cleanup.ts';
+import { settle as settleSignups, startSweep, sweep } from './signups.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
@@ -91,6 +92,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
   z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
+  z.object({ action: z.literal('signup'), do: z.enum(['review', 'more', 'have', 'ignore']), keys: z.array(z.string().max(30)).max(600).optional() }),
   z.object({
     action: z.literal('cleanup'),
     do: z.enum(['scan', 'more', 'all', 'pile', 'rescue', 'undo', 'always', 'forget', 'leave']),
@@ -392,6 +394,11 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return { count: (await always(ctx, request.rule)).done.length };
     case 'cleanup':
       return cleanUp(ctx, request);
+    case 'signup':
+      if (request.do === 'have' || request.do === 'ignore') return settleSignups(ctx, request.keys ?? [], request.do);
+      if (request.do === 'review') await startSweep(ctx);
+      // Short, so that the screen moves: it asks again while there is something left.
+      return sweep(ctx, 5000);
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
     case 'session':

@@ -28,6 +28,7 @@ import { review, verify } from './verify.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { nextSession, tickSessions } from './sessions.ts';
+import { sweeping, tickSignups } from './signups.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
@@ -66,6 +67,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
   ['correo', tickCleanup],
+  ['correo', tickSignups],
   ['estudio', tickUni],
   ['calle', tickTrips],
   ['gente', tickWaiting],
@@ -119,7 +121,7 @@ export function nextBeat(ctx: Context): number {
     nextSession(ctx) ?? Infinity,
     nextWaiting(ctx),
     // Half way through his mail it goes on soon.
-    pending(ctx) ? now.getTime() + MINUTE : Infinity,
+    pending(ctx) || sweeping(ctx) ? now.getTime() + MINUTE : Infinity,
     nextAway(ctx),
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),

@@ -63,6 +63,14 @@ Hablando: «ponme al día el Gmail», «borra las promociones viejas», «borra 
 - «Siempre así» lo repite una vez al día; se ve y se quita en la misma pantalla.
 - Hace falta el permiso `gmail.modify`. Si una cuenta no lo tiene, la pantalla lo dice y lleva a conectarla otra vez.
 
+## Cuentas sin guardar
+
+Con Google conectado, Helen mira en cada cuenta los correos de alta, de contraseña cambiada y de cuenta borrada (por el asunto, sin modelo) y avisa una vez, agrupando: «Guardarla» abre la web con la tarjeta ya rellena, «Ya la tengo» la cierra y «No me hace falta» no vuelve a preguntar por ese sitio. La primera vez mira 7 días atrás.
+
+Para ponerse al día de años: «qué cuentas tengo sin guardar», o Control → Correo → «Repasar mi correo».
+
+Para saber cuáles ya tienes, el gestor pregunta una vez si puede decírselo (se cambia en sus ajustes, «Conectar con Helen»). Solo manda huellas de los nombres (`PATCH /api/vault`); sin eso, Helen pregunta en vez de dar por hecho que falta. Al desconectar o decir que no, se borran.
+
 ## Ordenadores
 
 Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).

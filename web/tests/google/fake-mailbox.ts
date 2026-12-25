@@ -8,6 +8,7 @@ export interface Fake {
   labels: string[];
   to?: string;
   headers?: Record<string, string>;
+  snippet?: string;
 }
 
 /** "a -b {c d} (e f) subject:{"g h" i}" -> what a message has to pass. */
@@ -21,6 +22,7 @@ function parse(q: string, leaky: boolean): (mail: Fake) => boolean {
     if (field === 'in') return has(word.toUpperCase());
     if (field === 'category') return has(`CATEGORY_${word.toUpperCase()}`);
     if (field === 'older_than') return mail.days > Number.parseInt(word, 10);
+    if (field === 'after') return Date.now() - mail.days * 86_400_000 > Number(word) * 1000;
     if (field === 'newer_than') return mail.days < Number.parseInt(word, 10);
     if (field === 'label') return has(`Label_${word}`);
     if (field === 'filename') return false;
@@ -113,7 +115,7 @@ export class Mailbox {
     }
     const mail = this.mails.find(({ id }) => id === path.split('/')[1])!;
     const headers = { From: mail.from, Subject: mail.subject, To: mail.to ?? 'yo@gmail.com', ...mail.headers };
-    return Response.json({ id: mail.id, payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })) } });
+    return Response.json({ id: mail.id, labelIds: mail.labels, snippet: mail.snippet ?? '', internalDate: String(Date.now() - mail.days * 86_400_000), payload: { headers: Object.entries(headers).map(([name, value]) => ({ name, value })) } });
   }
 }
 
