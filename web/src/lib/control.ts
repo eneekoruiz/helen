@@ -12,7 +12,10 @@ export interface Line {
 
 const figure = (n: number) => n.toLocaleString('es-ES', { useGrouping: 'always' });
 const few = (n: number, one: string, many: string) => `${figure(n)} ${n === 1 ? one : many}`;
-const all = (parts: Array<string | false | undefined>, none: string) => parts.filter(Boolean).join(', ') || none;
+const all = (parts: Array<string | false | undefined>, none: string) => {
+  const text = parts.filter(Boolean).join(', ') || none;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const { errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0 } = state;

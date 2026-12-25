@@ -387,6 +387,11 @@ test('Control says how each thing is before opening it, and going back returns t
   // Its own place in the bar below also takes him back.
   await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: /Control/ }).click();
   await expect(list).toBeVisible();
+  // On a wide screen both are seen.
+  await list.getByRole('link', { name: 'Correo' }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(list).toBeVisible();
+  await expect(page.getByText('Te pregunta si vienes el jueves')).toBeVisible();
 });
 
 test('turns a routine off from Control', async ({ page }) => {

@@ -4248,8 +4248,7 @@ svg {
     max-width: 1160px;
   }
 
-  .control .control__index,
-  .control .control__section,
+  .control[data-open] .control__index,
   .control:not([data-open]) .control__section {
     display: flex;
   }
