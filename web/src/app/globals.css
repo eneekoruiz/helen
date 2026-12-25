@@ -4147,7 +4147,7 @@ svg {
 }
 
 .control__index h1,
-.control__title {
+.page .control__title {
   font-size: 34px;
   font-weight: 650;
   line-height: 40px;
@@ -4256,6 +4256,13 @@ svg {
   .control__index {
     position: sticky;
     top: 24px;
+    max-height: calc(100dvh - 48px);
+    overflow-y: auto;
+  }
+
+  .page .control__title {
+    font-size: 26px;
+    line-height: 40px;
   }
 
   .control__back {
