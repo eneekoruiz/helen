@@ -138,7 +138,7 @@ test('memoria: learns, corrects, forgets and refuses secrets', async () => {
   await run('memoria', { guardar: ['No le gusta el pescado', 'Su hermana se llama Ane'] });
   await run('memoria', { guardar: ['No le gusta el pescado'] });
   assert.equal(world.doc('memory').facts.length, 2);
-  assert.match(situation(await open()), /Lo que sabes de él: Su hermana se llama Ane; No le gusta el pescado/);
+  assert.match(situation(await open()), /Su hermana se llama Ane \(2026-12-22\); No le gusta el pescado/);
   assert.deepEqual((await run('memoria', { olvidar: ['lo de mi hermana'] })).olvidado, ['Su hermana se llama Ane']);
   assert.match((await run('memoria', { olvidar: ['el fútbol'] })).error, /No sabes nada parecido/);
   assert.equal((await run('memoria', { guardar: ['Mi contraseña es gato'] })).cards[0].kind, 'secret', 'a card to write it in his manager');
@@ -262,7 +262,7 @@ test('what the model reads every time stays small', async () => {
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
   const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
   assert.ok(tools.length < 14_200, `tools: ${tools.length} characters`);
-  assert.ok(rules('web').length < 5_500, `rules: ${rules('web').length}`);
-  assert.ok(situation(await open()).length < 600);
+  assert.ok(rules('web').length < 5_800, `rules: ${rules('web').length}`); // +precedencia, salud y modos (fases 2-3)
+  assert.ok(situation(await open()).length < 800); // +equipo de personas
   assert.ok(!/undefined|null/.test(situation(await open())));
 });

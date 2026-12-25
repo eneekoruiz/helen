@@ -115,6 +115,23 @@ function Failed({ turn }: { turn: string }) {
   );
 }
 
+/** «¿Por qué me dices esto?» on every answer (point 66): what she understood and what she based it on. */
+function Why({ turn }: { turn: string }) {
+  const { act } = useData();
+  const [why, setWhy] = useState('');
+  if (why)
+    return (
+      <p className="failed__done" role="status">
+        {why}
+      </p>
+    );
+  return (
+    <button type="button" className="link failed" onClick={() => void act({ action: 'why', turn }).then((done) => setWhy(done?.why ?? 'No tengo la traza de esa respuesta.'))}>
+      ¿Por qué me dices esto?
+    </button>
+  );
+}
+
 function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
   const { said, files, text, status, cards, channel, at, answer } = exchange;
   const from = FROM[channel];
@@ -137,7 +154,11 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
       {cards.map((card, index) => (
         <CardView key={cardKey(card, index)} card={card} />
       ))}
-      {answer && text && <Failed turn={answer} />}
+      {answer && text && (
+        <>
+          <Why turn={answer} /> <Failed turn={answer} />
+        </>
+      )}
     </div>
   );
 }

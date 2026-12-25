@@ -9,6 +9,13 @@ export const env = {
   get geminiModel() {
     return read('GEMINI_MODEL');
   },
+  /** Spare model provider (point 55): any OpenAI-compatible chat endpoint, only when he configures it. No key, no spare. */
+  get fallback() {
+    const url = read('HELEN_FALLBACK_URL');
+    const key = read('HELEN_FALLBACK_KEY');
+    const model = read('HELEN_FALLBACK_MODEL');
+    return url && key && model ? { url: url.replace(/\/+$/, ''), key, model } : undefined;
+  },
   /** What cookies, device tokens and proposals are signed with. */
   get secret() {
     return read('HELEN_SECRET') ?? this.geminiKey;
@@ -67,7 +74,7 @@ export const env = {
 /** Takes every configured secret out of a text before it reaches a log. */
 export function redact(text: string): string {
   let out = text.replace(/hl[nv]_[\w-]+|ya29\.[\w.-]+|1\/\/[\w-]+|Bearer\s+[\w.~+/-]+=*|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[secreto]');
-  for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, read('TWILIO_AUTH_TOKEN')])
+  for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, read('TWILIO_AUTH_TOKEN'), read('HELEN_FALLBACK_KEY')])
     if (secret && secret.length > 5) out = out.split(secret).join('[secreto]');
   return out;
 }

@@ -184,7 +184,8 @@ export type DocName =
   | 'failures'
   | 'suggestions'
   | 'switches'
-  | 'backup';
+  | 'backup'
+  | 'equipo';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

@@ -125,7 +125,11 @@ export const SOURCES: Record<string, (ctx: Context, wanted: Wanted) => Found[] |
     const today = dayOf(now, timeZone);
     return docs.read('contacts', NO_CONTACTS).contacts.map(({ name, role, phone, email, birthday, notes }) => ({ at: null, text: bits(name, role, phone, email, birthday && `cumple años ${sayDay(nextBirthday(birthday, today), today)}`, notes) }));
   },
-  lo_que_sabes_de_el: ({ docs }) => docs.read('memory', NO_MEMORY).facts.map(({ at, text, by }) => ({ at, text: by ? `${text} (lo dijo ${by})` : text })),
+  lo_que_sabes_de_el: ({ docs }) =>
+    docs.read('memory', NO_MEMORY).facts.flatMap(({ at, text, by, history }) => [
+      { at, text: by ? `${text} (lo dijo ${by})` : text },
+      ...(history ?? []).map((old) => ({ at: old.at, text: `antes: ${old.text}${old.by ? ` (lo dijo ${old.by})` : ''}` })),
+    ]),
   hablado: async (ctx, { words, span }) => {
     // The ends of a word change ("dentistas", "regalé"): its beginning is what is looked for.
     const stems = words.map((word) => (word.length > 5 ? word.slice(0, -2) : word));

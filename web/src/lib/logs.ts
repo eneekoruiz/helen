@@ -234,7 +234,9 @@ export const goalName = (book: Shape, goal: LogGoal): string => `${goal.way === 
 
 const ROW: Record<Per, string> = { day: 'días seguidos', week: 'semanas seguidas', month: 'meses seguidos' };
 /** "5 días seguidos", "2 semanas seguidas". '' when it is not worth saying. */
-export function inARow(book: Shape, entries: Dated[], today: string): string {
+export function inARow(book: Shape, entries: Dated[], today: string, paused = false): string {
+  // In viaje/exámenes/enfermo/día malo the streak pauses instead of breaking (point 77).
+  if (paused) return 'en pausa por tu modo';
   const count = streak(book, entries, today);
   return count > (book.goal ? 1 : 2) ? `${count} ${ROW[book.goal?.per ?? 'day']}` : '';
 }
@@ -302,7 +304,7 @@ function level(field: LogField, entries: Dated[], today: string): string[] {
 }
 
 /** How a notebook is going, in sentences: the first one says what matters. */
-export function summary(book: Shape, entries: Dated[], today: string): string[] {
+export function summary(book: Shape, entries: Dated[], today: string, paused = false): string[] {
   const last = entries.at(-1);
   if (!last) return ['Todavía no hay nada apuntado.'];
   const per = book.goal?.per ?? 'month';
@@ -310,12 +312,12 @@ export function summary(book: Shape, entries: Dated[], today: string): string[] 
   const levels = book.fields.filter((field) => isNumber(field) && !adds(field)).flatMap((field) => level(field, entries, today));
   const counts = book.goal || book.fields.some(adds) || !levels.length;
   const main = book.goal ? goalLine({ ...book, goal: book.goal }, entries, today) : here.length ? `${NOW[per]} llevas ${comesTo(book, here)}.` : `${NOW[per]} no hay nada apuntado.`;
-  const [row, every] = [inARow(book, entries, today), often(entries)];
+  const [row, every] = [inARow(book, entries, today, paused), often(entries)];
   return [
     ...(counts ? [main] : levels.slice(0, 1)),
     ...(counts && there.length ? [`${BEFORE[per]} ${comesTo(book, there) === 'una vez' ? 'fue' : 'fueron'} ${comesTo(book, there)}.`] : []),
     ...(counts ? levels : levels.slice(1)).slice(0, 3),
-    ...(row ? [`Llevas ${row}${book.goal ? ' cumpliéndolo' : ''}.`] : []),
+    ...(row ? [paused ? 'Racha y meta en pausa por tu modo: no se rompe nada.' : `Llevas ${row}${book.goal ? ' cumpliéndolo' : ''}.`] : []),
     `La última vez, ${sayDay(last.day, today)}${every ? `; ${every}` : ''}.`,
   ];
 }

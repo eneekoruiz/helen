@@ -3,6 +3,7 @@ import type { ActionRequest } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { env, redact } from './env.ts';
+import { lifeMode } from './equipo.ts';
 import { readQuiet } from './settings.ts';
 import { isOff } from './switches.ts';
 import { telegram, webhookSecret } from './telegramApi.ts';
@@ -99,7 +100,8 @@ export async function notify(ctx: Context, notice: Notice): Promise<boolean> {
     // Turned off: dropped, but marked told so it is not tried again when he turns them back on.
     if (off) return { ...doc, told };
     const sent = doc.sent?.day === today ? doc.sent : { day: today, n: 0 };
-    wait = !notice.loud && (asleep(ctx) || meeting || Boolean(max && sent.n >= max));
+    const slow = ['dia_malo', 'enfermo'].includes(lifeMode(ctx)?.kind ?? '');
+    wait = !notice.loud && (asleep(ctx) || meeting || slow || Boolean(max && sent.n >= max));
     return {
       ...doc,
       told,
@@ -112,6 +114,7 @@ export async function notify(ctx: Context, notice: Notice): Promise<boolean> {
 
 /** What waited, in one message, once he is up, out of his meeting and under his daily maximum. It counts as one. */
 export async function wakeUp(ctx: Context): Promise<void> {
+  if (['dia_malo', 'enfermo'].includes(lifeMode(ctx)?.kind ?? '')) return;
   if (asleep(ctx) || !ctx.docs.read('nudges', NO_NUDGES).held.length) return;
   if (isOff(ctx, 'avisos')) {
     // He turned them off while they waited: they go, like the ones that come with them off.
