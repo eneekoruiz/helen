@@ -105,6 +105,25 @@ const REPEATS: Array<[RegExp, Repeats]> = [
   [/\b(?:cada|todos los) mes(?:es)?\b|\bmensual(?:es|mente)?\b|\bde cada mes\b|\b(?:cada|todos los) dias? \d+\b/, 'month'],
   [/\b(?:cada|todos los) anos?\b|\banual(?:es|mente)?\b|\bde cada ano\b/, 'year'],
 ];
+const SHORT = ['ene|jan', 'feb', 'mar', 'abr|apr', 'may', 'jun', 'jul', 'ago|aug', 'sep|set', 'oct', 'nov', 'dic|dec'];
+/** That day is written there, in any of the usual ways. `from`: the day it was written, for "mañana", "el viernes" and "en 7 días". */
+export function mentionsDay(text: string, day: string, from: string): boolean {
+  const words = fold(text);
+  const [, m, d] = day.split('-').map(Number) as [number, number, number];
+  const away = Math.round((Date.parse(day) - Date.parse(from)) / DAY);
+  const month = `(?:${SHORT[m - 1]})[a-z]*`;
+  return [
+    day,
+    `(?<![\\d/.-])0*${d} *[/.-] *0*${m}(?!\\d)`,
+    `(?<!\\d)0*${d}(?:st|nd|rd|th|)(?: de| of|) ${month}`,
+    `\\b${month}\\.? 0*${d}(?!\\d)`,
+    ...(Math.abs(away) < 28 ? [`\\b(?:el|al|dia) 0*${d}(?! *[/.-]? *\\d)(?! de [a-z])`] : []),
+    ...(away >= 0 && away <= 7 ? [`\\b${WEEKDAYS[weekdayOf(day)]}\\b`] : []),
+    ...(away >= 0 ? [`\\b(?:en|in) ${away} (?:dias?|days?)\\b`] : []),
+    ...(away === 0 ? ['\\bhoy\\b|\\btoday\\b'] : away === 1 ? ['(?<!pasado |la )\\bmanana\\b|\\btomorrow\\b'] : away === 2 ? ['\\bpasado manana\\b'] : []),
+  ].some((way) => new RegExp(way).test(words));
+}
+
 /** Something Recordatorios cannot repeat: it only knows day, week, month and year. */
 const ODD_REPEAT = /\bde lunes a (?:jueves|viernes|sabado)\b|\bentre semana\b|\blaborables\b|\bcada (?:[2-9]|\d\d+) (?:dias|semanas|meses|anos)\b/;
 

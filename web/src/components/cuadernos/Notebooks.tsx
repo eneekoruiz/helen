@@ -31,7 +31,7 @@ function useOpen(): [string | null, (id: string | null) => void] {
   return [
     open,
     (id) => {
-      window.history.pushState(null, '', id ? `/control#cuaderno=${encodeURIComponent(id)}` : '/control');
+      window.history.pushState(null, '', id ? `/control#cuaderno=${encodeURIComponent(id)}` : '/control#cuadernos');
       setOpen(id);
     },
   ];

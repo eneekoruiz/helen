@@ -167,6 +167,7 @@ export type DocName =
   | 'study'
   | 'settings'
   | 'inbox'
+  | 'threads'
   | 'cleanup'
   | 'whatsapp'
   | 'history'

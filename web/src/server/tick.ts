@@ -31,6 +31,7 @@ import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
 import { nextAway, tickAway } from './spots.ts';
+import { tickThreads } from './threads.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -66,6 +67,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickWatches],
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
+  ['correo', tickThreads],
   ['correo', tickCleanup],
   ['correo', tickSignups],
   ['estudio', tickUni],
@@ -109,7 +111,7 @@ export async function tick(ctx: Context): Promise<void> {
 }
 
 /** Timers that end and pages that have been looked at are not things she has done with his. His mail is the only one that decides alone. */
-const ALONE = new Set(['inbox', 'money']);
+const ALONE = new Set(['inbox', 'money', 'lives']);
 
 /** When there will be something to do again. What is not here (pages she watches, errands, birthdays) can wait for the longest rest. */
 export function nextBeat(ctx: Context): number {

@@ -209,3 +209,15 @@ Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro»,
 **Qué se le dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «¿qué has entendido?». Cada respuesta tiene además «Ha fallado».
 
 **Dónde se ve:** Control › Fallos, con el informe de cada uno, su estado, «Pasárselo a Claude» y «Copiar informe». El proyecto en el que los arregla Claude se pone en Ajustes, «Fallos». Cómo se apuntan y se comprueban: `docs/FALLOS.md`.
+
+## Cabos sueltos
+
+Relaciona lo que confirman sus correos, los WhatsApp que se abren aquí, lo que apunta en gastos, la biblioteca, Correos, la farmacia o el taller, y lo que tacha, con sus tareas, asuntos del correo y promesas.
+
+- Lo que ha hecho él (un gasto, un mensaje suyo, un tachón) se cierra solo y se deshace en el historial.
+- Lo que viene de otros solo se propone, bajo la tarea: «Parece hecho», con «Tacharla» y «No tiene que ver». Tras tres «Tacharla» con el mismo remitente ofrece «Siempre así», que se quita en Control → Correo.
+- Un cambio de fecha se pregunta siempre.
+- Tras una compra o una cita confirmada hace una sola pregunta: apuntar el gasto y avisar de la devolución, o ponerla en el calendario.
+- «¿Qué tengo a medias?» o «cabos sueltos». En pantalla, Control → Gestiones.
+
+Primero relaciona en código; al modelo ligero solo llega lo que tiene candidato, como mucho 15 veces al día.

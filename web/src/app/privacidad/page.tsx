@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 export const metadata: Metadata = { title: 'Privacidad' };
 
@@ -17,6 +18,9 @@ export default function Privacy() {
       <h2>Cómo se borran</h2>
       <p>La conversación se borra en Ajustes, y ahí mismo se desconecta Google. También se puede retirar el permiso desde la cuenta de Google, en «Aplicaciones con acceso».</p>
       <p>El uso de la información recibida de las API de Google cumple la Política de Datos del Usuario de los Servicios de las API de Google, incluidos los requisitos de uso limitado.</p>
+      <p>
+        <Link href="/">Ir a Helen</Link>
+      </p>
     </article>
   );
 }
