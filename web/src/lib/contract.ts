@@ -1149,6 +1149,16 @@ export interface CleanupView {
   rules: Array<{ id: string; title: string; do: CleanupDo; account: string }>;
 }
 
+export type SignupKind = 'new' | 'password' | 'deleted';
+export interface SignupsView {
+  /** `fresh`: it has just arrived. */
+  items: Array<{ key: string; site: string; user: string; kind: SignupKind; fresh?: true }>;
+  /** His manager has not said what it has, so nothing is claimed to be missing. */
+  unsure?: true;
+  sweeping?: true;
+  swept?: string;
+}
+
 export interface HelenState {
   /** Grades and what goes with them. */
   uni?: Uni;
@@ -1189,6 +1199,8 @@ export interface HelenState {
   inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
   /** His whole mailbox in piles. Only when Google is connected. */
   cleanup?: CleanupView;
+  /** Accounts his mail says he has opened, changed or closed, still to be dealt with in his password manager. */
+  signups?: SignupsView;
   /** `linked`: some computer of his has the account. `online`: it can send right now. `look`: she counts who waits for an answer. */
   whatsapp?: { linked: boolean; online: boolean; look: boolean; waiting: Unanswered[]; talks: Talk[] };
   /** What she has changed of his, the newest first. */
@@ -1210,6 +1222,8 @@ export interface HelenState {
   places?: { spots: Spot[]; car?: Car; health?: { day: string; steps?: number; minutes?: number } };
   /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
   balance?: Balance;
+  /** Mistakes of hers that are not mended yet. */
+  failures?: number;
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -1265,6 +1279,8 @@ export type ActionRequest =
    * pile: one, `how` or as proposed, `without` some senders. leave: answers {leave}. The tap is his permission.
    */
   | { action: 'cleanup'; do: 'scan' | 'more' | 'all' | 'pile' | 'rescue' | 'undo' | 'always' | 'forget' | 'leave'; id?: string; key?: string; how?: CleanupDo | 'keep'; without?: string[] }
+  /** Accounts not saved. review: go through all his mail. more: go on with it. have: it is in his manager. ignore: never ask about that site again. */
+  | { action: 'signup'; do: 'review' | 'more' | 'have' | 'ignore'; keys?: string[] }
   /** The tap on the button is the permission. */
   | { action: 'send'; draft: Draft }
   /** WhatsApp. escribir sends `text`: the tap is his permission. luego, no, callar and avisar are about whoever waits for an answer. */
