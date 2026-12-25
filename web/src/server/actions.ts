@@ -42,6 +42,7 @@ import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
 import { answerExam } from './exams.ts';
+import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
@@ -92,6 +93,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
   z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
+  z.object({ action: z.literal('thread'), id: z.string().min(1).max(200), do: z.enum(['tachar', 'no', 'siempre', 'preguntar', 'dos', 'gasto', 'avisar', 'poner', 'nada']) }),
   z.object({ action: z.literal('signup'), do: z.enum(['review', 'more', 'have', 'ignore']), keys: z.array(z.string().max(30)).max(600).optional() }),
   z.object({
     action: z.literal('cleanup'),
@@ -390,6 +392,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return onFailure(ctx, request);
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
+    case 'thread':
+      return onThread(ctx, request);
     case 'mailRule':
       return { count: (await always(ctx, request.rule)).done.length };
     case 'cleanup':

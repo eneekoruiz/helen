@@ -8,11 +8,13 @@ import { useNow } from '@/hooks/useNow';
 import type { CalendarItem, TaskItem } from '@/lib/contract';
 import { clock, dayAt, dayName, localValue, when } from '@/lib/dates';
 
+import { Proposal } from './control/Loose';
 import { useData } from './HelenProvider';
 import { EventForm, TaskForm } from './mano/forms';
 
 function TaskRow({ task, showList }: { task: TaskItem; showList: boolean }) {
-  const { act, complete } = useData();
+  const { act, complete, state } = useData();
+  const cabo = !task.done && state?.threads?.done.find((one) => one.task === task.id);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const now = useNow();
@@ -43,6 +45,12 @@ function TaskRow({ task, showList }: { task: TaskItem; showList: boolean }) {
           {showList && <span>{task.list}</span>}
         </span>
       </button>
+      {cabo && (
+        <div className="row__more">
+          <p className="row__cabo">{cabo.said}</p>
+          <Proposal one={cabo} />
+        </div>
+      )}
       {open && (
         <div className="row__more" id={id}>
           {task.notes && <p>{task.notes}</p>}

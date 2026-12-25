@@ -9,6 +9,7 @@ import type { Contact, HelenState } from '@/lib/contract';
 
 import Errands from '../Errands';
 import { ContactForm, WatchForm } from '../mano/forms';
+import Loose from './Loose';
 
 const STARTERS = [
   { label: 'Pedir una cita', say: 'Quiero que me pidas una cita', Icon: CalendarPlus },
@@ -53,6 +54,7 @@ export default function Chores({ state }: { state: HelenState }) {
   const [watching, setWatching] = useState(false);
   return (
     <>
+      <Loose found={state.threads} />
       <Errands state={state} />
       <section>
         <h2>Encárgame algo</h2>
