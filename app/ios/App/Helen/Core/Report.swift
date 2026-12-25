@@ -10,6 +10,8 @@ enum Report {
     static func post(_ path: String, _ body: [String: Any], to address: Address, key: String) throws -> URLRequest {
         var request = URLRequest(url: URL(string: address.origin + path)!, timeoutInterval: 25)
         request.httpMethod = "POST"
+        // The key is enough: his session stays in her page.
+        request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: body, options: .sortedKeys)

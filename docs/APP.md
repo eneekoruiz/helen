@@ -68,6 +68,8 @@ No caduca. Cada compilación va firmada con una clave distinta, así que para po
    - **Dónde dejo el coche, en Android.** Al encenderlo sale la lista de tus Bluetooth: elige el del coche.
 5. Para que sepa que llegas a un sitio tiene que saber dónde está: en Ajustes, «Tus sitios», añádelo estando allí y marca «Está donde estoy ahora».
 
+Para comprobar que funciona, sal de uno de tus sitios, aléjate unas calles y vuelve. En «Tus sitios», debajo del nombre, pone cuándo has llegado.
+
 Debajo de cada interruptor pone si tiene permiso. Si dijiste que no sin querer, «Abrir los ajustes del móvil» te lleva a donde se cambia.
 
 ## Lo que Apple no deja a una app
@@ -80,7 +82,7 @@ Se hace con la app Atajos, y con la de Helen instalada no hay que copiar direcci
 
 ## Lo que no hace
 
-- **Avisos de Helen con la app cerrada.** En el iPhone hacen falta la cuenta de pago y un servidor de Apple. Te siguen llegando por Telegram o por Recordatorios.
+- **Avisos de Helen con la app cerrada.** En el iPhone hace falta la cuenta de pago de Apple y, en Android, un servicio de Google. Te siguen llegando por Telegram o por Recordatorios.
 - **Conectar Google.** No deja entrar desde dentro de una app: abre tu Helen en el navegador y conéctalo ahí. Luego funciona en todas partes.
 - **Recordatorios de Apple, calendario y contactos del móvil.** No los lee. El calendario entra conectando Google, y los contactos, desde un archivo (Ajustes, «Contactos»).
 - **Compartir en Android** y bajar el Excel de finanzas en Android. Para eso, la web en el navegador.
