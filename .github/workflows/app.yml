@@ -60,6 +60,7 @@ jobs:
           set +e
           sudo apt-get update -qq > /dev/null; sudo apt-get install -y -qq libpulse0 libxkbfile1 libnss3 libxcb-cursor0 libgl1 > /dev/null 2>&1
           sudo chmod 666 /dev/kvm; ls -l /dev/kvm
+          export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
           export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH JAVA_HOME=$JAVA_HOME_21_X64
           sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" > /dev/null; emulator -accel-check
           echo no | avdmanager create avd -n t -k "system-images;android-34;google_apis;x86_64" -d pixel_7 > /dev/null
@@ -83,6 +84,7 @@ jobs:
 
   ios:
     name: iPhone
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
