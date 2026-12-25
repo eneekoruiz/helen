@@ -3,7 +3,7 @@
 import { BookOpen, ChevronDown, Dumbbell, House, Laptop, Mail, MapPin, Users, WalletCards, type LucideIcon } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import type { HelenState, HistoryLine, Specialist, Teammate } from '@/lib/contract';
+import type { FeatureState, HelenState, HistoryLine, Specialist, Teammate } from '@/lib/contract';
 import { ago, clock } from '@/lib/dates';
 import { capital } from '@/lib/diet';
 
@@ -56,8 +56,41 @@ function Mate({ mate: { id, name, does, off, until, fail }, did }: { mate: Teamm
   );
 }
 
+/** A whole feature he can turn off. */
+
+function Features({ features }: { features: FeatureState[] }) {
+  const { act } = useData();
+  if (!features.length) return null;
+  const set = (id: FeatureState['id'], on: boolean) =>
+    void act({ action: 'feature', id, on }, (state) => ({ ...state, features: features.map((feature) => (feature.id === id ? { ...feature, off: !on } : feature)) }));
+  return (
+    <>
+      <h2>Funciones</h2>
+      <ul className="plain" aria-label="Funciones que puedes apagar">
+        {features.map(({ id, name, does, off }) => (
+          <li key={id}>
+            <label className="switch">
+              <span className="auto__name">
+                {name}
+                <small>{does}</small>
+              </span>
+              <input type="checkbox" role="switch" checked={!off} onChange={(event) => set(id, event.target.checked)} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="empty">
+        Apagar una función no borra nada: deja de usarla hasta que la enciendas otra vez. Todo viene encendido, la compra también. La contraseña, cerrar todo, el equipo, los fallos y deshacer no se pueden
+        apagar.
+      </p>
+    </>
+  );
+}
+
 /** Helen and the ones who work for her: how each one is, what it has done and what has gone wrong. */
-export default function Team({ state: { team = [], history } }: { state: HelenState }) {
+export default function Team({ state }: { state: HelenState }) {
+  const { team = [], history } = state;
+  const features = state.features ?? [];
   const out = team.filter(({ off, until }) => off || until).map(({ name }) => name);
   return (
     <section>
@@ -77,6 +110,7 @@ export default function Team({ state: { team = [], history } }: { state: HelenSt
         ))}
       </ul>
       <p className="empty">Si uno falla tres veces seguidas, descansa un rato y los demás siguen. Te avisa ella, y lo prueba otra vez sola.</p>
+      <Features features={features} />
     </section>
   );
 }

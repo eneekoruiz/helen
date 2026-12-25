@@ -207,9 +207,12 @@ export function FactForm({ fact, onClose, onSaved }: Sheet & { fact?: Fact; onSa
   return (
     <EditSheet
       title={fact ? 'Lo que sé de ti' : 'Que sepa algo'}
-      fields={[{ name: 'text', label: 'En una frase', kind: 'area', value: fact?.text, max: 200, required: true, placeholder: 'Soy alérgico a los frutos secos' }]}
+      fields={[
+        { name: 'text', label: 'En una frase', kind: 'area', value: fact?.text, max: 200, required: true, placeholder: 'Soy alérgico a los frutos secos' },
+        { name: 'by', label: '¿Quién lo dijo?', value: fact?.by, max: 60, placeholder: 'Eneko, mi madre, el entrenador…' },
+      ]}
       onClose={onClose}
-      save={({ text }, tell) => after(act({ action: 'saveFact', fact: { ...(fact ? { id: fact.id } : {}), text: text! } }, undefined, tell))}
+      save={({ text, by }, tell) => after(act({ action: 'saveFact', fact: { ...(fact ? { id: fact.id } : {}), text: text!, by: by ?? '' } }, undefined, tell))}
       remove={fact && { label: 'Olvidarlo', run: (tell) => after(act({ action: 'deleteFact', id: fact.id }, undefined, tell)) }}
     />
   );

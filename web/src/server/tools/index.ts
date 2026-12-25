@@ -6,6 +6,7 @@ import { crashed, worked } from '../failures.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
+import { featureOf, isOff, readFeatures } from '../switches.ts';
 import { away, fell, inTime, nameOf, ownerOf, stood } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { bandejaTools } from './bandeja.ts';
@@ -55,8 +56,12 @@ export const toolNames = (): string[] => [...byName.keys()];
 
 /** What the model is told it can do right now. */
 export function toolDeclarations(ctx: ToolContext): Array<{ name: string; description: string; parameters: object }> {
+  const off = new Set(readFeatures(ctx).filter((feature) => feature.off).map(({ id }) => id));
   return [...byName.values()]
-    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)))
+    .filter((tool) => {
+      const feature = featureOf(tool.name);
+      return !tool.approvedOnly && !(feature && off.has(feature.id)) && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name));
+    })
     .map(({ name, description, parameters }) => ({ name, description, parameters }));
 }
 
@@ -90,6 +95,9 @@ const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno',
 const touched = (ctx: ToolContext): number => own(ctx).tasks.undo().length + own(ctx).docs.touched;
 
 async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approved = false): Promise<ToolOutcome> {
+  // Turned off by him: it does not run, write or spend anything, even if he said yes to it before turning it off.
+  const feature = featureOf(tool.name);
+  if (feature && isOff(ctx, feature.id)) return failed(feature.whenOff);
   const who = ownerOf(tool.name);
   const out = away(ctx, who);
   if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);

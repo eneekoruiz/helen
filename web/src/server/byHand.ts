@@ -19,12 +19,22 @@ export async function saveEvent({ calendar }: Context, { id, ...event }: ByHand[
   await (id ? calendar.change(id, event) : calendar.add(event));
 }
 
-export async function saveFact(ctx: Context, { id, text }: ByHand['fact']): Promise<void> {
+export async function saveFact(ctx: Context, { id, text, by }: ByHand['fact']): Promise<void> {
   if (secretIn(text)) throw new ToolError('Las contraseñas y los números de tarjeta no se guardan aquí: van en tu gestor.');
+  const who = by?.trim().slice(0, 60);
   await ctx.docs.update('memory', NO_MEMORY, ({ facts }) => {
-    if (id && facts.some((fact) => fact.id === id)) return { facts: facts.map((fact) => (fact.id === id ? { ...fact, text, at: ctx.now.toISOString() } : fact)) };
+    if (id && facts.some((fact) => fact.id === id))
+      return {
+        facts: facts.map((fact) => {
+          if (fact.id !== id) return fact;
+          // No `by` at all keeps who said it; an empty one from the form takes it away.
+          const { by: _was, ...rest } = fact;
+          return { ...rest, text, at: ctx.now.toISOString(), ...(by === undefined ? (fact.by ? { by: fact.by } : {}) : who ? { by: who } : {}) };
+        }),
+      };
     if (facts.length >= MAX_FACTS) throw new ToolError(`Ya hay ${MAX_FACTS} cosas. Borra alguna que ya no valga.`);
-    return { facts: [...facts, { id: newId(), text, at: ctx.now.toISOString() }] };
+    // By hand and without a name, he said it himself.
+    return { facts: [...facts, { id: newId(), text, at: ctx.now.toISOString(), by: who || 'Eneko' }] };
   });
 }
 export const deleteFact = async (ctx: Context, id: string): Promise<void> => void (await ctx.docs.update('memory', NO_MEMORY, ({ facts }) => ({ facts: facts.filter((fact) => fact.id !== id) })));

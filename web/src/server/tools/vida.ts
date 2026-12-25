@@ -27,11 +27,19 @@ const say = (item: Automation, ctx: ToolContext) => ({ nombre: item.name, hace: 
 export const vidaTools: HelenTool[] = [
   {
     name: 'memoria',
-    description: 'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Si algo ha dejado de ser verdad, guárdalo así: «Ya no es vegetariano», y sustituye a lo de antes. Lo que hay que hacer va en apuntar.',
+    description:
+      'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Si algo ha dejado de ser verdad, guárdalo así: «Ya no es vegetariano», y sustituye a lo de antes. Si viene de una persona real, pasa quién en de_quien. Lo que hay que hacer va en apuntar.',
     status: 'Guardándolo',
     asks: ({ guardar = [], olvidar = [] }, ctx) => (notHis(ctx, /recuerd|acuerd|memori|guard|aprend|apunt|quedat|olvid/) ? [guardar.length ? `Guardar en lo que sé de ti: «${guardar.join('», «')}».` : '', olvidar.length ? `Olvidar: «${olvidar.join('», «')}».` : ''].filter(Boolean).join(' ') || null : null),
-    parameters: { type: 'object', properties: { guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' }, olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } } } },
-    async run({ guardar = [], olvidar = [] }: { guardar?: string[]; olvidar?: string[] }, ctx) {
+    parameters: {
+      type: 'object',
+      properties: {
+        guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' },
+        olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } },
+        de_quien: { type: 'string', maxLength: 60, description: 'Quién lo dijo, si es una persona real: «su madre»' },
+      },
+    },
+    async run({ guardar = [], olvidar = [], de_quien }: { guardar?: string[]; olvidar?: string[]; de_quien?: string }, ctx) {
       if (guardar.some((text) => CARD.test(text))) throw new ToolError('Los números de tarjeta y de cuenta no se guardan aquí. Díselo: eso lo apunta él en su gestor de contraseñas.');
       if (guardar.some((text) => PASSWORD.test(text))) return secretCard({ what: 'contraseña' }, ctx);
       const gone: string[] = [];
@@ -47,12 +55,12 @@ export const vidaTools: HelenTool[] = [
           // The same thing said again replaces what she knew, and so does that it is no longer so.
           const before = /\bya no\b/i.test(text) ? text.replace(/\bya no\b/i, ' ').trim() : '';
           facts = facts.filter((item) => likeness(item.text, text) < 1.4 && !(before && likeness(item.text, before) >= 1));
-          facts.push({ id: newId(), text: text.trim().slice(0, 200), at: ctx.now.toISOString() });
+          facts.push({ id: newId(), text: text.trim().slice(0, 200), at: ctx.now.toISOString(), ...(de_quien?.trim() ? { by: de_quien.trim().slice(0, 60) } : {}) });
         }
         return { facts: facts.slice(-MAX_FACTS) };
       });
       if (olvidar.length && !gone.length && !guardar.length) throw new ToolError(`No sabes nada parecido a «${olvidar.join('», «')}».`);
-      return { result: { ...(guardar.length ? { guardado: guardar } : {}), ...(gone.length ? { olvidado: gone } : {}), datos: doc.facts.length } };
+      return { result: { ...(guardar.length ? { guardado: guardar } : {}), ...(guardar.length && de_quien?.trim() ? { de_quien: de_quien.trim() } : {}), ...(gone.length ? { olvidado: gone } : {}), datos: doc.facts.length } };
     },
   },
   {

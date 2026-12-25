@@ -36,7 +36,10 @@ export default function Facts() {
             <li key={fact.id}>
               <button type="button" className="plain__two plain__open" onClick={() => setForm(fact)}>
                 {fact.text}
-                <small>{ago(fact.at, now)}</small>
+                <small>
+                  {ago(fact.at, now)}
+                  {fact.by ? ` · lo dijo ${fact.by}` : ''}
+                </small>
               </button>
             </li>
           ))}

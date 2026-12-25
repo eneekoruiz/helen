@@ -1,7 +1,7 @@
 /** What Helen does by herself and how far she can go: routines, timers and who gets the work. */
 import type { AgentPolicy, Automation, Timer } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
-import type { SettingsDoc } from './docs.ts';
+import type { Quiet, SettingsDoc } from './docs.ts';
 import { addDays, addMonths, DAY, dayOf, instant, MINUTE, weekdayOf } from './time.ts';
 import { ToolError, type Docs } from './tool.ts';
 
@@ -110,3 +110,33 @@ export const stopTimer = async (docs: Docs, id: string): Promise<void> =>
   void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, timers: doc.timers.filter((timer) => timer.id !== id) })));
 
 export const setPolicy = async (docs: Docs, policy: AgentPolicy): Promise<void> => void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, policy })));
+
+// ---------------------------------------------------------------- quiet hours
+
+export type { Quiet };
+
+export const DEFAULT_QUIET: Quiet = { from: '23:00', to: '08:00' };
+
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const cleanMax = (max: unknown): number | undefined => (typeof max === 'number' && Number.isFinite(max) && max >= 0 ? Math.floor(max) : undefined);
+
+/** His quiet hours, or the factory ones when he has not set them (or what is saved makes no sense). */
+export function readQuiet(docs: Docs): Quiet {
+  const quiet = docs.read('settings', FACTORY).quiet;
+  if (!quiet) return { ...DEFAULT_QUIET };
+  const max = cleanMax(quiet.max);
+  return {
+    from: CLOCK.test(quiet.from ?? '') ? quiet.from : DEFAULT_QUIET.from,
+    to: CLOCK.test(quiet.to ?? '') ? quiet.to : DEFAULT_QUIET.to,
+    ...(max === undefined ? {} : { max }),
+  };
+}
+
+export async function setQuiet(docs: Docs, quiet: Quiet): Promise<Quiet> {
+  if (!CLOCK.test(quiet?.from ?? '') || !CLOCK.test(quiet?.to ?? '')) throw new ToolError('Las horas tranquilas van como 23:00 y 08:00.');
+  const max = cleanMax(quiet.max);
+  if (quiet.max !== undefined && max === undefined) throw new ToolError('El máximo de avisos al día es un número, o 0 para sin límite.');
+  const saved: Quiet = { from: quiet.from, to: quiet.to, ...(max === undefined ? {} : { max }) };
+  await docs.update('settings', FACTORY, (doc) => ({ ...doc, quiet: saved }));
+  return saved;
+}
