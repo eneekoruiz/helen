@@ -196,8 +196,10 @@ function cluesOf(ctx: ToolContext): Clue[] {
         return { id: `wa-${line.id}`, source: 'whatsapp', ...(line.mine ? { mine: true as const } : {}), from: phone, who: name, text: line.text.slice(0, 200), said: line.mine ? `le has escrito a ${name}: «${quoted}»` : `${name} te ha escrito: «${quoted}»` };
       }),
   );
+  // One she noted from a mail is not something he has done.
+  const fromMail = new Set(ctx.docs.read('inbox', NO_INBOX).matters.map(({ made }) => made?.movement));
   const money = readMoney(ctx)
-    .movements.filter(({ at, kind }) => fresh(at) && ['gasto', 'pago', 'cobro', 'compra'].includes(kind))
+    .movements.filter(({ id, at, kind }) => fresh(at) && !fromMail.has(id) && ['gasto', 'pago', 'cobro', 'compra'].includes(kind))
     .map(({ id, kind, what, who, total }: Movement): Clue => ({ id: `gasto-${id}`, source: 'gasto', mine: true, from: 'gastos', who: who ?? what ?? '', text: `${kind === 'cobro' ? 'cobro' : 'pago'}: ${what ?? ''} ${who ?? ''}`, said: `apuntaste ${what ?? who ?? 'un pago'}`, amount: total }));
   const { spots, visits } = readSpots(ctx);
   const places = visits.flatMap(({ spot, out }): Clue[] => {
@@ -352,9 +354,13 @@ export async function tickThreads(ctx: Context): Promise<false | void> {
   }
 
   const asks: Question[] = [];
-  for (const one of questions(ctx, doc)) if (one.kind !== 'cita' || !(await inCalendar(ctx, one.fact))) asks.push(one);
+  const there: string[] = [];
+  for (const one of questions(ctx, doc)) {
+    if (one.kind === 'cita' && (await inCalendar(ctx, one.fact))) there.push(one.id);
+    else asks.push(one);
+  }
 
-  const looked = [...(later ? [] : clues.map(({ id }) => id)), ...ticked.map(({ id }) => `hecho-${id}`), ...asks.map(({ id }) => id)];
+  const looked = [...(later ? [] : clues.map(({ id }) => id)), ...ticked.map(({ id }) => `hecho-${id}`), ...asks.map(({ id }) => id), ...there];
   if (looked.length || proposals.length || JSON.stringify(moved) !== JSON.stringify(doc.moved)) {
     await edit(ctx, (old) => ({
       ...old,
@@ -376,6 +382,8 @@ export async function tickThreads(ctx: Context): Promise<false | void> {
     const { text, buttons } = sayQuestion(ctx, one);
     await ctx.notify({ id: `cabo-${one.id}`, title: one.fact.who, text, buttons: buttons.map(({ label, do: what }) => button(label, one.id, what)), sensitive: true });
   }
+  // Without the model, this says nothing about how Correo is.
+  if (!pairs.length || later) return false;
 }
 
 // ---------------------------------------------------------------- what he decides
