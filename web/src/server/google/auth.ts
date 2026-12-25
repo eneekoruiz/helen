@@ -205,7 +205,7 @@ function explain(status: number, detail: string): string {
   if (/insufficient/i.test(detail)) return 'Me faltan permisos de Google. Vuelve a conectarlo en Ajustes y marca todas las casillas.';
   if (/storageQuotaExceeded/i.test(detail)) return 'Tu Drive está lleno. Haz sitio y prueba otra vez.';
   if (status === 404) return 'Google no encuentra eso.';
-  if (status === 429 || /rateLimitExceeded/i.test(detail)) return 'Google pide ir más despacio. Prueba en un minuto.';
+  if (status === 429 || /rateLimitExceeded|quotaExceeded/i.test(detail)) return 'Google pide ir más despacio. Prueba en un minuto.';
   return 'Google ha respondido con un error. Prueba en un momento.';
 }
 
@@ -234,7 +234,8 @@ export async function google<T = any>(docs: Docs, url: string, body?: unknown, {
     if (response.status === 204) return undefined as T;
     if (response.ok)
       try {
-        return (file ? Buffer.from(await response.arrayBuffer()) : await response.json()) as T;
+        // Some answer a change with nothing at all.
+        return (file ? Buffer.from(await response.arrayBuffer()) : JSON.parse((await response.text()) || 'null')) as T;
       } catch {
         throw lost();
       }

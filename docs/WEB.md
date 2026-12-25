@@ -49,6 +49,28 @@ Cuando no te entiende a la primera (la corriges, deshaces lo que ha hecho o se q
 - Solo van de qué quieres decir. Una que hable de contraseñas, permisos, enviar, pagar, borrar o cerrar no pasa, y lo que necesita tu sí no depende de ellas.
 - Como mucho mira tres fallos por noche, con unas veinte llamadas al modelo pequeño. Guarda hasta 30 lecciones y 40 frases tuyas de ejemplo; estas se van con «Borrar la conversación».
 
+## El correo al día
+
+En Control → Correo, «Ponme al día» cuenta todo el Gmail (por cuenta, con búsquedas, sin pasar por el modelo) y lo pone en montones con lo que propone: a la papelera, archivar o marcar como leído. Un toque por montón, o «Haz todo lo que propones». Se puede sacar a remitentes concretos antes, rescatar lo bueno del spam y darse de baja de las listas que lo permiten con un toque.
+
+Hablando: «ponme al día el Gmail», «borra las promociones viejas», «borra todo lo de LinkedIn», «¿qué tengo sin leer que importe?», «mira si hay algo bueno en el spam», «date de baja de Zara», «deshaz lo del correo». Antes de borrar o archivar en bloque dice cuántos son, enseña ejemplos y espera el sí.
+
+- Borrar es mandar a la papelera, nunca borrar del todo. Cada tanda queda etiquetada «Helen/fecha» y «Deshacer» la devuelve entera durante 30 días (lo que Gmail guarda la papelera). Si vacías la papelera, ya no vuelve.
+- No entran en los montones de borrar: lo destacado, lo importante de personas, lo que tiene etiqueta tuya, lo que escribes tú, lo de tus contactos y la gente a la que escribes (mira los últimos 2.000 enviados), los dominios de tus cuentas de estudios o trabajo y los de Control → Universidad, lo que lleva un PDF, tus pedidos y compras, y los asuntos con factura, billete, reserva, matrícula, nómina, licencia, beca, banco, médico, cita y parecidos. Tampoco lo de los últimos 30 días, salvo redes (14) y códigos de verificación (2).
+- Lo que nadie ha tocado y lleva más de un mes sin leer se marca como leído al final, sin moverlo: así el número de sin leer vuelve a decir algo.
+- Las etiquetas de cada tanda se quitan solas al mes. Las de «Siempre así» no salen en tu lista de Gmail.
+- Va por trozos: con la web cerrada sigue en el latido y avisa al acabar.
+- «Siempre así» lo repite una vez al día; se ve y se quita en la misma pantalla.
+- Hace falta el permiso `gmail.modify`. Si una cuenta no lo tiene, la pantalla lo dice y lleva a conectarla otra vez.
+
+## Cuentas sin guardar
+
+Con Google conectado, Helen mira en cada cuenta los correos de alta, de contraseña cambiada y de cuenta borrada (por el asunto, sin modelo) y avisa una vez, agrupando: «Guardarla» abre la web con la tarjeta ya rellena, «Ya la tengo» la cierra y «No me hace falta» no vuelve a preguntar por ese sitio. La primera vez mira 7 días atrás.
+
+Para ponerse al día de años: «qué cuentas tengo sin guardar», o Control → Correo → «Repasar mi correo».
+
+Para saber cuáles ya tienes, el gestor pregunta una vez si puede decírselo (se cambia en sus ajustes, «Conectar con Helen»). Solo manda huellas de los nombres (`PATCH /api/vault`); sin eso, Helen pregunta en vez de dar por hecho que falta. Al desconectar o decir que no, se borran.
+
 ## Ordenadores
 
 Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
@@ -181,3 +203,9 @@ Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro»,
 
 **Entrada:** `POST /api/aqui` con la clave de Siri (`server/hereRoute.ts`). Los lugares van al documento `spots`; `away` guarda el viaje.
 
+
+## Sus fallos
+
+**Qué se le dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «¿qué has entendido?». Cada respuesta tiene además «Ha fallado».
+
+**Dónde se ve:** Control › Fallos, con el informe de cada uno, su estado, «Pasárselo a Claude» y «Copiar informe». El proyecto en el que los arregla Claude se pone en Ajustes, «Fallos». Cómo se apuntan y se comprueban: `docs/FALLOS.md`.

@@ -14,6 +14,7 @@ import { NO_GOOGLE } from './google/auth.ts';
 import { readWhens } from './byHand.ts';
 import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
+import { readCleanup } from './cleanup.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
 import { readLives } from './extras/lives.ts';
@@ -27,6 +28,7 @@ import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
+import { readSignups } from './signups.ts';
 import { vaultState } from './vault.ts';
 import { readWhatsApp } from './whatsapp.ts';
 
@@ -125,7 +127,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     details: detailsView(ctx),
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
-    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx) } : {}),
+    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };
 }

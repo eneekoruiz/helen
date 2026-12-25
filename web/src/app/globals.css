@@ -3921,3 +3921,212 @@ svg {
   flex: 1 1 9rem;
   min-width: 0;
 }
+
+/* Mistakes: the button under each answer and the tab in Control. */
+.failed { font-size: 0.8rem; color: var(--pencil); margin-top: 0.25rem; }
+.failed__done { font-size: 0.8rem; color: var(--pencil); }
+.failed__form { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+.failed__form input { flex: 1; min-width: 0; }
+.failures { list-style: none; padding: 0; }
+.failures li { border-bottom: 1px solid var(--rule); padding: 0.6rem 0; }
+.failures summary { cursor: pointer; overflow-wrap: anywhere; }
+.failures summary small { display: block; color: var(--pencil); }
+.failures strong[data-status='vuelto'] { color: var(--red); }
+.failures pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow: auto; font-size: 0.8rem; background: var(--soft); padding: 0.75rem; border-radius: 8px; }
+.failures__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0; }
+/* Mail up to date: the big number, the piles and how it goes. */
+.cleanup {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 32px;
+  min-width: 0;
+}
+
+.cleanup p {
+  margin: 0;
+}
+
+.cleanup__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cleanup__head strong {
+  font-size: 2.6rem;
+  line-height: 1.1;
+}
+
+.cleanup__head small {
+  display: block;
+  color: var(--soft);
+}
+
+.cleanup__all {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--sheet);
+}
+
+.cleanup__all strong {
+  flex: none;
+  font-size: 1.2rem;
+}
+
+.cleanup ul.cleanup__list {
+  display: grid;
+  gap: 0;
+}
+
+.cleanup > .chip {
+  justify-self: start;
+}
+
+.cleanup li.pile,
+.cleanup div.pile {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 14px 0;
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pile__top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  width: 100%;
+}
+
+.pile__top h3 {
+  margin: 0;
+}
+
+.pile__top strong {
+  flex: none;
+  font-size: 1.4rem;
+}
+
+.cleanup .chip {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.pile__mail {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.cleanup .pile__mail li {
+  display: block;
+  min-height: 0;
+  padding: 2px 0;
+  border: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pile__do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.pile__main {
+  font-weight: 600;
+}
+
+.pile__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.pile__toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.pile__more {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pile__more [aria-pressed='true'] {
+  text-decoration: line-through;
+  color: var(--soft);
+}
+
+.pile__note {
+  color: var(--soft);
+  font-size: 0.9rem;
+}
+
+.pile__state {
+  font-weight: 600;
+}
+
+.pile__bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.pile__bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+/* Accounts not saved */
+.signups ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.signups__one {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.signups__one p {
+  margin: 0 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.signups__one small {
+  color: var(--pencil);
+}
+
+.signups[data-home] {
+  max-height: 45dvh;
+  overflow-y: auto;
+  flex-shrink: 0;
+  padding: 0 1rem;
+}

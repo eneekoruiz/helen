@@ -167,9 +167,11 @@ export type DocName =
   | 'study'
   | 'settings'
   | 'inbox'
+  | 'cleanup'
   | 'whatsapp'
   | 'history'
   | 'vault'
+  | 'signups'
   | 'access'
   | 'team'
   | 'grades'
@@ -177,7 +179,8 @@ export type DocName =
   | 'trips'
   | 'details'
   | 'house'
-  | 'lessons';
+  | 'lessons'
+  | 'failures';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

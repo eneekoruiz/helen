@@ -4,6 +4,8 @@
  */
 import type { Card, TaskItem } from '../lib/contract.ts';
 import type { Context } from './context.ts';
+import { stepOf } from './failures.ts';
+import type { Step } from '../lib/failures.ts';
 import { runTool } from './tools/index.ts';
 import { digits, fold, understandWhen } from './when.ts';
 import { inline, join, nameEvent, nameTask, some } from './words.ts';
@@ -11,6 +13,7 @@ import { inline, join, nameEvent, nameTask, some } from './words.ts';
 interface Quick {
   text: string;
   cards: Card[];
+  step: Step;
 }
 interface Request {
   tool: string;
@@ -34,7 +37,11 @@ const SEE = (what: string, estado: string): Request => ({ tool: 'biblioteca', ar
 const things = (said: string): string[] => said.split(/ y | e /).map((one) => one.replace(/^(?:el|la|los|las|un|una|unos|unas) /, '').trim()).filter(Boolean);
 /** More than what it was: when, with whom, how it was split. That is for the model. */
 const MORE = /\b(?:ayer|anteayer|anoche|hoy|manana|lunes|martes|miercoles|jueves|viernes|sabado|domingo|medias|entre|con|cada|mes|semana|que|pero|y|debe|debo)\b/;
+/** "…y guárdalo para que lo vea Claude": where it goes is the same. */
+const KEEP = '(?: (?:y )?(?:guardalo|apuntalo)(?: para (?:que lo (?:vea|revise|mire)(?: [a-z]+)?|claude|codex|luego))?)?';
 const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> = [
+  [new RegExp(`^(?:has (?:funcionado|contestado|fallado)(?: mal)?|(?:eso|esto) (?:ha estado|esta|ha salido) mal|(?:lo )?has hecho mal|(?:apunta|guarda|apuntate|guardate) (?:este|ese|el|este ultimo) fallo)${KEEP}$`), () => ({ tool: 'fallo', args: { hacer: 'apuntar' } })],
+  [/^que (?:me )?has entendido$|^por que (?:has hecho|hiciste) (?:eso|esto)$/, () => ({ tool: 'fallo', args: { hacer: 'entendido' } })],
   // Before anything else, and without waiting for any model.
   [/^(?:bloquea(?:lo|la|te)?|cierra(?:lo|la|te)?) (?:todo|en todas partes|en todos los sitios)(?: ya| ahora)?$|^(?:bloquealo|cierralo) todo(?: ya| ahora)?$/, () => ({ tool: 'cerrar_todo', args: {} })],
   [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
@@ -53,6 +60,10 @@ const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> =
   [/^que (series?|pelis?|peliculas?|libros?) (?:estoy (?:viendo|leyendo)|tengo (?:a medias|empezad[oa]s?))$/, ([what]) => SEE(what!, 'a_medias')],
   [/^que (series|pelis|peliculas|libros) (?:me quedan|tengo) (?:pendientes|por (?:ver|leer))$/, ([what]) => SEE(what!, 'pendiente')],
   [/^(?:que (?:hay|tengo) (?:pendiente )?en la bandeja|(?:ensename|abre|dime|ver|mira) la bandeja)(?: del correo)?$|^(?:hay |tengo )?algo (?:importante|que decidir|pendiente) en (?:el|mi) correo$|^que me pide el correo$/, () => ({ tool: 'bandeja', args: { hacer: 'ver' } })],
+  [/^(?:ponme al dia|limpia(?:me)?|ordena(?:me)?) (?:el |mi )?(?:gmail|correo)$|^ponme (?:el |mi )?(?:gmail|correo) al dia$/, () => ({ tool: 'gmail', args: { hacer: 'poner_al_dia' } })],
+  [/^(?:(?:que|cuales) cuentas (?:tengo|hay|me (?:quedan|faltan)) (?:sin|por) (?:guardar|apuntar)|(?:repasa|revisa|busca) (?:las |mis )?cuentas (?:sin|por) (?:guardar|apuntar))(?: en (?:el |mi )?gestor)?$/, () => ({ tool: 'cuentas', args: {} })],
+  [/^(?:mira (?:a ver )?)?(?:si )?hay algo (?:bueno|importante) en (?:el )?spam$/, () => ({ tool: 'gmail', args: { hacer: 'spam' } })],
+  [/^que (?:tengo|hay) sin leer que importe$/, () => ({ tool: 'gmail', args: { hacer: 'importa' } })],
   [/^(?:a quien(?:es)?|que (?:whatsapps?|wasaps?|guasaps?|mensajes|audios)|quien(?:es)?) (?:me faltan?(?: por)?|(?:le |les )?debo|tengo (?:sin|por|que|pendientes? de)|no he|he dejado sin|me queda(?:n)? por|esta(?:n)? esperando(?: a que les?)?|espera(?:n)? (?:una |mi )?) ?(?:contestar?|contestad[oa]s?|responder?|respondid[oa]s?|respuesta|conteste|responda)(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$/, () => ({ tool: 'whatsapps', args: { hacer: 'sin_contestar' } })],
   [/^(?:que )?me ha(?:n)? (?:contestado|respondido|escrito)(?: ya)?(?: algo)?(?: (?:alguien|algo))?(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$/, () => ({ tool: 'whatsapps', args: { hacer: 'leer' } })],
   [/^(?:que )?me ha (?:contestado|respondido|escrito)(?: ya)?(?: algo)? ((?:(?:el|la|mi) )?[a-z]+(?: [a-z]+)?)(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$|^(?:leeme|ensename|abre|dime|ver) (?:el |los )?(?:whatsapps?|wasaps?|guasaps?|conversacion) (?:de|con) ((?:(?:el|la|mi) )?[a-z]+(?: [a-z]+)?)$/, ([one, other]) => ({ tool: 'whatsapps', args: { hacer: 'leer', quien: (one ?? other)! } })],
@@ -107,7 +118,7 @@ export async function shortcut(said: string, ctx: Context): Promise<Quick | null
     // Something went wrong: the model knows what to do with it.
     if (outcome.result && typeof outcome.result === 'object' && 'error' in outcome.result) return null;
     const text = tool === 'ver_tareas' ? sayDay(String(args.cuando), cards, ctx) : tool === 'compra' && !args.comprado ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
-    return text ? { text, cards } : null;
+    return text ? { text, cards, step: stepOf(tool, args, outcome.result) } : null;
   }
   return null;
 }

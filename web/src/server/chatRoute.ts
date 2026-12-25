@@ -1,6 +1,7 @@
 /** POST /api/chat, apart from the route file so that it can be tested without Next. */
 import { z } from 'zod';
 import type { ChatEvent } from '../lib/contract.ts';
+import { placeName } from './access.ts';
 import { syncBooks } from './books.ts';
 import { talk, type Talk } from './chat.ts';
 import { createContext } from './context.ts';
@@ -31,7 +32,7 @@ export const chatRoute = (later: Talk['later']) =>
     limit(`chat ${store.demo ? clientIp(req) : store.accountId}`, 20, 60);
     if (store.demo) limit(`demo chat ${clientIp(req)}`, 60, 3600);
     const gone = new AbortController();
-    const events = talk({ request, store, channel: 'web', timeZone, saidAt: saidAt(at), signal: gone.signal, later });
+    const events = talk({ request, store, channel: 'web', timeZone, saidAt: saidAt(at), signal: gone.signal, later, device: placeName(req.headers.get('user-agent')) });
     // What he has just told her reaches his spreadsheets once he has his answer.
     if (createContext(store).google === 'connected') later?.(() => syncBooks(createContext(store)));
     return eventStream(store instanceof DemoStore ? withState(events, store) : events, { headers, gone: () => gone.abort() });

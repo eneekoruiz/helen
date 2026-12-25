@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import type { Failure } from '../../src/lib/failures';
 import type { AccessInfo, AgentSession, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
@@ -65,6 +66,8 @@ const RECAP: Recap = {
   others: [{ id: '2026-12-14', title: 'Tu semana' }],
 };
 
+const MISTAKE: Failure = { id: 'f1', n: 1, at: day(0), last: day(0), count: 1, kind: 'dicho', key: 'dicho:x', what: 'Me has dicho que fallé con «apunta leche».', status: 'abierto', since: day(0), convo: [{ role: 'user', text: 'apunta leche' }], did: [] };
+
 async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promise<Server> {
   const server: Server = { state: base(), signedIn: true, lessons: [], answers: [], asked: [], actions: [], actionFails: false, access: { places: [{ id: 'aqui', name: 'Android con Chrome', at: day(-3), seen: day(0).slice(0, 10), here: true }], faces: [], after: 5 }, accessed: [], ...change };
   const session = () => ({
@@ -104,6 +107,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     if (url.pathname === '/api/state') return route.fulfill({ json: server.state, ...(server.version ? { headers: { 'x-helen-version': server.version } } : {}) });
     if (url.pathname === '/api/actions') {
       server.actions.push(body);
+      if (body.action === 'failures' || body.action === 'failure') return route.fulfill({ json: { ok: true, failures: [MISTAKE] } });
       if (body.action === 'facts') return route.fulfill({ json: { ok: true, facts: [], lessons: server.lessons } });
       if (body.action === 'forgetLesson') server.lessons = server.lessons.filter(({ id }) => id !== body.id);
       if (body.action === 'pairDevice') return route.fulfill({ json: { ok: true, code: 'ABCD-2345' } });
@@ -116,6 +120,17 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       if (body.action === 'recap') {
         delete server.state.recap;
         return route.fulfill({ json: { ok: true, recap: RECAP } });
+      }
+      if (body.action === 'cleanup' && server.state.cleanup) {
+        const view = server.state.cleanup;
+        const [lot] = view.lots;
+        if (body.do === 'pile') {
+          view.piles = view.piles.filter((pile) => pile.id !== body.id);
+          view.lots = [{ id: 'l1', account: 'yo@example.com', at: day(0), state: 'doing', done: 500, total: 1200, did: { trash: 500, archive: 0, read: 0 }, parts: [{ key: 'promos', title: 'Promociones de hace más de un mes' }] }];
+        }
+        if (body.do === 'more' && lot?.state === 'doing') Object.assign(lot, { done: 1200, state: 'done', did: { trash: 1200, archive: 0, read: 0 } });
+        if (body.do === 'undo' && lot) Object.assign(lot, { done: 0, state: 'undone' });
+        return route.fulfill({ json: { ok: true } });
       }
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
@@ -909,6 +924,72 @@ test('«he dejado el coche aquí»: the card asks the phone where it is and keep
   await page.getByRole('button', { name: 'Enviar' }).click();
   await expect(page.getByText('Guardado dónde está el coche.')).toBeVisible();
   expect(server.actions).toContainEqual({ action: 'here', as: 'coche', lat: 40.5, lon: -3.5, accuracy: 10, name: 'planta 2' });
+});
+
+test('says that an answer was wrong, finds it in Control and copies the report', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const state = { ...base(), turns: [{ id: 'u', at: new Date().toISOString(), channel: 'web' as const, role: 'user' as const, text: 'apunta leche' }, { id: 'h', at: new Date().toISOString(), channel: 'web' as const, role: 'helen' as const, text: 'Apuntado.' }] };
+  const server = await open(page, { state });
+  await page.getByRole('button', { name: 'Ha fallado' }).click();
+  await page.getByLabel('Qué querías (puedes dejarlo vacío)').fill('en la compra');
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Apuntado en Fallos.')).toBeVisible();
+  expect(server.actions).toContainEqual({ action: 'failure', do: 'apuntar', turn: 'h', note: 'en la compra' });
+
+  await page.goto('/control#fallos');
+  await page.getByText(MISTAKE.what, { exact: true }).click();
+  await page.getByRole('button', { name: 'Copiar informe' }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('## F-1 ·');
+});
+
+test('puts his mail up to date: takes a sender out, deletes the pile, sees it go and takes it back', async ({ page }) => {
+  const cleanup: NonNullable<HelenState['cleanup']> = {
+    accounts: [{ email: 'yo@example.com', name: 'personal', tidies: true }],
+    at: day(0),
+    unread: 11214,
+    recent: 34,
+    piles: [
+      {
+        id: 'yo@example.com|promos',
+        account: 'yo@example.com',
+        key: 'promos',
+        title: 'Promociones de hace más de un mes',
+        count: 1200,
+        do: 'trash',
+        examples: [{ from: 'Tienda Norte', subject: 'Solo hoy: 40 % en todo, también en lo que ya estaba rebajado la semana pasada' }],
+        senders: [{ address: 'ofertas@tienda.example', name: 'Tienda Norte', count: 60 }, { address: 'hola@libreria.example', name: 'Librería', count: 12 }],
+      },
+    ],
+    lots: [],
+    rules: [],
+  };
+  const server = await open(page, { state: { ...base(), cleanup } }, '/control#correo');
+  await page.setViewportSize({ width: 320, height: 700 });
+  await expect(page.getByRole('region', { name: 'Poner el correo al día' })).toContainText('11.214 sin leer');
+  const pile = page.getByRole('listitem', { name: 'Promociones de hace más de un mes' });
+  await pile.getByRole('button', { name: 'Otras opciones' }).click();
+  await pile.getByRole('button', { name: 'Librería' }).click();
+  await expect(pile).toContainText('Se quedan los de hola@libreria.example');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await pile.getByRole('button', { name: 'Borrar' }).click();
+  expect(server.actions).toContainEqual({ action: 'cleanup', do: 'pile', id: 'yo@example.com|promos', how: 'trash', without: ['hola@libreria.example'] });
+  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '500');
+  const lot = page.getByRole('listitem', { name: 'Lote: Promociones de hace más de un mes' });
+  await expect(lot).toContainText('Hecho: 1.200 a la papelera');
+  await lot.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(lot).toContainText('Deshecho');
+});
+
+test('a new account seen in his mail opens its card already filled in', async ({ page }) => {
+  const signups: NonNullable<HelenState['signups']> = { items: [{ key: 'figma', site: 'Figma', user: 'ane@example.com', kind: 'new' }] };
+  await page.setViewportSize({ width: 320, height: 700 });
+  const server = await open(page, { state: { ...base(), signups } }, '/?cuenta=figma');
+  const card = page.getByRole('form', { name: 'Contraseña nueva de Figma' });
+  await expect(card.getByLabel('De qué es')).toHaveValue('Figma');
+  await expect(card.getByLabel('Usuario o correo')).toHaveValue('ane@example.com');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'No me hace falta' }).click();
+  expect(server.actions).toContainEqual({ action: 'signup', do: 'ignore', keys: ['figma'] });
 });
 
 test('in the app of the phone, a switch makes its key, looks out for his places and says what permission is missing', async ({ page }) => {

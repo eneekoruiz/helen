@@ -6,6 +6,7 @@ import { euros, tell } from '../lib/money.ts';
 import { contents, kept } from './cipher.ts';
 import { canonical, newId } from './crypto.ts';
 import type { Deed } from './lessons.ts';
+import type { Step } from '../lib/failures.ts';
 import { HIDDEN } from './lists.ts';
 import type { JournalEntry, Store } from './recordatorios.ts';
 import type { Undo } from './tasks.ts';
@@ -18,6 +19,22 @@ export interface Pending extends Ask {
   /** ISO instant after which his yes is worth nothing. */
   until: string;
   sign: string;
+}
+
+/** What she did in one turn, to be able to explain it or to write it down as a mistake. */
+export interface Trace {
+  /** Her turn. */
+  turn: string;
+  at: string;
+  channel: string;
+  said: string;
+  steps: Step[];
+  model?: string;
+  /** Milliseconds. */
+  ms?: number;
+  /** She ended with a question: what he says next answers it. */
+  asked?: true;
+  device?: string;
 }
 
 export interface ChatDoc {
@@ -33,6 +50,8 @@ export interface ChatDoc {
   unknown?: { turn: string; items: Array<{ said: string; asked: string }> };
   /** What she did with his last message, until the next one tells whether it was what he wanted. */
   last?: Deed & { at: string };
+  /** The last turns, the newest last. */
+  trace?: Trace[];
   /** The last turn that changed something, to take it back. */
   undo?: Array<Undo | DocUndo>;
 }

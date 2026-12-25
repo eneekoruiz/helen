@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { own } from '../context.ts';
 import { extraTools } from '../extras/index.ts';
+import { crashed, worked } from '../failures.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
@@ -12,14 +13,17 @@ import { bibliotecaTools } from './biblioteca.ts';
 import { buscarTools } from './buscar.ts';
 import { comidaTools } from './comida.ts';
 import { correoTools } from './correo.ts';
+import { cuentasTools } from './cuentas.ts';
 import { cuadernosTools } from './cuadernos.ts';
 import { cuerpoTools } from './cuerpo.ts';
 import { dietaTools } from './dieta.ts';
 import { driveTools } from './drive.ts';
 import { entrenoTools } from './entreno.ts';
 import { equipoTools } from './equipo.ts';
+import { fallosTools } from './fallos.ts';
 import { finanzasTools } from './finanzas.ts';
 import { gestorTools } from './gestor.ts';
+import { gmailTools } from './gmail.ts';
 import { iaTools } from './ia.ts';
 import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
@@ -36,7 +40,7 @@ import { whatsappTools } from './whatsapps.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -58,7 +62,10 @@ export function toolDeclarations(ctx: ToolContext): Array<{ name: string; descri
 /** Runs a tool the model asked for. What goes wrong is told to the model as a result; it only throws when his session is over. */
 export async function runTool(name: string, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = byName.get(name);
-  if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) return failed(`No existe la herramienta ${name}.`);
+  if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) {
+    await crashed(ctx, { tool: name, args }, new Error(`No existe la herramienta ${name}.`));
+    return failed(`No existe la herramienta ${name}.`);
+  }
   // Heard in the live voice, or read in a photo or a mail: it is neither written nor looked for anywhere.
   const secret = secretInside(args);
   if (secret) return secretCard(secret, ctx);
@@ -97,12 +104,14 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
     const outcome = await inTime(tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx));
     if (who && touched(ctx) > before) ctx.crew.add(who);
     await stood(ctx, who);
+    await worked(ctx, tool.name);
     return outcome;
   } catch (error) {
     if (error instanceof ToolError) return failed(error.message);
     // Without a session nothing else is going to work: he has to sign in again.
     if (error instanceof ApiError && error.code === 'signed_out') throw error;
     await fell(ctx, who, error);
+    await crashed(ctx, { tool: tool.name, args: parsed.data }, error);
     if (error instanceof ApiError) return failed(error.message);
     console.error(`[helen] ${tool.name}:`, error instanceof Error ? error.message : 'unknown error');
     return failed('Ha fallado y no se ha hecho nada seguro. Díselo y que lo pruebe otra vez.');

@@ -4,6 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { toast } from 'sonner';
 
+import type { Failure } from '@/lib/failures';
+import { reportError } from '@/lib/client/report';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
 import { Outbox, type Fate } from '@/lib/client/outbox';
@@ -44,6 +46,7 @@ export interface Problem {
 
 /** What a button did. queued: it is on its way, a computer has to do it. */
 export interface Done {
+  leave?: { left: boolean; url: string };
   queued?: boolean;
   recap?: Recap;
   draft?: Draft;
@@ -51,6 +54,8 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  failures?: Failure[];
+  project?: string;
   code?: string;
   /** The line of the history that takes it back. */
   undo?: string;
@@ -578,6 +583,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     });
     conversation.on('error', ({ message, code }) => {
       failed = code !== 'mic';
+      if (failed && code !== 'locked') reportError('voz', message);
       // Closed meanwhile: looking at his data says why.
       if (code === 'locked') return void refresh();
       setProblem({ message: failed && !heardHer ? `${message} Vuelve a tocar el micrófono y te escucho de la otra forma.` : message });
@@ -708,11 +714,11 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
-        if (!['people', 'facts', 'pairDevice'].includes(request.action)) void refresh();
-        const { queued, recap, draft, people, count, facts, lessons, code, undo } = reply;
+        if (!['people', 'facts', 'pairDevice', 'failures', 'failure'].includes(request.action)) void refresh();
+        const { queued, recap, draft, people, count, facts, lessons, failures, project, code, leave, undo } = reply;
         const gone = GONE[request.action];
         if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
-        return { queued, recap, draft, people, count, facts, lessons, code, undo };
+        return { queued, recap, draft, people, count, facts, lessons, failures, project, code, leave, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

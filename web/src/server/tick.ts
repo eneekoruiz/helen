@@ -8,6 +8,7 @@ import { syncBooks } from './books.ts';
 import { tickUni } from './classes.ts';
 import { REST } from './calm.ts';
 import { tidy } from './cipher.ts';
+import { pending, tickCleanup } from './cleanup.ts';
 import type { Context } from './context.ts';
 import { settled } from './devices.ts';
 import { NO_CHAT, NO_CONTACTS, NO_PC } from './docs.ts';
@@ -19,12 +20,15 @@ import { tickOut, tickPcOff } from './extras/out.ts';
 import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
 import { record } from './history.ts';
+import { crashed } from './failures.ts';
 import { tickInbox } from './inbox.ts';
 import { tickLives, tickMoney, tickRest } from './nudges.ts';
 import { learn } from './learn.ts';
+import { review, verify } from './verify.ts';
 import { ensureWebhook, MORNING, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { nextSession, tickSessions } from './sessions.ts';
+import { sweeping, tickSignups } from './signups.ts';
 import { FACTORY, previousRun, readSettings } from './settings.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
@@ -62,6 +66,8 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickWatches],
   ['ordenadores', tickSessions],
   ['correo', tickInbox],
+  ['correo', tickCleanup],
+  ['correo', tickSignups],
   ['estudio', tickUni],
   ['calle', tickTrips],
   ['gente', tickWaiting],
@@ -72,6 +78,8 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickPcOff],
   [null, locks],
   [null, learn],
+  [null, verify],
+  [null, review],
 ];
 
 export async function tick(ctx: Context): Promise<void> {
@@ -89,6 +97,7 @@ export async function tick(ctx: Context): Promise<void> {
       console.error(`[helen] tick ${who ?? 'helen'} ${beat.name}:`, redact(error instanceof Error ? error.message : 'unknown'));
       if (who) well.set(who, false);
       await fell(ctx, who, error);
+      await crashed(ctx, { tool: beat.name, beat: true }, error);
     }
   }
   for (const [who, all] of well) if (all) await stood(ctx, who);
@@ -111,6 +120,8 @@ export function nextBeat(ctx: Context): number {
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
     nextWaiting(ctx),
+    // Half way through his mail it goes on soon.
+    pending(ctx) || sweeping(ctx) ? now.getTime() + MINUTE : Infinity,
     nextAway(ctx),
     ...ctx.tasks.all().map((task) => rings(ctx, task) ?? Infinity),
     ...readSettings(docs, now, timeZone).automations.map(({ nextAt }) => (nextAt ? Date.parse(nextAt) : Infinity)),

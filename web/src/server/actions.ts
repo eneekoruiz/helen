@@ -9,6 +9,8 @@ import { shut } from './access.ts';
 import { DETAILS } from '../lib/details.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
+import * as cleanup from './cleanup.ts';
+import { settle as settleSignups, startSweep, sweep } from './signups.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
@@ -23,6 +25,8 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
+import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus } from './failures.ts';
+import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
 import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
@@ -88,6 +92,15 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
   z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
+  z.object({ action: z.literal('signup'), do: z.enum(['review', 'more', 'have', 'ignore']), keys: z.array(z.string().max(30)).max(600).optional() }),
+  z.object({
+    action: z.literal('cleanup'),
+    do: z.enum(['scan', 'more', 'all', 'pile', 'rescue', 'undo', 'always', 'forget', 'leave']),
+    id: z.string().max(400).optional(),
+    key: z.string().max(200).optional(),
+    how: z.enum(['trash', 'archive', 'read', 'keep']).optional(),
+    without: z.array(z.string().max(254)).max(20).optional(),
+  }),
   z.object({ action: z.literal('mailRule'), rule: z.object({ from: z.string().trim().min(3).max(200), who: z.string().trim().max(60), kind: z.enum(['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta']).optional(), do: z.enum(['recordar', 'gasto', 'archivar']) }) }),
   z.object({ action: z.enum(['lookAtMail', 'facts', 'pairDevice', 'shut']) }),
   z.object({
@@ -237,6 +250,8 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('nudge'), id: z.enum(Object.keys(NUDGES) as [Nudge, ...Nudge[]]), on: z.boolean() }),
   z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.literal('failures') }),
+  z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({
     action: z.literal('setDetails'),
@@ -262,8 +277,12 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  failures?: Failure[];
+  project?: string;
   /** To write in the computer that joins. */
   code?: string;
+  /** Out of a mailing list, or where he has to do it himself. */
+  leave?: { left: boolean; url: string };
 }
 
 /** The buttons of a WhatsApp conversation and of whoever waits for an answer. */
@@ -279,6 +298,39 @@ async function onTalk(ctx: Context, { phone, name, do: what, text }: Extract<Act
   if (what === 'luego') return putOff(ctx, phone);
   if (what === 'no') return noNeed(ctx, phone);
   return mute(ctx, phone, what === 'callar');
+}
+
+const undidAtOnce = (ctx: Context, said: string) =>
+  note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice con «${clean(said, 80)}».`, key: said, said, did: ctx.docs.read('chat', NO_CHAT).trace?.findLast((one) => one.said === clean(said, 300))?.steps });
+
+const mistakes = ({ docs }: Context): Done => {
+  const { list, project } = readFailures(docs);
+  return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}) };
+};
+
+/** The buttons of her mistakes. They answer how they are left. */
+async function onFailure(ctx: Context, { do: what, id, turn, note: wanted, status, project }: Extract<Action, { action: 'failure' }>): Promise<Done> {
+  let count: number | undefined;
+  if (what === 'apuntar') await complain(ctx, { turn, note: wanted });
+  else if (what === 'estado' && id && status) await setStatus(ctx, [id], status);
+  else if (what === 'borrar') await forgetFailures(ctx.docs, id);
+  else if (what === 'proyecto') await setProject(ctx.docs, project ?? '');
+  else if (what === 'pasar') count = await hand(ctx, id);
+  return { ...mistakes(ctx), ...(count ? { count, queued: true as const } : {}) };
+}
+
+/** His mail up to date. What takes long is left half done and goes on with `more` or with the heartbeat. */
+async function cleanUp(ctx: Context, { do: what, id = '', key = '', how, without }: Extract<Action, { action: 'cleanup' }>): Promise<Done | void> {
+  if (what === 'scan') await cleanup.startScan(ctx);
+  else if (what === 'all') await cleanup.resolve(ctx, cleanup.readCleanup(ctx).piles.map((pile) => pile.id), undefined, { all: true });
+  else if (what === 'pile') await cleanup.resolve(ctx, [id], how, { out: without });
+  else if (what === 'rescue') return { count: await cleanup.rescue(ctx, id) };
+  else if (what === 'undo') await cleanup.undo(ctx, id);
+  else if (what === 'always') return cleanup.always(ctx, id, key);
+  else if (what === 'forget') return cleanup.forget(ctx, id);
+  else if (what === 'leave') return { leave: await cleanup.unsubscribe(ctx, id) };
+  // Short, so that the screen moves: it asks again while there is something left.
+  await cleanup.work(ctx, 5000);
 }
 
 export async function act(request: Action, ctx: Context): Promise<Done | void> {
@@ -326,12 +378,27 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return saveWhen(ctx, request.when);
     case 'deleteWhen':
       return deleteWhen(ctx, request.id);
-    case 'undo':
-      return void (await undoOne(ctx, request.id));
+    case 'undo': {
+      const { entry } = await undoOne(ctx, request.id);
+      // Taken back straight away: she got it wrong.
+      if (entry.by === 'voz' && now.getTime() - Date.parse(entry.at) < 2 * 60_000) await undidAtOnce(ctx, entry.said ?? entry.what);
+      return;
+    }
+    case 'failures':
+      return mistakes(ctx);
+    case 'failure':
+      return onFailure(ctx, request);
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
     case 'mailRule':
       return { count: (await always(ctx, request.rule)).done.length };
+    case 'cleanup':
+      return cleanUp(ctx, request);
+    case 'signup':
+      if (request.do === 'have' || request.do === 'ignore') return settleSignups(ctx, request.keys ?? [], request.do);
+      if (request.do === 'review') await startSweep(ctx);
+      // Short, so that the screen moves: it asks again while there is something left.
+      return sweep(ctx, 5000);
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
     case 'session':
@@ -475,6 +542,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return setDetails(ctx, request);
     case 'forgetChat':
       await forgetWords(docs);
+      await forgetTalk(docs);
       return void (await docs.update('chat', NO_CHAT, (doc) => ({ turns: [], usage: doc.usage })));
   }
 }

@@ -1103,6 +1103,62 @@ export interface Life {
   told?: true;
 }
 
+/** archive: out of the inbox and read. read: only marked as read. trash: to the bin of Gmail, never deleted for good. */
+export type CleanupDo = 'trash' | 'archive' | 'read';
+export interface CleanupMail {
+  from: string;
+  subject: string;
+}
+export interface CleanupView {
+  accounts: Array<{ email: string; name: string; tidies: boolean }>;
+  /** When the piles were counted. */
+  at?: string;
+  scanning?: { done: number; total: number };
+  /** Google has asked to go slower: it goes on in a minute. */
+  slow?: true;
+  error?: string;
+  unread: number;
+  /** Unread from the last month that is not offers or networks: what may matter. */
+  recent: number;
+  piles: Array<{
+    id: string;
+    account: string;
+    key: string;
+    title: string;
+    count: number;
+    /** What she proposes. */
+    do: CleanupDo;
+    examples: CleanupMail[];
+    senders: Array<{ address: string; name: string; count: number }>;
+    /** In the spam: what comes from somebody he knows. */
+    good?: CleanupMail[];
+    leave?: { url: string; oneClick?: true; left?: true };
+  }>;
+  /** What has been done in the last month, to see how it goes and take it back. The newest first. */
+  lots: Array<{
+    id: string;
+    account: string;
+    at: string;
+    state: 'doing' | 'done' | 'undoing' | 'undone' | 'failed';
+    done: number;
+    total: number;
+    did: Record<CleanupDo, number>;
+    parts: Array<{ key: string; title: string; ruled?: true }>;
+    error?: string;
+  }>;
+  rules: Array<{ id: string; title: string; do: CleanupDo; account: string }>;
+}
+
+export type SignupKind = 'new' | 'password' | 'deleted';
+export interface SignupsView {
+  /** `fresh`: it has just arrived. */
+  items: Array<{ key: string; site: string; user: string; kind: SignupKind; fresh?: true }>;
+  /** His manager has not said what it has, so nothing is claimed to be missing. */
+  unsure?: true;
+  sweeping?: true;
+  swept?: string;
+}
+
 export interface HelenState {
   /** Grades and what goes with them. */
   uni?: Uni;
@@ -1141,6 +1197,10 @@ export interface HelenState {
   mail?: MailAccount[];
   /** What his mail asks him to decide, what is already decided and what she decides alone. Only when Google is connected. */
   inbox?: { matters: Matter[]; rules: MailRule[]; at?: string };
+  /** His whole mailbox in piles. Only when Google is connected. */
+  cleanup?: CleanupView;
+  /** Accounts his mail says he has opened, changed or closed, still to be dealt with in his password manager. */
+  signups?: SignupsView;
   /** `linked`: some computer of his has the account. `online`: it can send right now. `look`: she counts who waits for an answer. */
   whatsapp?: { linked: boolean; online: boolean; look: boolean; waiting: Unanswered[]; talks: Talk[] };
   /** What she has changed of his, the newest first. */
@@ -1179,6 +1239,9 @@ export type ActionRequest =
   /** Ticks, adds (`text`) or removes something of the suitcase. */
   | { action: 'packing'; id: string; item?: string; text?: string; done?: boolean; remove?: boolean }
   | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
+  /** Her own mistakes: they are only brought when he looks at them. */
+  | { action: 'failures' }
+  | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }
@@ -1209,6 +1272,13 @@ export type ActionRequest =
   | { action: 'mailRule'; rule: Omit<MailRule, 'id'> }
   | { action: 'forgetMailRule'; id: string }
   | { action: 'lookAtMail' }
+  /**
+   * His whole mailbox. scan: count the piles. more: go on with what is half done. all: what she proposes for each pile.
+   * pile: one, `how` or as proposed, `without` some senders. leave: answers {leave}. The tap is his permission.
+   */
+  | { action: 'cleanup'; do: 'scan' | 'more' | 'all' | 'pile' | 'rescue' | 'undo' | 'always' | 'forget' | 'leave'; id?: string; key?: string; how?: CleanupDo | 'keep'; without?: string[] }
+  /** Accounts not saved. review: go through all his mail. more: go on with it. have: it is in his manager. ignore: never ask about that site again. */
+  | { action: 'signup'; do: 'review' | 'more' | 'have' | 'ignore'; keys?: string[] }
   /** The tap on the button is the permission. */
   | { action: 'send'; draft: Draft }
   /** WhatsApp. escribir sends `text`: the tap is his permission. luego, no, callar and avisar are about whoever waits for an answer. */

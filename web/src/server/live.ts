@@ -2,6 +2,7 @@
  * Real-time voice. The browser talks to the Gemini Live API by itself with a single-use token that has the whole
  * configuration locked inside; the tools she asks for and what gets said come back here.
  */
+import { stepOf, traceOf } from './failures.ts';
 import { z } from 'zod';
 import type { Card, LiveTicket, LiveToolReply, Turn } from '../lib/contract.ts';
 import { secretIn } from '../lib/secret.ts';
@@ -223,6 +224,7 @@ async function use(ctx: Context, name: string, args: unknown): Promise<LiveToolR
   if (outcome.ask && waiting) return { result: { error: 'Ya hay otra pregunta en el aire. Haz solo esa y esto se lo propones después.' } };
   const pending = outcome.ask && propose(outcome.ask, newId(), ctx);
   const cards = outcome.cards ?? [];
+  const said = traceOf(newId(), ctx.said, [stepOf(name, args, outcome.result)], { at: ctx.now.toISOString(), channel: 'web' });
   if (pending || cards.length || undo.length || ctx.others.read)
     await update(ctx, (doc) => {
       // Several tools of the same answer are taken back together.
@@ -230,6 +232,7 @@ async function use(ctx: Context, name: string, args: unknown): Promise<LiveToolR
       const before = together ? (doc.undo ?? []).filter(({ id }) => !undo.some((item) => item.id === id)) : [];
       return {
         ...doc,
+        ...(name === 'fallo' ? {} : { trace: [...(doc.trace ?? []), said].slice(-20) }),
         ...(pending ? { pending: [...(doc.pending ?? []).filter((item) => item.until > ctx.now.toISOString()), pending].slice(-10) } : {}),
         ...(undo.length ? { undo: [...before, ...undo].slice(0, 60) } : {}),
         live: {

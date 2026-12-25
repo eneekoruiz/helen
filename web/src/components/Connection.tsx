@@ -27,9 +27,9 @@ export function CopyLine({ text }: { text: string }) {
 }
 
 /** A line of the settings that opens into how it is done. */
-export function Connection({ id, name, on, state, children }: { id?: string; name: string; on: boolean; state?: string; children?: ReactNode }) {
+export function Connection({ id, name, on, state, onOpen, children }: { id?: string; name: string; on: boolean; state?: string; /** For what is only brought when he looks. */ onOpen?(): void; children?: ReactNode }) {
   return (
-    <details id={id} className="connection" data-on={on}>
+    <details id={id} className="connection" data-on={on} onToggle={(event) => event.currentTarget.open && onOpen?.()}>
       <summary>
         <span className="connection__dot" aria-hidden="true" />
         <span className="connection__name">{name}</span>
