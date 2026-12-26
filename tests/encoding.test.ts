@@ -49,7 +49,10 @@ describe("encoding hygiene", () => {
 
     for (const file of walkFiles(ROOT)) {
       const content = fs.readFileSync(file, "utf8");
-      const withoutUrls = content.replace(/https?:\/\/\S+/g, "");
+      // Query strings (?tag=…, ?q=…) are not lost accents either.
+      const withoutUrls = content
+        .replace(/https?:\/\/\S+/g, "")
+        .replace(/\?[A-Za-z0-9_=&%+.-]+/g, "");
       const hasMojibake = /[\u00C2\u00C3]|\u00E2[\u0080-\u00BF]|\uFFFD/.test(
         content,
       );
