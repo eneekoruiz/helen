@@ -4,9 +4,11 @@ import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
 import { MAX_FACTS, NO_MEMORY } from '../docs.ts';
 import { emergencyPlan, modeOf, setEmergency } from '../emergency.ts';
+import { lifeMode, setLifeMode } from '../equipo.ts';
 import { notHis } from '../extras/shared.ts';
 import { secretCard } from '../secrets.ts';
 import { deleteAutomation, readSettings, saveAutomation, startTimer, stopTimer } from '../settings.ts';
+import { supersede } from '../facts.ts';
 import { likeness } from '../tasks.ts';
 import { clock, MINUTE, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
@@ -27,11 +29,19 @@ const say = (item: Automation, ctx: ToolContext) => ({ nombre: item.name, hace: 
 export const vidaTools: HelenTool[] = [
   {
     name: 'memoria',
-    description: 'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Si algo ha dejado de ser verdad, guárdalo así: «Ya no es vegetariano», y sustituye a lo de antes. Lo que hay que hacer va en apuntar.',
+    description:
+      'Guarda datos duraderos sobre él que sirvan más adelante (gustos, horarios, personas, estudios) u olvida los que diga. Si algo ha dejado de ser verdad, guárdalo así: «Ya no es vegetariano», y sustituye a lo de antes. Si viene de una persona real, pasa quién en de_quien. Lo que hay que hacer va en apuntar.',
     status: 'Guardándolo',
     asks: ({ guardar = [], olvidar = [] }, ctx) => (notHis(ctx, /recuerd|acuerd|memori|guard|aprend|apunt|quedat|olvid/) ? [guardar.length ? `Guardar en lo que sé de ti: «${guardar.join('», «')}».` : '', olvidar.length ? `Olvidar: «${olvidar.join('», «')}».` : ''].filter(Boolean).join(' ') || null : null),
-    parameters: { type: 'object', properties: { guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' }, olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } } } },
-    async run({ guardar = [], olvidar = [] }: { guardar?: string[]; olvidar?: string[] }, ctx) {
+    parameters: {
+      type: 'object',
+      properties: {
+        guardar: { type: 'array', maxItems: 10, items: { type: 'string' }, description: 'Frases cortas en tercera persona: «Es alérgico a las nueces»' },
+        olvidar: { type: 'array', maxItems: 10, items: { type: 'string' } },
+        de_quien: { type: 'string', maxLength: 60, description: 'Quién lo dijo, si es una persona real: «su madre»' },
+      },
+    },
+    async run({ guardar = [], olvidar = [], de_quien }: { guardar?: string[]; olvidar?: string[]; de_quien?: string }, ctx) {
       if (guardar.some((text) => CARD.test(text))) throw new ToolError('Los números de tarjeta y de cuenta no se guardan aquí. Díselo: eso lo apunta él en su gestor de contraseñas.');
       if (guardar.some((text) => PASSWORD.test(text))) return secretCard({ what: 'contraseña' }, ctx);
       const gone: string[] = [];
@@ -46,13 +56,15 @@ export const vidaTools: HelenTool[] = [
         for (const text of guardar) {
           // The same thing said again replaces what she knew, and so does that it is no longer so.
           const before = /\bya no\b/i.test(text) ? text.replace(/\bya no\b/i, ' ').trim() : '';
+          const replaced = facts.find((item) => likeness(item.text, text) >= 1.4 || (before && likeness(item.text, before) >= 1));
           facts = facts.filter((item) => likeness(item.text, text) < 1.4 && !(before && likeness(item.text, before) >= 1));
-          facts.push({ id: newId(), text: text.trim().slice(0, 200), at: ctx.now.toISOString() });
+          // What it was before stays in the history of the new one (point 25), it is not erased.
+          facts.push(supersede(replaced, { id: replaced?.id ?? newId(), text: text.trim().slice(0, 200), at: ctx.now.toISOString(), ...(de_quien?.trim() ? { by: de_quien.trim().slice(0, 60) } : {}) }));
         }
         return { facts: facts.slice(-MAX_FACTS) };
       });
       if (olvidar.length && !gone.length && !guardar.length) throw new ToolError(`No sabes nada parecido a «${olvidar.join('», «')}».`);
-      return { result: { ...(guardar.length ? { guardado: guardar } : {}), ...(gone.length ? { olvidado: gone } : {}), datos: doc.facts.length } };
+      return { result: { ...(guardar.length ? { guardado: guardar } : {}), ...(guardar.length && de_quien?.trim() ? { de_quien: de_quien.trim() } : {}), ...(gone.length ? { olvidado: gone } : {}), datos: doc.facts.length } };
     },
   },
   {
@@ -74,18 +86,32 @@ export const vidaTools: HelenTool[] = [
   },
   {
     name: 'modo',
-    description: 'Cambia su modo: exámenes (primero estudiar, sin insistir en la casa), vacaciones (sin avisos de estudios) o normal.',
+    description:
+      'Su modo: dia_malo, viaje, examenes, enfermo, vacaciones, normal o ver. Pausan rachas.',
     status: 'Cambiando el modo',
-    parameters: { type: 'object', properties: { modo: { type: 'string', enum: ['normal', 'examenes', 'vacaciones'] }, hasta: { type: 'string', description: 'Sus palabras: «hasta el 20 de enero» es «el 20 de enero»' } }, required: ['modo'] },
-    async run({ modo, hasta }: { modo: 'normal' | 'examenes' | 'vacaciones'; hasta?: string }, context) {
+    parameters: { type: 'object', properties: { modo: { type: 'string', enum: ['normal', 'examenes', 'vacaciones', 'viaje', 'enfermo', 'dia_malo', 'ver'] }, hasta: { type: 'string', description: 'Sus palabras: «hasta el 20 de enero» es «el 20 de enero»' } }, required: ['modo'] },
+    async run({ modo, hasta }: { modo: 'normal' | 'examenes' | 'vacaciones' | 'viaje' | 'enfermo' | 'dia_malo' | 'ver'; hasta?: string }, context) {
       const ctx = own(context);
+      if (modo === 'ver') {
+        const now = lifeMode(ctx);
+        return { result: { modo: now?.kind ?? 'normal', ...(now?.until ? { hasta: sayWhen(now.until, false, ctx.now, ctx.timeZone) } : {}) } };
+      }
       const until = hasta && modo !== 'normal' ? moment(hasta, ctx) : null;
       // "hasta el viernes" includes the Friday.
       const end = until && new Date(until.at.getTime() + (until.allDay ? 24 * 60 - 1 : 0) * MINUTE);
-      await ctx.store.mcp('manage_app_mode', { action: 'set', mode: modo, ...(end ? { until: end.toISOString() } : {}) });
-      const now = modeOf(ctx.store, ctx.now);
-      if (now.mode !== modo) throw new ToolError('Recordatorios no ha guardado el cambio.');
-      return { result: { modo: now.mode, hasta: until ? sayWhen(until.at, until.allDay, ctx.now, ctx.timeZone) : 'que lo cambie' } };
+      // Exámenes y vacaciones también van a Recordatorios, que es quien los conocía; los nuevos viven en el equipo.
+      if (modo === 'normal' || modo === 'examenes' || modo === 'vacaciones') {
+        await ctx.store.mcp('manage_app_mode', { action: 'set', mode: modo, ...(end ? { until: end.toISOString() } : {}) });
+        if (modeOf(ctx.store, ctx.now).mode !== modo) throw new ToolError('Recordatorios no ha guardado el cambio.');
+      }
+      await setLifeMode(ctx, modo, end ?? undefined);
+      const done =
+        modo === 'normal'
+          ? 'Modo normal: el equipo vuelve a su ritmo.'
+          : modo === 'dia_malo'
+            ? 'Día malo apuntado: hoy bajo el ritmo de todo el equipo, una sola cosa pequeña y sin insistir. Mañana vuelve solo a normal.'
+            : `Modo ${modo} en marcha: rachas y objetivos en pausa, sin perder lo hecho${modo === 'enfermo' ? '. Y si hay síntomas o medicación de por medio, al médico: yo no diagnostico' : ''}.`;
+      return { result: { modo, hasta: until ? sayWhen(until.at, until.allDay, ctx.now, ctx.timeZone) : modo === 'dia_malo' ? 'mañana' : 'que lo cambie' }, done };
     },
   },
   {

@@ -238,3 +238,15 @@ export function mime(to: string, subject: string, body: string, answering?: { me
 
 export const sendRaw = (docs: Docs, raw: string, threadId?: string) =>
   google(docs, `${GMAIL}/messages/send`, { raw: Buffer.from(raw).toString('base64url'), ...(threadId ? { threadId } : {}) });
+
+/**
+ * A real draft in his Gmail (28), left there for him to retouch and send.
+ * Creating drafts needs gmail.compose or gmail.modify: with only gmail.send
+ * Google refuses, so she checks the tidy permission he granted and says so
+ * plainly instead of pretending. Nothing is sent here, ever.
+ */
+export async function createDraft(docs: Docs, raw: string, threadId?: string): Promise<{ id: string }> {
+  if (!docs.read('google', NO_GOOGLE).tidies)
+    throw new Error('sin_permiso_borrador');
+  return google(docs, `${GMAIL}/drafts`, { message: { raw: Buffer.from(raw).toString('base64url'), ...(threadId ? { threadId } : {}) } });
+}

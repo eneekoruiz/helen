@@ -43,6 +43,16 @@ export interface CalendarItem {
 
 export type Moment = 'desayuno' | 'media_manana' | 'comida' | 'merienda' | 'cena' | 'otro';
 
+export type MealState = 'segun_plan' | 'cambiada' | 'saltada';
+export interface MealPart {
+  name: string;
+  /** As he would say it: "150 g", "una cucharada". */
+  amount?: string;
+  kcal: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+}
 export interface Meal {
   id: string;
   at: string;
@@ -52,10 +62,21 @@ export interface Meal {
   /** He wants them always, even if they are only close. */
   kcal?: number;
   protein?: number;
-  /** Worked out by eye: not a figure he gave. */
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  /** Worked out by eye: not a figure he gave. It is always said as an estimate. */
   about?: true;
   /** It was what his diet had: the id of that `DietMeal`. */
   planned?: string;
+  /** Against the plan: as planned, changed for something else, or skipped (point 99). */
+  state?: MealState;
+  /** How it was noted: a plate photo, a label photo, a menu, his words or his voice (101, 39, 76). */
+  source?: 'foto' | 'etiqueta' | 'carta' | 'texto' | 'voz';
+  /** The breakdown he confirmed before it was saved, for a plate photo (101). */
+  parts?: MealPart[];
+  /** Watched allergens found in it, by name (60). */
+  allergens?: string[];
 }
 
 /** Something to eat on some days at one moment. Several for the same day and moment are alternatives: "opción 1, opción 2". */
@@ -67,9 +88,12 @@ export interface DietMeal {
   text: string;
   kcal?: number;
   protein?: number;
+  carbs?: number;
+  fat?: number;
 }
 
 /** What he is meant to eat. The one in force is the last that has begun; the ones before are kept, to compare each month with its own. */
+export type DietAuthorKind = 'nutricionista' | 'madre' | 'otra' | 'propia' | 'nerea';
 export interface Diet {
   id: string;
   name: string;
@@ -83,6 +107,16 @@ export interface Diet {
   notes?: string;
   /** The photo or the PDF it came from, in his Drive. */
   file?: { id: string; url: string };
+  /** Who gave it, and when it was saved: a real person outranks Nerea (9, 6). */
+  author?: string;
+  authorKind?: DietAuthorKind;
+  savedAt?: string;
+  /** How it arrived: her own folder in Drive keeps the originals (9). */
+  source?: 'foto' | 'pdf' | 'dictada' | 'propia';
+  /** Explicitly the one in force, even if a newer one exists. Only one at a time. */
+  active?: true;
+  /** Amounts that could not be read: she asks instead of guessing them (9). */
+  illegible?: string[];
 }
 
 export interface RecipeSummary {
@@ -96,6 +130,134 @@ export interface RecipeSummary {
   ingredients: Array<{ name: string; amount: number; unit: string }>;
   instructions: string;
   tags: string[];
+  /** Saved from a link he passed on, with where it came from (40). */
+  sourceUrl?: string;
+  savedAt?: string;
+  servings?: number;
+  /** Watched allergens in it, by name (60). */
+  allergens?: string[];
+}
+
+// ---------------------------------------------------------------- nutritionist and coach (phase 4)
+
+/** An allergen he wants watched in diets, recipes, meals and menus (60). */
+export interface WatchedAllergen {
+  id: string;
+  name: string;
+  /** Who said it and when: a real person's word, kept as it was said. */
+  by?: string;
+  at: string;
+}
+
+/** A proposal from Nerea or Unai. Nothing changes until he accepts it: the real plan rules. */
+export interface BodyProposal {
+  id: string;
+  kind: 'kcal' | 'progresion' | 'sustitucion' | 'menu' | 'dieta' | 'compra' | 'otro';
+  /** Who proposes it: "Nerea" or "Unai" as he has them named. */
+  who: string;
+  text: string;
+  detail?: string;
+  at: string;
+  status: 'pendiente' | 'aceptada' | 'descartada';
+  /** What accepting it would set, when it is a figure: the day's kcal, or an exercise weight. */
+  kcal?: number;
+  exercise?: string;
+  kilos?: number;
+  /** A diet of Nerea's own, waiting to be made the one in force. */
+  dietId?: string;
+  /** A checked substitution waiting for his yes: what goes, what comes and its figures. */
+  swap?: { dietId: string; from: string; to: string; kcal?: number; protein?: number };
+}
+
+/** A progress photo. Private: only the Drive reference is kept, never shared (37). */
+export interface ProgressPhoto {
+  id: string;
+  at: string;
+  pose?: string;
+  weightKg?: number;
+  note?: string;
+  file?: { id: string; url: string };
+}
+
+/** A dish he eats often, learnt from what he confirms, so it can be noted in one tap (101). */
+export interface UsualDish {
+  id: string;
+  name: string;
+  kcal: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  times: number;
+  lastAt: string;
+}
+
+export interface GuidedSet {
+  kilos?: number;
+  reps?: number;
+  done?: true;
+}
+export interface GuidedExercise {
+  name: string;
+  sets: GuidedSet[];
+  restSeconds: number;
+  /** What to do instead when the machine is busy (57). */
+  alternative?: string;
+}
+/** A workout guided exercise by exercise. It lives on the phone too, so it works offline (36, 70). */
+export interface GuidedSession {
+  id: string;
+  day: string;
+  name: string;
+  exercises: GuidedExercise[];
+  /** Where he is: exercise and set. */
+  at: { exercise: number; set: number };
+  /** Resting until then (ISO), or done. */
+  restUntil?: string;
+  done?: true;
+  updatedAt: string;
+}
+
+/** One day of what his watch or phone counted (38). */
+export interface HealthDay {
+  day: string;
+  steps?: number;
+  minutes?: number;
+  sleepMinutes?: number;
+  heartRate?: number;
+  restingHeartRate?: number;
+  weightKg?: number;
+  source?: string;
+}
+
+export interface BodyPrefs {
+  /** What a spoon, a glass or a handful weighs for him, in grams: adjustable (96). */
+  spoonG?: number;
+  teaspoonG?: number;
+  glassMl?: number;
+  handfulG?: number;
+  /** What he is after, for calorie proposals: maintaining is the safe default (39). */
+  goal?: 'mantener' | 'perder' | 'ganar';
+  /** Rest between sets in the guided workout, seconds (36). */
+  restSeconds?: number;
+  /** Water he aims for a day, ml (99). */
+  waterMl?: number;
+}
+
+/** Everything phase 4 keeps, as the screens see it. */
+export interface CuerpoView {
+  allergens: WatchedAllergen[];
+  proposals: BodyProposal[];
+  recipes: RecipeSummary[];
+  photos: ProgressPhoto[];
+  usual: UsualDish[];
+  water: Array<{ day: string; ml: number }>;
+  guided?: GuidedSession;
+  health: HealthDay[];
+  prefs: BodyPrefs;
+  /** Latest body measures from his journal, for the diet screen (99). */
+  measures?: Array<{ name: string; value: number; unit: string; day: string }>;
+  /** The weekly menu already put in his calendar, so it is not put twice (41). */
+  menuSync?: { dietId: string; week: string; events: string[]; at: string };
 }
 
 // ---------------------------------------------------------------- AI agents running on the PC
@@ -123,7 +285,7 @@ export interface AgentTask {
  * permission: it wants to do something and needs his yes. question: it asks him. done: it finished. half: it stopped
  * with things to do. quota: its limit is over. failed: an error. stopped: he stopped it.
  */
-export type SessionWhy = 'permission' | 'question' | 'done' | 'half' | 'quota' | 'failed' | 'stopped';
+export type SessionWhy = 'permission' | 'question' | 'done' | 'half' | 'quota' | 'failed' | 'stopped' | 'disconnected' | 'unclear';
 
 export type SessionDo = 'seguir' | 'contestar' | 'permitir' | 'denegar' | 'cerrar';
 
@@ -982,6 +1144,10 @@ export interface Fact {
   id: string;
   text: string;
   at: string;
+  /** Who said it, when it was not him: a real person's advice outranks hers. */
+  by?: string;
+  /** How it was before, oldest first: the past is kept, not overwritten (point 25). */
+  history?: Array<{ text: string; at: string; by?: string }>;
 }
 
 /** What the forms save. With `id`, something that was already there. */
@@ -990,7 +1156,7 @@ export interface ByHand {
   task: { id?: string; title?: string; list?: string; due?: string | null; allDay?: boolean; repeats?: Repeats | null; priority?: TaskItem['priority']; notes?: string };
   event: { id?: string; title: string; start: string; end?: string; allDay?: boolean; location?: string };
   watch: { id?: string; what: string; url: string; every: Watch['every']; below?: number };
-  fact: { id?: string; text: string };
+  fact: { id?: string; text: string; by?: string };
   when: Omit<When, 'id'> & { id?: string };
   spot: Omit<Spot, 'id' | 'last'> & { id?: string };
 }
@@ -1004,8 +1170,29 @@ export interface Lesson {
   /** What he had said when she did not understand him. */
   from: string;
   at: string;
+  /** frase: how to understand him. procedimiento: how something that went well is done (point 24). correccion: learnt from a correction (48). */
+  kind?: 'frase' | 'procedimiento' | 'correccion';
+  /** The steps, for a procedure: tools in order. */
+  steps?: string[];
 }
 
+export interface CorrectionView {
+  id: string;
+  at: string;
+  said: string;
+  was: string[];
+  wanted: string;
+  undone?: true;
+}
+/** «Lo que Ellen sabe de ti» whole (point 17): facts, lessons, procedures, corrections, contacts, accounts and notebooks. */
+export interface KnownView {
+  facts: Fact[];
+  lessons: Lesson[];
+  corrections: CorrectionView[];
+  contacts: Contact[];
+  accounts: Array<{ email: string; name?: string; main?: boolean }>;
+  notebooks: Array<{ id: string; name: string; fields: string[]; entries: number; goal?: string }>;
+}
 export interface HistoryLine {
   id: string;
   at: string;
@@ -1181,6 +1368,32 @@ export interface SignupsView {
   swept?: string;
 }
 
+export interface FeatureState {
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo';
+  name: string;
+  does: string;
+  off?: boolean;
+}
+export interface QuietConfig {
+  from: string;
+  to: string;
+  /** Notices a day at most; 0 or absent, no limit. */
+  max?: number;
+}
+export interface StatusLine {
+  id: string;
+  label: string;
+  how: 'bien' | 'mal' | 'apagado' | 'sin_datos';
+  detail: string;
+  since?: string;
+}
+export interface BackupMeta {
+  id: string;
+  at: string;
+  bytes: number;
+  why: 'auto' | 'manual';
+}
+
 export interface HelenState {
   /** Grades and what goes with them. */
   uni?: Uni;
@@ -1200,6 +1413,28 @@ export interface HelenState {
   events: CalendarItem[];
   meals: Meal[];
   diets: Diet[];
+  /** Nutritionist and coach: allergens, proposals, saved recipes, progress photos, water, guided workout (phase 4). */
+  cuerpo?: CuerpoView;
+  /** Leire: gaps, game, missions, level, lessons, habits, correlations (phase 5). */
+  profesor?: import('./profesor.ts').ProfesorView;
+  /** Initiative and recurring agent tasks (phase 6 + 102). */
+  iniciativa?: import('./iniciativa.ts').IniciativaView;
+  /** Home, shopping and pantry, news and own documents (phases 7 rest + 8). */
+  hogar?: import('./hogar.ts').HogarView;
+  /** Speaker, music, alarms, intercom, bookings and voice profiles (phase 9). */
+  altavoz?: import('./altavoz.ts').AltavozView;
+  /** Permission levels, today's cost and cap, gentle pause and pending (rest of phase 1). */
+  permisos?: import('./permisos.ts').PermisosView;
+  /** Ideas A: subscriptions, triage, comparator, style, price drops, memory import, panel and newspaper (lote 7). */
+  ideas?: import('./ideas.ts').IdeasView;
+  /** Ideas B: travel, itinerary, flights, savings, internet bill, car insurance and habits (lote 8). */
+  ideasB?: import('./ideasB.ts').IdeasBView;
+  /** Ideas C: crossword, quiz, podcast, creation, room, web, local news and tour (lote 9). */
+  ideasC?: import('./ideasC.ts').IdeasCView;
+  /** Security supervisor: fixed rules first, AI only for the doubtful, audit per layer (lote 10). */
+  supervisor?: import('./supervisor.ts').SupervisorView;
+  /** Apple mirror: Ellen is the source of truth, Apple only rings (recordatorios híbrido). */
+  appleMirror?: import('./appleMirror.ts').AppleMirrorView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1212,7 +1447,9 @@ export interface HelenState {
   policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
-  mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  mode: { mode: import('./equipo.ts').LifeModeKind; until?: string };
+  /** The personas, quarterly goals, life mode, meeting, debates and proposals (phase 3). */
+  equipo?: import('./equipo.ts').EquipoView;
   /** There is a new one and he has not looked at it. */
   recap?: Pick<Recap, 'id' | 'title'>;
   /** His mail accounts, when Google is connected. */
@@ -1242,11 +1479,19 @@ export interface HelenState {
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
   vault?: { key: VaultKey; since: string; waiting: number };
   /** Where he goes, where he left the car and the last day his iPhone has told about. */
-  places?: { spots: Spot[]; car?: Car; health?: { day: string; steps?: number; minutes?: number } };
+  places?: { spots: Spot[]; car?: Car; health?: HealthDay };
   /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
   balance?: Balance;
   /** Mistakes of hers that are not mended yet. */
   failures?: number;
+  /** Suggestions still pending. */
+  suggestions?: number;
+  /** Her own functions and whether he has turned any off. */
+  features?: FeatureState[];
+  quiet?: QuietConfig;
+  quietSent?: number;
+  status?: StatusLine[];
+  backups?: BackupMeta[];
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -1266,6 +1511,11 @@ export type ActionRequest =
   | { action: 'life'; id: string; do: 'hecho' | 'borrar' }
   /** Her own mistakes: they are only brought when he looks at them. */
   | { action: 'failures' }
+  | { action: 'suggestions' }
+  | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo'; on: boolean }
+  | { action: 'setQuiet'; quiet: QuietConfig }
+  | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }
@@ -1280,6 +1530,13 @@ export type ActionRequest =
   /** All that she knows about him, and how she has learnt to understand him: it is only brought when he looks at it. */
   | { action: 'facts' }
   | { action: 'forgetLesson'; id: string }
+  | { action: 'persona'; id: string; off?: boolean; name?: string }
+  | { action: 'quarterGoal'; do: 'apuntar' | 'hecho' | 'reabrir' | 'borrar'; id?: string; text?: string }
+  | { action: 'lifeMode'; kind: import('./equipo.ts').LifeModeKind; until?: string }
+  | { action: 'proposal'; id: string; status: 'aceptada' | 'descartada' }
+  | { action: 'why'; turn: string }
+  | { action: 'known' }
+  | { action: 'undoCorrection'; id: string }
   /** A code for a computer to join with. It lasts ten minutes and works once. */
   | { action: 'pairDevice' }
   /** Closes her everywhere, at once: the web, Telegram, the Echo, Siri and his computers. Only his password opens her again. */
@@ -1370,7 +1627,98 @@ export type ActionRequest =
   | { action: 'settleHouse'; id: string }
   /** A thing of `house`, or a holiday he added. */
   | { action: 'forgetDetail'; id: string }
+  /** Phase 4 buttons: water, a proposal answered, allergens, the guided workout, his preferences. */
+  | { action: 'water'; day: string; ml: number }
+  | { action: 'bodyProposal'; id: string; do: 'aceptar' | 'descartar' }
+  | { action: 'allergen'; do: 'apuntar' | 'quitar'; name?: string; id?: string }
+  | { action: 'guided'; session: GuidedSession }
+  | { action: 'bodyPrefs'; prefs: BodyPrefs }
+  | { action: 'mealState'; day: string; moment: Moment; state: MealState }
+  | { action: 'activateDiet'; id: string }
   /** The switches and values of the small warnings. `holiday.day` is "MM-DD". */
+  /** Phase 6 buttons: stop activity, decide a fact proposal, revoke a rule, recurring on/off, Helen queue answer. */
+  | { action: 'stopActivity'; id: string }
+  | { action: 'factProposal'; id: string; do: 'aceptada' | 'descartada' | 'sigue' }
+  | { action: 'revokeNeverAsk'; id: string }
+  | { action: 'recurring'; id: string; on: boolean }
+  | { action: 'helenQueue'; id: string; result?: string; question?: string }
+  /** Phase 8 buttons: the tablet taps, pantry state, news topics, guests, Home Assistant address. */
+  | { action: 'pantryTap'; id: string; do: 'gastado' | 'repuesto' }
+  | { action: 'pantryState'; id: string; state: 'cerrado' | 'abierto' | 'congelado' }
+  | { action: 'pantryAdd'; name: string; qty?: number; unit?: string; expires?: string; barcode?: string }
+  | { action: 'productSave'; barcode: string; name: string; brand?: string }
+  | { action: 'newsTopic'; topic: string; weight: number }
+  | { action: 'newsHeard' }
+  | { action: 'guestAdd'; name: string }
+  | { action: 'guestRevoke'; id: string }
+  | { action: 'homeAssistantUrl'; url: string }
+  /** Phase 9 + rest of phase 1 buttons: speaker, alarms, devices, levels, cap, pause, pending. */
+  | { action: 'alarmSnooze' | 'alarmStop'; id: string }
+  | { action: 'stationAdd'; name: string; kind: 'radio' | 'podcast'; url: string }
+  | { action: 'stationPlay'; name: string }
+  | { action: 'deviceRegister'; name: string; room: string; kind: 'pc' | 'tablet' | 'movil' | 'altavoz'; kiosk?: boolean }
+  | { action: 'intercomHeard'; deviceId: string }
+  | { action: 'musicSource'; source: 'pc' | 'spotify' | 'helen' | 'radio' }
+  | { action: 'rainWatch'; on: boolean }
+  | { action: 'bookPosition'; id: string; positionSec: number }
+  | { action: 'level'; id: string; level: 'sola' | 'consultando' | 'nunca' }
+  | { action: 'spendCap'; capTokens: number; eurosPerMillion?: number }
+  | { action: 'pauseAll' | 'resumeAll' }
+  | { action: 'handoffPending' }
+  /** Ideas A buttons (lote 7): the tap is his yes for cancelling, buying and claiming. */
+  | { action: 'ideasSubscription'; id: string; do: 'queda' | 'cancelar_helen' | 'cancelar_yo' | 'ya_cancelada' }
+  | { action: 'ideasSource'; name: string; searchUrl?: string }
+  | { action: 'ideasSearch'; what: string; budgetEuros?: number }
+  | { action: 'ideasBuy'; comparison: string; offer?: string }
+  | { action: 'ideasStyle'; colors?: string[]; styles?: string[]; brands?: string[]; avoid?: string[]; budgetEuros?: number; note?: string }
+  | { action: 'ideasGarment'; name: string; kind: 'arriba' | 'abajo' | 'calzado' | 'abrigo' | 'accesorio' | 'vestido'; color?: string; style?: string; season?: 'verano' | 'invierno' | 'entretiempo' | 'todo'; photoUrl?: string }
+  | { action: 'ideasOutfits'; occasion?: string; season?: 'verano' | 'invierno' | 'entretiempo' | 'todo' }
+  | { action: 'ideasOutfitSave'; id: string }
+  | { action: 'ideasWatch'; what: string; shop: string; paidEuros: number; boughtDay?: string; url?: string; claimDays?: number }
+  | { action: 'ideasWatchDo'; id: string; do: 'revisar' | 'precio_ahora' | 'reclamar_helen' | 'reclamar_yo' | 'ya_reclamada' | 'cerrar'; currentEuros?: number }
+  | { action: 'ideasImport'; source: string; text: string }
+  | { action: 'ideasImportChoose'; id: string; marked: string[] }
+  | { action: 'ideasImportUndo'; id: string }
+  | { action: 'ideasRefresh' }
+  /** Ideas B buttons (lote 8): the tap is his yes for booking and switching. */
+  | { action: 'ideasBTravelSearch'; kind: 'hotel' | 'vuelo' | 'coche'; from?: string; to: string; checkIn: string; checkOut?: string; guests?: number; budgetEuros?: number; needs?: string[] }
+  | { action: 'ideasBTravelSource'; name: string; kind?: 'hotel' | 'vuelo' | 'coche' | 'todo'; searchUrl?: string }
+  | { action: 'ideasBBook'; comparison: string; offer?: string; do: 'helen' | 'yo' | 'ya_reservada' | 'descartar' }
+  | { action: 'ideasBItinerary'; name: string; fromDay: string; toDay: string }
+  | { action: 'ideasBItineraryItem'; itinerary?: string; day: string; time?: string; kind: 'vuelo' | 'hotel' | 'coche' | 'actividad' | 'traslado' | 'otro'; title: string; detail?: string; place?: string }
+  | { action: 'ideasBFlight'; code: string; day: string; from?: string; to?: string; scheduledDepart?: string; scheduledArrive?: string }
+  | { action: 'ideasBFlightDo'; code?: string; do: 'revisar' | 'cerrar' }
+  | { action: 'ideasBSavings'; name: string; targetEuros: number; savedEuros?: number; byDay?: string }
+  | { action: 'ideasBSavingsDo'; goal?: string; do: 'aportar' | 'pausar' | 'reanudar'; euros?: number }
+  | { action: 'ideasBCut'; cut: string; do: 'aceptada' | 'descartada' }
+  | { action: 'ideasBInternet'; provider?: string; monthlyEuros?: number; speedMbps?: number; includesMobile?: boolean; mobileGb?: number; permanenceUntil?: string; text?: string }
+  | { action: 'ideasBInternetDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiada'; offer?: string }
+  | { action: 'ideasBCar'; insurer?: string; annualEuros?: number; renewalDay?: string; text?: string }
+  | { action: 'ideasBCarDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiado'; quote?: string }
+  | { action: 'ideasBHabit'; habit: string; triggerTimes?: string[]; triggerContexts?: string[]; ifThen?: string; replacement?: string; leadMinutes?: number }
+  | { action: 'ideasBHabitDo'; habit?: string; do: 'resistio' | 'recaida' | 'pica' | 'pausar' | 'reanudar' | 'cerrar'; context?: string }
+  /** Ideas C buttons (lote 9): the tap is his yes for delegating, publishing and building. */
+  | { action: 'ideasCCrossword'; guesses: Record<string, string>; theme?: string }
+  | { action: 'ideasCCrosswordReveal'; theme?: string }
+  | { action: 'ideasCQuiz'; answers: Record<string, 'explorador' | 'creador' | 'organizador' | 'conector'> }
+  | { action: 'ideasCPodcast'; topic: string; title?: string; cadenceDays?: number; minutes?: number }
+  | { action: 'ideasCPodcastDo'; show?: string; do: 'episodio' | 'escuchado' | 'pausar' | 'reanudar' }
+  | { action: 'ideasCCreation'; kind: 'juego_selfie' | 'juego_navidad' | 'video'; template?: string; title?: string; prompt?: string; inputRef?: string; consent?: boolean }
+  | { action: 'ideasCCreationDo'; id: string; do: 'encargar' | 'descartar' | 'publicado' }
+  | { action: 'ideasCYear'; year?: number; account?: string; posts?: number; stories?: number; reels?: number; topMoments?: string[]; themes?: string[] }
+  | { action: 'ideasCYearDo'; do: 'reunir' | 'publicar' }
+  | { action: 'ideasCRoom'; name: string; widthM: number; depthM: number; photoRef?: string; consent?: boolean }
+  | { action: 'ideasCRoomPiece'; room?: string; kind: string; name?: string }
+  | { action: 'ideasCRoomMove'; room?: string; piece: string; x?: number; y?: number; rot?: 0 | 90; remove?: boolean }
+  | { action: 'ideasCRoomPhoto'; room?: string }
+  | { action: 'ideasCWeb'; url: string; goal?: string }
+  | { action: 'ideasCWebDo'; id?: string; do: 'analizar_helen' | 'construir' }
+  | { action: 'ideasCLocal'; area: string }
+  | { action: 'ideasCLocalSource'; name: string; url?: string }
+  | { action: 'ideasCLocalDo'; do: 'buscar' }
+  | { action: 'ideasCTour'; step: number }
+  /** The supervisor's AI layer switch and his per-action limits. The fixed rules have no switch. */
+  | { action: 'supervisor'; ai?: boolean; spendLimitEuros?: number; tokenBudget?: number }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

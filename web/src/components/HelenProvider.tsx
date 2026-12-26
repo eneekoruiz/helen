@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { toast } from 'sonner';
 
 import type { Failure } from '@/lib/failures';
+import type { Suggestion } from '@/lib/suggestions';
+import type { BackupMeta } from '@/lib/contract';
 import { reportError } from '@/lib/client/report';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
@@ -13,7 +15,7 @@ import { leaveApp } from '@/lib/client/phone';
 import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
-import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, Lesson, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, KnownView, Lesson, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
@@ -54,11 +56,17 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  known?: KnownView;
+  why?: string;
   failures?: Failure[];
+  suggestions?: Suggestion[];
+  backups?: BackupMeta[];
   project?: string;
   code?: string;
   /** The line of the history that takes it back. */
   undo?: string;
+  guestCode?: string;
+  pantry?: { name: string; qty: number; unit: string; alert?: string; listed?: boolean };
 }
 /** What goes away with one tap says so, with the way back at hand. The forms that say it themselves are not here. */
 const GONE: Partial<Record<ActionRequest['action'], string>> = {
@@ -143,7 +151,7 @@ const SESSION_KEY = 'helen:session';
 const VOICE_KEY = 'helen:voice';
 const UNSEEN = 'Sin conexión: ves lo de la última vez. Lo que digas o marques sale solo en cuanto vuelva.';
 /** Without connection these wait: doing them later, or twice, comes to the same. */
-const CAN_WAIT: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'delete', 'restore', 'move']);
+const CAN_WAIT: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'delete', 'restore', 'move', 'water', 'guided', 'mealState', 'saveMeal', 'bodyProposal', 'allergen', 'bodyPrefs']);
 /** While something waits, or what he sees is old, it is tried again this often. */
 const AGAIN_MS = 20_000;
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -714,11 +722,11 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
-        if (!['people', 'facts', 'pairDevice', 'failures', 'failure'].includes(request.action)) void refresh();
-        const { queued, recap, draft, people, count, facts, lessons, failures, project, code, leave, undo } = reply;
+        if (!['people', 'facts', 'known', 'why', 'pairDevice', 'failures', 'failure', 'suggestions', 'suggestion'].includes(request.action)) void refresh();
+        const { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, project, code, leave, undo } = reply;
         const gone = GONE[request.action];
         if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
-        return { queued, recap, draft, people, count, facts, lessons, failures, project, code, leave, undo };
+        return { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, project, code, leave, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

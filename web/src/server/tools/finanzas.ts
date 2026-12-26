@@ -1,5 +1,6 @@
 /** His accounts by voice: the gift cards he sells, who owes him, whom he owes, what he spends and what is left. */
 import type { Card, Fixed, GiftCards, Money, Movement, MovementKind, Repeats, TaskItem } from '../../lib/contract.ts';
+import { monthlySavings } from '../../lib/hogar.ts';
 import { balanceOf, buyers, CATEGORIES, euros, few, goalLeft, goalWords, listed, monthly, nextCosts, people, pots, priceOf, rhythm, sameCard, stock, sumUp, tell } from '../../lib/money.ts';
 import { allowance, allowanceWords } from '../../lib/nudges.ts';
 import { own, type Context } from '../context.ts';
@@ -56,7 +57,7 @@ interface Said {
 interface Args {
   hacer: 'apuntar' | 'ver' | 'corregir' | 'borrar' | 'precios' | 'tope' | 'meta' | 'renombrar';
   lineas?: Said[];
-  que?: 'deudas' | 'ventas' | 'gastos' | 'tarjetas' | 'cuentas' | 'fijos' | 'historial' | 'margen';
+  que?: 'deudas' | 'ventas' | 'gastos' | 'tarjetas' | 'cuentas' | 'fijos' | 'historial' | 'margen' | 'ahorro';
   quien?: string;
   cuando?: string;
   cual?: string;
@@ -484,6 +485,20 @@ function look({ que, quien, cuando, cual }: Args, money: Money, ctx: Context): T
     return answer(done, { ...totals(lines, money), mayores: seen.sort((a, b) => b.total - a.total).slice(0, 5).map((m) => `${tell(m).title}, ${euros(m.total)}, ${day(m.at)}`) }, seen.length ? [{ kind: 'money', title: `Gastos: ${euros(sums.spent)}`, movements: seen.slice(0, 30) }] : []);
   }
 
+  if (que === 'ahorro') {
+    // Point 75: month by month, what was left, from his own movements.
+    const months = monthlySavings(money.movements);
+    if (!months.length) return { result: { ahorro: [] }, done: 'Todavía no tengo movimientos para decir cuánto ahorras cada mes.' };
+    const name = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
+    const last = months.at(-1)!;
+    const best = [...months].sort((a, b) => b.savedCents - a.savedCents)[0]!;
+    const total = months.reduce((sum, row) => sum + row.savedCents, 0);
+    const done = `En ${name(last.month)} te ${last.savedCents >= 0 ? `quedaron ${euros(last.savedCents)}` : `faltaron ${euros(-last.savedCents)}`} (entraron ${euros(last.inCents)} y salieron ${euros(last.outCents)}${last.setAsideCents ? `; apartaste ${euros(last.setAsideCents)} a ahorros` : ''}). Tu mejor mes fue ${name(best.month)}, con ${euros(best.savedCents)}. En total, ${total >= 0 ? `has ahorrado ${euros(total)}` : `vas ${euros(-total)} por debajo`} en ${months.length} ${months.length === 1 ? 'mes' : 'meses'} apuntados.`;
+    return answer(done, { ahorro_por_mes: months.map((row) => ({ mes: row.month, entraron: euros(row.inCents), salieron: euros(row.outCents), ahorrado: euros(row.savedCents), apartado: euros(row.setAsideCents) })) }, [
+      { kind: 'money', title: 'Cuánto ahorras cada mes', lines: [...months].reverse().slice(0, 12).map((row) => ({ name: name(row.month), amount: row.savedCents, note: `entraron ${euros(row.inCents)}, salieron ${euros(row.outCents)}${row.setAsideCents ? `, apartados ${euros(row.setAsideCents)}` : ''}` })) },
+    ]);
+  }
+
   if (que === 'tarjetas') {
     const cards = stock(money).filter(({ counted }) => counted);
     const done = cards.length ? capital(remaining(money)) : 'Todavía no sé cuántas tarjetas te quedan. Dime cuántas tienes de cada una y desde ahí las cuento yo.';
@@ -737,7 +752,7 @@ export const finanzasTools: HelenTool[] = [
             },
           },
         },
-        que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'fijos', 'historial', 'margen'], description: 'Al ver. margen: cuánto puede gastar al día. ventas: también lo que ha ganado. cuentas: lo que hay en cada una y cuánto falta para una meta. fijos: lo que se repite; también al borrarlo o corregirlo' },
+        que: { type: 'string', enum: ['deudas', 'ventas', 'gastos', 'tarjetas', 'cuentas', 'fijos', 'historial', 'margen', 'ahorro'], description: 'Al ver. ahorro: cuánto ahorró cada mes. margen: cuánto puede gastar al día. ventas: también lo que ha ganado. cuentas: lo que hay en cada una y cuánto falta para una meta. fijos: lo que se repite; también al borrarlo o corregirlo' },
         quien: { type: 'string', description: 'Al ver, borrar, corregir o renombrar: de quién' },
         cuando: { type: 'string', description: 'Al ver: «este mes», «noviembre», «este año». En una meta, para cuándo: «el verano», «Navidad»' },
         cual: { type: 'string', description: 'Al corregir o borrar: palabras de ese movimiento. Sin él, el último. Al ver gastos: solo de eso, «cafés»' },

@@ -4,7 +4,9 @@
  */
 import { capital } from '../../lib/diet.ts';
 import { listed } from '../../lib/money.ts';
+import { healthLimit } from '../../lib/cuerpo.ts';
 import { own, type Context } from '../context.ts';
+import { readCuerpo, setPrefs, setWater, unwatchAllergen, watchAllergen } from '../cuerpo.ts';
 import { mentions } from '../extras/shared.ts';
 import { figure as figureOf, readSpots } from '../spots.ts';
 import { after, type JournalEntry } from '../recordatorios.ts';
@@ -32,7 +34,16 @@ const FACES = { genial: [5, 'Increíble'], bien: [4, 'Bien'], normal: [3, 'Tranq
 const REASONS = ['trabajo', 'sueño', 'ejercicio', 'nutrición', 'familia', 'dinero', 'social', 'salud'];
 
 interface Args extends Partial<Record<Measure, number>> {
-  hacer: 'apuntar' | 'ver';
+  hacer: 'apuntar' | 'ver' | 'alergeno' | 'agua' | 'preferencias' | 'propuestas';
+  alergeno?: string;
+  quitar?: boolean;
+  autor?: string;
+  agua_ml?: number;
+  objetivo?: 'mantener' | 'perder' | 'ganar';
+  cucharada_g?: number;
+  vaso_ml?: number;
+  punado_g?: number;
+  descanso_segundos?: number;
   animo?: keyof typeof FACES;
   motivos?: string[];
   nota?: string;
@@ -165,8 +176,64 @@ async function moods(cuando: string | undefined, ctx: Context): Promise<ToolOutc
   return { result: { resumen: done, dias: lines.map((line) => `${line.name}: ${line.note}`) }, cards: [{ kind: 'lines', title: 'Cómo has estado', lines, place: 'animo' }], done };
 }
 
+
+// ---------------------------------------------------------------- phase 4: allergens, water, preferences, proposals
+
+async function allergen(args: Args, ctx: Context): Promise<ToolOutcome> {
+  const watched = readCuerpo(ctx.docs).allergens ?? [];
+  if (!args.alergeno?.trim()) {
+    const done = watched.length ? `Vigilo ${listed(watched.map(({ name, by }) => `${name.toLowerCase()}${by ? ` (te lo dijo ${by})` : ''}`))} en tu dieta, tus recetas, lo que comes y las cartas.` : 'No me has pedido vigilar ningún alérgeno. Dime cuál y lo miro en tu dieta, tus recetas, lo que comes y las cartas.';
+    return { result: { vigilados: watched.map(({ name, by, at }) => ({ que: name, autor: by, desde: at })) }, done };
+  }
+  if (args.quitar) {
+    const there = watched.find(({ name }) => fold(name) === fold(args.alergeno!));
+    if (!there) throw new ToolError(`«${args.alergeno}» no está entre los vigilados.`);
+    await unwatchAllergen(ctx, there.id);
+    return { result: { quitado: there.name }, done: `Dejo de vigilar ${there.name.toLowerCase()}.` };
+  }
+  const all = await watchAllergen(ctx, args.alergeno, args.autor);
+  const done = `Vigilo ${args.alergeno.toLowerCase()} desde ahora en tu dieta, tus recetas, lo que comes y las cartas, y te aviso si aparece. Cambiar tu plan por una alergia lo decide tu médico o tu nutricionista, no yo.`;
+  return { result: { vigilados: all.map(({ name }) => name) }, done };
+}
+
+async function water(args: Args, ctx: Context): Promise<ToolOutcome> {
+  const day = dayOf(ctx.now, ctx.timeZone);
+  const doc = readCuerpo(ctx.docs);
+  const before = doc.water?.find((one) => one.day === day)?.ml ?? 0;
+  const goal = doc.prefs?.waterMl ?? 2000;
+  if (args.agua_ml === undefined) return { result: { hoy_ml: before, objetivo_ml: goal }, done: `Hoy llevas ${before} ml de agua, de unos ${goal} ml.` };
+  const ml = Math.max(0, Math.min(10_000, before + Math.round(args.agua_ml)));
+  await setWater(ctx, day, ml);
+  return { result: { hoy_ml: ml, objetivo_ml: goal }, done: `Agua: ${ml} ml hoy, de unos ${goal} ml.` };
+}
+
+async function preferences(args: Args, ctx: Context): Promise<ToolOutcome> {
+  const limit = healthLimit(ctx.said);
+  if (limit && args.objetivo) return { result: { limite_salud: limit }, done: limit };
+  await setPrefs(ctx, {
+    ...(args.objetivo ? { goal: args.objetivo } : {}),
+    ...(args.cucharada_g ? { spoonG: args.cucharada_g } : {}),
+    ...(args.vaso_ml ? { glassMl: args.vaso_ml } : {}),
+    ...(args.punado_g ? { handfulG: args.punado_g } : {}),
+    ...(args.descanso_segundos ? { restSeconds: args.descanso_segundos } : {}),
+  });
+  const prefs = readCuerpo(ctx.docs).prefs ?? {};
+  const done = `Guardado: objetivo de ${prefs.goal ?? 'mantener'}, cucharada de ${prefs.spoonG ?? 15} g, vaso de ${prefs.glassMl ?? 200} ml, puñado de ${prefs.handfulG ?? 30} g y descanso de ${prefs.restSeconds ?? 90} segundos.`;
+  return { result: { preferencias: prefs }, done };
+}
+
+function proposals(ctx: Context): ToolOutcome {
+  const pending = (readCuerpo(ctx.docs).proposals ?? []).filter(({ status }) => status === 'pendiente');
+  if (!pending.length) return { result: { propuestas: [] }, done: 'No hay propuestas esperando tu sí. Tu plan sigue como está.' };
+  return {
+    result: { propuestas: pending.map(({ who, text, detail }) => ({ quien: who, que: text, por_que: detail })) },
+    cards: [{ kind: 'lines', title: 'Propuestas esperando tu sí', lines: pending.map(({ who, text }) => ({ name: who, note: text })) }],
+    done: `Esperando tu sí: ${listed(pending.map(({ text }) => text.charAt(0).toLowerCase() + text.slice(1).replace(/\.$/, '')))}. Nada de eso está aplicado.`,
+  };
+}
+
 const SPOKEN =
-  /\bpes(?:o|aba|e|ado|arme)\b|bascula|(?:baj|sub|perd|gan)\w* .{0,15}\bkilos?\b|\bkilos? (?:he|llevo|me|de mas)\b|engord|adelgaz|cintura|cadera|\bmuslos?\b|\bmi (?:pecho|brazo)|(?:pecho|brazo) \d|\bmis medidas|\bmedirme|grasa corporal|mi grasa|masa muscular|\banimo|\bhe dormido|\bdormi\b|\bme (?:siento|encuentro|he sentido|he levantado)|como (?:he estado|estaba|estuve)|\bpasos\b|entrenos|\b(?:estoy|estaba|he estado) (?:hoy |muy |super |mas |un poco |algo |bastante |tan |re)?(?:bien|mal|fatal|genial|cansad|agotad|reventad|hech[oa] polvo|trist|content|feliz|nervios|agobiad|estresad|enfadad|enferm|mejor|peor|tranquil|depre|animad)/;
+  /alergen|vigila|\bagua\b|propuestas? de (nerea|unai)|cucharadas?|puñados?|objetivo de (perder|ganar|mantener)|\bpes(?:o|aba|e|ado|arme)\b|bascula|(?:baj|sub|perd|gan)\w* .{0,15}\bkilos?\b|\bkilos? (?:he|llevo|me|de mas)\b|engord|adelgaz|cintura|cadera|\bmuslos?\b|\bmi (?:pecho|brazo)|(?:pecho|brazo) \d|\bmis medidas|\bmedirme|grasa corporal|mi grasa|masa muscular|\banimo|\bhe dormido|\bdormi\b|\bme (?:siento|encuentro|he sentido|he levantado)|como (?:he estado|estaba|estuve)|\bpasos\b|entrenos|\b(?:estoy|estaba|he estado) (?:hoy |muy |super |mas |un poco |algo |bastante |tan |re)?(?:bien|mal|fatal|genial|cansad|agotad|reventad|hech[oa] polvo|trist|content|feliz|nervios|agobiad|estresad|enfadad|enferm|mejor|peor|tranquil|depre|animad)/;
 /** He is not only giving a figure. Then she answers him, and the rules say how: without figures. */
 const SUFFERING = /atracon|\bvomit|\basco\b|\bgord|\bodio\b|\bculpa|sin comer|no (?:he|quiero|voy a|puedo) com|dej\w+ de comer|\bcastig/;
 
@@ -186,13 +253,22 @@ function walked(ctx: Context): ToolOutcome {
 export const cuerpoTools: HelenTool[] = [
   {
     name: 'cuerpo',
-    description: 'Su peso, sus medidas y cómo está de ánimo: lo apunta o dice cómo ha ido. Solo las cifras que diga él, y sin opinar sobre ellas.',
+    description: 'Su peso, sus medidas y cómo está de ánimo; los alérgenos que vigila en dieta, recetas, comidas y cartas; el agua del día; sus medidas caseras y su objetivo; y las propuestas de Nerea y Unai esperando su sí. Solo las cifras que diga él, y sin opinar sobre ellas.',
     status: 'Con tu diario',
     when: (ctx) => mentions(ctx, SPOKEN),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['apuntar', 'ver'] },
+        hacer: { type: 'string', enum: ['apuntar', 'ver', 'alergeno', 'agua', 'preferencias', 'propuestas'] },
+        alergeno: { type: 'string', maxLength: 60, description: 'El que hay que vigilar, o dejar de vigilar con quitar' },
+        quitar: { type: 'boolean' },
+        autor: { type: 'string', maxLength: 60, description: 'Quién lo dijo, si fue una persona real' },
+        agua_ml: { type: 'integer', minimum: -5000, maximum: 5000, description: 'Lo que ha bebido ahora, para sumarlo a hoy' },
+        objetivo: { type: 'string', enum: ['mantener', 'perder', 'ganar'] },
+        cucharada_g: { type: 'number', minimum: 1, maximum: 100 },
+        vaso_ml: { type: 'number', minimum: 50, maximum: 1000 },
+        punado_g: { type: 'number', minimum: 5, maximum: 200 },
+        descanso_segundos: { type: 'integer', minimum: 15, maximum: 600 },
         ...Object.fromEntries(KEYS.map((key) => [key, { type: 'number', minimum: MEASURES[key][3], maximum: MEASURES[key][4], description: `${MEASURES[key][2]}${key === 'peso' ? '. «74 con 3» es 74.3' : ''}` }])),
         animo: { type: 'string', enum: Object.keys(FACES), description: 'Al apuntar cómo está: lo que más se parezca a lo que cuenta' },
         motivos: { type: 'array', maxItems: 8, items: { type: 'string', enum: REASONS }, description: 'Por qué está así, si lo dice. Los estudios son trabajo' },
@@ -204,7 +280,14 @@ export const cuerpoTools: HelenTool[] = [
     },
     async run(args: Args, context) {
       const ctx = own(context);
-      const outcome = await (args.hacer === 'apuntar' ? note(args, ctx) : args.que === 'animo' ? moods(args.cuando, ctx) : args.que === 'pasos' ? Promise.resolve(walked(ctx)) : figures(args.que ?? 'peso', args.cuando, ctx));
+      const outcome = await (args.hacer === 'apuntar' ? note(args, ctx)
+        : args.hacer === 'alergeno' ? allergen(args, ctx)
+        : args.hacer === 'agua' ? water(args, ctx)
+        : args.hacer === 'preferencias' ? preferences(args, ctx)
+        : args.hacer === 'propuestas' ? Promise.resolve(proposals(ctx))
+        : args.que === 'animo' ? moods(args.cuando, ctx)
+        : args.que === 'pasos' ? Promise.resolve(walked(ctx))
+        : figures(args.que ?? 'peso', args.cuando, ctx));
       return SUFFERING.test(fold(ctx.said)) ? { result: outcome.result } : outcome;
     },
   },

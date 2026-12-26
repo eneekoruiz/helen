@@ -6,6 +6,18 @@ import { alive, view } from './chat.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
+import { equipoView, lifeMode } from './equipo.ts';
+import { cuerpoView } from './cuerpo.ts';
+import { profesorView } from './profesor.ts';
+import { hogarView } from './hogar.ts';
+import { altavozView } from './altavoz.ts';
+import { permisosView } from './permisos.ts';
+import { ideasView } from './ideas.ts';
+import { ideasBView } from './ideasB.ts';
+import { ideasCView } from './ideasC.ts';
+import { supervisorView } from './supervisor.ts';
+import { appleMirrorView } from './appleMirror.ts';
+import { iniciativaView } from './iniciativa.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
@@ -22,7 +34,7 @@ import { readLives } from './extras/lives.ts';
 import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
-import { readSettings } from './settings.ts';
+import { readQuiet, readSettings } from './settings.ts';
 import { balanceOf } from './balance.ts';
 import { publicPlaces, readSpots } from './spots.ts';
 import { readTeam } from './team.ts';
@@ -33,6 +45,11 @@ import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
 import { readWhatsApp } from './whatsapp.ts';
+import { pendingCount, readSuggestions } from './suggestions.ts';
+import { readFeatures } from './switches.ts';
+import { quietSent } from './notices.ts';
+import { buildStatus } from './status.ts';
+import { readBackups } from './backup.ts';
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
 const RHYTHM = { day: 1, week: 2, month: 3, year: 4 };
@@ -116,7 +133,32 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     automations,
     timers,
     policy,
-    mode: modeOf(store, now),
+    mode: (() => { const life = lifeMode(ctx); return life ? { mode: life.kind, ...(life.until ? { until: life.until } : {}) } : modeOf(store, now); })(),
+    equipo: equipoView(ctx),
+    profesor: profesorView(ctx),
+    iniciativa: iniciativaView(ctx),
+    hogar: hogarView(ctx),
+    altavoz: altavozView(ctx),
+    permisos: permisosView(ctx),
+    ideas: await ideasView(ctx, await ctx.calendar.between(from, tomorrow).catch(() => [])),
+    ideasB: ideasBView(ctx),
+    ideasC: ideasCView(ctx),
+    supervisor: supervisorView(ctx),
+    appleMirror: appleMirrorView(ctx),
+    cuerpo: await (async () => {
+      const view = cuerpoView(ctx);
+      try {
+        const entries = await ctx.store.journal.search({ kind: 'body', limit: 100 });
+        const fields: Array<[string, string, string]> = [['weight', 'Peso', 'kg'], ['waist', 'Cintura', 'cm'], ['chest', 'Pecho', 'cm'], ['arm', 'Brazo', 'cm'], ['hip', 'Cadera', 'cm'], ['thigh', 'Muslo', 'cm'], ['bodyFat', 'Grasa', '%'], ['muscleMass', 'Masa muscular', 'kg']];
+        const measures = fields.flatMap(([field, name, unit]) => {
+          const last = entries.filter(({ data }) => data.date && data[field] > 0).sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)))[0];
+          return last ? [{ name, value: last.data[field] as number, unit, day: last.data.date as string }] : [];
+        });
+        return measures.length ? { ...view, measures } : view;
+      } catch {
+        return view;
+      }
+    })(),
     ...(news ? { recap: news } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { mail: accounts(docs) } : {}),
     whatsapp,
@@ -130,6 +172,12 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     whens: readWhens(ctx),
     lists: ctx.tasks.lists().map(({ id, name }) => ({ id, name })),
     failures: openOnes(readFailures(docs).list).length,
+    suggestions: pendingCount(readSuggestions(docs)),
+    features: readFeatures(ctx),
+    quiet: readQuiet(docs),
+    quietSent: quietSent(ctx),
+    status: await buildStatus(ctx),
+    backups: readBackups(docs),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
     ...((found) => (found ? { threads: found } : {}))(readThreads(ctx)),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },

@@ -13,6 +13,7 @@ import { env, redact } from './env.ts';
 import { ask, generate } from './gemini.ts';
 import { allowed, asBefore, asks, callOf, known, LONGEST, NO_LESSONS, readLessons, same, withLesson, type Call, type LessonsDoc, type Miss, type Sample } from './lessons.ts';
 import { rules, situation } from './prompt.ts';
+import { isOff } from './switches.ts';
 import { usedToday } from './think.ts';
 import { dayOf, wall } from './time.ts';
 import { toolDeclarations } from './tools/index.ts';
@@ -132,12 +133,12 @@ async function study(ctx: Context, night: Night, miss: Miss, { bank, tried }: Le
 /** Part of the heartbeat: once a night, between three and five. */
 export async function learn(ctx: Context): Promise<void> {
   const { hh } = wall(ctx.now, ctx.timeZone);
-  if (hh < 3 || hh >= 5 || !env.geminiKey) return;
+  if (hh < 3 || hh >= 5 || !env.geminiKey || isOff(ctx, 'aprendizaje')) return;
   const day = dayOf(ctx.now, ctx.timeZone);
   if (usedToday(ctx.docs.read('chat', NO_CHAT), ctx) > env.dailyTokens) return;
   let mine: Miss[] = [];
   await ctx.docs.update('lessons', NO_LESSONS, (doc) => {
-    mine = doc.night === day || doc.bank.length < ENOUGH ? [] : doc.misses.filter(known).slice(-MISSES).reverse();
+    mine = doc.night === day || doc.bank.length < ENOUGH ? [] : doc.misses.filter(known).filter((miss) => !(doc.corrections ?? []).some((one) => one.id === miss.id && one.undone)).slice(-MISSES).reverse();
     return mine.length ? { ...doc, night: day, misses: doc.misses.filter(known) } : doc;
   });
   const night: Night = { calls: 0, tokens: 0, until: Date.now() + TIME };
@@ -151,7 +152,7 @@ export async function learn(ctx: Context): Promise<void> {
         ...doc,
         misses: doc.misses.filter(({ id }) => id !== miss.id),
         bank: doc.bank.filter(({ said }) => !stale.some((old) => old.said === said)),
-        ...(why ? { tried: [...doc.tried, { at, said: miss.said, text, why }].slice(-20) } : { lessons: withLesson(doc.lessons, { id: miss.id, text, from: miss.said, at }) }),
+        ...(why ? { tried: [...doc.tried, { at, said: miss.said, text, why }].slice(-20) } : { lessons: withLesson(doc.lessons, { id: miss.id, text, from: miss.said, at, kind: 'correccion' }) }),
       }));
     }
   } catch (error) {

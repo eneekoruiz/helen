@@ -184,6 +184,21 @@ export type DocName =
   | 'house'
   | 'lessons'
   | 'failures'
+  | 'suggestions'
+  | 'switches'
+  | 'backup'
+  | 'equipo'
+  | 'cuerpo'
+  | 'profesor'
+  | 'iniciativa'
+  | 'hogar'
+  | 'altavoz'
+  | 'permisos'
+  | 'ideas'
+  | 'ideasb'
+  | 'ideasc'
+  | 'supervisor'
+  | 'apple'
   | 'agent';
 
 export interface Docs {

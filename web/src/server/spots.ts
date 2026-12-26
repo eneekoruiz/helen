@@ -19,6 +19,12 @@ export interface Health {
   steps?: number;
   minutes?: number;
   workouts?: Array<{ type: string; minutes: number; start?: string }>;
+  /** From his watch or phone, when it sends them: sleep, heart rate and body weight (38). */
+  sleepMinutes?: number;
+  heartRate?: number;
+  restingHeartRate?: number;
+  weightKg?: number;
+  source?: string;
 }
 
 export interface SpotsDoc {
@@ -139,10 +145,15 @@ export interface Report {
   pasos?: number;
   minutos?: number;
   entrenos?: Array<{ tipo: string; minutos: number; inicio?: string }>;
+  suenoMinutos?: number;
+  frecuencia?: number;
+  frecuenciaReposo?: number;
+  pesoKg?: number;
+  fuente?: string;
 }
 
 /** Keeps it and says what to tell him. `spot`: where he has just got. */
-export async function report(ctx: ToolContext, { que, sitio, where, at, dia, pasos, minutos, entrenos }: Report): Promise<{ di?: string; spot?: Spot }> {
+export async function report(ctx: ToolContext, { que, sitio, where, at, dia, pasos, minutos, entrenos, suenoMinutos, frecuencia, frecuenciaReposo, pesoKg, fuente }: Report): Promise<{ di?: string; spot?: Spot }> {
   const time = at.toISOString();
   let said: { di?: string; spot?: Spot } = {};
   await editSpots(ctx, (old) => {
@@ -158,6 +169,11 @@ export async function report(ctx: ToolContext, { que, sitio, where, at, dia, pas
         ...(pasos === undefined ? {} : { steps: Math.round(pasos) }),
         ...(minutos === undefined ? {} : { minutes: Math.round(minutos) }),
         ...(entrenos ? { workouts: entrenos.map(({ tipo, minutos, inicio }) => ({ type: tipo, minutes: Math.round(minutos), ...(inicio ? { start: inicio } : {}) })) } : {}),
+        ...(suenoMinutos === undefined ? {} : { sleepMinutes: Math.round(suenoMinutos) }),
+        ...(frecuencia === undefined ? {} : { heartRate: Math.round(frecuencia) }),
+        ...(frecuenciaReposo === undefined ? {} : { restingHeartRate: Math.round(frecuenciaReposo) }),
+        ...(pesoKg === undefined ? {} : { weightKg: Math.round(pesoKg * 100) / 100 }),
+        ...(fuente ? { source: fuente.slice(0, 60) } : {}),
       };
       const since = addDays(dayOf(ctx.now, ctx.timeZone), -DAYS);
       said = { di: now.steps === undefined ? 'Apuntado.' : `Apuntado: ${figure(now.steps)} pasos.` };
@@ -296,5 +312,5 @@ export function publicPlaces(ctx: ToolContext) {
   const { spots, car, health } = readSpots(ctx);
   const last = health.at(-1);
   if (!spots.length && !car && !last) return undefined;
-  return { spots, ...(car ? { car } : {}), ...(last ? { health: { day: last.day, steps: last.steps, minutes: last.minutes } } : {}) };
+  return { spots, ...(car ? { car } : {}), ...(last ? { health: { day: last.day, steps: last.steps, minutes: last.minutes, sleepMinutes: last.sleepMinutes, heartRate: last.heartRate, restingHeartRate: last.restingHeartRate, weightKg: last.weightKg, source: last.source } } : {}) };
 }

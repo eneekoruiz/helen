@@ -11,13 +11,15 @@ export const WHY: Record<SessionWhy, string> = {
   quota: 'se quedó sin cupo',
   failed: 'ha fallado',
   stopped: 'la paraste tú',
+  disconnected: 'el ordenador se ha desconectado',
+  unclear: 'no está claro cómo está',
 };
 const STATE: Record<AgentSession['state'], string> = { working: 'está trabajando', waiting: 'te toca a ti', stopped: 'se quedó a medias' };
 
 export const how = ({ sent, why, state }: AgentSession): string => (sent ? 'sale en un minuto con lo que le has dicho' : why ? WHY[why] : STATE[state]);
 
 /** It cannot go on without him. */
-export const yours = ({ sent, why, state }: AgentSession): boolean => !sent && state === 'waiting' && why !== 'done';
+export const yours = ({ sent, why, state }: AgentSession): boolean => !sent && state === 'waiting' && why !== 'done' && why !== 'unclear' && why !== 'disconnected';
 
 const RANK: Array<(session: AgentSession) => boolean> = [yours, ({ state }) => state === 'working', ({ why, state }) => state === 'stopped' && why !== 'stopped'];
 /** The ones that wait for him first, then the ones that work, the ones cut half way and the rest. */
@@ -39,6 +41,9 @@ export function moves(session: AgentSession): Array<{ do: SessionDo; label: stri
   if (agent === 'antigravity') return [close];
   if (why === 'question') return [...options.map((option) => ({ do: 'contestar' as const, label: option, text: option })), close];
   if (why === 'done') return [close];
+  // Unclear or disconnected: never guess a permission, a question or a resume.
+  if (why === 'unclear' || why === 'disconnected') return [close];
   return [{ do: 'seguir', label: why === 'quota' ? 'Que siga cuando vuelva' : why === 'failed' ? 'Que lo intente otra vez' : 'Que siga' }, close];
 }
-export const canAnswer = ({ agent, state, why, sent }: AgentSession): boolean => !sent && agent !== 'antigravity' && state !== 'working' && why !== 'permission';
+export const canAnswer = ({ agent, state, why, sent }: AgentSession): boolean =>
+  !sent && agent !== 'antigravity' && state !== 'working' && why !== 'permission' && why !== 'unclear' && why !== 'disconnected';

@@ -39,9 +39,11 @@ const errandOf = (id: string): string | null => {
   return errand && same(signature, sign('call', errand)) ? errand : null;
 };
 
-export const introduction = (errand: Pick<Gestion, 'reason' | 'slots'>, ctx: ToolContext): string =>
-  `Hola, soy Helen, la asistente virtual de ${env.name}. Llamo para pedir cita para ${errand.reason}. ` +
-  `Le viene bien ${saySlots(errand.slots ?? [], ctx.now, ctx.timeZone)}. ¿Tenéis hueco?`;
+export const introduction = (errand: Pick<Gestion, 'reason' | 'slots'> & Partial<Pick<Gestion, 'kind'>>, ctx: ToolContext): string =>
+  errand.kind === 'mensaje'
+    ? `Hola, soy Helen, la asistente virtual de ${env.name}. Me ha pedido que te diga esto, tal cual: ${errand.reason} ¿Quieres que le pase algo de vuelta?`
+    : `Hola, soy Helen, la asistente virtual de ${env.name}. Llamo para pedir cita para ${errand.reason}. ` +
+      `Le viene bien ${saySlots(errand.slots ?? [], ctx.now, ctx.timeZone)}. ¿Tenéis hueco?`;
 
 /** Dials the contact of the errand. The call is counted before it is made. */
 export async function placeCall(ctx: ToolContext, id: string): Promise<void> {
@@ -147,6 +149,11 @@ export async function voice(ctx: ToolContext, id: string, form: Record<string, s
     return bye('Lo dejamos aquí. Gracias, adiós.');
   }
   const save = (line: string) => changeErrand(ctx.docs, id, ctx.now, () => ({ talk: [...talk, { who: 'helen' as const, text: line }] }));
+  // A personal message (94): delivered word for word, their answer goes back to Eneko. Nothing else is negotiated.
+  if (errand.kind === 'mensaje') {
+    await handBack(ctx, id, heard ? `En la llamada a ${errand.contact?.name} respondieron: «${heard}».` : `Llamé a ${errand.contact?.name} y le dije tu mensaje; no respondió nada.`);
+    return bye(`Se lo paso a ${env.name}. Gracias, adiós.`);
+  }
   if (!heard) {
     await save('¿Me oyes?');
     return listen(next, '¿Me oyes?');

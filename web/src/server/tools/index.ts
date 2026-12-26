@@ -6,6 +6,8 @@ import { crashed, worked } from '../failures.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
+import { readPersonas } from '../equipo.ts';
+import { featureOf, isOff, readFeatures } from '../switches.ts';
 import { away, fell, inTime, nameOf, ownerOf, stood } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { bandejaTools } from './bandeja.ts';
@@ -26,9 +28,19 @@ import { finanzasTools } from './finanzas.ts';
 import { gestorTools } from './gestor.ts';
 import { gmailTools } from './gmail.ts';
 import { iaTools } from './ia.ts';
+import { hogarTools } from './hogar.ts';
+import { ideasTools } from './ideas.ts';
+import { ideasBTools } from './ideasB.ts';
+import { ideasCTools } from './ideasC.ts';
+import { altavozTools } from './altavoz.ts';
+import { levelGate, readPermisos, TOOL_FUNCTION } from '../permisos.ts';
+import { kindOf, spendOf, supervise } from '../supervisor.ts';
+import { iniciativaTools } from './iniciativa.ts';
 import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
 import { papelTools } from './papel.ts';
+import { platoTools } from './plato.ts';
+import { profesoraTools } from './profesora.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
 import { seguridadTools } from './seguridad.ts';
@@ -37,11 +49,12 @@ import { tareasTools } from './tareas.ts';
 import { viajeTools } from './viajes.ts';
 import { vidaTools } from './vida.ts';
 import { whatsappTools } from './whatsapps.ts';
+import { supervisorTools } from './supervisor.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -64,14 +77,21 @@ export const toolNames = (): string[] => [...byName.keys()];
 
 /** What the model is told it can do right now. */
 export function toolDeclarations(ctx: ToolContext): Array<{ name: string; description: string; parameters: object }> {
+  const off = new Set(readFeatures(ctx).filter((feature) => feature.off).map(({ id }) => id));
   return [...byName.values()]
-    .filter((tool) => !tool.approvedOnly && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)) && (!ctx.agent || agentAllowed(tool)))
+    .filter((tool) => {
+      const feature = featureOf(tool.name);
+      return !tool.approvedOnly && !(feature && off.has(feature.id)) && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)) && (!ctx.agent || agentAllowed(tool));
+    })
     .map(({ name, description, parameters }) => ({ name, description, parameters }));
 }
 
 /** Runs a tool the model asked for. What goes wrong is told to the model as a result; it only throws when his session is over. */
 export async function runTool(name: string, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = byName.get(name);
+  // Turned off says so plainly, even when the tool would not be offered for these words anyway.
+  const off = tool && featureOf(tool.name);
+  if (off && isOff(ctx, off.id)) return failed(off.whenOff);
   if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) {
     await crashed(ctx, { tool: name, args }, new Error(`No existe la herramienta ${name}.`));
     return failed(`No existe la herramienta ${name}.`);
@@ -98,13 +118,26 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
 
 /** They write down what has already happened to him, so for them it is still the moment he said it. */
-const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
+const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'plato', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
 
 /** How many things of his this request has changed so far. */
 const touched = (ctx: ToolContext): number => own(ctx).tasks.undo().length + own(ctx).docs.touched;
 
 async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approved = false): Promise<ToolOutcome> {
+  // Turned off by him: it does not run, write or spend anything, even if he said yes to it before turning it off.
+  const feature = featureOf(tool.name);
+  if (feature && isOff(ctx, feature.id)) return failed(feature.whenOff);
   const who = ownerOf(tool.name);
+  // Nerea and Unai share Cuerpo but switch off separately (phase 3): off means not run, not written.
+  const persona = { comidas: 'nutricionista', dieta: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', entreno: 'coach', apuntes: 'profesor', profesora: 'profesor' }[tool.name] as
+    | 'nutricionista'
+    | 'coach'
+    | 'profesor'
+    | undefined;
+  if (persona && readPersonas(ctx).find(({ id }) => id === persona)?.off)
+    return failed(
+      `${persona === 'coach' ? 'Unai, tu coach' : persona === 'profesor' ? 'Leire, tu profesora' : 'Nerea, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`,
+    );
   const out = away(ctx, who);
   if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);
   let check = checks.get(tool.name);
@@ -112,7 +145,40 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const parsed = check.safeParse(args ?? {});
   if (!parsed.success)
     return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
-  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? null);
+  // A secret in the arguments never runs, not even with his yes: it goes to the card he fills in himself.
+  const secret = secretInside(parsed.data);
+  if (secret) return secretCard(secret, ctx);
+  // His permission levels (15) and the gentle stop (71), only where he set them.
+  const gate = approved || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
+  if (gate && 'block' in gate) return failed(gate.block);
+  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate ? gate.ask : null));
+  // The security supervisor (lote 10) reviews every action before it runs, approved ones too:
+  // fixed rules first, the AI only for the doubtful. Demo has no data of his, so it is not reviewed.
+  if (!ctx.demo) {
+    const args = (parsed.data ?? {}) as Record<string, unknown>;
+    const kind = kindOf(tool.name, args, tool.readOnly);
+    const functionId = TOOL_FUNCTION[tool.name];
+    const permisos = readPermisos(ctx.docs);
+    const verdict = await supervise(ctx, {
+      tool: tool.name,
+      kind,
+      actor: 'ellen',
+      args,
+      readOnly: tool.readOnly,
+      approvedByEneko: approved,
+      hisWords: ctx.said,
+      othersRead: ctx.others.read,
+      level: functionId ? permisos.levels?.[functionId] : undefined,
+      paused: Boolean(permisos.paused && functionId),
+      spendEuros: spendOf(kind, args),
+    });
+    if (verdict.decision === 'denegar') return failed(verdict.why);
+    if (verdict.decision === 'preguntar' && !detail && !approved)
+      return {
+        result: { falta_su_si: verdict.why },
+        ask: { question: '¿Lo hago?', detail: verdict.why, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } },
+      };
+  }
   if (detail) return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } } };
   try {
     const before = touched(ctx);

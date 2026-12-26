@@ -5,7 +5,13 @@ import { lower } from '../../lib/logs.ts';
 import { listed } from '../../lib/money.ts';
 import { own, type Context } from '../context.ts';
 import { NO_CHAT } from '../docs.ts';
+import { alternative, exerciseInfo, guidedFrom, healthLimit, muscleMap, progression, sayMinutes, sleepDebt } from '../../lib/cuerpo.ts';
+import { addProposal, readCuerpo, saveGuided, savePhoto } from '../cuerpo.ts';
+import { personaOf } from '../equipo.ts';
+import { settingsOf, SLEEP_HOURS } from '../extras/details.ts';
 import { mentions } from '../extras/shared.ts';
+import { keepFile } from '../google/drive.ts';
+import { readSpots } from '../spots.ts';
 import { best, everDone, exercises, LOOSE, named, nameOf, routine, sayOne, saySets, sessions, type GymSet, type RoutineDay } from '../gym.ts';
 import { stamps } from '../lists.ts';
 import type { Raw } from '../recordatorios.ts';
@@ -21,7 +27,10 @@ interface Said {
   notas?: string;
 }
 interface Args {
-  hacer: 'apuntar' | 'que_toca' | 'progreso';
+  hacer: 'apuntar' | 'que_toca' | 'progreso' | 'guiado' | 'alternativa' | 'musculos' | 'progresion' | 'tecnica' | 'foto_progreso' | 'comparar_fotos' | 'sueno' | 'salud';
+  pose?: string;
+  peso_kg?: number;
+  nota?: string;
   ejercicios?: Said[];
   corrige?: boolean;
   dia_entero?: boolean;
@@ -218,8 +227,140 @@ function progress({ ejercicio, cuando }: Args, ctx: Context): ToolOutcome {
   };
 }
 
+
+// ---------------------------------------------------------------- phase 4: guided, alternatives, muscles, progression, photos, sleep
+
+function history(ctx: Context): Array<{ exercise: string; sessions: ReturnType<typeof sessions> }> {
+  const all = everDone(ctx);
+  const names = [...new Set(all.map(nameOf))];
+  return names.map((exercise) => ({ exercise, sessions: sessions(all.filter((raw) => nameOf(raw) === exercise), ctx.timeZone) }));
+}
+
+async function guided(ctx: Context): Promise<ToolOutcome> {
+  const limit = healthLimit(ctx.said);
+  if (limit && /dolor|lesion|duele/.test(fold(ctx.said))) return { result: { limite_salud: limit }, done: limit };
+  const days = routine(ctx);
+  const raws = days ? (days.now.left.length ? days.now.left : days.next.exercises) : exercises(ctx).slice(0, 8);
+  if (!raws.length) throw new ToolError('En Recordatorios no tiene ninguna rutina de gimnasio para guiar. Díselo: allí puede elegir una.');
+  const all = exercises(ctx);
+  const prefs = readCuerpo(ctx.docs).prefs;
+  const accepted = (readCuerpo(ctx.docs).proposals ?? []).filter((one) => one.kind === 'progresion' && one.status === 'aceptada');
+  const session = guidedFrom(days?.now.name ?? 'Entreno', today(ctx), raws.map((raw) => {
+    const last = sessions(same(raw, all), ctx.timeZone)[0];
+    const top = last?.sets.length ? best(last.sets) : undefined;
+    const up = accepted.find((one) => fold(one.exercise ?? '') === fold(nameOf(raw)));
+    return {
+      name: nameOf(raw),
+      sets: Math.min(10, Math.max(1, Number(raw.targetCount) > 1 && Number(raw.targetCount) <= MAX_SETS ? Number(raw.targetCount) : last?.sets.length || 3)),
+      kilos: up?.kilos ?? top?.kilos,
+      reps: top?.reps,
+    };
+  }), prefs?.restSeconds ?? 90, `guiado-${today(ctx)}`);
+  await saveGuided(ctx, session);
+  const first = session.exercises[0]!;
+  const done = `Entreno guiado: ${session.name}. Empiezas con ${spoken(first.name)}, ${first.sets.length} series${first.sets[0]?.kilos ? ` con ${first.sets[0].kilos} kg` : ''}, y ${session.exercises[0]!.restSeconds} segundos de descanso entre series. Lo tienes en Comida, en Entreno, y funciona sin conexión: lo que marques se envía solo cuando vuelva.`;
+  return {
+    result: { guiado: session.name, ejercicios: session.exercises.map(({ name, sets, alternative: alt }) => ({ que: name, series: sets.length, kilos: sets[0]?.kilos, repeticiones: sets[0]?.reps, ...(alt ? { si_esta_ocupada: alt } : {}) })), descanso_segundos: session.exercises[0]!.restSeconds },
+    cards: [{ kind: 'lines', title: capital(session.name), lines: session.exercises.map(({ name, sets, alternative: alt }) => ({ name, note: `${sets.length} series${sets[0]?.kilos ? ` · ${sets[0].kilos} kg` : ''}${alt ? ` · si está ocupada: ${alt}` : ''}` })), place: 'gimnasio' }],
+    done,
+  };
+}
+
+function alternativeFor({ ejercicio }: Args, ctx: Context): ToolOutcome {
+  if (!ejercicio?.trim()) throw new ToolError('¿Qué máquina está ocupada?');
+  const inRoutine = exercises(ctx).map(nameOf);
+  const found = alternative(ejercicio, inRoutine);
+  return { result: { ejercicio: found.exercise, alternativas: found.alternatives }, cards: found.alternatives.length ? [{ kind: 'lines', title: 'Si está ocupada', lines: found.alternatives.map((name) => ({ name: capital(name) })) }] : [], done: found.why };
+}
+
+function muscles(ctx: Context): ToolOutcome {
+  const map = muscleMap(history(ctx), today(ctx));
+  const forgotten = map.filter(({ state }) => state === 'olvidado');
+  const recovering = map.filter(({ state }) => state === 'en recuperación');
+  const done = [
+    recovering.length ? `En recuperación: ${listed(recovering.map(({ muscle }) => muscle))}.` : '',
+    forgotten.length ? `Olvidados desde hace más de diez días: ${listed(forgotten.map(({ muscle, daysAgo }) => `${muscle} (${daysAgo} días)`))}.` : 'Ningún músculo lleva más de diez días olvidado.',
+  ].filter(Boolean).join(' ');
+  return {
+    result: { musculos: map.map(({ muscle, lastDay, daysAgo, setsWeek, state }) => ({ musculo: muscle, ultimo: lastDay, hace_dias: daysAgo, series_semana: setsWeek, estado: state })) },
+    cards: [{ kind: 'lines', title: 'Mapa de músculos', lines: map.map(({ muscle, state, daysAgo, setsWeek }) => ({ name: capital(muscle), note: `${state}${daysAgo === undefined ? '' : ` · hace ${daysAgo} días`} · ${setsWeek} series esta semana` })) }],
+    done,
+  };
+}
+
+async function proposeProgression({ ejercicio }: Args, ctx: Context): Promise<ToolOutcome> {
+  const limit = healthLimit(ctx.said);
+  if (limit) return { result: { limite_salud: limit }, done: limit };
+  const all = history(ctx).filter(({ exercise }) => !ejercicio || fold(exercise).includes(fold(ejercicio)));
+  const found = all.flatMap(({ exercise, sessions: done }) => {
+    const up = progression(exercise, done);
+    return up ? [up] : [];
+  });
+  if (!found.length) return { result: { propuestas: [] }, done: 'Todavía no toca subir peso: hacen falta dos sesiones seguidas llenando todas las series arriba del rango. Sigue igual y lo reviso.' };
+  const who = personaOf(ctx, 'coach').name;
+  for (const up of found) await addProposal(ctx, { kind: 'progresion', who, text: `Subir ${up.exercise.toLowerCase()} de ${up.from} a ${up.to} kg.`, detail: up.why, exercise: up.exercise, kilos: up.to });
+  return { result: { propuestas: found.map(({ exercise, from, to, why }) => ({ ejercicio: exercise, de_kg: from, a_kg: to, por_que: why })) }, done: `${found.map(({ why }) => why).join(' ')} Queda como propuesta hasta que digas que sí.` };
+}
+
+function technique({ ejercicio, nota }: Args, ctx: Context): ToolOutcome {
+  const limit = healthLimit(`${ctx.said} ${nota ?? ''}`);
+  if (limit && /dolor|duele|lesion/.test(fold(`${ctx.said} ${nota ?? ''}`))) return { result: { limite_salud: limit }, done: limit };
+  const info = ejercicio ? exerciseInfo(ejercicio) : undefined;
+  if (!info) throw new ToolError('¿De qué ejercicio es la duda de técnica?');
+  const done = `${capital(info.name)}: ${info.technique} Trabaja ${listed(info.muscles)}. Si me mandas un vídeo o una foto de cómo lo haces, te digo qué veo; si duele, para y que lo vea un médico o un fisio.`;
+  return { result: { ejercicio: info.name, tecnica: info.technique, musculos: info.muscles, ...(ctx.files?.length ? { foto_recibida: true } : {}) }, done };
+}
+
+async function progressPhoto(args: Args, ctx: Context): Promise<ToolOutcome> {
+  if (!ctx.files?.length) throw new ToolError('Falta la foto de progreso. Pídesela: se guarda en privado, en su carpeta de Drive, y no se comparte con nadie.');
+  let file: { id: string; url: string } | undefined;
+  for (const photo of ctx.files) file ??= (await keepFile(ctx, 'Progreso', photo)) ?? undefined;
+  const weight = args.peso_kg ?? readSpots(ctx).health.at(-1)?.weightKg;
+  const saved = await savePhoto(ctx, { at: ctx.now.toISOString(), ...(args.pose ? { pose: args.pose.slice(0, 60) } : {}), ...(weight ? { weightKg: weight } : {}), ...(args.nota ? { note: args.nota.slice(0, 300) } : {}), ...(file ? { file } : {}) });
+  const all = readCuerpo(ctx.docs).photos ?? [];
+  const done = `Foto de progreso guardada en privado${file ? ', en tu Drive, en la carpeta Progreso' : ' (sin Drive conectado queda solo la fecha y la nota)'}. Tienes ${all.length} guardada${all.length === 1 ? '' : 's'}; te las comparo cuando quieras.`;
+  return { result: { guardada: saved.at, fotos: all.length, privada: true }, done };
+}
+
+function comparePhotos(ctx: Context): ToolOutcome {
+  const photos = [...(readCuerpo(ctx.docs).photos ?? [])].sort((a, b) => a.at.localeCompare(b.at));
+  if (photos.length < 2) return { result: { fotos: photos.length }, done: photos.length ? 'Solo hay una foto de progreso: con la siguiente te las comparo.' : 'Todavía no hay fotos de progreso guardadas.' };
+  const [first, last] = [photos[0]!, photos.at(-1)!];
+  const days = Math.round((Date.parse(last.at) - Date.parse(first.at)) / 86_400_000);
+  const weight = first.weightKg && last.weightKg ? ` El peso entre una y otra: de ${first.weightKg} a ${last.weightKg} kg.` : '';
+  const done = `Entre tu primera foto (${sayDay(first.at.slice(0, 10), today(ctx))}) y la última (${sayDay(last.at.slice(0, 10), today(ctx))}) hay ${days} días y ${photos.length} fotos.${weight} Están en privado en tu Drive; míralas una junto a otra y dime qué ves, que yo no opino de tu cuerpo.`;
+  return {
+    result: { fotos: photos.map(({ at, pose, weightKg, file }) => ({ cuando: at, pose, peso_kg: weightKg, ...(file ? { en_drive: file.url } : {}) })) },
+    cards: [{ kind: 'lines', title: 'Fotos de progreso (privadas)', lines: photos.map(({ at, pose, weightKg }) => ({ name: capital(sayDay(at.slice(0, 10), today(ctx))), note: [pose, weightKg ? `${weightKg} kg` : ''].filter(Boolean).join(' · ') })) }],
+    done,
+  };
+}
+
+function sleep(ctx: Context): ToolOutcome {
+  const health = readSpots(ctx).health;
+  const debt = sleepDebt(health, settingsOf(ctx).sleepHours ?? SLEEP_HOURS);
+  if (!debt) return { result: { sueno: [] }, done: 'No me han llegado horas de sueño. Si tu reloj o tu móvil las cuentan, se configuran en Ajustes, en «Tus sitios y tu equilibrio»; sin ese dato no me invento la deuda.' };
+  const done = `En las últimas ${debt.nights} noches contadas duermes ${sayMinutes(debt.averageMinutes)} de media, contra las ${sayMinutes(debt.targetMinutes)} que quieres: deuda de ${sayMinutes(debt.debtMinutes)}. ${debt.debtMinutes >= 300 ? 'Hoy, entreno suave y a dormir antes si puedes.' : 'Nada grave: una noche buena lo deja en su sitio.'}`;
+  return { result: { noches: debt.nights, media: sayMinutes(debt.averageMinutes), deuda: sayMinutes(debt.debtMinutes), objetivo: sayMinutes(debt.targetMinutes) }, done };
+}
+
+function health(ctx: Context): ToolOutcome {
+  const days = readSpots(ctx).health.slice(-7);
+  if (!days.length) return { result: { salud: [] }, done: 'No me han llegado datos del reloj ni del móvil. Se configuran en Ajustes; sin dispositivo no puedo contar pasos, sueño ni frecuencia.' };
+  const last = days.at(-1)!;
+  const parts = [
+    last.steps === undefined ? '' : `${last.steps.toLocaleString('es-ES')} pasos`,
+    last.sleepMinutes === undefined ? '' : `dormido ${sayMinutes(last.sleepMinutes)}`,
+    last.restingHeartRate === undefined ? '' : `frecuencia en reposo ${last.restingHeartRate}`,
+    last.heartRate === undefined ? '' : `frecuencia ${last.heartRate}`,
+    last.weightKg === undefined ? '' : `${String(last.weightKg).replace('.', ',')} kg`,
+  ].filter(Boolean);
+  const done = `${capital(sayDay(last.day, today(ctx)))}${last.source ? `, de ${last.source}` : ''}: ${listed(parts) || 'sin cifras'}.`;
+  return { result: { dias: days }, cards: [{ kind: 'lines', title: 'Del reloj y el móvil', lines: days.map((day) => ({ name: capital(sayDay(day.day, today(ctx))), note: [day.steps === undefined ? '' : `${day.steps} pasos`, day.sleepMinutes === undefined ? '' : sayMinutes(day.sleepMinutes), day.weightKg === undefined ? '' : `${day.weightKg} kg`].filter(Boolean).join(' · ') })) }], done };
+}
+
 const SPOKEN =
-  /gimnas|\bgym\b|entren|(?:mi|la) rutina de|(?:hecho|hacer|haciendo) ejercicio|\d+ series\b|series de \d|\brepes?\b|repeticion|\bpress\b|banca|sentadill|peso muerto|dominada|\bremo\b|jalon|\bprensa\b|\bcurl\b|[bt]riceps|biceps|mancuerna|\bpoleas?\b|\bcardio\b|eliptica|\bbici|\bcorr(?:er|ido|i)\b|\bnad(?:ar|ado|e)\b|\byoga\b|pilates|abdominal|\babs\b|\bflexiones|\bpesas\b|mejor marca|(?:hecho|toca|tocaba|dia de) (?:de )?(?:pecho|espalda|piernas?|hombros?|brazos?|femoral|gluteos?)\b/;
+  /guiado|maquina ocupada|esta ocupada|musculos|progresion|subir (el )?peso|tecnica|fotos? de progreso|comparar.*fotos|deuda de sueno|cuanto he dormido|reloj|frecuencia cardiaca|gimnas|\bgym\b|entren|(?:mi|la) rutina de|(?:hecho|hacer|haciendo) ejercicio|\d+ series\b|series de \d|\brepes?\b|repeticion|\bpress\b|banca|sentadill|peso muerto|dominada|\bremo\b|jalon|\bprensa\b|\bcurl\b|[bt]riceps|biceps|mancuerna|\bpoleas?\b|\bcardio\b|eliptica|\bbici|\bcorr(?:er|ido|i)\b|\bnad(?:ar|ado|e)\b|\byoga\b|pilates|abdominal|\babs\b|\bflexiones|\bpesas\b|mejor marca|(?:hecho|toca|tocaba|dia de) (?:de )?(?:pecho|espalda|piernas?|hombros?|brazos?|femoral|gluteos?)\b/;
 /** "Fondos, tres de doce", unless it is the cards he sells: "dos de veinte a Ane". */
 function sets({ said }: ToolContext): boolean {
   const words = digits(fold(said));
@@ -236,13 +377,13 @@ function hisExercise(ctx: ToolContext): boolean {
 export const entrenoTools: HelenTool[] = [
   {
     name: 'entreno',
-    description: 'Su gimnasio y su deporte: apunta lo que ha hecho serie a serie, dice qué día de la rutina le toca con los pesos de la última vez, y cómo va en un ejercicio. Nunca inventes pesos ni repeticiones.',
+    description: 'Su gimnasio y su deporte: apunta serie a serie, dice qué toca, guía el entreno ejercicio a ejercicio con descansos, busca alternativa si la máquina está ocupada, enseña el mapa de músculos, propone subir peso solo con su sí, guarda fotos de progreso en privado, y dice la deuda de sueño y los datos del reloj. Nunca inventes pesos ni repeticiones. Con dolor o lesión, al médico.',
     status: 'Con tu entreno',
     when: (ctx) => mentions(ctx, SPOKEN) || sets(ctx) || hisExercise(ctx),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['apuntar', 'que_toca', 'progreso'] },
+        hacer: { type: 'string', enum: ['apuntar', 'que_toca', 'progreso', 'guiado', 'alternativa', 'musculos', 'progresion', 'tecnica', 'foto_progreso', 'comparar_fotos', 'sueno', 'salud'] },
         ejercicios: {
           type: 'array',
           maxItems: 20,
@@ -269,13 +410,27 @@ export const entrenoTools: HelenTool[] = [
         corrige: { type: 'boolean', description: 'Está corrigiendo lo que acaba de contar de esos ejercicios («no, eran 65»): sustituye lo de ese día' },
         dia_entero: { type: 'boolean', description: 'Al apuntar: ha hecho todo lo que le tocaba ese día, sin decir cada ejercicio' },
         cuando: { type: 'string', maxLength: 80, description: 'Sus palabras: al apuntar, el día si no es hoy; en progreso, el periodo' },
-        ejercicio: { type: 'string', maxLength: 100, description: 'En progreso: cuál' },
+        ejercicio: { type: 'string', maxLength: 100, description: 'En progreso, alternativa, progresión o técnica: cuál' },
+        pose: { type: 'string', maxLength: 60, description: 'En foto_progreso: de frente, de perfil…' },
+        peso_kg: { type: 'number', minimum: 20, maximum: 400 },
+        nota: { type: 'string', maxLength: 300 },
       },
       required: ['hacer'],
     },
     async run(args: Args, context) {
       const ctx = own(context);
-      return args.hacer === 'apuntar' ? note(args, ctx) : args.hacer === 'que_toca' ? next(ctx) : progress(args, ctx);
+      return args.hacer === 'apuntar' ? note(args, ctx)
+        : args.hacer === 'que_toca' ? next(ctx)
+        : args.hacer === 'guiado' ? guided(ctx)
+        : args.hacer === 'alternativa' ? alternativeFor(args, ctx)
+        : args.hacer === 'musculos' ? muscles(ctx)
+        : args.hacer === 'progresion' ? proposeProgression(args, ctx)
+        : args.hacer === 'tecnica' ? technique(args, ctx)
+        : args.hacer === 'foto_progreso' ? progressPhoto(args, ctx)
+        : args.hacer === 'comparar_fotos' ? comparePhotos(ctx)
+        : args.hacer === 'sueno' ? sleep(ctx)
+        : args.hacer === 'salud' ? health(ctx)
+        : progress(args, ctx);
     },
   },
 ];

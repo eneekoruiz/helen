@@ -28,6 +28,8 @@ export interface FailuresDoc {
   night?: string;
   /** The last day she looked for what breaks without anyone noticing, and whether Google was connected then. */
   review?: string;
+  /** The last day the night shift prepared diagnoses. */
+  nightShift?: string;
   google?: true;
   /** Reasons asked of the model today. */
   ai?: { day: string; n: number };
@@ -198,8 +200,9 @@ const MEANT: Record<string, string> = {
 };
 
 /** About the last thing he asked that was not this question. Without the model. */
-export function understood(docs: Docs): string {
-  const last = (docs.read('chat', NO_CHAT).trace ?? []).findLast(({ steps }) => !steps.length || steps.some(({ tool }) => tool !== 'fallo'));
+export function understood(docs: Docs, turn?: string): string {
+  const trace = docs.read('chat', NO_CHAT).trace ?? [];
+  const last = turn ? trace.find((one) => one.turn === turn) : trace.findLast(({ steps }) => !steps.length || steps.some(({ tool }) => tool !== 'fallo'));
   if (!last) return 'Todavía no tengo nada reciente que explicarte.';
   const steps = last.steps.filter(({ tool }) => tool !== 'fallo');
   if (!steps.length) return `Con «${clean(last.said, 120)}» no he usado nada: solo te he contestado.`;
@@ -308,3 +311,19 @@ export function failuresMorning({ docs, now, timeZone }: Pick<ToolContext, 'docs
 /** What she keeps of each turn of hers, to be able to explain it: it goes in the conversation document. */
 export const traceOf = (turn: string, said: string, steps: Step[], more: Omit<Trace, 'turn' | 'said' | 'steps'>): Trace => ({ turn, said: clean(said, 300), steps: steps.slice(0, 8), ...more });
 
+
+/** «¿Por qué me dices esto?» for one answer (point 66): what she understood, what she used and what she based it on. No model. */
+export function whyAnswer(ctx: Pick<ToolContext, 'docs' | 'now' | 'timeZone'>, turn: string): string {
+  const trace = ctx.docs.read('chat', NO_CHAT).trace ?? [];
+  const mine = trace.find((one) => one.turn === turn);
+  const base = understood(ctx.docs, turn);
+  if (!mine) return base;
+  const facts = ctx.docs.read('memory', { facts: [] as Array<{ text: string; at: string; by?: string }> }).facts;
+  const words = new Set(fold(mine.said).split(/[^a-zñ0-9]+/).filter((word) => word.length >= 5));
+  const based = facts.filter(({ text }) => fold(text).split(/[^a-zñ0-9]+/).some((word) => words.has(word))).slice(0, 3);
+  const parts = [base];
+  if (based.length) parts.push(`Me he basado en lo que sé de ti: ${based.map(({ text, by, at }) => `«${text}» (${at.slice(0, 10)}${by ? `, lo dijo ${by}` : ''})`).join('; ')}.`);
+  if (mine.model) parts.push(`Contestó el modelo ${mine.model}${mine.ms ? ` en ${Math.round(mine.ms / 100) / 10} s` : ''}.`);
+  parts.push('Si no te encaja, toca «Ha fallado» y lo apunto para arreglarlo.');
+  return parts.join(' ');
+}

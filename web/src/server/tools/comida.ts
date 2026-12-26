@@ -1,7 +1,12 @@
 /** Groceries and recipes. What he eats is in `dieta.ts`. */
 import type { TaskItem } from '../../lib/contract.ts';
 import { own } from '../context.ts';
+import { allergenWarning, recipeFromHtml, watchedIn } from '../../lib/cuerpo.ts';
+import { readCuerpo, saveRecipe } from '../cuerpo.ts';
+import { newId } from '../crypto.ts';
 import { NO_MEALS } from '../docs.ts';
+import { linksOf } from '../extras/link.ts';
+import { readPage } from '../extras/page.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness, tokens } from '../tasks.ts';
 import { DAY } from '../time.ts';
@@ -80,27 +85,52 @@ export const comidaTools: HelenTool[] = [
   },
   {
     name: 'recetas',
-    description: 'Busca recetas de su recetario por nombre, ingredientes o momento. Úsala cuando pregunte qué comer o cómo se hace una.',
+    description: 'Su recetario, también las guardadas: busca recetas. guardar_enlace: guarda la del enlace que te ha pasado.',
     status: 'Buscando en el recetario',
-    readOnly: true,
-    parameters: { type: 'object', properties: { buscar: { type: 'string', description: 'Nombre o ingredientes que tiene' }, momento: { type: 'string', enum: ['desayuno', 'almuerzo', 'cena', 'snack'], description: 'almuerzo es la comida del mediodía' } } },
-    async run({ buscar, momento }: { buscar?: string; momento?: string }, ctx) {
+    parameters: {
+      type: 'object',
+      properties: {
+        hacer: { type: 'string', enum: ['buscar', 'guardar_enlace'] },
+        buscar: { type: 'string' },
+        momento: { type: 'string', enum: ['desayuno', 'almuerzo', 'cena', 'snack'] },
+        enlace: { type: 'string', maxLength: 1000 },
+      },
+    },
+    async run({ hacer, buscar, momento, enlace }: { hacer?: string; buscar?: string; momento?: string; enlace?: string }, ctx) {
+      if (hacer === 'guardar_enlace') {
+        const links = linksOf(ctx);
+        const link = enlace && links.includes(enlace.replace(/\).*$/, '')) ? enlace : links[0];
+        if (!link) throw new ToolError('No ha pasado ningún enlace de receta. Pídeselo.');
+        const page = await readPage(link);
+        const recipe = recipeFromHtml(page.html, page.url, newId());
+        if (!recipe) throw new ToolError('En esa página no veo una receta que pueda guardar: ni datos estructurados ni lista de ingredientes. Dile que te mande una captura o te pegue el texto.');
+        const hits = watchedIn(`${recipe.name} ${recipe.ingredients.map(({ name }) => name).join(' ')}`, readCuerpo(ctx.docs).allergens ?? []);
+        const saved = await saveRecipe(ctx, { ...recipe, ...(hits.length ? { allergens: hits.map(({ name }) => name) } : {}) });
+        const warning = allergenWarning(hits);
+        const done = `Guardada en tu recetario: ${saved.name.toLowerCase()}${saved.kcal ? `, unas ${saved.kcal} kcal` : ''}, con ${saved.ingredients.length} ingredientes.${warning ? ` ${warning}` : ''}`;
+        return { result: { guardada: saved.name, ingredientes: saved.ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`.trim()), ...(warning ? { ojo_alergenos: warning } : {}) }, cards: [{ kind: 'recipe', recipe: saved }], done };
+      }
       const eaten = ctx.docs.read('meals', NO_MEALS).meals.filter((meal) => ctx.now.getTime() - Date.parse(meal.at) < 3 * DAY);
-      const found = RECIPES.map((recipe) => ({
-        recipe,
-        score: (buscar ? likeness(`${recipe.name} ${recipe.ingredients.map(({ name }) => name).join(' ')} ${recipe.tags.join(' ')}`, buscar) : 1) - (eaten.some((meal) => likeness(meal.text, recipe.name) >= 1) ? 0.3 : 0),
-      }))
+      const all = [...(readCuerpo(ctx.docs).recipes ?? []), ...RECIPES];
+      const found = all
+        .map((recipe) => ({
+          recipe,
+          score: (buscar ? likeness(`${recipe.name} ${recipe.ingredients.map(({ name }) => name).join(' ')} ${recipe.tags.join(' ')}`, buscar) : 1) - (eaten.some((meal) => likeness(meal.text, recipe.name) >= 1) ? 0.3 : 0),
+        }))
         .filter(({ recipe, score }) => score >= 0.4 && (!momento || recipe.category.toLowerCase() === momento))
         .sort((a, b) => b.score - a.score)
         .map(({ recipe }) => recipe);
-      if (!found.length) return { result: { recetas: [], otras: RECIPES.map(({ name }) => name) } };
+      if (!found.length) return { result: { recetas: [], otras: all.map(({ name }) => name) } };
+      const warning = allergenWarning(watchedIn(`${found[0]!.name} ${found[0]!.ingredients.map(({ name }) => name).join(' ')}`, readCuerpo(ctx.docs).allergens ?? []));
       return {
         result: {
-          recetas: found.slice(0, 3).map(({ name, kcal, protein, ingredients }) => ({ nombre: name, kcal, proteina_g: protein, ingredientes: ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`) })),
+          recetas: found.slice(0, 3).map(({ name, kcal, protein, ingredients, sourceUrl }) => ({ nombre: name, kcal, proteina_g: protein, ingredientes: ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`), ...(sourceUrl ? { guardada_de: sourceUrl } : {}) })),
           se_ve_en_pantalla: found[0]!.name,
-          otras: RECIPES.filter((recipe) => !found.slice(0, 3).includes(recipe)).map(({ name }) => name),
+          otras: all.filter((recipe) => !found.slice(0, 3).includes(recipe)).map(({ name }) => name),
+          ...(warning ? { ojo_alergenos: warning } : {}),
         },
         cards: [{ kind: 'recipe', recipe: found[0]! }],
+        ...(warning ? { done: warning } : {}),
       };
     },
   },

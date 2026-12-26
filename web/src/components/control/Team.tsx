@@ -2,8 +2,11 @@
 
 import { BookOpen, ChevronDown, Dumbbell, House, Laptop, Mail, MapPin, Users, WalletCards, type LucideIcon } from 'lucide-react';
 
+import { useState } from 'react';
+
 import { useNow } from '@/hooks/useNow';
-import type { HelenState, HistoryLine, Specialist, Teammate } from '@/lib/contract';
+import { MODE_NAMES, type LifeModeKind } from '@/lib/equipo';
+import type { FeatureState, HelenState, HistoryLine, Specialist, Teammate } from '@/lib/contract';
 import { ago, clock } from '@/lib/dates';
 import { capital } from '@/lib/diet';
 
@@ -56,8 +59,181 @@ function Mate({ mate: { id, name, does, off, until, fail }, did }: { mate: Teamm
   );
 }
 
+/** A whole feature he can turn off. */
+
+function Features({ features }: { features: FeatureState[] }) {
+  const { act } = useData();
+  if (!features.length) return null;
+  const set = (id: FeatureState['id'], on: boolean) =>
+    void act({ action: 'feature', id, on }, (state) => ({ ...state, features: features.map((feature) => (feature.id === id ? { ...feature, off: !on } : feature)) }));
+  return (
+    <>
+      <h2>Funciones</h2>
+      <ul className="plain" aria-label="Funciones que puedes apagar">
+        {features.map(({ id, name, does, off }) => (
+          <li key={id}>
+            <label className="switch">
+              <span className="auto__name">
+                {name}
+                <small>{does}</small>
+              </span>
+              <input type="checkbox" role="switch" checked={!off} onChange={(event) => set(id, event.target.checked)} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <p className="empty">
+        Apagar una función no borra nada: deja de usarla hasta que la enciendas otra vez. Todo viene encendido, la compra también. La contraseña, cerrar todo, el equipo, los fallos y deshacer no se pueden
+        apagar.
+      </p>
+    </>
+  );
+}
+
+
+/** The personas over the areas: name, role, personality, voice and their own switch. */
+function Personas({ state }: { state: HelenState }) {
+  const { act } = useData();
+  const equipo = state.equipo;
+  const [goal, setGoal] = useState('');
+  if (!equipo) return null;
+  const modes: LifeModeKind[] = ['normal', 'dia_malo', 'viaje', 'examenes', 'enfermo', 'vacaciones'];
+  return (
+    <>
+      <h2>Especialistas</h2>
+      <p className="empty">Personas sobre las áreas de siempre, con el mismo contexto compartido: habla Helen. Los nombres son propuestas; cámbialos tocando el nombre. Apagar a una no borra lo que sabe.</p>
+      <ul className="plain" aria-label="Especialistas del equipo">
+        {equipo.personas.map((persona) => (
+          <li key={persona.id}>
+            <label className="switch">
+              <span className="auto__name">
+                <button
+                  type="button"
+                  className="link"
+                  onClick={() => {
+                    const name = window.prompt(`Nombre para tu ${persona.role}`, persona.name)?.trim();
+                    if (name) void act({ action: 'persona', id: persona.id, name });
+                  }}
+                >
+                  {persona.name}
+                </button>{' '}
+                · {persona.role}
+                <small>
+                  {persona.personality} Voz: {persona.voice.description}.
+                </small>
+              </span>
+              <input type="checkbox" role="switch" aria-label={`${persona.name}, ${persona.role}`} checked={!persona.off} onChange={(event) => void act({ action: 'persona', id: persona.id, off: !event.target.checked })} />
+            </label>
+          </li>
+        ))}
+      </ul>
+
+      <h2>Objetivos del trimestre ({equipo.quarter})</h2>
+      <ul className="plain" aria-label="Objetivos trimestrales">
+        {equipo.goals.map((one) => (
+          <li key={one.id}>
+            <label className="switch">
+              <span className="auto__name">
+                {one.done ? <s>{one.text}</s> : one.text}
+                <small>Guía a todo el equipo</small>
+              </span>
+              <input type="checkbox" aria-label={`Hecho: ${one.text}`} checked={Boolean(one.done)} onChange={(event) => void act({ action: 'quarterGoal', do: event.target.checked ? 'hecho' : 'reabrir', id: one.id })} />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (goal.trim()) void act({ action: 'quarterGoal', do: 'apuntar', text: goal.trim() }).then(() => setGoal(''));
+        }}
+      >
+        <input aria-label="Nuevo objetivo trimestral" placeholder="Objetivo de este trimestre" value={goal} maxLength={200} onChange={(event) => setGoal(event.target.value)} />
+        <button type="submit" className="chip" disabled={!goal.trim()}>
+          Añadir
+        </button>
+      </form>
+
+      <h2>Modo de vida</h2>
+      <p className="empty">Día malo baja hoy el ritmo de todo el equipo. Viaje, exámenes, enfermo y vacaciones pausan rachas y objetivos sin romperlos.</p>
+      <div>
+        {modes.map((kind) => (
+          <button key={kind} type="button" className="chip" aria-pressed={(equipo.mode?.kind ?? 'normal') === kind} onClick={() => void act({ action: 'lifeMode', kind })}>
+            {MODE_NAMES[kind]}
+          </button>
+        ))}
+      </div>
+
+      {equipo.proposals.length > 0 && (
+        <>
+          <h2>Especialista nuevo</h2>
+          <ul className="plain">
+            {equipo.proposals.map((proposal) => (
+              <li key={proposal.id}>
+                <span className="plain__two">
+                  «{proposal.topic}» se repite ({proposal.count} veces). ¿Creamos un especialista de eso?
+                  <small>Se prepara como propuesta; no se crea solo</small>
+                </span>
+                <button type="button" className="chip" onClick={() => void act({ action: 'proposal', id: proposal.id, status: 'aceptada' })}>
+                  Sí
+                </button>
+                <button type="button" className="chip" onClick={() => void act({ action: 'proposal', id: proposal.id, status: 'descartada' })}>
+                  No
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {equipo.meeting && (
+        <>
+          <h2>Reunión semanal del equipo</h2>
+          <p>{equipo.meeting.summary}</p>
+          <ul className="plain">
+            {equipo.meeting.lines.map((line) => (
+              <li key={line.persona}>
+                <span className="plain__two">
+                  {line.name} ({line.role})
+                  <small>{line.text}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {equipo.debates.length > 0 && (
+        <>
+          <h2>Debates del equipo</h2>
+          {equipo.debates.slice(0, 3).map((debate) => (
+            <details key={debate.id} className="fold">
+              <summary>{debate.topic}</summary>
+              <ul className="plain">
+                {debate.positions.map((position) => (
+                  <li key={position.persona}>
+                    <span className="plain__two">
+                      {position.name} ({position.role}): {position.stance}
+                      <small>{position.reason}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="empty">
+                Acuerdo: {debate.agreement} Decisión por ahora: {debate.decision} Tú mandas.
+              </p>
+            </details>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
 /** Helen and the ones who work for her: how each one is, what it has done and what has gone wrong. */
-export default function Team({ state: { team = [], history } }: { state: HelenState }) {
+export default function Team({ state }: { state: HelenState }) {
+  const { team = [], history } = state;
+  const features = state.features ?? [];
   const out = team.filter(({ off, until }) => off || until).map(({ name }) => name);
   return (
     <section>
@@ -77,6 +253,8 @@ export default function Team({ state: { team = [], history } }: { state: HelenSt
         ))}
       </ul>
       <p className="empty">Si uno falla tres veces seguidas, descansa un rato y los demás siguen. Te avisa ella, y lo prueba otra vez sola.</p>
+      <Personas state={state} />
+      <Features features={features} />
     </section>
   );
 }
