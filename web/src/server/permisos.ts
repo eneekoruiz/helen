@@ -74,6 +74,11 @@ const TOOL_FUNCTION: Record<string, string> = {
   gmail: 'correo',
   redactar_correo: 'correo',
   equipo: 'equipo',
+  suscripciones: 'compra',
+  triaje_dia: 'correo',
+  comparador: 'compra',
+  vigilancia_precios: 'compra',
+  importar_memoria: 'memoria',
 };
 
 /**

@@ -59,6 +59,29 @@ import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, save
 import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
 import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
+import {
+  addGarment,
+  addSource,
+  cancelSubscription,
+  chooseMemoryImport,
+  claimDrop,
+  closeWatch,
+  delegateComparison,
+  delegatePriceCheck,
+  delegatePurchase,
+  featureGate,
+  keepSubscription,
+  markCancelled,
+  markClaimed,
+  outfitsOf,
+  recordPrice,
+  refreshMorning,
+  saveOutfit,
+  saveStyle,
+  startMemoryImport,
+  undoMemoryImport,
+  watchPrice,
+} from './ideas.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
@@ -349,6 +372,49 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('level'), id: z.string().trim().min(1).max(60), level: z.enum(['sola', 'consultando', 'nunca']) }),
   z.object({ action: z.literal('spendCap'), capTokens: z.int().min(0).max(1_000_000_000), eurosPerMillion: z.number().min(0).max(10_000).optional() }),
   z.object({ action: z.enum(['pauseAll', 'resumeAll', 'handoffPending']) }),
+  z.object({ action: z.literal('ideasSubscription'), id, do: z.enum(['queda', 'cancelar_helen', 'cancelar_yo', 'ya_cancelada']) }),
+  z.object({ action: z.literal('ideasSource'), name, searchUrl: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasSearch'), what: z.string().trim().min(2).max(200), budgetEuros: z.number().min(0).max(100_000).optional() }),
+  z.object({ action: z.literal('ideasBuy'), comparison: id, offer: id.optional() }),
+  z.object({
+    action: z.literal('ideasStyle'),
+    colors: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    styles: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    brands: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    avoid: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    budgetEuros: z.number().min(0).max(100_000).optional(),
+    note: optional(300),
+  }),
+  z.object({
+    action: z.literal('ideasGarment'),
+    name,
+    kind: z.enum(['arriba', 'abajo', 'calzado', 'abrigo', 'accesorio', 'vestido']),
+    color: optional(40),
+    style: optional(40),
+    season: z.enum(['verano', 'invierno', 'entretiempo', 'todo']).optional(),
+    photoUrl: z.string().trim().max(1000).optional(),
+  }),
+  z.object({ action: z.literal('ideasOutfits'), occasion: optional(80), season: z.enum(['verano', 'invierno', 'entretiempo', 'todo']).optional() }),
+  z.object({ action: z.literal('ideasOutfitSave'), id: z.string().min(1).max(200) }),
+  z.object({
+    action: z.literal('ideasWatch'),
+    what: z.string().trim().min(2).max(160),
+    shop: z.string().trim().min(1).max(80),
+    paidEuros: z.number().positive().max(100_000),
+    boughtDay: z.iso.date().optional(),
+    url: z.string().trim().max(1000).optional(),
+    claimDays: z.int().min(1).max(365).optional(),
+  }),
+  z.object({
+    action: z.literal('ideasWatchDo'),
+    id,
+    do: z.enum(['revisar', 'precio_ahora', 'reclamar_helen', 'reclamar_yo', 'ya_reclamada', 'cerrar']),
+    currentEuros: z.number().positive().max(100_000).optional(),
+  }),
+  z.object({ action: z.literal('ideasImport'), source: z.string().trim().min(1).max(60), text: z.string().min(8).max(60_000) }),
+  z.object({ action: z.literal('ideasImportChoose'), id, marked: z.array(z.string().min(1).max(20)).max(200) }),
+  z.object({ action: z.literal('ideasImportUndo'), id }),
+  z.object({ action: z.literal('ideasRefresh') }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -772,6 +838,65 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await resumeAll(ctx));
     case 'handoffPending':
       return void (await handoffPending(ctx));
+    case 'ideasSubscription': {
+      featureGate(ctx, 'suscripciones');
+      if (request.do === 'queda') await keepSubscription(ctx, request.id);
+      else if (request.do === 'ya_cancelada') await markCancelled(ctx, request.id);
+      else await cancelSubscription(ctx, request.id, request.do === 'cancelar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasSource':
+      featureGate(ctx, 'comparador');
+      return void (await addSource(ctx, { name: request.name, searchUrl: request.searchUrl }));
+    case 'ideasSearch':
+      featureGate(ctx, 'comparador');
+      return void (await delegateComparison(ctx, request.what, request.budgetEuros));
+    case 'ideasBuy':
+      featureGate(ctx, 'comparador');
+      return void (await delegatePurchase(ctx, request.comparison, request.offer));
+    case 'ideasStyle':
+      featureGate(ctx, 'estilo');
+      return void (await saveStyle(ctx, {
+        colors: request.colors,
+        styles: request.styles,
+        brands: request.brands,
+        avoid: request.avoid,
+        budgetCents: request.budgetEuros === undefined ? undefined : Math.round(request.budgetEuros * 100),
+        note: request.note,
+      }));
+    case 'ideasGarment':
+      featureGate(ctx, 'estilo');
+      return void (await addGarment(ctx, request));
+    case 'ideasOutfits':
+      featureGate(ctx, 'estilo');
+      return void (await outfitsOf(ctx, { occasion: request.occasion, season: request.season }));
+    case 'ideasOutfitSave':
+      featureGate(ctx, 'estilo');
+      return void (await saveOutfit(ctx, request.id, true));
+    case 'ideasWatch':
+      featureGate(ctx, 'vigilancia_precios');
+      return void (await watchPrice(ctx, request));
+    case 'ideasWatchDo': {
+      featureGate(ctx, 'vigilancia_precios');
+      if (request.do === 'revisar') await delegatePriceCheck(ctx);
+      else if (request.do === 'precio_ahora') await recordPrice(ctx, request.id, request.currentEuros ?? 0);
+      else if (request.do === 'ya_reclamada') await markClaimed(ctx, request.id);
+      else if (request.do === 'cerrar') await closeWatch(ctx, request.id);
+      else await claimDrop(ctx, request.id, request.do === 'reclamar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasImport':
+      featureGate(ctx, 'importar_memoria');
+      return void (await startMemoryImport(ctx, request.source, request.text));
+    case 'ideasImportChoose':
+      featureGate(ctx, 'importar_memoria');
+      return void (await chooseMemoryImport(ctx, request.id, request.marked));
+    case 'ideasImportUndo':
+      featureGate(ctx, 'importar_memoria');
+      return void (await undoMemoryImport(ctx, request.id));
+    case 'ideasRefresh':
+      featureGate(ctx, 'panel');
+      return void (await refreshMorning(ctx));
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':

@@ -49,6 +49,13 @@ test('everything starts on, and the safety tools belong to no feature', async ()
       ['altavoz', false],
       ['reservas', false],
       ['llamadas_contacto', false],
+      ['suscripciones', false],
+      ['triaje', false],
+      ['comparador', false],
+      ['estilo', false],
+      ['vigilancia_precios', false],
+      ['importar_memoria', false],
+      ['panel', false],
       ['aprendizaje', false],
     ],
   );

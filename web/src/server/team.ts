@@ -13,11 +13,11 @@ import { clock, HOUR, MINUTE } from './time.ts';
 import { ToolError, type ToolContext } from './tool.ts';
 
 export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the model reads it when it is missing. */ does: string; tools: readonly string[] }> = [
-  { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok', 'cabos', 'documentos'] },
+  { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok', 'cabos', 'documentos', 'triaje_dia'] },
   { id: 'gente', name: 'Gente', does: 'WhatsApp, contactos, cumpleaños y citas con otros', tools: ['whatsapps', 'redactar_whatsapp', 'guardar_contacto', 'contacto_voz', 'contacto_voz_ok', 'reserva', 'reserva_ok', 'cumpleanos', 'pedir_cita', 'pedir_cita_ok', 'responder_gestion', 'responder_gestion_ok', 'ver_gestiones', 'buscar_huecos', 'de_otros'] },
-  { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles y el carro del súper', tools: ['limpieza', 'papel', 'llenar_carro', 'llenar_carro_ok', 'casa', 'despensa', 'especialista_compra', 'casa_conectada', 'familia', 'cocina', 'altavoz'] },
+  { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles y el carro del súper', tools: ['limpieza', 'papel', 'llenar_carro', 'llenar_carro_ok', 'casa', 'despensa', 'especialista_compra', 'casa_conectada', 'familia', 'cocina', 'altavoz', 'comparador', 'comparador_ok', 'estilo', 'vigilancia_precios', 'vigilancia_precios_ok'] },
   { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato', 'plato_ok'] },
-  { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas'] },
+  { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas', 'suscripciones', 'suscripciones_ok'] },
   { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes', 'profesora'] },
   { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje', 'sitios', 'salir'] },
   { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'hacer_en_web', 'hacer_en_web_ok', 'vigilar_web', 'tarea_periodica', 'tarea_periodica_ok'] },
@@ -26,7 +26,7 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
 /** What belongs to nobody is hers: it goes straight to her and cannot be turned off. */
 export const HERS = [
   'apuntar', 'ver_tareas', 'cambiar_tareas', 'completar_tareas', 'borrar_tareas', 'borrar_tareas_ok', 'crear_evento', 'compra', 'temporizador', 'rutinas', 'modo', 'cuando_pase',
-  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'noticias', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok', 'parar_todo', 'reanudar_todo', 'permisos', 'permisos_ok',
+  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'noticias', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok', 'parar_todo', 'reanudar_todo', 'permisos', 'permisos_ok', 'importar_memoria', 'importar_memoria_ok', 'panel_dia',
 ];
 
 const owners = new Map<string, Specialist>(TEAM.flatMap(({ id, tools }) => tools.map((tool) => [tool, id] as const)));
