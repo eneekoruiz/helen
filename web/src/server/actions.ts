@@ -3,7 +3,7 @@ import { NUDGES, type Nudge } from '../lib/nudges.ts';
 import { moveLives, NO_LIVES } from './extras/lives.ts';
 import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
-import type { ActionRequest, Draft, Fact, Found, Lesson, Recap, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Draft, Fact, Found, KnownView, Lesson, Recap, TaskItem } from '../lib/contract.ts';
 import { notToday, setBalance } from './balance.ts';
 import { shut } from './access.ts';
 import { DETAILS } from '../lib/details.ts';
@@ -14,7 +14,8 @@ import { settle as settleSignups, startSweep, sweep } from './signups.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
+import { decideProposal, setPrefs, saveGuided, setWater, unwatchAllergen, watchAllergen } from './cuerpo.ts';
+import { activateDiet, deleteDiet, deleteMeal, readFood, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
 import { forgetDetail, setDetails } from './extras/details.ts';
@@ -25,11 +26,13 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
-import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus } from './failures.ts';
+import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus, whyAnswer } from './failures.ts';
 import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
-import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
-import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
+import { forgetLesson, forgetWords, readCorrections, readLessons, undoCorrection } from './lessons.ts';
+import { addGoal, dropGoal, setGoalDone, setLifeMode, setPersona, setProposal } from './equipo.ts';
+import { accounts } from './google/accounts.ts';
+import { deleteLog, MAX_FIELDS, readLogs, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { pairCode } from './pair.ts';
 import { findPeople, importPeople, remember } from './people.ts';
@@ -38,6 +41,13 @@ import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
 import { setMate, TEAM } from './team.ts';
+import { forgetSuggestion, readSuggestions, setSuggestionStatus, suggest } from './suggestions.ts';
+import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggestions.ts';
+import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
+import { setAppleMirror, syncAppleMirror } from './appleMirror.ts';
+import { setQuiet } from './settings.ts';
+import { makeBackup, readBackups, restoreBackup } from './backup.ts';
+import type { BackupMeta } from '../lib/contract.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -46,6 +56,89 @@ import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
+import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
+import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
+import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
+import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
+import { setAi, setSupervisorLimits } from './supervisor.ts';
+import {
+  addGarment,
+  addSource,
+  cancelSubscription,
+  chooseMemoryImport,
+  claimDrop,
+  closeWatch,
+  delegateComparison,
+  delegatePriceCheck,
+  delegatePurchase,
+  featureGate,
+  keepSubscription,
+  markCancelled,
+  markClaimed,
+  outfitsOf,
+  recordPrice,
+  refreshMorning,
+  saveOutfit,
+  saveStyle,
+  startMemoryImport,
+  undoMemoryImport,
+  watchPrice,
+} from './ideas.ts';
+import {
+  addHabitPlan,
+  addItineraryItem,
+  addSaved,
+  addSavingsGoal,
+  addTravelSource,
+  closeFlightWatch,
+  decideCut,
+  delegateBooking,
+  delegateCarQuotes,
+  delegateFlightCheck,
+  delegateTariffSearch,
+  delegateTravelSearch,
+  discardComparison,
+  markBooked,
+  markCarSwitched,
+  markHabitDay,
+  markTariffSwitched,
+  noteHabitMoment,
+  proposeCarSwitch,
+  proposeTariffSwitch,
+  saveCarPolicy,
+  saveInternetBill,
+  saveItinerary,
+  setGoalStatus,
+  setHabitStatus,
+  watchFlight,
+} from './ideasB.ts';
+import {
+  addFurniture,
+  addLocalSource,
+  addPodcastShow,
+  answerCrossword,
+  answerQuiz,
+  createOrder,
+  delegateCreation,
+  delegateLocalSearch,
+  delegateRoomPhoto,
+  delegateWebAnalysis,
+  delegateWebBuild,
+  delegateYearGather,
+  delegateYearPublish,
+  discardCreation,
+  makeEpisode,
+  markCreationPublished,
+  markEpisodeListened,
+  moveFurniture,
+  revealCrossword,
+  saveRoom,
+  saveWebClone,
+  saveYear,
+  setLocalArea,
+  setPodcastStatus,
+  setTourStep,
+} from './ideasC.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
@@ -111,7 +204,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('saveEvent'), event: z.object({ id: id.optional(), title: z.string().trim().min(1).max(300), start: instant, end: instant.optional(), allDay: z.boolean().optional(), location: optional(200) }) }),
   z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
-  z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200) }) }),
+  z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
   z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional() }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
@@ -199,7 +292,15 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('setGoal'), goal: z.object({ name: z.string().trim().min(1).max(40), total: cents, by: z.iso.date().optional() }) }),
   z.object({
     action: z.literal('saveMeal'),
-    meal: z.object({ id: id.optional(), at: z.iso.datetime({ offset: true }), moment: moment.optional(), ...food, about: z.literal(true).optional(), planned: id.optional() }),
+    meal: z.object({
+      id: id.optional(), at: z.iso.datetime({ offset: true }), moment: moment.optional(), ...food,
+      carbs: z.int().min(0).max(1000).optional(), fat: z.int().min(0).max(1000).optional(), fiber: z.int().min(0).max(200).optional(),
+      about: z.literal(true).optional(), planned: id.optional(),
+      state: z.enum(['segun_plan', 'cambiada', 'saltada']).optional(),
+      source: z.enum(['foto', 'etiqueta', 'carta', 'texto', 'voz']).optional(),
+      parts: z.array(z.object({ name: z.string().trim().min(1).max(120), amount: z.string().max(60).optional(), kcal: z.int().min(0).max(5000), protein: z.int().min(0).max(500).optional(), carbs: z.int().min(0).max(1000).optional(), fat: z.int().min(0).max(500).optional() })).max(20).optional(),
+      allergens: z.array(z.string().max(60)).max(14).optional(),
+    }),
   }),
   z.object({
     action: z.literal('saveDiet'),
@@ -213,6 +314,12 @@ export const actionSchema = z.discriminatedUnion('action', [
       meals: z.array(z.object({ id, days: z.array(z.int().min(1).max(7)).max(7), moment, ...food })).max(200),
       notes: optional(1000),
       file: z.object({ id, url: z.url({ protocol: /^https$/ }).max(500) }).optional(),
+      author: optional(80),
+      authorKind: z.enum(['nutricionista', 'madre', 'otra', 'propia', 'nerea']).optional(),
+      savedAt: instant.optional(),
+      source: z.enum(['foto', 'pdf', 'dictada', 'propia']).optional(),
+      active: z.literal(true).optional(),
+      illegible: z.array(z.string().max(160)).max(20).optional(),
     }),
   }),
   z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
@@ -252,9 +359,216 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('nudge'), id: z.enum(Object.keys(NUDGES) as [Nudge, ...Nudge[]]), on: z.boolean() }),
   z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.literal('persona'), id, off: z.boolean().optional(), name: z.string().trim().min(1).max(40).optional() }),
+  z.object({ action: z.literal('quarterGoal'), do: z.enum(['apuntar', 'hecho', 'reabrir', 'borrar']), id: id.optional(), text: z.string().trim().min(3).max(200).optional() }),
+  z.object({ action: z.literal('lifeMode'), kind: z.enum(['normal', 'viaje', 'examenes', 'enfermo', 'vacaciones', 'dia_malo']), until: instant.optional() }),
+  z.object({ action: z.literal('proposal'), id, status: z.enum(['aceptada', 'descartada']) }),
+  z.object({ action: z.literal('why'), turn: id }),
+  z.object({ action: z.literal('known') }),
+  z.object({ action: z.literal('undoCorrection'), id }),
   z.object({ action: z.literal('failures') }),
+  z.object({ action: z.literal('suggestions') }),
+  z.object({ action: z.literal('suggestion'), do: z.enum(['apuntar', 'estado', 'borrar']), id: id.optional(), text: z.string().trim().min(2).max(400).optional(), status: z.enum(SUGGESTION_STATUSES).optional() }),
+  z.object({ action: z.literal('feature'), id: z.enum(FEATURES.map(({ id }) => id)), on: z.boolean() }),
+  z.object({ action: z.literal('setQuiet'), quiet: z.object({ from: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), max: z.int().min(0).max(500).optional() }) }),
+  z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
   z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
+  z.object({ action: z.literal('water'), day: z.iso.date(), ml: z.int().min(0).max(10_000) }),
+  z.object({ action: z.literal('bodyProposal'), id, do: z.enum(['aceptar', 'descartar']) }),
+  z.object({ action: z.literal('allergen'), do: z.enum(['apuntar', 'quitar']), name: optional(60), id: id.optional() }),
+  z.object({
+    action: z.literal('guided'),
+    session: z.object({
+      id, day: z.iso.date(), name: z.string().trim().min(1).max(120),
+      exercises: z.array(z.object({
+        name: z.string().trim().min(1).max(120),
+        sets: z.array(z.object({ kilos: z.number().min(0).max(1000).optional(), reps: z.int().min(0).max(1000).optional(), done: z.literal(true).optional() })).max(10),
+        restSeconds: z.int().min(0).max(600),
+        alternative: optional(120),
+      })).max(30),
+      at: z.object({ exercise: z.int().min(0).max(30), set: z.int().min(0).max(10) }),
+      restUntil: instant.optional(),
+      done: z.literal(true).optional(),
+      updatedAt: instant,
+    }),
+  }),
+  z.object({
+    action: z.literal('bodyPrefs'),
+    prefs: z.object({
+      spoonG: z.number().min(1).max(100).optional(), teaspoonG: z.number().min(1).max(50).optional(),
+      glassMl: z.number().min(50).max(1000).optional(), handfulG: z.number().min(5).max(200).optional(),
+      goal: z.enum(['mantener', 'perder', 'ganar']).optional(),
+      restSeconds: z.int().min(15).max(600).optional(), waterMl: z.int().min(500).max(6000).optional(),
+    }),
+  }),
+  z.object({ action: z.literal('mealState'), day: z.iso.date(), moment, state: z.enum(['segun_plan', 'cambiada', 'saltada']) }),
+  z.object({ action: z.literal('activateDiet'), id }),
+  z.object({ action: z.literal('stopActivity'), id }),
+  z.object({ action: z.literal('factProposal'), id, do: z.enum(['aceptada', 'descartada', 'sigue']) }),
+  z.object({ action: z.literal('revokeNeverAsk'), id }),
+  z.object({ action: z.literal('recurring'), id, on: z.boolean() }),
+  z.object({ action: z.literal('helenQueue'), id, result: optional(1000), question: optional(500) }),
+  z.object({ action: z.literal('pantryTap'), id, do: z.enum(['gastado', 'repuesto']) }),
+  z.object({ action: z.literal('pantryState'), id, state: z.enum(['cerrado', 'abierto', 'congelado']) }),
+  z.object({ action: z.literal('pantryAdd'), name, qty: z.number().min(0).max(1000).optional(), unit: optional(20), expires: z.iso.date().optional(), barcode: optional(20) }),
+  z.object({ action: z.literal('productSave'), barcode: z.string().trim().min(8).max(20), name, brand: optional(60) }),
+  z.object({ action: z.literal('newsTopic'), topic: name, weight: z.int().min(-1).max(2) }),
+  z.object({ action: z.literal('newsHeard') }),
+  z.object({ action: z.literal('guestAdd'), name }),
+  z.object({ action: z.literal('guestRevoke'), id }),
+  z.object({ action: z.literal('homeAssistantUrl'), url: z.string().trim().max(300) }),
+  z.object({ action: z.enum(['alarmSnooze', 'alarmStop']), id }),
+  z.object({ action: z.literal('stationAdd'), name, kind: z.enum(['radio', 'podcast']), url: z.string().trim().min(8).max(600) }),
+  z.object({ action: z.literal('stationPlay'), name }),
+  z.object({ action: z.literal('deviceRegister'), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
+  z.object({ action: z.literal('intercomHeard'), deviceId: id }),
+  z.object({ action: z.literal('musicSource'), source: z.enum(['pc', 'spotify', 'helen', 'radio']) }),
+  z.object({ action: z.literal('rainWatch'), on: z.boolean() }),
+  z.object({ action: z.literal('bookPosition'), id, positionSec: z.number().min(0).max(10_000_000) }),
+  z.object({ action: z.literal('level'), id: z.string().trim().min(1).max(60), level: z.enum(['sola', 'consultando', 'nunca']) }),
+  z.object({ action: z.literal('spendCap'), capTokens: z.int().min(0).max(1_000_000_000), eurosPerMillion: z.number().min(0).max(10_000).optional() }),
+  z.object({ action: z.enum(['pauseAll', 'resumeAll', 'handoffPending']) }),
+  z.object({ action: z.literal('ideasSubscription'), id, do: z.enum(['queda', 'cancelar_helen', 'cancelar_yo', 'ya_cancelada']) }),
+  z.object({ action: z.literal('ideasSource'), name, searchUrl: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasSearch'), what: z.string().trim().min(2).max(200), budgetEuros: z.number().min(0).max(100_000).optional() }),
+  z.object({ action: z.literal('ideasBuy'), comparison: id, offer: id.optional() }),
+  z.object({
+    action: z.literal('ideasStyle'),
+    colors: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    styles: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    brands: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    avoid: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
+    budgetEuros: z.number().min(0).max(100_000).optional(),
+    note: optional(300),
+  }),
+  z.object({
+    action: z.literal('ideasGarment'),
+    name,
+    kind: z.enum(['arriba', 'abajo', 'calzado', 'abrigo', 'accesorio', 'vestido']),
+    color: optional(40),
+    style: optional(40),
+    season: z.enum(['verano', 'invierno', 'entretiempo', 'todo']).optional(),
+    photoUrl: z.string().trim().max(1000).optional(),
+  }),
+  z.object({ action: z.literal('ideasOutfits'), occasion: optional(80), season: z.enum(['verano', 'invierno', 'entretiempo', 'todo']).optional() }),
+  z.object({ action: z.literal('ideasOutfitSave'), id: z.string().min(1).max(200) }),
+  z.object({
+    action: z.literal('ideasWatch'),
+    what: z.string().trim().min(2).max(160),
+    shop: z.string().trim().min(1).max(80),
+    paidEuros: z.number().positive().max(100_000),
+    boughtDay: z.iso.date().optional(),
+    url: z.string().trim().max(1000).optional(),
+    claimDays: z.int().min(1).max(365).optional(),
+  }),
+  z.object({
+    action: z.literal('ideasWatchDo'),
+    id,
+    do: z.enum(['revisar', 'precio_ahora', 'reclamar_helen', 'reclamar_yo', 'ya_reclamada', 'cerrar']),
+    currentEuros: z.number().positive().max(100_000).optional(),
+  }),
+  z.object({ action: z.literal('ideasImport'), source: z.string().trim().min(1).max(60), text: z.string().min(8).max(60_000) }),
+  z.object({ action: z.literal('ideasImportChoose'), id, marked: z.array(z.string().min(1).max(20)).max(200) }),
+  z.object({ action: z.literal('ideasImportUndo'), id }),
+  z.object({ action: z.literal('ideasRefresh') }),
+  z.object({
+    action: z.literal('ideasBTravelSearch'),
+    kind: z.enum(['hotel', 'vuelo', 'coche']),
+    from: optional(80),
+    to: z.string().trim().min(1).max(80),
+    checkIn: z.iso.date(),
+    checkOut: z.iso.date().optional(),
+    guests: z.int().min(1).max(20).optional(),
+    budgetEuros: z.number().min(0).max(1_000_000).optional(),
+    needs: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
+  }),
+  z.object({ action: z.literal('ideasBTravelSource'), name, kind: z.enum(['hotel', 'vuelo', 'coche', 'todo']).optional(), searchUrl: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasBBook'), comparison: id, offer: id.optional(), do: z.enum(['helen', 'yo', 'ya_reservada', 'descartar']) }),
+  z.object({ action: z.literal('ideasBItinerary'), name, fromDay: z.iso.date(), toDay: z.iso.date() }),
+  z.object({
+    action: z.literal('ideasBItineraryItem'),
+    itinerary: id.optional(),
+    day: z.iso.date(),
+    time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+    kind: z.enum(['vuelo', 'hotel', 'coche', 'actividad', 'traslado', 'otro']),
+    title: z.string().trim().min(1).max(160),
+    detail: optional(240),
+    place: optional(120),
+  }),
+  z.object({ action: z.literal('ideasBFlight'), code: z.string().trim().min(2).max(20), day: z.iso.date(), from: optional(40), to: optional(40), scheduledDepart: optional(40), scheduledArrive: optional(40) }),
+  z.object({ action: z.literal('ideasBFlightDo'), code: optional(20), do: z.enum(['revisar', 'cerrar']) }),
+  z.object({ action: z.literal('ideasBSavings'), name, targetEuros: z.number().positive().max(1_000_000), savedEuros: z.number().min(0).max(1_000_000).optional(), byDay: z.iso.date().optional() }),
+  z.object({ action: z.literal('ideasBSavingsDo'), goal: id.optional(), do: z.enum(['aportar', 'pausar', 'reanudar']), euros: z.number().positive().max(1_000_000).optional() }),
+  z.object({ action: z.literal('ideasBCut'), cut: z.string().min(1).max(80), do: z.enum(['aceptada', 'descartada']) }),
+  z.object({
+    action: z.literal('ideasBInternet'),
+    provider: optional(60),
+    monthlyEuros: z.number().positive().max(100_000).optional(),
+    speedMbps: z.number().min(0).max(100_000).optional(),
+    includesMobile: z.boolean().optional(),
+    mobileGb: z.number().min(0).max(10_000).optional(),
+    permanenceUntil: z.iso.date().optional(),
+    text: z.string().min(8).max(20_000).optional(),
+  }),
+  z.object({ action: z.literal('ideasBInternetDo'), do: z.enum(['buscar', 'cambiar_helen', 'cambiar_yo', 'ya_cambiada']), offer: id.optional() }),
+  z.object({ action: z.literal('ideasBCar'), insurer: optional(60), annualEuros: z.number().positive().max(100_000).optional(), renewalDay: z.iso.date().optional(), text: z.string().min(8).max(20_000).optional() }),
+  z.object({ action: z.literal('ideasBCarDo'), do: z.enum(['buscar', 'cambiar_helen', 'cambiar_yo', 'ya_cambiado']), quote: id.optional() }),
+  z.object({
+    action: z.literal('ideasBHabit'),
+    habit: z.string().trim().min(1).max(120),
+    triggerTimes: z.array(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)).max(8).optional(),
+    triggerContexts: z.array(z.string().trim().min(1).max(80)).max(8).optional(),
+    ifThen: optional(300),
+    replacement: optional(160),
+    leadMinutes: z.int().min(1).max(180).optional(),
+  }),
+  z.object({ action: z.literal('ideasBHabitDo'), habit: id.optional(), do: z.enum(['resistio', 'recaida', 'pica', 'pausar', 'reanudar', 'cerrar']), context: optional(80) }),
+  z.object({ action: z.literal('ideasCCrossword'), guesses: z.record(z.string().max(8), z.string().trim().max(24)), theme: optional(30) }),
+  z.object({ action: z.literal('ideasCCrosswordReveal'), theme: optional(30) }),
+  z.object({ action: z.literal('ideasCQuiz'), answers: z.record(z.string().max(30), z.enum(['explorador', 'creador', 'organizador', 'conector'])) }),
+  z.object({ action: z.literal('ideasCPodcast'), topic: z.string().trim().min(2).max(80), title: optional(80), cadenceDays: z.int().min(1).max(90).optional(), minutes: z.int().min(1).max(60).optional() }),
+  z.object({ action: z.literal('ideasCPodcastDo'), show: id.optional(), do: z.enum(['episodio', 'escuchado', 'pausar', 'reanudar']) }),
+  z.object({
+    action: z.literal('ideasCCreation'),
+    kind: z.enum(['juego_selfie', 'juego_navidad', 'video']),
+    template: optional(40),
+    title: optional(120),
+    prompt: optional(600),
+    inputRef: optional(500),
+    consent: z.boolean().optional(),
+  }),
+  z.object({ action: z.literal('ideasCCreationDo'), id, do: z.enum(['encargar', 'descartar', 'publicado']) }),
+  z.object({
+    action: z.literal('ideasCYear'),
+    year: z.int().min(2000).max(2100).optional(),
+    account: optional(60),
+    posts: z.int().min(0).max(100000).optional(),
+    stories: z.int().min(0).max(100000).optional(),
+    reels: z.int().min(0).max(100000).optional(),
+    topMoments: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
+    themes: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  }),
+  z.object({ action: z.literal('ideasCYearDo'), do: z.enum(['reunir', 'publicar']) }),
+  z.object({ action: z.literal('ideasCRoom'), name, widthM: z.number().min(1).max(30), depthM: z.number().min(1).max(30), photoRef: optional(500), consent: z.boolean().optional() }),
+  z.object({ action: z.literal('ideasCRoomPiece'), room: id.optional(), kind: z.string().trim().min(2).max(30), name: optional(60) }),
+  z.object({
+    action: z.literal('ideasCRoomMove'),
+    room: id.optional(),
+    piece: z.string().trim().min(1).max(80),
+    x: z.number().min(-5).max(35).optional(),
+    y: z.number().min(-5).max(35).optional(),
+    rot: z.union([z.literal(0), z.literal(90)]).optional(),
+    remove: z.boolean().optional(),
+  }),
+  z.object({ action: z.literal('ideasCRoomPhoto'), room: id.optional() }),
+  z.object({ action: z.literal('ideasCWeb'), url: z.string().trim().min(8).max(1000), goal: optional(160) }),
+  z.object({ action: z.literal('ideasCWebDo'), id: id.optional(), do: z.enum(['analizar_helen', 'construir']) }),
+  z.object({ action: z.literal('ideasCLocal'), area: z.string().trim().min(2).max(80) }),
+  z.object({ action: z.literal('ideasCLocalSource'), name, url: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasCLocalDo'), do: z.literal('buscar') }),
+  z.object({ action: z.literal('ideasCTour'), step: z.int().min(0).max(50) }),
+  z.object({ action: z.literal('supervisor'), ai: z.boolean().optional(), spendLimitEuros: z.number().min(0).max(100000).optional(), tokenBudget: z.int().min(0).max(100000000).optional() }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -279,12 +593,20 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  known?: KnownView;
+  why?: string;
   failures?: Failure[];
+  suggestions?: Suggestion[];
+  backups?: BackupMeta[];
   project?: string;
   /** To write in the computer that joins. */
   code?: string;
   /** Out of a mailing list, or where he has to do it himself. */
   leave?: { left: boolean; url: string };
+  /** A family guest code, shown once to him. */
+  guestCode?: string;
+  /** What a pantry tap left, and whether it went to the shopping list. */
+  pantry?: { name: string; qty: number; unit: string; alert?: string; listed?: boolean };
 }
 
 /** The buttons of a WhatsApp conversation and of whoever waits for an answer. */
@@ -390,6 +712,30 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return mistakes(ctx);
     case 'failure':
       return onFailure(ctx, request);
+    case 'suggestions':
+      return { suggestions: readSuggestions(docs).list.toSorted((a, b) => b.last.localeCompare(a.last)) };
+    case 'suggestion': {
+      if (request.do === 'apuntar') {
+        if (isOff(ctx, 'sugerencias')) throw new ToolError('Las sugerencias están apagadas. Puedes encenderlas en Control, en Funciones.');
+        if (!request.text) throw new ToolError('Falta la sugerencia.');
+        await suggest(ctx, { text: request.text, from: 'eneko' });
+      } else if (request.do === 'estado' && request.id && request.status) await setSuggestionStatus(ctx, request.id, request.status);
+      else if (request.do === 'borrar') await forgetSuggestion(docs, request.id);
+      return { suggestions: readSuggestions(docs).list.toSorted((a, b) => b.last.localeCompare(a.last)) };
+    }
+    case 'feature':
+      if (request.id === 'apple_espejo') { await setAppleMirror(ctx, request.on); if (request.on) await syncAppleMirror(ctx); return; }
+      return setFeature(ctx, request.id as FeatureId, request.on);
+    case 'setQuiet':
+      return void (await setQuiet(docs, request.quiet));
+    case 'backup': {
+      if (request.do === 'hacer') await makeBackup(ctx, 'manual');
+      else {
+        if (!request.id) throw new ToolError('Falta qué copia restaurar.');
+        await restoreBackup(ctx, request.id);
+      }
+      return { backups: readBackups(docs) };
+    }
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));
     case 'thread':
@@ -469,6 +815,48 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await setGoal(ctx, request.goal));
     case 'saveMeal':
       return void (await saveMeals(docs, [request.meal], now));
+    case 'water':
+      return setWater(ctx, request.day, request.ml);
+    case 'allergen':
+      if (request.do === 'apuntar') {
+        if (!request.name) throw new ToolError('Falta qué alérgeno vigilar.');
+        await watchAllergen(ctx, request.name);
+        return;
+      }
+      if (!request.id) throw new ToolError('Falta cuál dejar de vigilar.');
+      return unwatchAllergen(ctx, request.id);
+    case 'guided':
+      return saveGuided(ctx, request.session);
+    case 'bodyPrefs':
+      return setPrefs(ctx, request.prefs);
+    case 'activateDiet':
+      return void (await activateDiet(docs, request.id));
+    case 'mealState': {
+      // Skipped or changed, said with a tap: a zero-kcal note for that moment, so the day reads right.
+      const food = readFood(docs);
+      const diet = food.diets.filter(({ from, until }) => from <= request.day && (!until || request.day <= until)).sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || b.from.localeCompare(a.from))[0];
+      const planned = diet?.meals.find((meal) => meal.moment === request.moment && (!meal.days.length || meal.days.includes(((new Date(`${request.day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1)));
+      const at = new Date(`${request.day}T12:00:00.000Z`).toISOString();
+      return void (await saveMeals(docs, [{ id: `estado-${request.day}-${request.moment}`, at, moment: request.moment, text: planned?.text ?? 'Sin comer', kcal: 0, protein: 0, about: true, ...(planned ? { planned: planned.id } : {}), state: request.state }], now));
+    }
+    case 'bodyProposal': {
+      const proposal = await decideProposal(ctx, request.id, request.do === 'aceptar');
+      if (request.do === 'descartar') return;
+      // His yes is what applies it: until then the real plan ruled.
+      if (proposal.kind === 'kcal' && proposal.kcal) {
+        const diet = readFood(docs).diets.filter(({ active }) => active)[0] ?? readFood(docs).diets.at(-1);
+        if (diet) await saveDiet(docs, { ...diet, kcal: proposal.kcal });
+      } else if (proposal.kind === 'dieta' && proposal.dietId) await activateDiet(docs, proposal.dietId);
+      else if (proposal.kind === 'sustitucion' && proposal.swap) {
+        const diet = readFood(docs).diets.find(({ id }) => id === proposal.swap!.dietId);
+        if (diet)
+          await saveDiet(docs, {
+            ...diet,
+            meals: diet.meals.map((meal) => (meal.text === proposal.swap!.from ? { ...meal, text: proposal.swap!.to, kcal: proposal.swap!.kcal ?? meal.kcal, protein: proposal.swap!.protein ?? meal.protein } : meal)),
+          });
+      }
+      return;
+    }
     case 'saveDiet':
       return void (await saveDiet(docs, request.diet));
     case 'deleteMeal':
@@ -542,8 +930,308 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return settleHouse(ctx, request.id);
     case 'forgetDetail':
       return forgetDetail(ctx, request.id);
+    case 'stopActivity':
+      return void (await stopActivity(ctx, request.id));
+    case 'factProposal':
+      return void (await decideFactProposal(ctx, request.id, request.do));
+    case 'revokeNeverAsk':
+      return void (await revokeNeverAsk(ctx, request.id));
+    case 'recurring':
+      return void (await setRecurring(ctx, request.id, { on: request.on }));
+    case 'helenQueue':
+      return void (await answerHelenQueue(ctx, request.id, request));
+    case 'pantryTap': {
+      const tapped = await tapPantry(ctx, request.id, request.do);
+      return { pantry: { name: tapped.item.name, qty: tapped.item.qty, unit: tapped.item.unit, ...(tapped.alert ? { alert: tapped.alert } : {}), ...(tapped.listed ? { listed: true } : {}) } };
+    }
+    case 'pantryState': {
+      const item = hogarView(ctx).pantry.find((one) => one.id === request.id);
+      if (!item) throw new ToolError('Eso ya no está en la despensa.');
+      return void (await setPantryState(ctx, item.name, request.state));
+    }
+    case 'pantryAdd':
+      return void (await addPantry(ctx, { name: request.name, qty: request.qty, unit: request.unit, expires: request.expires, barcode: request.barcode }));
+    case 'productSave':
+      return void (await saveProduct(ctx, { barcode: request.barcode, name: request.name, brand: request.brand }));
+    case 'newsTopic':
+      return void (await setNewsTopic(ctx, request.topic, request.weight));
+    case 'newsHeard':
+      return void (await markHeard(ctx, newsQueue(ctx).map(({ id: newsId }) => newsId)));
+    case 'guestAdd': {
+      const made = await addGuest(ctx, request.name);
+      return { guestCode: made.code };
+    }
+    case 'guestRevoke':
+      return void (await revokeGuest(ctx, request.id));
+    case 'homeAssistantUrl':
+      return void (await setHomeAssistantUrl(ctx, request.url));
+    case 'alarmSnooze':
+      return void (await snoozeAlarm(ctx, request.id));
+    case 'alarmStop':
+      return void (await stopAlarm(ctx, request.id));
+    case 'stationAdd':
+      return void (await addStation(ctx, request));
+    case 'stationPlay':
+      return void (await playStation(ctx, request.name));
+    case 'deviceRegister':
+      return void (await registerDevice(ctx, request));
+    case 'intercomHeard':
+      return void (await markIntercomHeard(ctx, request.deviceId));
+    case 'musicSource':
+      return void (await setMusicSource(ctx, request.source));
+    case 'rainWatch':
+      return void (await setRainWatch(ctx, request.on));
+    case 'bookPosition':
+      return void (await saveBookPosition(ctx, request.id, request.positionSec));
+    case 'level':
+      return void (await setLevel(ctx, request.id, request.level));
+    case 'spendCap':
+      return void (await setCap(ctx, request.capTokens, request.eurosPerMillion));
+    case 'pauseAll':
+      return void (await pauseAll(ctx));
+    case 'resumeAll':
+      return void (await resumeAll(ctx));
+    case 'handoffPending':
+      return void (await handoffPending(ctx));
+    case 'ideasSubscription': {
+      featureGate(ctx, 'suscripciones');
+      if (request.do === 'queda') await keepSubscription(ctx, request.id);
+      else if (request.do === 'ya_cancelada') await markCancelled(ctx, request.id);
+      else await cancelSubscription(ctx, request.id, request.do === 'cancelar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasSource':
+      featureGate(ctx, 'comparador');
+      return void (await addSource(ctx, { name: request.name, searchUrl: request.searchUrl }));
+    case 'ideasSearch':
+      featureGate(ctx, 'comparador');
+      return void (await delegateComparison(ctx, request.what, request.budgetEuros));
+    case 'ideasBuy':
+      featureGate(ctx, 'comparador');
+      return void (await delegatePurchase(ctx, request.comparison, request.offer));
+    case 'ideasStyle':
+      featureGate(ctx, 'estilo');
+      return void (await saveStyle(ctx, {
+        colors: request.colors,
+        styles: request.styles,
+        brands: request.brands,
+        avoid: request.avoid,
+        budgetCents: request.budgetEuros === undefined ? undefined : Math.round(request.budgetEuros * 100),
+        note: request.note,
+      }));
+    case 'ideasGarment':
+      featureGate(ctx, 'estilo');
+      return void (await addGarment(ctx, request));
+    case 'ideasOutfits':
+      featureGate(ctx, 'estilo');
+      return void (await outfitsOf(ctx, { occasion: request.occasion, season: request.season }));
+    case 'ideasOutfitSave':
+      featureGate(ctx, 'estilo');
+      return void (await saveOutfit(ctx, request.id, true));
+    case 'ideasWatch':
+      featureGate(ctx, 'vigilancia_precios');
+      return void (await watchPrice(ctx, request));
+    case 'ideasWatchDo': {
+      featureGate(ctx, 'vigilancia_precios');
+      if (request.do === 'revisar') await delegatePriceCheck(ctx);
+      else if (request.do === 'precio_ahora') await recordPrice(ctx, request.id, request.currentEuros ?? 0);
+      else if (request.do === 'ya_reclamada') await markClaimed(ctx, request.id);
+      else if (request.do === 'cerrar') await closeWatch(ctx, request.id);
+      else await claimDrop(ctx, request.id, request.do === 'reclamar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasImport':
+      featureGate(ctx, 'importar_memoria');
+      return void (await startMemoryImport(ctx, request.source, request.text));
+    case 'ideasImportChoose':
+      featureGate(ctx, 'importar_memoria');
+      return void (await chooseMemoryImport(ctx, request.id, request.marked));
+    case 'ideasImportUndo':
+      featureGate(ctx, 'importar_memoria');
+      return void (await undoMemoryImport(ctx, request.id));
+    case 'ideasRefresh':
+      featureGate(ctx, 'panel');
+      return void (await refreshMorning(ctx));
+    case 'ideasBTravelSearch':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await delegateTravelSearch(ctx, request));
+    case 'ideasBTravelSource':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await addTravelSource(ctx, request));
+    case 'ideasBBook': {
+      featureGate(ctx, 'viajes_buscar');
+      if (request.do === 'ya_reservada') await markBooked(ctx, request.comparison);
+      else if (request.do === 'descartar') await discardComparison(ctx, request.comparison);
+      else await delegateBooking(ctx, request.comparison, request.offer, request.do);
+      return;
+    }
+    case 'ideasBItinerary':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await saveItinerary(ctx, request));
+    case 'ideasBItineraryItem':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await addItineraryItem(ctx, request.itinerary, request));
+    case 'ideasBFlight':
+      featureGate(ctx, 'seguimiento_vuelos');
+      return void (await watchFlight(ctx, request));
+    case 'ideasBFlightDo': {
+      featureGate(ctx, 'seguimiento_vuelos');
+      if (request.do === 'revisar') await delegateFlightCheck(ctx, request.code);
+      else await closeFlightWatch(ctx, request.code);
+      return;
+    }
+    case 'ideasBSavings':
+      featureGate(ctx, 'ahorro');
+      return void (await addSavingsGoal(ctx, request));
+    case 'ideasBSavingsDo': {
+      featureGate(ctx, 'ahorro');
+      if (request.do === 'aportar') await addSaved(ctx, request.goal, request.euros ?? 0);
+      else await setGoalStatus(ctx, request.goal, request.do === 'pausar' ? 'pausada' : 'activa');
+      return;
+    }
+    case 'ideasBCut':
+      featureGate(ctx, 'ahorro');
+      return void (await decideCut(ctx, request.cut, request.do));
+    case 'ideasBInternet':
+      featureGate(ctx, 'factura_internet');
+      return void (await saveInternetBill(ctx, request));
+    case 'ideasBInternetDo': {
+      featureGate(ctx, 'factura_internet');
+      if (request.do === 'buscar') await delegateTariffSearch(ctx);
+      else if (request.do === 'ya_cambiada') await markTariffSwitched(ctx, request.offer);
+      else await proposeTariffSwitch(ctx, request.offer, request.do === 'cambiar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasBCar':
+      featureGate(ctx, 'seguro_coche');
+      return void (await saveCarPolicy(ctx, request));
+    case 'ideasBCarDo': {
+      featureGate(ctx, 'seguro_coche');
+      if (request.do === 'buscar') await delegateCarQuotes(ctx);
+      else if (request.do === 'ya_cambiado') await markCarSwitched(ctx, request.quote);
+      else await proposeCarSwitch(ctx, request.quote, request.do === 'cambiar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasBHabit':
+      featureGate(ctx, 'habitos');
+      return void (await addHabitPlan(ctx, request));
+    case 'ideasBHabitDo': {
+      featureGate(ctx, 'habitos');
+      if (request.do === 'resistio' || request.do === 'recaida') await markHabitDay(ctx, request.habit, request.do);
+      else if (request.do === 'pica') await noteHabitMoment(ctx, request.habit, request.context);
+      else await setHabitStatus(ctx, request.habit, request.do === 'pausar' ? 'pausado' : request.do === 'reanudar' ? 'activo' : 'cerrado');
+      return;
+    }
+    case 'ideasCCrossword':
+      featureGate(ctx, 'crucigramas');
+      return void (await answerCrossword(ctx, request.guesses, request.theme));
+    case 'ideasCCrosswordReveal':
+      featureGate(ctx, 'crucigramas');
+      return void (await revealCrossword(ctx, request.theme));
+    case 'ideasCQuiz':
+      featureGate(ctx, 'quiz_personalidad');
+      return void (await answerQuiz(ctx, request.answers));
+    case 'ideasCPodcast':
+      featureGate(ctx, 'podcast_tema');
+      return void (await addPodcastShow(ctx, request));
+    case 'ideasCPodcastDo': {
+      featureGate(ctx, 'podcast_tema');
+      if (request.do === 'episodio') await makeEpisode(ctx, request.show);
+      else if (request.do === 'escuchado') await markEpisodeListened(ctx);
+      else await setPodcastStatus(ctx, request.show, request.do === 'pausar' ? 'pausado' : 'activo');
+      return;
+    }
+    case 'ideasCCreation': {
+      featureGate(ctx, request.kind === 'video' ? 'videos_generados' : 'juegos_selfie');
+      const order = await createOrder(ctx, request);
+      // The button says «encargar»: with consent it goes to Helen, without it stays a draft.
+      if (request.consent) await delegateCreation(ctx, order.id, true);
+      return;
+    }
+    case 'ideasCCreationDo': {
+      // The tap is his yes for delegating with the photo he referenced.
+      if (request.do === 'encargar') await delegateCreation(ctx, request.id, true);
+      else if (request.do === 'descartar') await discardCreation(ctx, request.id);
+      else await markCreationPublished(ctx, request.id);
+      return;
+    }
+    case 'ideasCYear':
+      featureGate(ctx, 'resumen_instagram');
+      return void (await saveYear(ctx, request));
+    case 'ideasCYearDo': {
+      featureGate(ctx, 'resumen_instagram');
+      if (request.do === 'reunir') await delegateYearGather(ctx);
+      else await delegateYearPublish(ctx);
+      return;
+    }
+    case 'ideasCRoom':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await saveRoom(ctx, request));
+    case 'ideasCRoomPiece':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await addFurniture(ctx, request.room, request));
+    case 'ideasCRoomMove':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await moveFurniture(ctx, request.room, request.piece, request));
+    case 'ideasCRoomPhoto':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await delegateRoomPhoto(ctx, request.room, true));
+    case 'ideasCWeb':
+      featureGate(ctx, 'clonar_web');
+      return void (await saveWebClone(ctx, request));
+    case 'ideasCWebDo': {
+      featureGate(ctx, 'clonar_web');
+      if (request.do === 'analizar_helen') await delegateWebAnalysis(ctx, request.id);
+      else await delegateWebBuild(ctx, request.id);
+      return;
+    }
+    case 'ideasCLocal':
+      featureGate(ctx, 'novedades_locales');
+      return void (await setLocalArea(ctx, request.area));
+    case 'ideasCLocalSource':
+      featureGate(ctx, 'novedades_locales');
+      return void (await addLocalSource(ctx, request));
+    case 'ideasCLocalDo':
+      featureGate(ctx, 'novedades_locales');
+      return void (await delegateLocalSearch(ctx));
+    case 'ideasCTour':
+      featureGate(ctx, 'tour_capacidades');
+      return void (await setTourStep(ctx, request.step));
+    case 'supervisor': {
+      if (request.ai !== undefined) await setAi(ctx, request.ai);
+      if (request.spendLimitEuros !== undefined || request.tokenBudget !== undefined)
+        await setSupervisorLimits(ctx, { spendLimitEuros: request.spendLimitEuros, tokenBudget: request.tokenBudget });
+      return;
+    }
     case 'setDetails':
       return setDetails(ctx, request);
+    case 'persona':
+      return void (await setPersona(ctx, request.id, { off: request.off, name: request.name }));
+    case 'quarterGoal': {
+      if (request.do === 'apuntar') await addGoal(ctx, request.text ?? '');
+      else if (request.id && request.do === 'borrar') await dropGoal(ctx, request.id);
+      else if (request.id) await setGoalDone(ctx, request.id, request.do === 'hecho');
+      return;
+    }
+    case 'lifeMode':
+      return void (await setLifeMode(ctx, request.kind, request.until ? new Date(request.until) : undefined));
+    case 'proposal':
+      return void (await setProposal(ctx, request.id, request.status));
+    case 'why':
+      return { why: whyAnswer(ctx, request.turn) };
+    case 'known':
+      return {
+        known: {
+          facts: docs.read('memory', NO_MEMORY).facts,
+          lessons: readLessons(docs),
+          corrections: readCorrections(docs),
+          contacts: docs.read('contacts', NO_CONTACTS).contacts,
+          accounts: ctx.google === 'connected' && !ctx.demo ? accounts(docs) : [],
+          notebooks: readLogs(docs).map((book) => ({ id: book.id, name: book.name, fields: book.fields.map(({ name }) => name), entries: book.entries.length, ...(book.goal ? { goal: `${book.goal.amount} por ${book.goal.per}` } : {}) })),
+        },
+      };
+    case 'undoCorrection':
+      return undoCorrection(ctx, request.id);
     case 'forgetChat':
       await forgetWords(docs);
       await forgetTalk(docs);

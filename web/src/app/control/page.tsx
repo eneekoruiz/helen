@@ -2,8 +2,12 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
-import { Bot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, UsersRound } from 'lucide-react';
+import { Activity, Bot, CookingPot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
 
+import Actividad from '@/components/control/Actividad';
+import Altavoz from '@/components/control/Altavoz';
+import Ideas from '@/components/control/Ideas';
+import Casa from '@/components/control/Casa';
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
@@ -15,6 +19,9 @@ import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
 import Signups from '@/components/control/Signups';
 import Team from '@/components/control/Team';
+import Status from '@/components/control/Status';
+import Supervisor from '@/components/control/Supervisor';
+import Suggestions from '@/components/control/Suggestions';
 import Trips from '@/components/control/Trips';
 import University from '@/components/control/University';
 import WhatsApp from '@/components/control/WhatsApp';
@@ -41,12 +48,15 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
     items: [
       { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, View: Chores },
       { id: 'correo', label: 'Correo', Icon: Envelope, View: Mail },
+      { id: 'ideas', label: 'Ideas', Icon: Lightbulb, View: Ideas },
       { id: 'whatsapp', label: 'WhatsApp', Icon: MessageCircle, View: WhatsApp },
     ],
   },
   {
     title: 'Tu vida',
     items: [
+      { id: 'casa', label: 'Casa', Icon: CookingPot, View: Casa },
+      { id: 'altavoz', label: 'Altavoz', Icon: Activity, View: Altavoz },
       { id: 'universidad', label: 'Universidad', Icon: GraduationCap, View: University },
       { id: 'viajes', label: 'Viajes', Icon: Plane, View: Trips },
       { id: 'cuadernos', label: 'Cuadernos', Icon: NotebookPen, View: Notebooks },
@@ -55,10 +65,14 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Cómo trabaja Helen',
     items: [
+      { id: 'actividad', label: 'Actividad', Icon: Activity, View: Actividad },
       { id: 'auto', label: 'Rutinas', Icon: Repeat, View: Automations },
       { id: 'equipo', label: 'Equipo', Icon: UsersRound, View: Team },
       { id: 'historial', label: 'Historial', Icon: Clock, View: History },
       { id: 'fallos', label: 'Fallos', Icon: Bug, View: Failures },
+      { id: 'sugerencias', label: 'Sugerencias', Icon: Lightbulb, View: Suggestions },
+      { id: 'estado', label: 'Estado', Icon: Activity, View: Status },
+      { id: 'supervisor', label: 'Supervisor', Icon: ShieldCheck, View: Supervisor },
     ],
   },
   {

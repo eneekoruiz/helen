@@ -9,6 +9,7 @@ import type { GradePart, HelenState, MailExam, Subject, Uni } from '@/lib/contra
 import { average, num, verdict } from '@/lib/grades';
 
 import { useData } from '../HelenProvider';
+import Profesora from './Profesora';
 
 const NONE: Uni = { max: 10, pass: 5, subjects: [], exams: [], domains: [], classAsk: true };
 const TYPES: Record<MailExam['type'], string> = { examen: 'Examen', entrega: 'Entrega', revision: 'Revisión' };
@@ -131,7 +132,8 @@ function Prefs({ uni }: { uni: Uni }) {
 }
 
 /** His subjects, what he needs in each one and what the mail has told of. */
-export default function University({ state: { uni = NONE } }: { state: HelenState }) {
+export default function University({ state }: { state: HelenState }) {
+  const { uni = NONE } = state;
   const { act } = useData();
   const marks = uni.subjects.map(average).filter((mark) => mark !== null);
   return (
@@ -192,6 +194,7 @@ export default function University({ state: { uni = NONE } }: { state: HelenStat
         </section>
       )}
       <Prefs uni={uni} />
+      <Profesora state={state} />
     </>
   );
 }

@@ -35,6 +35,7 @@ import { DESIGN_TOOLS } from "./mcpDesign.js";
 import { CHECKLIST_TOOLS } from "./mcpChecklist.js";
 import { ASSISTANT_TOOLS } from "../assistant/mcpAssistant.js";
 import { jobProviderSchema } from "./jobTypes.js";
+import { superviseMcpCall } from "./mcpSupervisor.js";
 import { z } from "zod";
 import {
   readWorkspace,
@@ -68,7 +69,7 @@ export type { McpTool, McpPolicy } from "./mcpTypes.js";
 /** Roots default to the directory the server was started in, plus --root flags and HELEN_MCP_ROOTS. */
 export function serverPolicy(
   options: { cwd?: string; roots?: string[]; env?: NodeJS.ProcessEnv } = {},
-): Required<McpPolicy> {
+): Required<Omit<McpPolicy, "scopes">> & Pick<McpPolicy, "scopes"> {
   const env = options.env ?? process.env;
   const fromEnv = (env.HELEN_MCP_ROOTS ?? "")
     .split(path.delimiter)
@@ -78,10 +79,15 @@ export function serverPolicy(
     ...(options.roots ?? []),
     ...fromEnv,
   ].map((root) => path.resolve(root));
+  const scopes = (env.HELEN_MCP_SCOPES ?? "")
+    .split(",")
+    .map((scope) => scope.trim())
+    .filter(Boolean);
   return {
     roots: [...new Set(roots)],
     allowForce: env.HELEN_MCP_ALLOW_FORCE === "1",
     allowJobs: env.HELEN_MCP_ALLOW_JOBS === "1",
+    ...(scopes.length ? { scopes } : {}),
   };
 }
 
@@ -663,6 +669,9 @@ async function executeToolCall(
       )
         throw new Error("limit must be a non-negative integer");
     }
+    // The security supervisor (lote 10): fixed rules over the existing policy, before anything runs.
+    const verdict = superviseMcpCall(name, args, policy);
+    if (!verdict.allow) throw new Error(verdict.why);
     const cwd = resolveToolCwd(args.cwd, policy);
     switch (name) {
       case "helen_work_route": {
@@ -1298,7 +1307,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Runs the MCP stdio server handling JSON-RPC 2.0 messages.
+ * The two MCP protocol shapes this server speaks (lote 10), detected from the
+ * first message of the connection:
+ *
+ * - Legacy: the client opens with `initialize` (and `notifications/initialized`),
+ *   protocol 2024-11-05, exactly as before. Nothing about it changes.
+ * - Current, 2026-07-28: no handshake. The first message is already a request
+ *   (`server/discover`, `tools/list`, `tools/call`...), each carrying its
+ *   protocol version in `params._meta["io.modelcontextprotocol/protocolVersion"]`,
+ *   and results carry `resultType: "complete"` (lists also `ttlMs`/`cacheScope`).
+ *   A version this server does not speak is refused with -32022 and the list
+ *   of supported versions, so the client can retry with one of them.
+ *
+ * Either way the same tools run through the same policy and supervisor:
+ * the protocol shape never opens a tool the other shape cannot reach.
+ */
+export const MCP_PROTOCOLS = {
+  current: "2026-07-28",
+  legacy: "2024-11-05",
+} as const;
+
+type McpMode = "legacy" | "current";
+
+const metaVersion = (params: unknown): string | undefined => {
+  if (!isRecord(params) || !isRecord(params._meta)) return undefined;
+  const version = params._meta["io.modelcontextprotocol/protocolVersion"];
+  return typeof version === "string" ? version : undefined;
+};
+
+/**
+ * Runs the MCP stdio server handling JSON-RPC 2.0 messages, in whichever of
+ * the two protocol shapes the first message speaks.
  */
 export function startMcpServer(
   input: NodeJS.ReadableStream = process.stdin,
@@ -1306,6 +1345,7 @@ export function startMcpServer(
   policy?: McpPolicy,
 ): void {
   const session = createMcpSession();
+  let mode: McpMode | null = null;
   const rl = readline.createInterface({
     input,
     terminal: false,
@@ -1314,6 +1354,10 @@ export function startMcpServer(
   const sendResponse = (response: Record<string, unknown>) => {
     output.write(JSON.stringify(response) + "\n");
   };
+  const serverInfo = () => ({
+    name: "helen-mcp-server",
+    version: helenVersion(),
+  });
 
   rl.on("line", async (line) => {
     const trimmed = line.trim();
@@ -1349,29 +1393,80 @@ export function startMcpServer(
     }
     const { id, method, params } = msg;
 
-    // Notifications (no id)
-    if (id === undefined) {
-      if (method === "notifications/initialized") {
-        // Handshake complete
+    // The first message decides the shape: `initialize` is the old handshake,
+    // anything else is a current client that starts with a real request.
+    if (mode === null) mode = method === "initialize" ? "legacy" : "current";
+    const current = mode === "current";
+
+    // Notifications (no id): the legacy handshake completing, cancellations, anything.
+    if (id === undefined) return;
+
+    // Current clients name their protocol version on every request.
+    if (current) {
+      const requested = metaVersion(params);
+      if (requested !== undefined && requested !== MCP_PROTOCOLS.current) {
+        sendResponse({
+          jsonrpc: "2.0",
+          id,
+          error: {
+            code: -32022,
+            message: `Unsupported protocol version: ${requested}`,
+            data: { supported: [MCP_PROTOCOLS.current], requested },
+          },
+        });
         return;
       }
-      return;
     }
 
     switch (method) {
       case "initialize": {
+        if (current) {
+          sendResponse({
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32601,
+              message: `Method not found: initialize (protocol ${MCP_PROTOCOLS.current} has no handshake; use server/discover)`,
+            },
+          });
+          break;
+        }
         sendResponse({
           jsonrpc: "2.0",
           id,
           result: {
-            protocolVersion: "2024-11-05",
+            protocolVersion: MCP_PROTOCOLS.legacy,
             capabilities: {
               tools: {},
             },
-            serverInfo: {
-              name: "helen-mcp-server",
-              version: helenVersion(),
+            serverInfo: serverInfo(),
+          },
+        });
+        break;
+      }
+
+      case "server/discover": {
+        if (!current) {
+          sendResponse({
+            jsonrpc: "2.0",
+            id,
+            error: {
+              code: -32601,
+              message: "Method not found: server/discover",
             },
+          });
+          break;
+        }
+        sendResponse({
+          jsonrpc: "2.0",
+          id,
+          result: {
+            resultType: "complete",
+            supportedVersions: [MCP_PROTOCOLS.current],
+            capabilities: {
+              tools: { listChanged: false },
+            },
+            serverInfo: serverInfo(),
           },
         });
         break;
@@ -1381,7 +1476,7 @@ export function startMcpServer(
         sendResponse({
           jsonrpc: "2.0",
           id,
-          result: {},
+          result: current ? { resultType: "complete" } : {},
         });
         break;
       }
@@ -1390,9 +1485,16 @@ export function startMcpServer(
         sendResponse({
           jsonrpc: "2.0",
           id,
-          result: {
-            tools: HELEN_MCP_TOOLS,
-          },
+          result: current
+            ? {
+                resultType: "complete",
+                tools: HELEN_MCP_TOOLS,
+                ttlMs: 60_000,
+                cacheScope: "private",
+              }
+            : {
+                tools: HELEN_MCP_TOOLS,
+              },
         });
         break;
       }
@@ -1419,7 +1521,9 @@ export function startMcpServer(
         sendResponse({
           jsonrpc: "2.0",
           id,
-          result: callResult,
+          result: current
+            ? { ...callResult, resultType: "complete" }
+            : callResult,
         });
         break;
       }

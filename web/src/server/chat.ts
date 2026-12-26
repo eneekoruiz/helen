@@ -8,6 +8,7 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
+import { noteTopics } from './equipo.ts';
 import { judge, type Deed } from './lessons.ts';
 import { stepOf, traceOf } from './failures.ts';
 import { afterTurn, modelFailed } from './verify.ts';
@@ -291,7 +292,12 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
         ...(deed ? { last: { ...deed, at: turn.at } } : {}),
         ...(trace ? { trace: [...(doc.trace ?? []), trace].slice(-20) } : {}),
         turns: [...doc.turns, ...(user.text || user.files ? [user] : []), stored].slice(-KEEP),
-        usage: { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens },
+        usage: {
+          day,
+          tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens,
+          // The monthly ledger (53) rides in this same save: one trip, as always.
+          history: [...(doc.usage.history ?? []).filter((one) => one.day !== day), { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens }].slice(-62),
+        },
         pending: [...open, ...pending].slice(-10),
         ...(unknown?.length ? { unknown: { turn: turn.id, items: unknown } } : {}),
         ...(undo.length ? { undo: undo.slice(0, 60) } : {}),
@@ -309,6 +315,7 @@ export async function keep(ctx: Context, turns: Turn[], went?: { before?: Deed &
   const said = turns.find(({ role }) => role === 'user')?.text;
   await record(ctx, ctx.channel === 'cron' ? 'sola' : 'voz', { said });
   if (went && said) await judge(ctx, went.before, said, went.deed);
+  if (said && ctx.channel !== 'cron') await noteTopics(ctx, said).catch(() => undefined);
   const hers = turns.find(({ role }) => role === 'helen');
   if (went && hers) await afterTurn(ctx, hers.id, went.slip);
   await archive(ctx, turns);

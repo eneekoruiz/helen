@@ -1,0 +1,198 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { act, actionSchema } from '../src/server/actions.ts';
+import { createContext, type Context } from '../src/server/context.ts';
+import { docId } from '../src/server/docs.ts';
+import { equipoView, lifeMode, noteTopics, pausing, PERSONAS, readPersonas, setLifeMode, setPersona } from '../src/server/equipo.ts';
+import { byPrecedence, rankOf, supersede } from '../src/server/facts.ts';
+import { note, whyAnswer } from '../src/server/failures.ts';
+import { ask, chain, fallbackProvider, MODEL_INFO, needsOf } from '../src/server/gemini.ts';
+import { judge, readCorrections, readProcedures, undoCorrection } from '../src/server/lessons.ts';
+import { diagnose, nightShift } from '../src/server/noche.ts';
+import { situation } from '../src/server/prompt.ts';
+import { RemoteStore } from '../src/server/recordatorios.ts';
+import { runDebate, runMeeting } from '../src/server/reunion.ts';
+import { setFeature } from '../src/server/switches.ts';
+import { runTool } from '../src/server/tools/index.ts';
+import { NOW, say, token, World } from './fakes.ts';
+
+async function open(now = NOW, said = ''): Promise<Context> {
+  const store = new RemoteStore(token());
+  await store.load();
+  return createContext(store, { now, said, timeZone: 'Europe/Madrid' });
+}
+const NIGHT = new Date('2026-12-23T02:10:00Z'); // 3:10 in Madrid
+
+test('47: the night shift diagnoses and leaves the job for Helen, never applying code', async () => {
+  const w = new World();
+  const ctx = await open(NIGHT);
+  await note(ctx, { kind: 'herramienta', what: 'Ha fallado al usar Dinero.', key: 'finanzas x', tool: 'finanzas', why: 'un error que no esperaba' });
+  await nightShift(await open(NIGHT));
+  const failure = w.doc('failures').list[0];
+  assert.equal(failure.night.attempts, 1);
+  assert.match(failure.night.diagnosis, /Encargo|Arreglo para Helen/);
+  assert.match(diagnose({ ...failure, count: 5 }, 3), /Tras 3 intentos/);
+  const suggestions = w.doc('suggestions').list;
+  assert.equal(suggestions.length, 1);
+  assert.match(suggestions[0].text, /Encargo para Helen \(programadora\)/);
+  assert.equal(failure.status, 'abierto', 'not closed, not handed to a computer');
+  // Once a night, and off means off.
+  await nightShift(await open(NIGHT));
+  assert.equal(w.doc('failures').list[0].night.attempts, 1);
+  await setFeature(await open(), 'noche', false);
+  await nightShift(await open(new Date('2026-12-24T02:10:00Z')));
+  assert.equal(w.doc('failures').list[0].night.attempts, 1);
+});
+
+test('32: the cheapest capable model first, by measured capability and cost', () => {
+  assert.equal(needsOf({ system: '', contents: [], light: true }), 1);
+  assert.equal(needsOf({ system: '', contents: [], hard: true }), 4);
+  const normal = chain({ system: '', contents: [] });
+  assert.equal(MODEL_INFO[normal[0]!].cost, 1);
+  assert.ok(MODEL_INFO[normal[0]!].capability >= 2);
+  const hard = chain({ system: '', contents: [], hard: true });
+  assert.ok(MODEL_INFO[hard[0]!].capability >= 4, 'hard work starts at a model that can do it');
+  const light = chain({ system: '', contents: [], light: true });
+  assert.ok(light.every((model) => MODEL_INFO[model]!.cost === 1), 'small jobs only ask cheap models');
+});
+
+test('55: a spare provider answers when Gemini is spent, only if configured', async () => {
+  const w = new World();
+  assert.equal(fallbackProvider(), null, 'no key configured, no spare');
+  process.env.HELEN_FALLBACK_URL = 'https://reserva.example/v1';
+  process.env.HELEN_FALLBACK_KEY = 'clave-de-prueba';
+  process.env.HELEN_FALLBACK_MODEL = 'modelo-reserva';
+  const before = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init: RequestInit) => {
+    if (String(input).startsWith('https://reserva.example'))
+      return Response.json({ choices: [{ message: { content: 'Desde la reserva.' } }], usage: { total_tokens: 12 } });
+    return before(input, init);
+  }) as typeof fetch;
+  try {
+    w.replies = Array.from({ length: 12 }, () => ({ status: 503 }));
+    assert.equal((await ask({ system: 'Eres Helen.', contents: [{ role: 'user', parts: [{ text: 'hola' }] }] })).text, 'Desde la reserva.');
+  } finally {
+    globalThis.fetch = before;
+    delete process.env.HELEN_FALLBACK_URL;
+    delete process.env.HELEN_FALLBACK_KEY;
+    delete process.env.HELEN_FALLBACK_MODEL;
+  }
+});
+
+test('24 and 48: procedures from what went well, corrections kept with undo', async () => {
+  const w = new World();
+  const ctx = await open();
+  const before = { said: 'apunta leche y avísame en diez minutos', calls: [{ tool: 'compra', main: ['leche'] }, { tool: 'temporizador', main: ['10 minutos'] }], at: NOW.toISOString() };
+  await judge(ctx, before, 'gracias, y pon pan también', { said: 'gracias', calls: [] });
+  assert.equal(readProcedures(ctx.docs).length, 1);
+  assert.deepEqual(readProcedures(ctx.docs)[0]!.steps, ['compra', 'temporizador']);
+
+  const wrong = { said: 'he quedado con jon el viernes', calls: [{ tool: 'apuntar', main: ['Quedar con Jon'] }], at: NOW.toISOString() };
+  await judge(await open(new Date(NOW.getTime() + 60_000)), wrong, 'no, eso es una cita', { said: 'no, eso es una cita', calls: [{ tool: 'crear_evento', main: ['Jon'] }] });
+  const corrections = readCorrections((await open()).docs);
+  assert.equal(corrections.length, 1);
+  await undoCorrection(await open(), corrections[0]!.id);
+  assert.equal(readCorrections((await open()).docs)[0]!.undone, true);
+  assert.ok(w.doc('lessons'));
+});
+
+test('4 and 5: personas over the areas, shared context, own switch and rename', async () => {
+  new World();
+  const ctx = await open();
+  const personas = readPersonas(ctx);
+  assert.equal(personas.length, 9);
+  assert.deepEqual(personas.filter(({ area }) => area === 'cuerpo').map(({ role }) => role), ['nutricionista', 'coach']);
+  assert.ok(personas.every(({ name, personality, voice }) => name && personality && voice.description));
+  assert.match(situation(ctx), /Nerea nutricionista/);
+  assert.match(situation(ctx), /mismo contexto/);
+  await setPersona(ctx, 'nutricionista', { off: true, name: 'Lucía' });
+  const after = readPersonas(await open()).find(({ id }) => id === 'nutricionista')!;
+  assert.deepEqual([after.name, after.off], ['Lucía', true]);
+  assert.doesNotMatch(situation(await open()), /Lucía nutricionista/);
+  assert.equal(PERSONAS.length, 9);
+});
+
+test('6 and 25: real people outrank, with author and date, and the past is kept', async () => {
+  const w = new World();
+  assert.ok(rankOf('su nutricionista') < rankOf('su madre'));
+  assert.ok(rankOf('su madre') < rankOf('su entrenador'));
+  const old = { id: 'f1', text: 'Es vegetariano', at: '2026-01-01T00:00:00Z', by: 'Eneko' };
+  const next = supersede(old, { id: 'f1', text: 'Ya no es vegetariano', at: NOW.toISOString() });
+  assert.equal(next.history![0]!.text, 'Es vegetariano');
+  const sorted = byPrecedence([
+    { id: 'a', text: 'x', at: NOW.toISOString() },
+    { id: 'b', text: 'y', at: NOW.toISOString(), by: 'su madre' },
+    { id: 'c', text: 'z', at: NOW.toISOString(), by: 'la nutricionista' },
+  ]);
+  assert.deepEqual(sorted.map(({ id }) => id), ['c', 'b', 'a']);
+  // Through the tool: replacing keeps history, and the prompt carries author and date.
+  await runTool('memoria', { guardar: ['Come pescado los viernes'], de_quien: 'su madre' }, await open(NOW, 'recuerda que mi madre dice que coma pescado'));
+  await runTool('memoria', { guardar: ['Ya no come pescado los viernes'] }, await open(NOW, 'recuerda que ya no como pescado'));
+  const facts = w.doc('memory').facts;
+  assert.equal(facts.at(-1).history[0].by, 'su madre');
+  assert.match(situation(await open()), /antes: «Come pescado los viernes»/);
+});
+
+test('16, 79 and 80: meeting with one summary, structured debate, quarterly goals guide', async () => {
+  const w = new World();
+  w.replies = [say(JSON.stringify({ posturas: [{ postura: 'El plan manda.', razon: 'Lo dijo la nutricionista real.' }, { postura: 'Sube la carga un poco.', razon: 'Lleva semanas igual.' }], acuerdo: 'Sin prisa.', decision: 'Se mantiene el plan y se propone el ajuste.' }))];
+  const ctx = await open();
+  await act(actionSchema.parse({ action: 'quarterGoal', do: 'apuntar', text: 'Aprobar Redes sin dejar el gimnasio' }), ctx);
+  assert.match(situation(await open()), /Objetivos del trimestre.*Aprobar Redes/);
+  const meeting = await runMeeting(await open());
+  assert.match(meeting.summary, /Reunión del equipo/);
+  assert.ok(meeting.lines.length >= 8);
+  const debate = await runDebate(await open(), 'subir peso en banca comiendo igual');
+  assert.deepEqual(debate.positions.map(({ role }) => role), ['nutricionista', 'coach']);
+  assert.match(debate.decision!, /Se mantiene el plan/);
+  assert.equal(equipoView(await open()).debates.length, 1);
+  const tool = await runTool('equipo', { hacer: 'objetivos' }, await open(NOW, 'objetivos del trimestre'));
+  assert.match(JSON.stringify(tool.result), /Aprobar Redes/);
+});
+
+test('17 and 66: everything she knows, and why she said that', async () => {
+  const w = new World();
+  w.list(docId('contacts'), '', { helen: { contacts: [{ id: 'c1', name: 'Ane', role: 'amiga' }] } });
+  w.list(docId('chat'), '', {
+    helen: {
+      turns: [{ id: 't1', at: NOW.toISOString(), channel: 'web', role: 'helen', text: 'Hecho.' }],
+      usage: { day: '', tokens: 0 },
+      trace: [{ turn: 't1', at: NOW.toISOString(), channel: 'web', said: 'apunta leche en la compra', steps: [{ tool: 'compra', args: 'leche', ok: true }], model: 'gemini-3.5-flash-lite', ms: 900 }],
+    },
+  });
+  const done = await act(actionSchema.parse({ action: 'known' }), await open());
+  assert.equal(done!.known!.contacts[0]!.name, 'Ane');
+  assert.ok(Array.isArray(done!.known!.notebooks));
+  const why = whyAnswer(await open(), 't1');
+  assert.match(why, /He entendido que querías tocar la lista de la compra/);
+  assert.match(why, /gemini-3.5-flash-lite/);
+  const viaAction = await act(actionSchema.parse({ action: 'why', turn: 't1' }), await open());
+  assert.match(viaAction!.why!, /Ha fallado/);
+});
+
+test('67 and 77: bad day and life modes pause streaks and lower the pace', async () => {
+  new World();
+  await setLifeMode(await open(), 'dia_malo');
+  assert.equal(lifeMode(await open())!.kind, 'dia_malo');
+  assert.equal(pausing(await open()), true);
+  assert.match(situation(await open()), /día malo: baja el ritmo de todo el equipo/);
+  const tool = await runTool('modo', { modo: 'viaje' }, await open(NOW, 'pon modo viaje'));
+  assert.match(tool.done!, /rachas y objetivos en pausa/);
+  assert.equal(lifeMode(await open())!.kind, 'viaje');
+  await runTool('modo', { modo: 'normal' }, await open(NOW, 'modo normal'));
+  assert.equal(lifeMode(await open()), null);
+  // Off means off.
+  await setFeature(await open(), 'modos', false);
+  await assert.rejects(setLifeMode(await open(), 'enfermo'), /apagados/);
+});
+
+test('78: a repeated topic proposes a new specialist, once', async () => {
+  new World();
+  let made;
+  for (let i = 0; i < 5; i += 1) made = await noteTopics(await open(), 'otra vez con la jardinería y las plantas del balcón');
+  assert.ok(made || equipoView(await open()).proposals.length >= 1);
+  const proposals = equipoView(await open()).proposals;
+  assert.ok(proposals.some(({ topic }) => topic === 'jardineria' || topic === 'plantas'));
+  await noteTopics(await open(), 'jardinería otra vez');
+  assert.equal(equipoView(await open()).proposals.filter(({ topic }) => topic === proposals[0]!.topic).length, 1);
+});

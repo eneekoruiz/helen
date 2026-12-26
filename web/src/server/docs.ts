@@ -1,6 +1,6 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
 import { createHash } from 'node:crypto';
-import type { AgentPolicy, Automation, Contact, Diet, Errand, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import type { AgentPolicy, Automation, Contact, Diet, Errand, Fact, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { contents, kept } from './cipher.ts';
@@ -43,7 +43,7 @@ export interface ChatDoc {
   summary?: string;
   /** Last turn the summary knows about. */
   summarized?: string;
-  usage: { day: string; tokens: number };
+  usage: { day: string; tokens: number; history?: Array<{ day: string; tokens: number }> };
   /** What she proposed and he has not answered. */
   pending?: Pending[];
   /** What was left undone in one of her turns until he answers her questions. */
@@ -58,7 +58,7 @@ export interface ChatDoc {
 export const NO_CHAT: ChatDoc = { turns: [], usage: { day: '', tokens: 0 } };
 
 export interface MemoryDoc {
-  facts: Array<{ id: string; text: string; at: string }>;
+  facts: Fact[];
 }
 export const NO_MEMORY: MemoryDoc = { facts: [] };
 /** What fits in her head at once. */
@@ -96,6 +96,14 @@ export interface PcDoc {
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 
+/** Quiet hours for notices that are not loud. `max`: most of them in a day; 0 or missing is no limit. */
+export interface Quiet {
+  /** "HH:MM" on his wall clock. The same `from` and `to` means no quiet hours. */
+  from: string;
+  to: string;
+  max?: number;
+}
+
 export interface SettingsDoc {
   /** `nextAt` is worked out when it is read. `since`: last time he changed it, so a new one does not run for an hour already gone. */
   automations: Array<Omit<Automation, 'nextAt'> & { since?: string }>;
@@ -103,6 +111,7 @@ export interface SettingsDoc {
   gone?: string[];
   timers: Timer[];
   policy: AgentPolicy;
+  quiet?: Quiet;
   /** The recaps he has already looked at, the last ones. */
   recaps?: string[];
 }
@@ -114,7 +123,7 @@ export const NO_WATCHES: { watches: Watch[] } = { watches: [] };
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
 /** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
-const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings', 'inbox', 'grades', 'trips', 'lives', 'house']);
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'cuerpo', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings', 'inbox', 'grades', 'trips', 'lives', 'house', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc']);
 type Item = { id: string } & Record<string, unknown>;
 const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
 /** What he would call it: a meal, a contact, a timer, a line of his accounts… */

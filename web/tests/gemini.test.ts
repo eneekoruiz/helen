@@ -19,7 +19,7 @@ test('when a model takes too long another one answers, and the slow one is spare
   assert.equal((await ask(prompt)).text, 'Hola.');
   assert.ok(Date.now() - before < 300, 'he does not wait for the slow one');
   assert.equal((await ask(prompt)).text, 'Otra vez.');
-  assert.deepEqual(models(world).slice(0, 2), [SECOND, SECOND]);
+  assert.deepEqual(models(world), [SECOND, SECOND], 'one at a time: the slow one is stopped before it even answers, and spared next time');
 });
 
 test('a slow one still counts when the others fail', async () => {
@@ -27,7 +27,7 @@ test('a slow one still counts when the others fail', async () => {
   world.thinks = { [FIRST]: 600 };
   world.replies = [...MODELS.slice(1).map(() => ({ status: 503 })), say('Al final yo.')];
   assert.equal((await ask(prompt)).text, 'Al final yo.');
-  assert.deepEqual([models(world).slice(0, 2), models(world).at(-1)], [[SECOND, THIRD], FIRST]);
+  assert.deepEqual([models(world).slice(0, 2), models(world).at(-1)], [[SECOND, THIRD], FIRST], 'the slow one is retried last');
 });
 
 test('with a quick answer nobody else is asked', async () => {

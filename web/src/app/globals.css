@@ -4368,3 +4368,30 @@ svg {
   padding: 4px 0;
   color: var(--soft);
 }
+
+/* Morning newspaper (lote 7): printing gives the paper, not the whole app. */
+.newspaper {
+  border: 1px solid var(--line, #ccc);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 12px 0;
+}
+.newspaper h3 {
+  margin-top: 0;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .newspaper,
+  .newspaper * {
+    visibility: visible;
+  }
+  .newspaper {
+    position: absolute;
+    inset: 0;
+    border: none;
+    color: #000;
+    background: #fff;
+  }
+}

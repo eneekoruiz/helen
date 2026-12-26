@@ -20,6 +20,11 @@ export interface McpPolicy {
   roots?: string[];
   allowForce?: boolean;
   allowJobs?: boolean;
+  /**
+   * Scopes this client carries («leer», «escribir»), the hook for the agent
+   * API of PR #126. Only enforced when present: see mcpSupervisor.ts.
+   */
+  scopes?: string[];
 }
 
 /**

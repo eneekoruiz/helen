@@ -16,6 +16,7 @@ import { ApiError, clientIp, json, limit, readJson, requireSameOrigin, route } f
 import { DemoStore } from './demo.ts';
 import type { Store } from './recordatorios.ts';
 import { open, RECENT } from './session.ts';
+import { practiceOpen } from './profesor.ts';
 import { dayOf } from './time.ts';
 import { runTool, systemPrompt, toolDeclarations } from './tools/index.ts';
 
@@ -99,7 +100,12 @@ function setup(name: string, ctx: Context, resume?: string) {
     .turns.slice(-8)
     .filter(({ text }) => text)
     .map(({ role, text }) => `${role === 'user' ? 'Él' : 'Tú'}: ${text.slice(0, 300)}`);
-  const instructions = [systemPrompt(ctx), LIVE_RULES, ...(recent.length ? [`Lo último que hablasteis:\n${recent.join('\n')}`] : [])];
+  // A practice in progress (point 65) is the one exception to speaking Spanish: the scene goes in its language.
+  const practice = practiceOpen(ctx);
+  const scene = practice
+    ? `PRÁCTICA EN MARCHA con Leire: «${practice.title}». Haz de ${practice.role} y habla en ${practice.language} dentro de la escena, aunque la regla de arriba diga español; fuera de la escena, español. Su objetivo: ${practice.goal}. Corrige una cosa cada vez (${practice.focus.join(', ')}), en una línea breve, y sigue la escena. Registra cada turno suyo con profesora turno_practica.`
+    : '';
+  const instructions = [systemPrompt(ctx), LIVE_RULES, ...(scene ? [scene] : []), ...(recent.length ? [`Lo último que hablasteis:\n${recent.join('\n')}`] : [])];
   return {
     model: `models/${name}`,
     generationConfig: {

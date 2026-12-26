@@ -36,3 +36,11 @@ El encargo sale solo cuando él toca «Pasárselo a Claude», al proyecto que el
 El repositorio es público y el informe lleva su conversación: ni el informe, ni sus frases, ni sus nombres van al código, las pruebas, los commits, las incidencias o la PR. Nada lo sube a ningún sitio solo.
 
 El fallo no lo cierras tú: al desplegarse pasa a «Por comprobar» y Helen lo comprueba como se explica arriba.
+
+## Sugerencias
+
+Las ideas de mejora, suyas y de Helen, van en otro registro (`suggestions`, herramienta `sugerencia`, Control, «Sugerencias»): cada una guarda de quién es (`eneko` o `ellen`), su estado (pendiente, hecha o descartada) y cuántas veces se ha dicho. La misma idea repetida mientras está pendiente se junta con un contador en vez de duplicarse. Como mucho 100; al llenarse salen primero las hechas y descartadas más viejas. Se limpian igual que los fallos: nada de contraseñas ni números de tarjeta.
+
+## Turno de noche (punto 47)
+
+Entre las 3 y las 5, si queda presupuesto del día, Ellen prepara el diagnóstico de hasta tres fallos abiertos (causa probable, dónde mirar y qué prueba lo demuestra), cuenta los intentos y deja el encargo para Helen, la programadora externa, en Sugerencias. Tras tres intentos sin cerrarse, el diagnóstico lo dice claro y pide revisar el diseño o preguntar. Ellen nunca aplica código sola ni pasa el encargo a un ordenador: eso sigue necesitando tu toque en «Pasárselo a Claude». Se apaga en Control, Funciones, «Turno de noche».

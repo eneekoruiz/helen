@@ -1,16 +1,20 @@
 /** What he eats, what his diet says and how the two compare. The model only guesses the kcal of a dish: every sum is done here. */
-import type { Card, Diet, DietMeal, Meal, Moment } from '../../lib/contract.ts';
+import type { Card, Diet, DietAuthorKind, DietMeal, Meal, MealState, Moment } from '../../lib/contract.ts';
+import { allergenWarning, calorieProposal, healthLimit, menuWeek, substitution, watchedIn, withHomeMeasures } from '../../lib/cuerpo.ts';
 import { about, away, capital, dish, eatenAt, either, lookAt, lookOne, MOMENTS, momentOf, ORDER, soFar, sumUp, tell, thousands, timeOf, WEEK, type DayLook, type Food } from '../../lib/diet.ts';
 import { listed } from '../../lib/money.ts';
 import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
-import { deleteDiet, deleteMeal, readFood, saveDiet, saveMeals, type New } from '../diet.ts';
+import { addProposal, editCuerpo, readCuerpo } from '../cuerpo.ts';
+import { activateDiet, deleteDiet, deleteMeal, readFood, saveDiet, saveMeals, type New } from '../diet.ts';
+import { personaOf } from '../equipo.ts';
 import { NO_CHAT } from '../docs.ts';
 import { mentions } from '../extras/shared.ts';
-import { keepFile } from '../google/drive.ts';
+import { herFolder, keepFile, put } from '../google/drive.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
-import { addDays, dayOf, daysBetween, sayDay, sayWhen } from '../time.ts';
+import { readSpots } from '../spots.ts';
+import { addDays, dayOf, daysBetween, instant, mondayOf, sayDay, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { fold, understandSpan, understandWhen } from '../when.ts';
 
@@ -45,6 +49,7 @@ interface Said {
   kcal?: number;
   proteina_g?: number;
   segun_dieta?: boolean;
+  estado?: MealState;
 }
 type Correction = Said & { cual?: string };
 
@@ -86,12 +91,12 @@ function build(said: Said, food: Food, ctx: ToolContext): New<Meal> {
     if (!slot) throw new ToolError(`Su dieta no tiene nada ${MOMENTS[when.moment].to} ese día. Pregúntale qué ha comido.`);
     const option = choose(slot.options, que);
     if (!option) throw new ToolError(`${capital(MOMENTS[slot.moment].to)} tenía varias opciones. Pregúntale cuál: ${either(slot.options)}.`);
-    return { at: when.at.toISOString(), moment: slot.moment, text: option.text, kcal: option.kcal ?? kcal, protein: option.protein ?? proteina_g, about: true, planned: option.id };
+    return { at: when.at.toISOString(), moment: slot.moment, text: option.text, kcal: said.estado === 'saltada' ? 0 : (option.kcal ?? kcal), protein: said.estado === 'saltada' ? 0 : (option.protein ?? proteina_g), about: true, planned: option.id, state: said.estado ?? 'segun_plan' };
   }
   if (!que.trim()) throw new ToolError('Falta qué ha comido. Pregúntaselo.');
   const recipe = RECIPES.find(({ name }) => likeness(name, que) >= 1.4);
   const exact = his(kcal, ctx.said);
-  return { at: when.at.toISOString(), moment: when.moment, text: capital(que.trim()).slice(0, 300), kcal: exact ? kcal : (recipe?.kcal ?? kcal), protein: recipe?.protein ?? proteina_g, ...(exact ? {} : { about: true as const }) };
+  return { at: when.at.toISOString(), moment: when.moment, text: capital(que.trim()).slice(0, 300), kcal: said.estado === 'saltada' ? 0 : exact ? kcal : (recipe?.kcal ?? kcal), protein: said.estado === 'saltada' ? 0 : (recipe?.protein ?? proteina_g), ...(exact ? {} : { about: true as const }), ...(said.estado ? { state: said.estado } : {}) };
 }
 
 /** The one he means by some words of it, its moment or its day. Without them, the last one he noted. */
@@ -157,8 +162,11 @@ async function diary({ apuntar = [], corregir, ver, borrar }: { apuntar?: Said[]
     return { result: { queda: saved.map((meal) => line(meal, ctx)) }, cards: card('Cambiado', saved), done: report(saved, 'Cambiado', ctx) };
   }
   if (apuntar.length) {
-    const saved = await saveMeals(docs, apuntar.map((said) => build(said, food, ctx)), now);
-    return { result: { apuntado: saved.map((meal) => line(meal, ctx)) }, cards: card('Apuntado', saved), done: report(saved, 'Apuntado', ctx) };
+    const built = apuntar.map((said) => build(said, food, ctx));
+    const hits = built.flatMap((meal) => watchedIn(meal.text, readCuerpo(docs).allergens ?? []));
+    const saved = await saveMeals(docs, built.map((meal) => ({ ...meal, ...(hits.length ? { allergens: [...new Set(hits.map(({ name }) => name))] } : {}) })), now);
+    const warning = allergenWarning(hits);
+    return { result: { apuntado: saved.map((meal) => line(meal, ctx)), ...(warning ? { ojo_alergenos: warning } : {}) }, cards: card('Apuntado', saved), done: `${report(saved, 'Apuntado', ctx)}${warning ? ` ${warning}` : ''}` };
   }
   const { days, label } = period(ver ?? 'hoy', ctx);
   const eaten = days.flatMap(({ slots }) => slots.flatMap((slot) => slot.eaten));
@@ -177,8 +185,20 @@ interface Dish {
   en_vez_de?: string;
   otra_opcion?: boolean;
 }
+interface SwapSide {
+  que?: string;
+  kcal?: number;
+  proteina_g?: number;
+  gramos?: number;
+}
 interface Args {
-  hacer: 'guardar' | 'ver' | 'cambiar' | 'comparar' | 'quitar';
+  hacer: 'guardar' | 'ver' | 'cambiar' | 'comparar' | 'quitar' | 'activar' | 'proponer' | 'menu_calendario' | 'sustituir' | 'ajuste_kcal';
+  autor?: string;
+  quien?: DietAuthorKind;
+  activa?: boolean;
+  no_se_lee?: string[];
+  de?: SwapSide;
+  por?: SwapSide;
   comidas?: Dish[];
   nombre?: string;
   desde?: string;
@@ -245,7 +265,7 @@ async function keep(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutco
   }
   const [kcal, protein] = [kcal_dia || page?.kcal, proteina_dia_g || page?.protein];
   const meals = fit(fit([...(page?.meals ?? []), ...fresh], 'kcal', kcal), 'protein', protein);
-  const diet = await saveDiet(ctx.docs, {
+  const saved = await saveDiet(ctx.docs, {
     ...(same ? { id: same.id } : {}),
     name: (nombre?.trim() || page?.name || 'Mi dieta').slice(0, 80),
     from,
@@ -255,7 +275,15 @@ async function keep(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutco
     meals,
     ...(notas?.trim() ? { notes: notas.trim().slice(0, 1000) } : page?.notes ? { notes: page.notes } : {}),
     ...(file ? { file } : {}),
+    // Who gave it and when, and which one is in force, said out loud (9). A new one that has begun is it,
+    // unless he says it is only to keep; a future one waits for its day.
+    ...(args.autor?.trim() || page?.author ? { author: (args.autor?.trim() || page!.author!).slice(0, 80) } : {}),
+    ...(args.quien || page?.authorKind ? { authorKind: args.quien ?? page!.authorKind } : {}),
+    savedAt: page?.savedAt ?? ctx.now.toISOString(),
+    source: ctx.files?.some(({ mime }) => mime === 'application/pdf') ? 'pdf' : ctx.files?.length ? 'foto' : (page?.source ?? 'dictada'),
+    ...(args.no_se_lee?.length ? { illegible: args.no_se_lee.map((one) => one.slice(0, 160)).slice(0, 20) } : page?.illegible ? { illegible: page.illegible } : {}),
   });
+  const diet = args.activa === false || from > today(ctx) ? saved : await activateDiet(ctx.docs, saved.id);
   const empty = EVERY.filter((day) => !meals.some((meal) => common(meal.days, [day]).length));
   const each = weekly(meals, 'kcal');
   const daily = kcal ? thousands(kcal) : each ? `unas ${about(each)}` : '';
@@ -265,9 +293,13 @@ async function keep(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutco
     `Guardada tu dieta${diet.name === 'Mi dieta' ? '' : ` «${diet.name}»`}, ${starts}: ${[covers, daily && `${daily} kcal${protein ? ` y ${protein} g de proteína` : ''} al día`].filter(Boolean).join(', ')}.`,
     covers && empty.length ? `${empty.length === 1 ? `Del ${WEEK[empty[0]! - 1]}` : `De ${listed(empty.map((day) => WEEK[day - 1]!))}`} no pone nada.` : '',
     ctx.files && file ? `${ctx.files.length > 1 ? 'Los originales están' : 'El original está'} en tu Drive, en la carpeta Dieta.` : '',
+    diet.active ? 'Es la que está en marcha.' : '',
+    diet.author ? `Te la dio ${diet.author}.` : '',
+    diet.illegible?.length ? `No se leía bien ${listed(diet.illegible)}: dime cuánto es y lo corrijo, no me lo invento.` : '',
+    allergenWarning(watchedIn(meals.map(({ text }) => text).join(' '), readCuerpo(ctx.docs).allergens ?? [])),
   ];
   const first = from > today(ctx) ? from : today(ctx);
-  return { result: { guardada: diet.name, comidas: meals.length, resumen: done.filter(Boolean).join(' ') }, cards: [{ kind: 'diet', title: capital(sayDay(first, today(ctx))), from: first, to: first }], done: done.filter(Boolean).join(' ') };
+  return { result: { guardada: diet.name, comidas: meals.length, activa: Boolean(diet.active), ...(diet.author ? { autor: diet.author } : {}), ...(diet.illegible?.length ? { no_se_lee: diet.illegible, preguntale: true } : {}), resumen: done.filter(Boolean).join(' ') }, cards: [{ kind: 'diet', title: capital(sayDay(first, today(ctx))), from: first, to: first }], done: done.filter(Boolean).join(' ') };
 }
 
 /** Puts something in the place of what there was, only on the days he says. */
@@ -340,10 +372,10 @@ function look({ cuando, momento }: Args, food: Food, ctx: ToolContext): ToolOutc
   const planned = look.slots.filter(({ options, moment }) => options.length && (!momento || moment === momento));
   const result = {
     dia: name,
-    dieta: look.diet?.name,
+    dieta: look.diet?.name, ...(look.diet?.author ? { autor: look.diet.author } : {}), ...(look.diet?.active ? { activa: true } : {}),
     toca: planned.map(({ moment, options, eaten }) => ({
       momento: MOMENTS[moment].name.toLowerCase(),
-      opciones: options.map(({ text, kcal, protein }) => ({ que: text, kcal, proteina_g: protein })),
+      opciones: options.map(({ text, kcal, protein }) => ({ que: withHomeMeasures(text, readCuerpo(ctx.docs).prefs), kcal, proteina_g: protein })),
       ...(eaten.length ? { ya_ha_comido: eaten.map(({ text }) => text) } : {}),
     })),
     ...(look.plan ? { previsto_kcal: Math.round(look.plan.kcal), previsto_proteina_g: Math.round(look.plan.protein), lleva_kcal: Math.round(look.ate.kcal), lleva_proteina_g: Math.round(look.ate.protein) } : {}),
@@ -401,6 +433,139 @@ function compare({ cuando }: Args, food: Food, ctx: ToolContext): ToolOutcome {
   };
 }
 
+
+// ---------------------------------------------------------------- phase 4: proposals, menu, substitutions
+
+async function activate(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+  const diet = args.cual ? [...food.diets].reverse().find(({ name }) => likeness(name, args.cual!) >= 0.6) : current(food, ctx);
+  if (!diet) throw new ToolError(food.diets.length ? `¿Cuál? Tiene: ${food.diets.map(({ name }) => name).join('; ')}.` : NONE);
+  const saved = await activateDiet(ctx.docs, diet.id);
+  const done = `La dieta en marcha es «${saved.name}»${saved.author ? `, la de ${saved.author}` : ''}. Las demás se quedan guardadas.`;
+  return { result: { resumen: done, activa: saved.name }, done };
+}
+
+/** A diet of Nerea's own: written in her Drive folder and proposed. It never replaces the real plan alone. */
+async function proposeDiet(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+  const limit = healthLimit(ctx.said);
+  if (limit) return { result: { limite_salud: limit }, done: limit };
+  const meals = (args.comidas ?? []).filter(({ que }) => que?.trim()).map(written);
+  if (!meals.length && !args.kcal_dia) throw new ToolError('Falta la dieta que propones: sus comidas o, por lo menos, las kcal al día.');
+  const who = personaOf(ctx, 'nutricionista').name;
+  const diet = await saveDiet(ctx.docs, {
+    name: (args.nombre?.trim() || `Propuesta de ${who}`).slice(0, 80),
+    from: today(ctx),
+    ...(args.kcal_dia ? { kcal: args.kcal_dia } : {}),
+    ...(args.proteina_dia_g ? { protein: args.proteina_dia_g } : {}),
+    meals,
+    ...(args.notas?.trim() ? { notes: args.notas.trim().slice(0, 1000) } : {}),
+    author: who,
+    authorKind: 'nerea',
+    savedAt: ctx.now.toISOString(),
+    source: 'propia',
+  });
+  // Her own folder in Drive: she creates and edits there freely; deleting or touching outside asks.
+  let file: { id: string; url: string } | undefined;
+  if (!own(ctx).demo && ctx.google === 'connected') {
+    try {
+      const folder = await herFolder(ctx.docs, 'Dieta');
+      const text = [`${diet.name} — propuesta de ${who}, ${today(ctx)}`, diet.kcal ? `${diet.kcal} kcal al día` : '', ...meals.map((meal) => `${MOMENTS[meal.moment].name} (${sayDays(meal.days)}): ${meal.text}`), diet.notes ?? ''].filter(Boolean).join('\n');
+      const saved = await put(ctx.docs, { name: `${today(ctx)} ${diet.name}.txt`, parents: [folder.id] }, { bytes: new TextEncoder().encode(text), type: 'text/plain' });
+      file = { id: saved.id, url: saved.webViewLink };
+      await saveDiet(ctx.docs, { ...diet, file });
+    } catch {
+      file = undefined;
+    }
+  }
+  const base = current(food, ctx);
+  const proposal = await addProposal(ctx, {
+    kind: 'dieta',
+    who,
+    text: `Poner en marcha «${diet.name}»${diet.kcal ? ` (${thousands(diet.kcal)} kcal al día)` : ''} en vez de ${base ? `«${base.name}»${base.author ? `, la de ${base.author}` : ''}` : 'la de ahora'}.`,
+    detail: 'Es una propuesta: el plan base manda hasta que digas que sí.',
+    dietId: diet.id,
+  });
+  const done = `Te he preparado «${diet.name}»${file ? ' y está en tu Drive, en la carpeta Dieta' : ''}. No sustituye a ${base ? `«${base.name}»` : 'tu dieta'} hasta que me digas que sí: queda como propuesta.`;
+  return { result: { propuesta: proposal.text, dieta: diet.name, ...(file ? { en_drive: file.url } : {}) }, done };
+}
+
+/** The weekly menu in his calendar, once: putting it again replaces the same week's entries. */
+async function menuCalendar(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+  const diet = current(food, ctx);
+  if (!diet) throw new ToolError(NONE);
+  const nextWeek = /proxima|siguiente/.test(fold(args.cuando ?? ctx.said));
+  const monday = addDays(mondayOf(today(ctx)), nextWeek ? 7 : 0);
+  const events = menuWeek(diet, monday);
+  if (!events.length) throw new ToolError('Esa semana tu dieta no tiene comidas puestas, así que no hay menú que poner en el calendario.');
+  const before = readCuerpo(ctx.docs).menuSync;
+  if (before?.dietId === diet.id && before.week === monday) for (const id of before.events) await own(ctx).calendar.remove(id).catch(() => undefined);
+  const ids: string[] = [];
+  for (const event of events) {
+    const start = instant(event.day, event.hour, event.minute, ctx.timeZone);
+    const made = await own(ctx).calendar.add({ title: event.title, start: start.toISOString(), end: new Date(start.getTime() + 30 * 60_000).toISOString(), notes: `Menú de tu dieta «${diet.name}»` });
+    ids.push(made.id);
+  }
+  await editCuerpo(ctx, (doc) => ({ ...doc, menuSync: { dietId: diet.id, week: monday, events: ids, at: ctx.now.toISOString() } }));
+  const done = `Puesto en tu calendario el menú de ${nextWeek ? 'la semana que viene' : 'esta semana'}: ${ids.length} comidas, de ${sayDay(monday, today(ctx))} al ${sayDay(addDays(monday, 6), today(ctx))}.`;
+  return { result: { resumen: done, eventos: ids.length, semana: monday }, done };
+}
+
+/** A substitution checked by arithmetic, proposed before it touches the plan (98). */
+async function substitute(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+  const limit = healthLimit(ctx.said);
+  if (limit) return { result: { limite_salud: limit }, done: limit };
+  const diet = current(food, ctx);
+  const from = args.de ?? {};
+  const to = args.por ?? {};
+  if (!from.que || !to.que) throw new ToolError('Falta qué se cambia y por qué: de.que y por.que, con sus kcal y proteína.');
+  const inDiet = diet?.meals.find((meal) => likeness(meal.text, from.que!) >= 0.6);
+  const checked = substitution(
+    { kcal: from.kcal ?? inDiet?.kcal ?? 0, protein: from.proteina_g ?? inDiet?.protein, grams: from.gramos },
+    { kcal: to.kcal ?? 0, protein: to.proteina_g, grams: to.gramos },
+  );
+  const hits = watchedIn(to.que, readCuerpo(ctx.docs).allergens ?? []);
+  const warning = allergenWarning(hits);
+  if (!checked.equivalent) return { result: { equivalente: false, por_que: checked.why, ...(warning ? { ojo_alergenos: warning } : {}) }, done: `${checked.why}${warning ? ` ${warning}` : ''}` };
+  const who = personaOf(ctx, 'nutricionista').name;
+  const text = `Cambiar ${from.que.toLowerCase()} por ${to.que.toLowerCase()}${checked.grams ? ` (${checked.grams} g)` : ''} en tu dieta.`;
+  if (diet && inDiet)
+    await addProposal(ctx, { kind: 'sustitucion', who, text, detail: checked.why, swap: { dietId: diet.id, from: inDiet.text, to: capital(to.que), kcal: checked.kcal, protein: checked.protein } });
+  const done = `${checked.why} Te lo dejo como propuesta: tu dieta no cambia hasta que digas que sí.${warning ? ` ${warning}` : ''}`;
+  return { result: { equivalente: true, propuesta: text, kcal: checked.kcal, ...(checked.protein === undefined ? {} : { proteina_g: checked.protein }), ...(warning ? { ojo_alergenos: warning } : {}) }, done };
+}
+
+/** Calories from how his weight really moves: a proposal with its reasons, never applied alone (39). */
+async function calorieAdjust(food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+  const limit = healthLimit(ctx.said);
+  if (limit) return { result: { limite_salud: limit }, done: limit };
+  const diet = current(food, ctx);
+  if (!diet?.kcal) throw new ToolError('Tu dieta no dice cuántas kcal son al día, así que no hay cifra que ajustar. Dime cuál te pusieron.');
+  const days = lookAt(addDays(today(ctx), -27), today(ctx), food, ctx.timeZone);
+  const whole = days.filter((day) => day.whole);
+  const intake = whole.length ? whole.reduce((sum, day) => sum + day.ate.kcal, 0) / whole.length : 0;
+  const journal = await own(ctx).store.journal.search({ kind: 'body', limit: 200 }).catch(() => []);
+  const weights = [
+    ...journal.filter(({ data }) => data.date && data.weight > 0).map(({ data }) => ({ day: data.date as string, kg: data.weight as number })),
+    ...readSpots(ctx).health.filter(({ weightKg }) => weightKg).map(({ day, weightKg }) => ({ day, kg: weightKg! })),
+  ].sort((a, b) => a.day.localeCompare(b.day));
+  const [first, last] = [weights.find(({ day }) => day >= addDays(today(ctx), -42)), weights.at(-1)];
+  const proposal = calorieProposal({
+    planKcal: diet.kcal,
+    intakeKcal: intake,
+    days: whole.length,
+    weightFrom: first?.kg,
+    weightTo: last?.kg,
+    weightDays: first && last ? daysBetween(first.day, last.day) : 0,
+    goal: readCuerpo(ctx.docs).prefs?.goal,
+  });
+  if (!proposal) {
+    const done = `Con lo que hay no te propongo cambiar las ${thousands(diet.kcal)} kcal: hacen falta unas dos semanas de peso y diez días completos comiendo cerca del plan, y que el peso se mueva contra tu objetivo. Tu plan sigue como está.`;
+    return { result: { propuesta: null, dias_completos: whole.length, pesos: weights.length }, done };
+  }
+  const who = personaOf(ctx, 'nutricionista').name;
+  await addProposal(ctx, { kind: 'kcal', who, text: `Pasar de ${thousands(proposal.from)} a ${thousands(proposal.to)} kcal al día.`, detail: proposal.why, kcal: proposal.to });
+  return { result: { propuesta: proposal.why, de_kcal: proposal.from, a_kcal: proposal.to }, done: proposal.why };
+}
+
 async function remove({ cual }: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
   const diet = cual ? [...food.diets].reverse().find(({ name }) => likeness(name, cual) >= 0.6) : current(food, ctx);
   if (!diet) throw new ToolError(food.diets.length ? `¿Cuál? Tiene: ${food.diets.map(({ name, from }) => `${name}, desde ${sayDay(from, today(ctx))}`).join('; ')}.` : 'No tiene ninguna dieta guardada.');
@@ -431,7 +596,7 @@ export const dietaTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        apuntar: { type: 'array', maxItems: 10, items: { type: 'object', properties: { ...EATEN, segun_dieta: { type: 'boolean', description: 'Ha comido lo que le tocaba: se copia de su dieta' } }, required: ['kcal', 'proteina_g'] } },
+        apuntar: { type: 'array', maxItems: 10, items: { type: 'object', properties: { ...EATEN, segun_dieta: { type: 'boolean', description: 'Ha comido lo que le tocaba: se copia de su dieta' }, estado: { type: 'string', enum: ['segun_plan', 'cambiada', 'saltada'], description: 'saltada: se la ha saltado; cambiada: comió otra cosa en su lugar' } }, required: ['kcal', 'proteina_g'] } },
         corregir: { type: 'object', description: 'Algo ya apuntado: «no, eran dos huevos». Solo lo que cambia', properties: { cual: { type: 'string', description: 'Palabras de la que es. Sin él, la última' }, ...EATEN } },
         ver: { type: 'string', description: 'Periodo con sus palabras: «hoy», «esta semana»' },
         borrar: { type: 'string', description: 'Palabras de la que sobra, o «la última»' },
@@ -442,13 +607,13 @@ export const dietaTools: HelenTool[] = [
   {
     name: 'dieta',
     description:
-      'Su dieta: lo que le toca comer cada día y cómo va contra lo que ha comido. guardar: una nueva, de la foto o el PDF de un menú semanal o de lo que dicta. comparar: dónde come de más o de menos y sus estadísticas. Ni le riñas ni le digas que coma menos.',
+      'Su dieta: lo que le toca comer cada día y cómo va contra lo que ha comido. guardar: una nueva, de la foto o el PDF de un menú semanal o de lo que dicta, con su autor y la que está en marcha; si una cantidad no se lee, ponla en no_se_lee. El plan de la persona real manda: lo tuyo va como propuesta (proponer, sustituir, ajuste_kcal), nunca aplicado solo. Ni le riñas ni le digas que coma menos.',
     status: 'Con tu dieta',
     when: eating,
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['guardar', 'ver', 'cambiar', 'comparar', 'quitar'], description: 'cambiar: algo de la que tiene, o añadirle lo que falta' },
+        hacer: { type: 'string', enum: ['guardar', 'ver', 'cambiar', 'comparar', 'quitar', 'activar', 'proponer', 'menu_calendario', 'sustituir', 'ajuste_kcal'], description: 'cambiar: algo de la que tiene. activar: cuál está en marcha. proponer: una dieta tuya, como propuesta, nunca sustituyendo el plan base sola. menu_calendario: poner el menú semanal en su calendario, solo si lo pide. sustituir: comprobar por cálculo si un cambio es equivalente. ajuste_kcal: proponer kcal según su evolución real' },
         comidas: {
           type: 'array',
           description: 'Al guardar, todas, sin saltarte ninguna. Al cambiar, solo lo que cambia',
@@ -473,7 +638,13 @@ export const dietaTools: HelenTool[] = [
         notas: { type: 'string', description: 'Lo que diga aparte de las comidas: agua, suplementos, cosas a evitar' },
         cuando: { type: 'string', description: 'Al ver, el día; al comparar, el periodo. Sus palabras' },
         momento: { ...MOMENT, description: 'Al ver, si pregunta solo por uno: «qué ceno»' },
-        cual: { type: 'string', description: 'Al quitar una que no es la de ahora' },
+        cual: { type: 'string', description: 'Al quitar o activar una que no es la de ahora' },
+        autor: { type: 'string', maxLength: 80, description: 'Quién le dio la dieta, si se sabe: «la nutricionista», «mi madre»' },
+        quien: { type: 'string', enum: ['nutricionista', 'madre', 'otra', 'propia'], description: 'De quién viene, para la precedencia' },
+        activa: { type: 'boolean', description: 'Solo false si es para guardarla sin ponerla en marcha' },
+        no_se_lee: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 160 }, description: 'Cantidades que no se leen en la foto: se le pregunta, no se inventan' },
+        de: { type: 'object', description: 'Al sustituir: lo que hay ahora', properties: { que: { type: 'string', maxLength: 160 }, kcal: KCAL, proteina_g: PROTEIN, gramos: { type: 'number', minimum: 1, maximum: 5000 } } },
+        por: { type: 'object', description: 'Al sustituir: lo nuevo, con sus cifras', properties: { que: { type: 'string', maxLength: 160 }, kcal: KCAL, proteina_g: PROTEIN, gramos: { type: 'number', minimum: 1, maximum: 5000 } } },
       },
       required: ['hacer'],
     },
@@ -482,6 +653,11 @@ export const dietaTools: HelenTool[] = [
       if (args.hacer === 'guardar') return keep(args, food, ctx);
       if (args.hacer === 'cambiar') return change(args, food, ctx);
       if (args.hacer === 'quitar') return remove(args, food, ctx);
+      if (args.hacer === 'activar') return activate(args, food, ctx);
+      if (args.hacer === 'proponer') return proposeDiet(args, food, ctx);
+      if (args.hacer === 'menu_calendario') return menuCalendar(args, food, ctx);
+      if (args.hacer === 'sustituir') return substitute(args, food, ctx);
+      if (args.hacer === 'ajuste_kcal') return calorieAdjust(food, ctx);
       return args.hacer === 'ver' ? look(args, food, ctx) : compare(args, food, ctx);
     },
   },

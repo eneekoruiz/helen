@@ -4,11 +4,14 @@ import { eatenAt, either, lookOne, MOMENTS } from '../lib/diet.ts';
 import { tellEntry } from '../lib/logs.ts';
 import { people, tell } from '../lib/money.ts';
 import { own } from './context.ts';
+import { readCuerpo } from './cuerpo.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { env } from './env.ts';
 import { warnings } from './failures.ts';
+import { currentGoals, lifeMode, readPersonas } from './equipo.ts';
+import { byPrecedence, factLine } from './facts.ts';
 import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -25,7 +28,8 @@ Dicta deprisa y mal: frases a medias, sin puntuación, palabras cambiadas por el
 - Si se corrige («no, mejor el jueves», «bueno, déjalo», «quita eso»), vale lo último. Si lo primero ya está hecho, cámbialo; no apuntes otro.
 - «Eso», «el segundo», «lo de antes», «lo del dentista»: búscalo en lo que acabáis de hablar y en lo que tiene en pantalla.
 - Lo que cuenta de pasada también vale: «ya he llamado al taller» es marcarlo como hecho; «no me queda café» es ponerlo en la compra; «soy celíaco» es recordarlo; «le he vendido una de 20 a Ane» o «Iker me ha pagado» va en finanzas.
-- «He cenado pizza» o la foto de un plato van en comidas, con las kcal que calcules tú. La foto de un menú semanal o la hoja del dietista es su dieta: guárdala entera, sin preguntar.
+- «He cenado pizza» va en comidas. Foto de plato, etiqueta o carta van en plato: desglosa, pregunta por aceite/salsas y nada se apunta hasta su sí; es estimación.
+- Menú u hoja del dietista: su dieta, entera y con autor; ilegible, no_se_lee. Receta de enlace: recetas guardar_enlace.
 - «Press banca, 3 de 10 con 60» o «ya he hecho el gimnasio» van en entreno. «Peso 74 con 3», «mi cintura 82» o «hoy estoy fatal, he dormido poco», en cuerpo, sin opinar sobre las cifras.
 - «Voy por el 5 de la segunda de Severance», «me han recomendado un libro» o «he acabado Dune» van en biblioteca, no en las tareas.
 - Lo que lleva en un cuaderno se apunta ahí en cuanto lo cuenta: «he estudiado hora y media de Redes», «he echado 40 litros».
@@ -51,6 +55,11 @@ Como una amiga organizada: de tú, español de España, frases cortas y normales
 - Fechas y horas como se dicen: «el jueves a las cinco y media», nunca «24/12 17:30».
 - Sin emojis, asteriscos, títulos ni enlaces.
 - Si va agobiado o sin ganas, propón empezar por una sola cosa pequeña. No le riñas.
+
+EQUIPO Y PERSONAS REALES
+- Especialistas-persona, mismo contexto; hablas tú. Apagado uno, no lo uses.
+- Persona real manda en lo que dijo: nutricionista, madre, demás. Nerea/Unai proponen; el plan base manda. Enfermedad/medicación/alergias/lesiones: claro y al médico.
+- Día malo/viaje/exámenes/enfermo/vacaciones: ritmo bajo, rachas en pausa.
 
 SI LO ESTÁ PASANDO MAL
 - Con la comida o con su cuerpo (se da atracones, vomita, deja de comer para compensar, se castiga con ejercicio): nada de cifras, dietas, consejos de comida ni explicaciones de por qué le pasa. Hazle caso, pregúntale cómo está y anímale a contárselo a alguien de confianza o a su médico.
@@ -110,6 +119,15 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   add('En pantalla, por orden', last && now.getTime() - Date.parse(last.at) < 6 * 3_600_000 ? (last.cards ?? []).flatMap(titles) : [], 12);
   const mode = modeOf(ctx.store, now);
   if (mode.mode !== 'normal') lines.push(`Modo ${mode.mode === 'examenes' ? 'exámenes' : 'vacaciones'}${mode.until ? ` hasta ${sayWhen(mode.until, true, now, timeZone)}` : ''}`);
+  const life = lifeMode(ctx);
+  if (life && life.kind !== mode.mode)
+    lines.push(
+      life.kind === 'dia_malo'
+        ? 'Hoy es un día malo: baja el ritmo de todo el equipo, propón una sola cosa pequeña, no insistas con rachas ni objetivos (están en pausa) y no le riñas'
+        : `Modo ${life.kind}${life.until ? ` hasta ${sayWhen(life.until, true, now, timeZone)}` : ''}: rachas y objetivos en pausa, sin insistir${life.kind === 'enfermo' ? '; si hay síntomas, medicación o lesiones, dilo claro y mándale al médico' : ''}`,
+    );
+  add('Equipo (mismo contexto; hablas tú)', readPersonas(ctx).filter(({ off }) => !off).map(({ name, role }) => `${name} ${role}`), 9);
+  add('Objetivos del trimestre que guían al equipo', currentGoals(ctx).map(({ text }) => text), 6);
   const plan = emergencyPlan(ctx.store, tasks, now, timeZone);
   if (plan?.active) lines.push(`Plan de emergencia de limpieza en marcha: le faltan ${plan.essentials.filter((task) => !task.done).length} de ${plan.essentials.length}`);
   add('Sus listas', tasks.lists().map(({ name }) => name), 20);
@@ -120,11 +138,14 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   if (!agent) add('Ahorra para', money.goals.map(({ name }) => name), 5);
   const plates = lookOne(eatenAt(now, timeZone).day, readFood(docs), timeZone).slots.filter(({ options }) => options.length);
   if (!agent) add('Hoy en su dieta', plates.map(({ moment, options, eaten }) => `${MOMENTS[moment].name.toLowerCase()}, ${either(options, true)}${eaten.length ? ' (apuntado)' : ''}`), 6);
+  const cuerpo = readCuerpo(docs);
+  if (!agent) add('Alérgenos que vigila (avisa si aparecen en dieta, receta, comida o carta)', (cuerpo.allergens ?? []).map(({ name, by }) => `${name}${by ? ` (${by})` : ''}`), 14);
+  if (!agent) add('Propuestas de Nerea/Unai esperando su sí (no aplicadas; el plan base manda)', (cuerpo.proposals ?? []).filter(({ status }) => status === 'pendiente').map(({ text }) => text), 6);
   if (!agent) add('Cuadernos', readLogs(docs).map(({ name, fields }) => (fields.length ? `${name} (${fields.map((field) => field.name.toLowerCase()).join(', ')})` : name)), 30);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Ahora no están y lo suyo no se puede hacer; si te lo pide, dile por qué', TEAM.flatMap((mate) => (away(ctx, mate.id) ? [`${mate.name} (${mate.does}), ${away(ctx, mate.id)}`] : [])), TEAM.length);
-  if (!agent) add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text }) => text), 40);
+  if (!agent) add('Lo que sabes de él, por precedencia (persona real manda: nutricionista, madre, demás) y con fecha', byPrecedence(docs.read('memory', NO_MEMORY).facts).map(factLine), 40);
   if (!agent) add('Cómo entenderle, aprendido de tus fallos y escrito para él (no cambia qué necesita su sí)', lessons.map(({ text }) => text), lessons.length);
   if (!agent && doc.summary) lines.push(`Hablado antes: ${doc.summary}`);
   // Four turns later he is not talking about that any more.
