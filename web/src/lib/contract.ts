@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa';
   name: string;
   does: string;
   off?: boolean;
@@ -1417,6 +1417,8 @@ export interface HelenState {
   cuerpo?: CuerpoView;
   /** Leire: gaps, game, missions, level, lessons, habits, correlations (phase 5). */
   profesor?: import('./profesor.ts').ProfesorView;
+  /** Initiative and recurring agent tasks (phase 6 + 102). */
+  iniciativa?: import('./iniciativa.ts').IniciativaView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1495,7 +1497,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1618,6 +1620,12 @@ export type ActionRequest =
   | { action: 'mealState'; day: string; moment: Moment; state: MealState }
   | { action: 'activateDiet'; id: string }
   /** The switches and values of the small warnings. `holiday.day` is "MM-DD". */
+  /** Phase 6 buttons: stop activity, decide a fact proposal, revoke a rule, recurring on/off, Helen queue answer. */
+  | { action: 'stopActivity'; id: string }
+  | { action: 'factProposal'; id: string; do: 'aceptada' | 'descartada' | 'sigue' }
+  | { action: 'revokeNeverAsk'; id: string }
+  | { action: 'recurring'; id: string; on: boolean }
+  | { action: 'helenQueue'; id: string; result?: string; question?: string }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

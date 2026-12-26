@@ -55,6 +55,7 @@ import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
+import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
@@ -320,6 +321,11 @@ export const actionSchema = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('mealState'), day: z.iso.date(), moment, state: z.enum(['segun_plan', 'cambiada', 'saltada']) }),
   z.object({ action: z.literal('activateDiet'), id }),
+  z.object({ action: z.literal('stopActivity'), id }),
+  z.object({ action: z.literal('factProposal'), id, do: z.enum(['aceptada', 'descartada', 'sigue']) }),
+  z.object({ action: z.literal('revokeNeverAsk'), id }),
+  z.object({ action: z.literal('recurring'), id, on: z.boolean() }),
+  z.object({ action: z.literal('helenQueue'), id, result: optional(1000), question: optional(500) }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -676,6 +682,16 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return settleHouse(ctx, request.id);
     case 'forgetDetail':
       return forgetDetail(ctx, request.id);
+    case 'stopActivity':
+      return void (await stopActivity(ctx, request.id));
+    case 'factProposal':
+      return void (await decideFactProposal(ctx, request.id, request.do));
+    case 'revokeNeverAsk':
+      return void (await revokeNeverAsk(ctx, request.id));
+    case 'recurring':
+      return void (await setRecurring(ctx, request.id, { on: request.on }));
+    case 'helenQueue':
+      return void (await answerHelenQueue(ctx, request.id, request));
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':

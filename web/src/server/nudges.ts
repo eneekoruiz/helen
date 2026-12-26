@@ -8,6 +8,7 @@ import { nextBirthday } from './extras/birthdays.ts';
 import { about, isPrivate, NO_LIVES, readLives } from './extras/lives.ts';
 import { NO_STUDY } from './extras/study.ts';
 import { readMoney } from './money.ts';
+import { claimTodayPattern } from './iniciativa.ts';
 import { FACTORY } from './settings.ts';
 import { addDays, DAY, dayOf, daysBetween, MINUTE, sayDay, wall } from './time.ts';
 import type { Notice, ToolContext } from './tool.ts';
@@ -86,8 +87,10 @@ function teller(ctx: Context): ((kind: Nudge, notice: Notice) => Promise<boolean
 }
 
 export async function tickMoney(ctx: Context): Promise<false | void> {
-  const tell = teller(ctx);
-  if (!tell) return false;
+  const base = teller(ctx);
+  if (!base) return false;
+  // Point 54: one pattern a day across every detector, money included. The rest wait for tomorrow.
+  const tell: typeof base = async (kind, notice) => (await claimTodayPattern(ctx, notice.id)) && base(kind, notice);
   const money = readMoney(ctx);
   if (!money.movements.length) return false;
   const today = dayOf(ctx.now, ctx.timeZone);

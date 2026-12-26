@@ -18,6 +18,7 @@ export const FEATURES = [
   { id: 'modos', name: 'Modos de vida', does: 'Día malo, viaje, exámenes y enfermo: bajan el ritmo y pausan rachas y objetivos', tools: [], whenOff: 'Los modos de vida están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'nutricion', name: 'Nutricionista y coach', does: 'Nerea y Unai: dieta, comidas, recetas, entreno guiado, alérgenos y propuestas. El plan de la persona real manda', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato'], whenOff: 'La nutricionista y el coach están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'profesora', name: 'Leire, la profesora', does: 'Lagunas, cultura general, misiones, lecciones de 2 minutos, práctica de idiomas y conversaciones difíciles', tools: ['apuntes', 'profesora'], whenOff: 'Leire, tu profesora, está apagada. Puedes encenderla en Control, en Funciones.' },
+  { id: 'iniciativa', name: 'Iniciativa', does: 'Escribe cuando toca: vigilancias de fuentes, patrones (máx. 1 al día), revisión de hechos, recordatorio de deudas, llamada a ti y tareas periódicas a otra IA', tools: ['iniciativa', 'iniciativa_ok', 'tarea_periodica', 'tarea_periodica_ok'], whenOff: 'La iniciativa está apagada. Puedes encenderla en Control, en Funciones.' },
   { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 
