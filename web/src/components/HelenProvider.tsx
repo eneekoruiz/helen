@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 
 import type { Failure } from '@/lib/failures';
 import type { Suggestion } from '@/lib/suggestions';
-import type { BackupMeta } from '@/lib/contract';
+import type { BackupMeta, RelevoPackage, RelevoState } from '@/lib/contract';
 import { reportError } from '@/lib/client/report';
 import { api, ApiError, chat } from '@/lib/client/api';
 import { Listener } from '@/lib/client/listener';
@@ -61,6 +61,8 @@ export interface Done {
   failures?: Failure[];
   suggestions?: Suggestion[];
   backups?: BackupMeta[];
+  relevo?: RelevoState;
+  relevoPackages?: RelevoPackage[];
   project?: string;
   code?: string;
   /** The line of the history that takes it back. */
@@ -723,10 +725,10 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
         if (!['people', 'facts', 'known', 'why', 'pairDevice', 'failures', 'failure', 'suggestions', 'suggestion'].includes(request.action)) void refresh();
-        const { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, project, code, leave, undo } = reply;
+        const { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, relevo, relevoPackages, project, code, leave, undo } = reply;
         const gone = GONE[request.action];
         if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
-        return { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, project, code, leave, undo };
+        return { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, relevo, relevoPackages, project, code, leave, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

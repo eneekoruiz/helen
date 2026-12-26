@@ -152,7 +152,15 @@ export async function restoreBackup(ctx: Context, id: string): Promise<{ documen
   } catch {
     throw new ToolError('Esa copia no se puede leer. Prueba con otra o descarga la exportación.');
   }
-  if (file?.format !== 'ellen-export' || !file.documents || !file.recordatorios) throw new ToolError('Esa copia no es una exportación de Helen y no la he tocado.');
+  return restoreExport(ctx, file);
+}
+
+/**
+ * Puts an export back (a kept copy or a relevo package). Restoring never deletes, and it
+ * never touches credentials: the export does not carry them.
+ */
+export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ documents: number; tasks: number; lists: number }> {
+  if (file?.format !== 'ellen-export' || !file.documents || !file.recordatorios) throw new ToolError('Eso no es una exportación de Helen y no lo he tocado.');
 
   let documents = 0;
   for (const name of EXPORT_DOCS) {
