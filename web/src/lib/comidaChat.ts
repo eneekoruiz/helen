@@ -8,7 +8,7 @@ export interface AttachedLike {
   name?: string;
 }
 
-const isImage = (file: AttachedLike): boolean => (file.mime ?? '').startsWith('image/') || /\.(jpe?g|png|webp|heic|gif)$/i.test(file.name ?? '');
+const isImage = (file: AttachedLike): boolean => (file.mime ?? '').startsWith('image/') || /\.(jpg|jpeg|png|webp|heic|gif)$/i.test(file.name ?? '');
 const isPdf = (file: AttachedLike): boolean => file.mime === 'application/pdf' || /\.pdf$/i.test(file.name ?? '');
 
 /** What to offer in the composer for what he just attached. Empty when it is not food-shaped. */
