@@ -73,6 +73,8 @@ export interface ToolContext {
   readonly saidAt?: Date;
   readonly timeZone: string;
   readonly channel: Channel;
+  /** Set only on /api/agent/v1: an outside agent with a scoped key. Read-only tools; writes become proposals. */
+  readonly agent?: { keyId: string; name: string };
   /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */
   readonly said: string;
   /** What he has attached to this message: it may be about anything. */
@@ -181,7 +183,8 @@ export type DocName =
   | 'details'
   | 'house'
   | 'lessons'
-  | 'failures';
+  | 'failures'
+  | 'agent';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

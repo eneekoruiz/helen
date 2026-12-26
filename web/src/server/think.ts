@@ -109,7 +109,7 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
   const tools = toolDeclarations(ctx);
   // The ones that only come out because of what he says tell which mistakes of hers are near.
   mine[0] = { text: situation(ctx, undefined, tools.map(({ name }) => name).filter((name) => findTool(name)?.when)) };
-  const contents: Content[] = [...history(doc), { role: 'user', parts: mine }];
+  const contents: Content[] = [...(ctx.agent ? [] : history(doc)), { role: 'user', parts: mine }];
   let confirmed = false;
   let corrected = false;
   /** She has just told what she did. The model is still asked, in case there was something else in what he said. */
