@@ -200,6 +200,7 @@ export type DocName =
   | 'supervisor'
   | 'apple'
   | 'agentjobs'
+  | 'financerequests'
   | 'homedevices'
   | 'agent'
   | 'bunker';

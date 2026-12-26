@@ -30,6 +30,7 @@ interface Key {
   createdAt: string;
   kind?: 'device' | 'agent';
   scopes?: string[];
+  person?: string;
   expiresAt?: string;
   revokedAt?: string;
 }
@@ -117,6 +118,8 @@ function SiriSetup({ origin }: { origin: string }) {
   const [fresh, setFresh] = useState('');
   const [freshAgent, setFreshAgent] = useState('');
   const [agentHome, setAgentHome] = useState(false);
+  const [guestName, setGuestName] = useState('');
+  const [freshGuest, setFreshGuest] = useState('');
   const now = useNow();
   const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices), () => setKeys([]));
   useEffect(() => {
@@ -158,6 +161,21 @@ function SiriSetup({ origin }: { origin: string }) {
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de agente.');
+    }
+  };
+  const createGuest = async () => {
+    const person = guestName.trim();
+    if (!person) return;
+    try {
+      const reply = await api<{ token: string }>('/api/devices', {
+        name: `Pedidos · ${person}`,
+        agent: { scopes: ['finance:request'], person, expiresDays: 180, dailyBudget: 1 },
+      });
+      setFreshGuest(reply.token);
+      setGuestName('');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de pedidos.');
     }
   };
   const revoke = async (id: string) => {
@@ -212,7 +230,7 @@ function SiriSetup({ origin }: { origin: string }) {
             <li key={key.id}>
               <span>{key.name}</span>
               <span className="plain__side">
-                {key.kind === 'agent' ? `agente · ${(key.scopes ?? []).join(', ')}${key.revokedAt ? ' · revocada' : key.expiresAt ? ` · caduca ${ago(key.expiresAt, now)}` : ''}` : `creada ${ago(key.createdAt, now)}`}
+                {key.kind === 'agent' ? `${key.person ? `pedidos de ${key.person}` : 'agente'} · ${(key.scopes ?? []).join(', ')}${key.revokedAt ? ' · revocada' : key.expiresAt ? ` · caduca ${ago(key.expiresAt, now)}` : ''}` : `creada ${ago(key.createdAt, now)}`}
               </span>
               <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
                 <Trash aria-hidden="true" />
@@ -236,6 +254,27 @@ function SiriSetup({ origin }: { origin: string }) {
       ) : (
         <button type="button" className="button" onClick={() => void createAgent()}>
           Crear la clave de agente
+        </button>
+      )}
+      <h3>Clave de pedidos para una persona</h3>
+      <p>
+        Para que un compañero le pida tarjetas a Helen en individual, sin grupo: con su clave solo puede pedir bajar tarjetas o avisar de un pago, y ver sus pedidos. No ve deudas ni pedidos de nadie más, y nada se apunta hasta que tú lo apruebes. Caduca en 180 días; quítala de la lista cuando quieras y deja de valer.
+      </p>
+      <label className="field">
+        Nombre de la persona
+        <input value={guestName} onChange={(event) => setGuestName(event.target.value)} placeholder="Como le apuntas en tus cuentas" maxLength={60} />
+      </label>
+      {freshGuest ? (
+        <>
+          <p>Solo se enseña esta vez. Pásasela en privado a esa persona, nunca en un grupo:</p>
+          <CopyLine text={`Bearer ${freshGuest}`} />
+          <button type="button" className="button" onClick={() => setFreshGuest('')}>
+            Crear otra
+          </button>
+        </>
+      ) : (
+        <button type="button" className="button" disabled={!guestName.trim()} onClick={() => void createGuest()}>
+          Crear su clave de pedidos
         </button>
       )}
     </>
