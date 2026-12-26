@@ -1,7 +1,7 @@
 /**
  * The Apple mirror on the server: state, queue for Helen and captures.
  *
- * Ellen never talks to Apple. She keeps the correspondence and queues
+ * Helen never talks to Apple. She keeps the correspondence and queues
  * operations; Helen, who has the paired iPhone, runs them with the
  * device reminders tools and reports back what she saw. Until the agent
  * API of PR #126 is merged and Helen has her scoped key, the queue waits
@@ -9,12 +9,12 @@
  * only when Helen confirms the Apple id.
  *
  * Conflicts, decided once:
- * - Completed in Apple completes in Ellen, and the other way round.
- * - Edited in both: Ellen wins (she is the source of truth); the Apple
+ * - Completed in Apple completes in Helen, and the other way round.
+ * - Edited in both: Helen wins (she is the source of truth); the Apple
  *   edit is kept as a conflict for him to see, never silently dropped.
- * - Deleted in Apple: the task stays in Ellen and stops mirroring
+ * - Deleted in Apple: the task stays in Helen and stops mirroring
  *   (`no_espejar`); deleting a ring is not deleting the thing.
- * - Deleted in Ellen: the mirror is queued for deletion in Apple.
+ * - Deleted in Helen: the mirror is queued for deletion in Apple.
  */
 import {
   classifyCapture,
@@ -149,8 +149,8 @@ export interface AppleReport {
 }
 
 /**
- * Helen reports what Apple holds. Completions land in Ellen, captures are
- * imported once and classified, Apple edits lose to Ellen but stay visible
+ * Helen reports what Apple holds. Completions land in Helen, captures are
+ * imported once and classified, Apple edits lose to Helen but stay visible
  * as conflicts, and mirrors deleted in Apple stop mirroring.
  */
 export async function applyAppleReport(
@@ -176,7 +176,7 @@ export async function applyAppleReport(
       const task = tasks.find((t) => t.id === one.taskId);
       newConflicts.push({
         taskId: one.taskId,
-        what: `Editado en Apple («${report.seen.find((s) => s.appleId && (doc.links ?? []).some((l) => l.taskId === one.taskId && l.appleId === s.appleId))?.title ?? ''}»); manda Ellen («${task?.title ?? ''}») y el espejo se reescribe.`,
+        what: `Editado en Apple («${report.seen.find((s) => s.appleId && (doc.links ?? []).some((l) => l.taskId === one.taskId && l.appleId === s.appleId))?.title ?? ''}»); manda Helen («${task?.title ?? ''}») y el espejo se reescribe.`,
         at: now,
       });
     } else if (one.kind === 'captura' && !capturedIds.has(one.seen.appleId) && !one.seen.completed) {

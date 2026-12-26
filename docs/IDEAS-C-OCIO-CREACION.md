@@ -1,12 +1,12 @@
 # Ideas C: ocio, creación, casa, web y local (lote 9)
 
-Capacidades de la sección Ideas de Muse traídas a Ellen. Cada una tiene su
+Capacidades de la sección Ideas de Muse traídas a Helen. Cada una tiene su
 interruptor en Control → Funciones («Crucigrama diario», «Quiz de personalidad
 diario», «Pódcast de un tema», «Juegos con selfie y navideños», «Vídeos
 generados», «Resumen del año en Instagram», «Habitación reordenable», «Clonar
 una web que te gusta», «Novedades cerca de ti», «Tour de capacidades»), su
 área (Estudio para crucigrama y quiz, Casa para la habitación, Calle para lo
-local, Ordenadores para la web, Ellen misma para pódcast, juegos, vídeos,
+local, Ordenadores para la web, Helen misma para pódcast, juegos, vídeos,
 Instagram y tour) y los niveles de permiso de la fase 1 (delegar en Helen,
 casa, música, avisos). Apagar no borra lo que sabe. Pantalla: Control →
 Ideas, debajo de Ideas B. Por voz y chat: `crucigrama_diario`,
@@ -18,7 +18,7 @@ Reglas de todo el lote: publicar, construir y gastar preguntan siempre antes,
 y nunca lo hace sola. Tu foto y tu selfie solo se usan con tu sí para ese
 encargo concreto, quedan como referencia tuya (móvil, Drive o enlace tuyo) y
 no se suben a ningún tercero sin tu sí expreso nombrando el servicio; si el
-generador lo exige o cuesta dinero, se te dice antes. Donde Ellen no tiene
+generador lo exige o cuesta dinero, se te dice antes. Donde Helen no tiene
 modelo o cuenta (vídeo, imagen, Instagram, descargar una web ajena), se
 implementa el flujo entero —datos, pantalla, propuesta y galería— y la
 ejecución va como encargo a la cola de Helen. Nunca se finge un resultado, un
@@ -29,7 +29,7 @@ código, textos, imágenes ni marcas.
 ## Capacidad a capacidad
 
 - **Crucigramas diarios temáticos (Estudio).** Generador propio con banco de
-  palabras y pistas escrito para Ellen (cocina, espacio, música, naturaleza,
+  palabras y pistas escrito para Helen (cocina, espacio, música, naturaleza,
   deporte, tecnología): coloca las palabras cruzándose por letras iguales,
   sin tocarse de lado, y el tema rota cada día; el mismo día siempre sale el
   mismo crucigrama. Jugable en pantalla con la rejilla y las pistas, se
@@ -40,7 +40,7 @@ código, textos, imágenes ni marcas.
   las mismas todo el día, con cuatro perfiles de gustos (explorador,
   creador, organizador, conector), resultado con historial contado y la
   frase clara de que es un juego, no un diagnóstico ni una etiqueta.
-- **Pódcast recurrente de un tema (Ellen).** Tema, periodicidad en días,
+- **Pódcast recurrente de un tema (Helen).** Tema, periodicidad en días,
   minutos y fuentes si las nombras. El guion se monta solo desde noticias
   con fuente y fecha (de su cola de noticias o piezas que traigas tú o
   Helen), nombrando quién cuenta cada cosa y cuándo; sin piezas con fuente
@@ -50,28 +50,28 @@ código, textos, imágenes ni marcas.
   dicen. El latido prepara el episodio cuando toca, una sola vez por fecha.
   **Bloqueo:** no hay síntesis de audio en servidor ni publicación en
   plataformas de pódcast; eso sería cuenta y gasto con tu sí.
-- **Juego con selfie y juego navideño (Ellen).** Plantillas propias:
+- **Juego con selfie y juego navideño (Helen).** Plantillas propias:
   personaje inventado, portada de revista inventada, tú en otra época y tu
   superpoder; navideños: postal, elfo del taller, dentro del árbol y
   villancico con tu nombre. Flujo con foto solo local/Drive con tu sí y
   delegación a Helen para generar; el resultado queda en la galería y
-  enviarlo o publicarlo es cosa tuya. **Bloqueo:** Ellen no tiene modelo de
+  enviarlo o publicarlo es cosa tuya. **Bloqueo:** Helen no tiene modelo de
   imagen; sin Helen no hay generación, y se dice claro.
-- **Vídeos generados (Ellen).** Las ocho plantillas de Ideas: baile,
+- **Vídeos generados (Helen).** Las ocho plantillas de Ideas: baile,
   ventisca, película casera años 90, tomas falsas, ballet, regalo, rave y
   rehacer un vídeo, cada una con qué entrada necesita, duración orientativa
   y sus notas (solo vídeos tuyos o con permiso, sin música ni coreografías
   con derechos, sin personajes de franquicias). Encargo con consentimiento,
   confirmación antes de delegar y galería de resultados con estados
   (borrador, encargado a Helen, listo, descartado, publicado por ti).
-  **Bloqueo:** Ellen no tiene modelo de vídeo; genera Helen, y si cuesta
+  **Bloqueo:** Helen no tiene modelo de vídeo; genera Helen, y si cuesta
   dinero te dice cuánto antes.
-- **Resumen del año en Instagram (Ellen).** Datos que aportes tú o reúna
+- **Resumen del año en Instagram (Helen).** Datos que aportes tú o reúna
   Helen con sus conectores, solo cifras contadas: publicaciones, reels,
   historias, seguidores, momentos, temas y meses. Lo que falta se nombra y
   bloquea la publicación. La propuesta trae diapositivas y texto exacto;
   publicar pide tu sí y va a Helen con ese texto, nunca publica sola, y
-  queda «publicado por ti» solo cuando lo confirmas. **Bloqueo:** Ellen no
+  queda «publicado por ti» solo cuando lo confirmas. **Bloqueo:** Helen no
   tiene tu cuenta de Instagram.
 - **Habitación foto a 3D reordenable (Casa).** Plano 2D en cliente con
   muebles movibles arrastrando, girar y quitar, medidas en metros, avisos de
@@ -79,10 +79,10 @@ código, textos, imágenes ni marcas.
   piezas. La foto de tu habitación es referencia tuya con tu sí. La foto del
   nuevo diseño es encargo a Helen con el plano en palabras, confirmación
   antes. **Bloqueo:** no hay reconstrucción 3D automática desde la foto ni
-  modelo de imagen en Ellen; el plano lo colocas tú o se lo dictas.
+  modelo de imagen en Helen; el plano lo colocas tú o se lo dictas.
 - **Clonar una web que te gusta (Ordenadores).** Guardas la dirección
   pública y para qué la quieres. El análisis de estructura y estilo sale del
-  HTML que traigas tú o Helen —Ellen no descarga webs ajenas sola— y solo
+  HTML que traigas tú o Helen —Helen no descarga webs ajenas sola— y solo
   guarda estructura, paleta y tipografías, nunca textos ni código. La
   propuesta es una versión propia (secciones, paleta, tipografía libre) con
   la nota de no copiar código, textos, imágenes, logotipos ni marcas.
@@ -96,8 +96,8 @@ código, textos, imágenes ni marcas.
   el latido refresca una vez por semana si pusiste zona. **Bloqueo:** sin
   fuentes configuradas ni Helen, no hay novedades que enseñar, y no se
   inventan.
-- **Tour animado de capacidades (Ellen).** Recorrido en diez pasos por lo
-  que Ellen sabe hacer, con cara animada (parpadea, habla, guiña según el
+- **Tour animado de capacidades (Helen).** Recorrido en diez pasos por lo
+  que Helen sabe hacer, con cara animada (parpadea, habla, guiña según el
   paso) y su voz existente para leer cada paso, progreso guardado y
   reinicio. Por voz también avanza paso a paso.
 

@@ -41,7 +41,7 @@ export async function spotifyPlayback(
 ): Promise<{ done: string; uri?: string }> {
   const token = read('HELEN_SPOTIFY_ACCESS_TOKEN');
   if (!token || !read('HELEN_SPOTIFY_CLIENT_ID'))
-    throw new ToolError('Spotify no está conectado en Ellen. Con tu aplicación y tu OAuth oficial se conecta; reproducir dentro necesita Premium. Mientras, uso tu ordenador o se lo dejo a Helen en su cola.');
+    throw new ToolError('Spotify no está conectado en Helen. Con tu aplicación y tu OAuth oficial se conecta; reproducir dentro necesita Premium. Mientras, uso tu ordenador o se lo dejo a Helen en su cola.');
   const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
   const call = async (method: string, path: string, body?: unknown): Promise<Response> =>
     fetcher(`https://api.spotify.com/v1${path}`, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(8000) });

@@ -5,7 +5,7 @@
  * suggested from real spending, the internet bill and a better tariff, car
  * insurance with the same cover for less, and breaking a habit with a warning
  * before the trigger. Pure sums shared by server and screens: no network, no
- * clock of its own, nothing invented. Where Ellen has no connector (a hotel
+ * clock of its own, nothing invented. Where Helen has no connector (a hotel
  * site, an airline, an insurer), offers come from him, from Helen or from a
  * configured public source, and the flow ends in a proposal for him or an
  * order in Helen's queue: never a faked price, availability or booking, and
@@ -198,7 +198,7 @@ export function bookingProposalText(comparison: TravelComparison, offer: RankedT
     `${TRAVEL_KINDS[comparison.kind]}: ${offer.name} con ${offer.provider}, ${route}, ${when}${comparison.guests ? `, ${comparison.guests} persona${comparison.guests === 1 ? '' : 's'}` : ''}.`,
     `Total con tasas: ${euros(offer.totalCents)}${offer.perNightCents ? ` (${euros(offer.perNightCents)}/noche)` : ''}. ${CANCELLATION_WORDS[offer.cancellation]}${offer.cancelUntil ? ` hasta el ${offer.cancelUntil}` : ''}.`,
     ...(offer.warnings.length ? [`Ojo: ${offer.warnings.join('; ')}.`] : []),
-    'Con tu sí se lo dejo a Helen y para antes de pagar, con el total exacto en pantalla, para que el último paso sea tuyo. Ellen nunca paga ni reserva sola.',
+    'Con tu sí se lo dejo a Helen y para antes de pagar, con el total exacto en pantalla, para que el último paso sea tuyo. Helen nunca paga ni reserva sola.',
   ].join(' ');
 }
 
@@ -412,7 +412,7 @@ const ESSENTIAL = new Set(['casa', 'salud', 'estudios', 'transporte']);
  * the last 90 days of his accounts, and cuts suggested from the categories
  * and fixed lines that actually cost him money. Essential categories are
  * only ever «revisar», never «recorta». Accepting a cut is his word and only
- * marks the proposal; Ellen never cancels or lowers anything alone.
+ * marks the proposal; Helen never cancels or lowers anything alone.
  */
 export function savingsPlan(
   goal: SavingsGoal,

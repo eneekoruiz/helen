@@ -3,7 +3,7 @@
  * version at the best price with reviews, style profile and look book, price
  * drop watching, memory import from another AI, personal panel and printable
  * morning newspaper. Pure sums shared by server and screens: no network, no
- * clock of its own, nothing invented. Where Ellen has no connector (a shop, a
+ * clock of its own, nothing invented. Where Helen has no connector (a shop, a
  * cancellation page behind his login), the flow ends in a proposal for him or
  * an order in Helen's queue, never in a faked purchase or cancellation.
  * Written from scratch; no AGPL/GPL code copied.

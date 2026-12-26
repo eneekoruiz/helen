@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type FormEvent, type 
 import { ArrowUp, Paperclip, X } from 'lucide-react';
 
 import { attach } from '@/lib/client/files';
+import { chipLabel, foodChips } from '@/lib/comidaChat';
 import { empty, kept } from '@/lib/client/shelf';
 
 import { useData, useTalk } from './HelenProvider';
@@ -102,6 +103,15 @@ export default function Composer({ onBusy }: { onBusy(busy: boolean): void }) {
             Quitar
           </button>
         </p>
+      )}
+      {!shared && !text.trim() && foodChips(files).length > 0 && (
+        <div className="chips composer__what" role="group" aria-label="Qué hago con esta foto">
+          {foodChips(files).map((what) => (
+            <button key={what} type="button" className="chip" onClick={() => submit(undefined, what)}>
+              {chipLabel(what)}
+            </button>
+          ))}
+        </div>
       )}
       {shared && ready && (
         <div className="chips composer__what" role="group" aria-label="Qué hago con esto">

@@ -2,7 +2,7 @@
  * Ideas C by voice and chat (lote 9): daily crossword and personality quiz,
  * recurring topic podcast, selfie and Christmas games, generated videos, year
  * in Instagram, rearrangeable room, cloning a web he likes, local news with
- * sources, and the animated tour. Where Ellen has no model or account the flow
+ * sources, and the animated tour. Where Helen has no model or account the flow
  * ends in an order in Helen's queue with his yes first; photos are never
  * uploaded to a third party, and publishing, building or spending never
  * happens by herself.
@@ -80,7 +80,7 @@ export const ideasCTools: HelenTool[] = [
   {
     name: 'crucigrama_diario',
     description:
-      'Crucigrama diario temático generado por Ellen con su banco de palabras (cocina, espacio, música, naturaleza, deporte, tecnología). ver: el de hoy con sus pistas y cómo va (sin soluciones). responder: sus palabras por número y dirección, por ejemplo {"h1":"luna","v2":"sol"}; dice cuáles están bien y si lo ha terminado, con su racha. tema: otro tema para hoy. solucion: solo si la pide expresamente. Jugable también en Control, en Ideas.',
+      'Crucigrama diario temático generado por Helen con su banco de palabras (cocina, espacio, música, naturaleza, deporte, tecnología). ver: el de hoy con sus pistas y cómo va (sin soluciones). responder: sus palabras por número y dirección, por ejemplo {"h1":"luna","v2":"sol"}; dice cuáles están bien y si lo ha terminado, con su racha. tema: otro tema para hoy. solucion: solo si la pide expresamente. Jugable también en Control, en Ideas.',
     status: 'Sacando el crucigrama',
     when: (ctx) => mentions(ctx, /crucigrama/),
     parameters: {
@@ -161,7 +161,7 @@ export const ideasCTools: HelenTool[] = [
   {
     name: 'podcast_tema',
     description:
-      'Pódcast recurrente de un tema, con guion desde noticias con fuente y leído con la voz de Ellen. crear: tema, cada cuántos días, minutos y fuentes si las nombra. episodio: prepara el guion de hoy desde sus noticias con fuente o desde piezas que traigas (titular, resumen, fuente, url, día); sin piezas con fuente se lo encarga a Helen, nunca se lo inventa. traer: un episodio que Helen o él trae, con guion y audio solo si es real. rss: su RSS propio. escuchado/pausar/reanudar/ver: estado. El audio es su voz en pantalla; no finge ficheros.',
+      'Pódcast recurrente de un tema, con guion desde noticias con fuente y leído con la voz de Helen. crear: tema, cada cuántos días, minutos y fuentes si las nombra. episodio: prepara el guion de hoy desde sus noticias con fuente o desde piezas que traigas (titular, resumen, fuente, url, día); sin piezas con fuente se lo encarga a Helen, nunca se lo inventa. traer: un episodio que Helen o él trae, con guion y audio solo si es real. rss: su RSS propio. escuchado/pausar/reanudar/ver: estado. El audio es su voz en pantalla; no finge ficheros.',
     status: 'Preparando el pódcast',
     when: (ctx) => mentions(ctx, /podcast|pódcast/),
     parameters: {
@@ -285,7 +285,7 @@ async function creationRun(
     ask: {
       question: `¿Encargo «${order.title}» a Helen${order.inputRef ? ' usando tu foto/vídeo solo para esto' : ''}?`,
       detail:
-        'Ellen no tiene modelo para generarlo: lo hace Helen. Tu foto no se sube a ningún tercero sin tu sí expreso nombrando el servicio; si el generador lo exige o cuesta dinero, te lo dice antes. Nada se publica.',
+        'Helen no tiene modelo para generarlo: lo hace Helen. Tu foto no se sube a ningún tercero sin tu sí expreso nombrando el servicio; si el generador lo exige o cuesta dinero, te lo dice antes. Nada se publica.',
       confirm: 'Sí, encarga',
       cancel: 'No',
       run: { tool: okTool, args: { encargo: order.id } },
@@ -297,7 +297,7 @@ ideasCTools.push(
   {
     name: 'juego_selfie',
     description:
-      'Juego con selfie y juego navideño, por encargo a Helen con su sí. plantillas: personaje, portada inventada, otra época, superpoder; navideños: postal, elfo, dentro del árbol, villancico. crear: plantilla, qué quiere y dónde está su foto (móvil, Drive o enlace suyo); pide su sí antes de encargarlo. galeria/resultado/descartar/publicado: estado y resultados. Su foto solo con su sí y nunca subida a terceros; Ellen no tiene modelo de imagen y no finge el resultado.',
+      'Juego con selfie y juego navideño, por encargo a Helen con su sí. plantillas: personaje, portada inventada, otra época, superpoder; navideños: postal, elfo, dentro del árbol, villancico. crear: plantilla, qué quiere y dónde está su foto (móvil, Drive o enlace suyo); pide su sí antes de encargarlo. galeria/resultado/descartar/publicado: estado y resultados. Su foto solo con su sí y nunca subida a terceros; Helen no tiene modelo de imagen y no finge el resultado.',
     status: 'Preparando el juego',
     when: (ctx) => mentions(ctx, /selfie|juego.*foto|foto.*juego|postal navid|elfo|villancico|portada.*revista|superpoder/),
     parameters: creationParams([...SELFIE_GAMES, ...CHRISTMAS_GAMES].map(({ id }) => id)),
@@ -322,7 +322,7 @@ ideasCTools.push(
   {
     name: 'video_generado',
     description:
-      'Vídeos generados por encargo a Helen con su sí: baile, ventisca, película casera años 90, tomas falsas, ballet, regalo, rave y rehacer un vídeo. plantillas: la lista con qué necesita cada una. crear: plantilla, qué quiere y dónde está su foto o vídeo; pide su sí antes de encargarlo. galeria/resultado/descartar/publicado: estado. Solo vídeos suyos o con permiso, sin música ni coreografías con derechos; Ellen no tiene modelo de vídeo y no finge el resultado ni publica nada.',
+      'Vídeos generados por encargo a Helen con su sí: baile, ventisca, película casera años 90, tomas falsas, ballet, regalo, rave y rehacer un vídeo. plantillas: la lista con qué necesita cada una. crear: plantilla, qué quiere y dónde está su foto o vídeo; pide su sí antes de encargarlo. galeria/resultado/descartar/publicado: estado. Solo vídeos suyos o con permiso, sin música ni coreografías con derechos; Helen no tiene modelo de vídeo y no finge el resultado ni publica nada.',
     status: 'Preparando el vídeo',
     when: (ctx) => mentions(ctx, /video.*(?:bail|ventisca|ballet|rave|regalo|tomas falsas|anos 90|rehacer)|bailando en un video|pelicula casera/),
     parameters: creationParams(VIDEO_TEMPLATES.map(({ id }) => id)),
@@ -341,7 +341,7 @@ ideasCTools.push(
   {
     name: 'resumen_instagram',
     description:
-      'Resumen del año en Instagram. datos: lo que él aporta o Helen contó (año, cuenta, publicaciones, reels, historias, seguidores, momentos, temas, meses); solo datos contados, lo que falta se dice. reunir: encarga a Helen reunirlo con sus conectores. propuesta: diapositivas y texto listos, con lo que falta. publicar: pide su sí y solo entonces va a Helen con el texto exacto; Ellen nunca publica sola. publicado: apuntar que ya está.',
+      'Resumen del año en Instagram. datos: lo que él aporta o Helen contó (año, cuenta, publicaciones, reels, historias, seguidores, momentos, temas, meses); solo datos contados, lo que falta se dice. reunir: encarga a Helen reunirlo con sus conectores. propuesta: diapositivas y texto listos, con lo que falta. publicar: pide su sí y solo entonces va a Helen con el texto exacto; Helen nunca publica sola. publicado: apuntar que ya está.',
     status: 'Resumiendo tu año',
     when: (ctx) => mentions(ctx, /resumen.*instagram|instagram.*(?:ano|año)|mi ano en instagram/),
     parameters: {
@@ -405,7 +405,7 @@ ideasCTools.push(
         result: { propuesta: proposal, falta_su_si: true },
         ask: {
           question: `¿Publico tu resumen de ${summary.year} en Instagram con este texto exacto?`,
-          detail: `${proposal.caption}\nLo publica Helen con tu sí; Ellen nunca publica sola.`,
+          detail: `${proposal.caption}\nLo publica Helen con tu sí; Helen nunca publica sola.`,
           confirm: 'Sí, publica',
           cancel: 'No',
           run: { tool: 'resumen_instagram_ok', args: {} },
@@ -500,7 +500,7 @@ ideasCTools.push(
   {
     name: 'clonar_web',
     description:
-      'Clonar una web que le gusta como versión propia. guardar: dirección pública https y para qué la quiere. analizar: con el HTML que traiga él o Helen (estructura, paleta, tipografías; Ellen no descarga webs ajenas sola). analizar_helen: encarga el análisis a Helen. propuesta: su versión propia, sin copiar código, textos, imágenes ni marcas. construir: pide su sí y lo deja como encargo en rama para Helen; nunca despliega ni publica sola.',
+      'Clonar una web que le gusta como versión propia. guardar: dirección pública https y para qué la quiere. analizar: con el HTML que traiga él o Helen (estructura, paleta, tipografías; Helen no descarga webs ajenas sola). analizar_helen: encarga el análisis a Helen. propuesta: su versión propia, sin copiar código, textos, imágenes ni marcas. construir: pide su sí y lo deja como encargo en rama para Helen; nunca despliega ni publica sola.',
     status: 'Mirando esa web',
     when: (ctx) => mentions(ctx, /clonar.*web|web que me gusta|una web como|version propia de.*web|hazme una web/),
     parameters: {
@@ -655,7 +655,7 @@ ideasCTools.push(
   {
     name: 'tour_capacidades',
     description:
-      'Tour animado de capacidades: recorrido por lo que Ellen sabe hacer, con su cara y su voz en Control. empezar: desde el principio. siguiente/anterior: mueve el paso y dice lo que toca. ver: en qué paso va. El recorrido se ve en Control, en Ideas, con la cara animada y la voz de siempre.',
+      'Tour animado de capacidades: recorrido por lo que Helen sabe hacer, con su cara y su voz en Control. empezar: desde el principio. siguiente/anterior: mueve el paso y dice lo que toca. ver: en qué paso va. El recorrido se ve en Control, en Ideas, con la cara animada y la voz de siempre.',
     status: 'Empezando el tour',
     when: (ctx) => mentions(ctx, /tour|que sabes hacer|ensename.*(?:puedes|capacidades)|recorrido/),
     parameters: {

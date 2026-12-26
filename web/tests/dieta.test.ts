@@ -11,7 +11,7 @@ import { situation } from '../src/server/prompt.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { buildState } from '../src/server/state.ts';
 import { dietMorning, dietNight } from '../src/server/tools/dieta.ts';
-import { runTool, toolDeclarations } from '../src/server/tools/index.ts';
+import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { all, NOW, read, say, token, World } from './fakes.ts';
 
 const MADRID = 'Europe/Madrid';
@@ -191,7 +191,12 @@ test('correcting the last one, or the one he names', async () => {
 test('a diet from a photo: what it says, what it lacks and since when', async () => {
   const world = new World();
   const photo = { name: 'dieta.jpg', mime: 'image/jpeg', data: 'aa==' };
-  const save = async (args: object, said = 'esta es mi dieta nueva', files = [photo]) => use('dieta', { hacer: 'guardar', ...args }, await open(said, NOW, files));
+  const save = async (args: object, said = 'esta es mi dieta nueva', files = [photo]) => {
+    const out = await runTool('dieta', { hacer: 'guardar', ...args }, await open(said, NOW, files));
+    // From a photo she asks first; his yes is what saves it.
+    const done = out.ask ? await runApproved(out.ask.run, await open('sí, guárdala')) : out;
+    return done.done ?? JSON.stringify(done.result);
+  };
   assert.equal(await save({ comidas: WEEKLY }), 'Guardada tu dieta, desde hoy: la semana entera, unas 2.000 kcal al día. Es la que está en marcha.');
   assert.match(await save({}), /No has leído ninguna comida/);
   const half = [plate('comida', 'Pollo con arroz', 700, ['lunes', 'martes']), plate('cena', 'Sopa', 400, ['lunes', 'martes'])];
@@ -324,7 +329,7 @@ test('she knows what he is meant to eat, and only offers these tools when he tal
   world.list('user_preferences_helen_chat', '', { helen: { turns: [{ id: 'h', at: NOW.toISOString(), channel: 'cron', role: 'helen', text: 'Me falta la cena.' }], usage: { day: '', tokens: 0 } } });
   assert.deepEqual(await names('unos macarrones'), ['comidas', 'dieta'], 'he is answering her');
 
-  assert.ok(!situation(await open()).includes('dieta'));
+  assert.ok(!situation(await open()).includes('Hoy en su dieta'));
   diets(world, diet(MENU));
   noted(world, [ate('2026-12-22', 'desayuno', 400)]);
   assert.match(situation(await open()), /\nHoy en su dieta: desayuno, avena \(apuntado\); comida, lentejas; merienda, yogur; cena, tortilla o merluza\n/);

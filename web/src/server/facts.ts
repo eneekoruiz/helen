@@ -2,7 +2,7 @@
 import type { Fact } from '../lib/contract.ts';
 import { fold } from './when.ts';
 
-/** A real person's advice outranks Ellen's, only in what they actually said: nutricionista, then his mother, then anyone else. */
+/** A real person's advice outranks Helen's, only in what they actually said: nutricionista, then his mother, then anyone else. */
 export function rankOf(by?: string): number {
   if (!by) return 4;
   if (/importado de|otra ia/.test(fold(by))) return 5;

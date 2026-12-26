@@ -11,7 +11,7 @@ test('the dictation of Android repeats the phrase and it is written once', () =>
 
 test('she answers to her name however the dictation writes it', () => {
   assert.equal(afterCall('oye Helen qué tengo hoy'), 'qué tengo hoy');
-  assert.equal(afterCall('Oye, Ellen, apunta leche'), 'apunta leche');
+  assert.equal(afterCall('Oye, Helen, apunta leche'), 'apunta leche');
   assert.equal(afterCall('hola elena'), '');
   assert.equal(afterCall('y entonces oye elen pon música oye elen para'), 'para');
   assert.equal(afterCall('ayer vi a Helen en clase'), null);

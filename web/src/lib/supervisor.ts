@@ -1,5 +1,5 @@
 /**
- * The security supervisor (lote 10): every action Ellen or an external agent
+ * The security supervisor (lote 10): every action Helen or an external agent
  * wants to take is reviewed before it runs. Fixed rules in code decide first
  * (permission levels, scopes, switches, spend and quota limits, forbidden
  * actions, secrets in the arguments, mandatory confirmations). Only what the
@@ -35,7 +35,7 @@ export interface SupervisedAction {
   tool: string;
   kind: ActionKind;
   actor: ActorKind;
-  /** Who is asking, when it is not Ellen herself (an agent key id, an MCP client). Never a secret. */
+  /** Who is asking, when it is not Helen herself (an agent key id, an MCP client). Never a secret. */
   actorId?: string;
   args?: unknown;
   readOnly?: boolean;

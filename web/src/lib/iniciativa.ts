@@ -2,7 +2,7 @@
  * Phase 6 (initiative) and point 102 (recurring tasks for another AI): the pure sums.
  * Everything here is deterministic and spends no model: hashes, diffs, staleness, the
  * «don't ask me again» match, the one-pattern-a-day gate and the quota spread.
- * Code written for Ellen; no AGPL/GPL code copied (ideas only, redone from scratch).
+ * Code written for Helen; no AGPL/GPL code copied (ideas only, redone from scratch).
  */
 import type { AgentName, Fact } from './contract.ts';
 

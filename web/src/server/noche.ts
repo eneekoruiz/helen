@@ -1,5 +1,5 @@
 /**
- * The night shift (point 47), safely: Ellen never applies code to herself. At night, with quota to spare, she
+ * The night shift (point 47), safely: Helen never applies code to herself. At night, with quota to spare, she
  * prepares a diagnosis for each open failure and leaves the repair job for Helen, the external programmer, in
  * Sugerencias. Attempts are counted; after three nights without it closing, the diagnosis says so plainly.
  * Nothing is handed to a computer and nothing is merged from here: that still takes his tap (docs/FALLOS.md).

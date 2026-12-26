@@ -1,5 +1,5 @@
 /**
- * The Apple mirror, pure rules (recordatorios híbrido): Ellen and his PWA
+ * The Apple mirror, pure rules (recordatorios híbrido): Helen and his PWA
  * are the source of truth, Apple Reminders only rings. This module decides
  * what is mirrored and what operation Helen has to run on the iPhone; it
  * never talks to Apple itself. The web has no access to Apple Reminders:
@@ -9,8 +9,9 @@
 import type { Repeats } from './contract.ts';
 
 /** The one Apple list every mirror lives in, so captures elsewhere stand out. */
-export const APPLE_LIST = 'Ellen';
+export const APPLE_LIST = 'Helen';
 /** Written into the notes of every mirror: how Helen tells a mirror from a capture. */
+/** Marker kept as `ellen:` for compatibility with mirrors already created in Apple; she is Helen now. */
 export const markerOf = (taskId: string): string => `ellen:${taskId}`;
 export const taskIdIn = (notes: string | undefined): string | null => /(?:^|\s)ellen:([\w.:-]+)/.exec(notes ?? '')?.[1] ?? null;
 
@@ -37,7 +38,7 @@ export interface MirrorTask {
 /**
  * What rings in Apple: pending, in a list that fits, and either it has a
  * date (events, expiries, anything with an hour) or it is urgent
- * (high priority or flagged). Shopping without a date stays in Ellen.
+ * (high priority or flagged). Shopping without a date stays in Helen.
  */
 export const mirrors = (task: MirrorTask): boolean =>
   !task.done && !task.deleted && !NEVER_MIRROR.has(task.kind) && (task.due !== null || task.priority === 'high' || Boolean(task.flagged));
@@ -118,7 +119,7 @@ export function planMirror(tasks: MirrorTask[], links: MirrorLink[], queued: Mir
     const link = byTask.get(task.id);
     if (link?.state === 'no_espejar') continue;
     if (!mirrors(task)) {
-      // It rang and no longer should: completed or deleted in Ellen, or it lost its date and urgency.
+      // It rang and no longer should: completed or deleted in Helen, or it lost its date and urgency.
       if (link?.appleId) {
         queue({ op: task.done && !task.deleted ? 'completar' : 'borrar', taskId: task.id, appleId: link.appleId });
         out.set(task.id, { ...link, state: 'pendiente', at: now });
@@ -135,7 +136,7 @@ export function planMirror(tasks: MirrorTask[], links: MirrorLink[], queued: Mir
       out.set(task.id, { ...link, state: 'pendiente', hash, at: now });
     }
   }
-  // Links whose task is gone from Ellen altogether: the mirror goes too.
+  // Links whose task is gone from Helen altogether: the mirror goes too.
   const alive = new Set(tasks.map((task) => task.id));
   for (const link of links) {
     if (alive.has(link.taskId) || link.state === 'no_espejar') continue;
@@ -164,7 +165,7 @@ export type Reconcile =
 /**
  * Sorting what Helen found in Apple: mirrors (they carry the marker),
  * captures (his, by Siri or by hand, no marker) and orphans (marker of a
- * task Ellen no longer has: Helen deletes them, they ring for nothing).
+ * task Helen no longer has: Helen deletes them, they ring for nothing).
  */
 export function reconcile(seen: AppleSeen[], links: MirrorLink[], tasks: MirrorTask[]): Reconcile[] {
   const byApple = new Map(links.filter((link) => link.appleId).map((link) => [link.appleId!, link]));
@@ -182,7 +183,7 @@ export function reconcile(seen: AppleSeen[], links: MirrorLink[], tasks: MirrorT
 }
 
 /**
- * Where a capture lands in Ellen, by what it says. The Apple list it was
+ * Where a capture lands in Helen, by what it says. The Apple list it was
  * captured in wins when it names one of his lists; otherwise keywords;
  * otherwise the inbox, where he will see it. Never a gym/library/log list:
  * those need fields a capture does not carry.

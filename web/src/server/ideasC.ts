@@ -111,9 +111,9 @@ export function ideasCView(ctx: Context): IdeasCView {
   const showAnswers = Boolean(progress?.doneAt || progress?.revealed);
   const quiz = quizOfDay(today);
   const missing: string[] = [
-    'Vídeos, juegos con selfie y foto de la habitación: Ellen no tiene modelo de vídeo ni de imagen; prepara el encargo y lo genera Helen con tu sí. Tu foto no se sube a terceros.',
-    'Resumen del año en Instagram: Ellen no tiene tu cuenta; los datos los traes tú o se los encargo a Helen, y publicar solo con tu sí.',
-    'Clonar una web: Ellen no descarga webs ajenas sola; analiza el HTML que traigas tú o Helen y propone una versión propia, sin copiar código, textos ni marcas.',
+    'Vídeos, juegos con selfie y foto de la habitación: Helen no tiene modelo de vídeo ni de imagen; prepara el encargo y lo genera Helen con tu sí. Tu foto no se sube a terceros.',
+    'Resumen del año en Instagram: Helen no tiene tu cuenta; los datos los traes tú o se los encargo a Helen, y publicar solo con tu sí.',
+    'Clonar una web: Helen no descarga webs ajenas sola; analiza el HTML que traigas tú o Helen y propone una versión propia, sin copiar código, textos ni marcas.',
   ];
   if (!(doc.localSources ?? []).length)
     missing.push('Novedades locales sin fuentes configuradas: se las encargo a Helen o me dices qué fuentes mirar; cada novedad llevará su fuente y su fecha.');
@@ -303,7 +303,7 @@ export async function makeEpisode(
       [
         `Reúne noticias recientes sobre «${show.topic}» para el pódcast «${show.title}» de Eneko (unos ${show.minutes} minutos).`,
         show.sources?.length ? `Fuentes que él nombró: ${show.sources.join('; ')}.` : 'Usa tus conectores y fuentes públicas.',
-        'Trae cada pieza con titular, resumen corto, fuente, enlace y fecha. Sin fuente y fecha no vale: Ellen no se inventa el episodio. No publiques nada.',
+        'Trae cada pieza con titular, resumen corto, fuente, enlace y fecha. Sin fuente y fecha no vale: Helen no se inventa el episodio. No publiques nada.',
       ].join('\n'),
     );
     return {
@@ -439,7 +439,7 @@ export async function delegateCreation(ctx: Context, id?: string, consent?: bool
   const next = await patchOrder(ctx, order.id, { status: 'encargado_helen' });
   return {
     order: next,
-    done: `«${order.title}» está en la cola de Helen. Ellen no tiene modelo para generarlo; cuando esté, quedará en tu galería. Nada se publica ni se gasta sin tu sí.`,
+    done: `«${order.title}» está en la cola de Helen. Helen no tiene modelo para generarlo; cuando esté, quedará en tu galería. Nada se publica ni se gasta sin tu sí.`,
   };
 }
 
@@ -497,14 +497,14 @@ export async function delegateYearGather(ctx: Context, account?: string, year?: 
     ctx,
     [
       `Reúne el resumen del año ${when} en Instagram de Eneko${account ? ` (${cleanText(account, 60)})` : ''} con tus conectores.`,
-      'Trae solo datos contados: publicaciones, reels e historias, seguidores al empezar y al acabar si constan, temas que se repiten y momentos destacados con su fecha. Lo que no conste, dilo: Ellen no se inventa cifras.',
-      'No publiques nada: el resumen vuelve a Ellen como propuesta y Eneko decide si se publica.',
+      'Trae solo datos contados: publicaciones, reels e historias, seguidores al empezar y al acabar si constan, temas que se repiten y momentos destacados con su fecha. Lo que no conste, dilo: Helen no se inventa cifras.',
+      'No publiques nada: el resumen vuelve a Helen como propuesta y Eneko decide si se publica.',
     ].join('\n'),
   );
   return `Resumen de ${when} encargado a Helen, que sí tiene Instagram. Volverá como propuesta; publicar, solo con tu sí.`;
 }
 
-/** Publishing only with his yes, and through Helen: Ellen never publishes alone. */
+/** Publishing only with his yes, and through Helen: Helen never publishes alone. */
 export async function delegateYearPublish(ctx: Context): Promise<{ order: CreationOrder; done: string }> {
   const summary = readIdeasC(ctx).year;
   if (!summary) throw new ToolError('Sin resumen del año todavía: tráeme los datos o se los encargo a Helen.');
@@ -519,7 +519,7 @@ export async function delegateYearPublish(ctx: Context): Promise<{ order: Creati
   });
   await delegateToHelen(ctx, creationOrderText(order));
   const next = await patchOrder(ctx, order.id, { status: 'encargado_helen' });
-  return { order: next, done: 'Con tu sí, la publicación exacta está en la cola de Helen. Ellen no publica sola; cuando esté, lo apunto como publicado por ti.' };
+  return { order: next, done: 'Con tu sí, la publicación exacta está en la cola de Helen. Helen no publica sola; cuando esté, lo apunto como publicado por ti.' };
 }
 
 // ---------------------------------------------------------------- room plan
@@ -670,8 +670,8 @@ export async function delegateWebAnalysis(ctx: Context, id?: string): Promise<We
     ctx,
     [
       `Analiza la estructura y el estilo de esta web pública que le gusta a Eneko: ${clone.url}${clone.goal ? `. Quiere: ${clone.goal}` : ''}.`,
-      'Trae solo estructura y estilo: secciones, navegación, paleta, tipografías y tono. No copies código, textos, imágenes, logotipos ni marcas; la versión de Ellen será propia.',
-      'No publiques ni despliegues nada: el análisis vuelve a Ellen y Eneko decide.',
+      'Trae solo estructura y estilo: secciones, navegación, paleta, tipografías y tono. No copies código, textos, imágenes, logotipos ni marcas; la versión de Helen será propia.',
+      'No publiques ni despliegues nada: el análisis vuelve a Helen y Eneko decide.',
     ].join('\n'),
   );
   return patchWeb(ctx, clone.id, { status: 'analizando_helen' });
@@ -767,7 +767,7 @@ export async function delegateLocalSearch(ctx: Context, area?: string, kinds?: L
       `Busca novedades locales cerca de ${where} para Eneko: ${(kinds?.length ? kinds : ['restaurante', 'plan_gratis', 'corte', 'alerta']).join(', ')}.`,
       sources.length
         ? `Fuentes que él configuró: ${sources.map(({ name, url }) => `${name}${url ? ` (${url})` : ''}`).join('; ')}.`
-        : 'Sin fuentes configuradas en Ellen: usa fuentes públicas locales.',
+        : 'Sin fuentes configuradas en Helen: usa fuentes públicas locales.',
       'Trae cada novedad con título, detalle, fuente, enlace, fecha de publicación y fecha del plan o corte si la hay. Sin fuente y fecha no vale. No reserves ni compres nada.',
     ].join('\n'),
   );

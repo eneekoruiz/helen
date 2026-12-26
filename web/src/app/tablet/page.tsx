@@ -6,7 +6,7 @@ import { useData, useTalk } from '@/components/HelenProvider';
 
 /**
  * The fixed tablet (85, 90): big clock, what sounds, alarms and the intercom,
- * and listening for «Ellen» while this page stays open and plugged in. With
+ * and listening for «Helen» while this page stays open and plugged in. With
  * the phone locked she cannot listen: that limit is written on the screen.
  * Wake lock keeps the screen on where the browser allows it.
  */
@@ -47,7 +47,7 @@ export default function TabletPage() {
       const text = String(event.results[event.results.length - 1]?.[0]?.transcript ?? '').trim();
       setHeard(text);
       const match = /^(?:oye\s+|hey\s+|hola\s+)?(?:ellen|helen|elen)[, ]*(.*)$/i.exec(text);
-      if (match) void send({ text: match[1]?.trim() || 'Hola, Ellen' });
+      if (match) void send({ text: match[1]?.trim() || 'Hola, Helen' });
     };
     rec.onend = () => {
       if (recognition.current === rec) {
@@ -86,7 +86,7 @@ export default function TabletPage() {
           {playback.url ? <audio controls autoPlay={playback.state === 'sonando'} src={playback.url} style={{ width: '100%' }} /> : null}
         </section>
       ) : (
-        <p className="empty">No suena nada. Di «Ellen, pon música tranquila».</p>
+        <p className="empty">No suena nada. Di «Helen, pon música tranquila».</p>
       )}
 
       {view?.alarms.length ? (
@@ -127,7 +127,7 @@ export default function TabletPage() {
           </button>
         ) : (
           <button type="button" className="chip" style={big} onClick={listen}>
-            Escuchar «Ellen»
+            Escuchar «Helen»
           </button>
         )}
       </p>

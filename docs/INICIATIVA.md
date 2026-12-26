@@ -1,6 +1,6 @@
 # Iniciativa y tareas periódicas (fase 6 + punto 102)
 
-Ellen escribe cuando toca y hace encargos en segundo plano desde antes (latido, rutinas,
+Helen escribe cuando toca y hace encargos en segundo plano desde antes (latido, rutinas,
 gestiones, vigilancias de páginas). Esta fase completa los huecos y añade el objeto
 «tarea periódica de agente». Todo va con el interruptor **Iniciativa** en Control →
 Funciones: apagado no se ofrece, no corre, no escribe ni gasta, y conserva lo que sabe.

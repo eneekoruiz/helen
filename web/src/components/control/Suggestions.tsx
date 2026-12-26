@@ -75,7 +75,7 @@ export default function Suggestions() {
               <div>{one.text}</div>
               <div>
                 <small>
-                  {code(one)} · de {one.from === 'eneko' ? 'Eneko' : 'Ellen'} · <strong data-status={one.status}>{STATUS[one.status]}</strong> · {ago(one.last, now)}
+                  {code(one)} · de {one.from === 'eneko' ? 'Eneko' : 'Helen'} · <strong data-status={one.status}>{STATUS[one.status]}</strong> · {ago(one.last, now)}
                   {one.count > 1 ? ` · ${one.count} veces` : ''}
                 </small>
               </div>

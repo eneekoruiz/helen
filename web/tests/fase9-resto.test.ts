@@ -176,7 +176,7 @@ test('points 85, 86 and 90: voice routines trigger by phrase, unclear triggers n
   new World();
   const ctx = await open();
   await addVoiceRoutine(ctx, { phrase: 'modo cine', order: 'Apaga las luces y pon una película' });
-  assert.deepEqual(await triggerRoutine(await open(), 'Ellen, modo cine'), { order: 'Apaga las luces y pon una película', phrase: 'modo cine' });
+  assert.deepEqual(await triggerRoutine(await open(), 'Helen, modo cine'), { order: 'Apaga las luces y pon una película', phrase: 'modo cine' });
   assert.equal(matchRoutine([{ id: '1', phrase: 'cine', order: 'x', on: true }, { id: '2', phrase: 'modo cine', order: 'y', on: true }], 'modo cine') !== null, true);
   const unclear = matchRoutine(
     [

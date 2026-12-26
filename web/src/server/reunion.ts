@@ -1,6 +1,6 @@
 /**
  * The weekly team meeting and the debate between personas (points 16 and 79). One shared context underneath:
- * each persona reads the same data and says her line; Ellen gives him one summary, not nine messages.
+ * each persona reads the same data and says her line; Helen gives him one summary, not nine messages.
  */
 import type { Debate, Meeting, MeetingLine, PersonaId } from '../lib/equipo.ts';
 import type { Context } from './context.ts';
@@ -36,7 +36,7 @@ function linesOf(ctx: Context): MeetingLine[] {
     casa: open.filter((task) => ctx.tasks.kind(task.listId) === 'shopping').length ? `${open.filter((task) => ctx.tasks.kind(task.listId) === 'shopping').length} cosas en la lista de la compra.` : 'Compra y casa sin nada pendiente que yo sepa.',
     dinero: goals.length ? `El dinero mira a tus objetivos del trimestre: ${goals.map(({ text }) => text).join('; ')}.` : 'Cuentas al día; sin objetivo trimestral que guíe al equipo todavía.',
     calle: readTrips(ctx).filter(({ to }) => to >= today).length ? `Próximo viaje: ${readTrips(ctx).filter(({ to }) => to >= today).sort((a, b) => a.from.localeCompare(b.from))[0]!.name}, el ${readTrips(ctx).filter(({ to }) => to >= today).sort((a, b) => a.from.localeCompare(b.from))[0]!.from}.` : 'Sin viajes a la vista; tiempo vigilado.',
-    ordenadores: failures ? `${failures} ${failures === 1 ? 'fallo abierto' : 'fallos abiertos'} de Ellen, con diagnóstico preparado para Helen.` : 'Ordenadores e IA sin fallos abiertos.',
+    ordenadores: failures ? `${failures} ${failures === 1 ? 'fallo abierto' : 'fallos abiertos'} de Helen, con diagnóstico preparado para Helen.` : 'Ordenadores e IA sin fallos abiertos.',
   };
   return readPersonas(ctx)
     .filter((persona) => !persona.off && by[persona.id])
@@ -104,7 +104,7 @@ export async function runDebate(ctx: Context, topic: string, who?: [PersonaId, P
     reason: 'Su papel en el equipo, sobre el mismo contexto que la otra.',
   }));
   let agreement = 'Las dos miran el mismo contexto y tus objetivos del trimestre.';
-  let decision = 'Sin modelo para debatirlo a fondo, Ellen se queda con la opción prudente; tú mandas.';
+  let decision = 'Sin modelo para debatirlo a fondo, Helen se queda con la opción prudente; tú mandas.';
   if (env.geminiKey) {
     try {
       const { text } = await ask({

@@ -31,10 +31,10 @@ test('espejo: el plan crea, actualiza, completa y borra sin duplicar lo ya encol
   // Ya encolado: no se vuelve a encolar.
   const queued = [{ ...first.ops[0]!, id: 'q1', at: now, tries: 0, status: 'pendiente' as const }];
   assert.equal(planMirror([task({})], first.links, queued, now).ops.length, 0);
-  // Espejado y cambiado en Ellen: actualizar.
+  // Espejado y cambiado en Helen: actualizar.
   const link = { taskId: 't1', appleId: 'a1', hash: 'viejo', state: 'espejado' as const, at: now };
   assert.deepEqual(planMirror([task({ title: 'Dentista nuevo' })], [link], [], now).ops.map((op) => op.op), ['actualizar']);
-  // Completado en Ellen: completar en Apple. Borrado en Ellen: borrar el espejo.
+  // Completado en Helen: completar en Apple. Borrado en Helen: borrar el espejo.
   assert.deepEqual(planMirror([task({ done: true })], [link], [], now).ops.map((op) => op.op), ['completar']);
   assert.deepEqual(planMirror([task({ deleted: true })], [link], [], now).ops.map((op) => op.op), ['borrar']);
   assert.deepEqual(planMirror([], [link], [], now).ops.map((op) => op.op), ['borrar']);
@@ -95,7 +95,7 @@ test('espejo: apagado no encola nada; encendido encola, Helen confirma con ID y 
   assert.equal((await syncAppleMirror(ctx)).length, 0, 'espejado y sin cambios: nada que hacer');
 });
 
-test('espejo: completar en Apple completa en Ellen, la captura entra clasificada una sola vez y editar en Apple pierde', async () => {
+test('espejo: completar en Apple completa en Helen, la captura entra clasificada una sola vez y editar en Apple pierde', async () => {
   const world = new World();
   world.list('eventos', 'Eventos', { listType: 'events' });
   world.list('compras', 'Compra');
@@ -123,7 +123,7 @@ test('espejo: completar en Apple completa en Ellen, la captura entra clasificada
   assert.equal(repeat.captured.length, 0);
   assert.equal([...world.tasks.values()].filter((t) => t.title === 'Comprar leche').length, 1);
 
-  // Editado en Apple: manda Ellen, queda conflicto visible y se reescribe el espejo.
+  // Editado en Apple: manda Helen, queda conflicto visible y se reescribe el espejo.
   const examen = world.add('Examen', { categoryId: 'eventos', dueDate: '2026-12-24T09:00:00.000Z' });
   await ctx.store.load();
   const queue = await syncAppleMirror(ctx);
@@ -137,7 +137,7 @@ test('espejo: completar en Apple completa en Ellen, la captura entra clasificada
   assert.ok(appleMirrorView(ctx).conflicts.length >= 1);
   assert.ok(appleMirrorView(ctx).queue.some((op) => op.op === 'actualizar' && op.taskId === examen));
 
-  // Borrado en Apple: la tarea sigue en Ellen y deja de espejarse.
+  // Borrado en Apple: la tarea sigue en Helen y deja de espejarse.
   await applyAppleReport(ctx, { seen: [], gone: ['apple-9'] });
   assert.ok(world.titled('Examen'));
   assert.equal((await syncAppleMirror(ctx)).filter((op) => op.taskId === examen && op.op === 'crear').length, 0);

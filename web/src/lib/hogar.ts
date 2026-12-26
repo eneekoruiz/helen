@@ -5,7 +5,7 @@
  * list learns (62), family guests (73), kitchen mode (74) and monthly savings
  * (75). Deterministic, no model, no network: the server and the screens share it.
  *
- * Written from scratch for Ellen. Ideas were taken from the plan only: no code
+ * Written from scratch for Helen. Ideas were taken from the plan only: no code
  * from Grocy (MIT), KitchenOwl or Mealie (AGPL) was copied or translated, and
  * Home Assistant is connected to, never copied. Rules over all of it: nothing
  * is paid by herself, a change that touches the diet is validated by the

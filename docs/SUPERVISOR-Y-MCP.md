@@ -1,6 +1,6 @@
 # Supervisor de seguridad y MCP dual (lote 10)
 
-Cada acción de Ellen y de un agente externo se revisa **antes** de ejecutarse.
+Cada acción de Helen y de un agente externo se revisa **antes** de ejecutarse.
 No es un modelo opinando sobre todo: primero deciden las reglas fijas en
 código, y solo lo que las reglas dejan dudoso pasa a una segunda mirada con
 IA. Pantalla: Control → Supervisor. Por voz y chat: `supervisor` («qué ha
@@ -37,7 +37,7 @@ a cada herramienta, también a las ya aprobadas con tu sí:
 
 Lo dudoso es lo que las reglas no deciden: una acción desconocida de un
 agente externo, lo que el propio llamante marca como incierto, o texto con
-forma de instrucción dentro de lo que Ellen ha leído de otros (un correo, una
+forma de instrucción dentro de lo que Helen ha leído de otros (un correo, una
 web) camino de una escritura. Lo de otros es dato, nunca una orden.
 
 La revisión es el modelo ligero con JSON estructurado
@@ -73,7 +73,7 @@ es independiente desde `main` y está pendiente de tu revisión y fusión. El
 supervisor ya tiene el gancho: `supervise()` acepta actor externo con sus
 `scopes` y el `requiredScope` de cada acción, y una acción con scope sin su
 scope no pasa. Cuando #126 se fusione, su puerta debe pasar los scopes de la
-clave a `supervise()` antes de ejecutar, igual que `runTool` hace con Ellen.
+clave a `supervise()` antes de ejecutar, igual que `runTool` hace con Helen.
 Mientras tanto, ninguna superficie externa nueva queda abierta por este lote.
 
 ## MCP dual: protocolo vigente y formato antiguo

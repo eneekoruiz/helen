@@ -3,7 +3,7 @@ import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
 import { listed } from './money.ts';
 
-export type Section = 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -18,7 +18,7 @@ const all = (parts: Array<string | false | undefined>, none: string) => {
 };
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
-  const { hogar, altavoz, permisos, ideas, ideasB, ideasC, supervisor, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
+  const { diets = [], hogar, altavoz, permisos, ideas, ideasB, ideasC, supervisor, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
   const today = dayKey(now);
   const mine = errands.filter(({ status }) => status === 'needs_you').length;
   const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
@@ -100,6 +100,7 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
     universidad: { text: exam ? `${exam.subject}, ${dayName(noon(exam.day), now)}` : uni?.subjects.length ? few(uni.subjects.length, 'asignatura', 'asignaturas') : 'Notas, exámenes y clases', n: unsure },
     viajes: { text: trip ? `${trip.name}, ${trip.from <= today ? `hasta ${dayName(noon(trip.to), now)}` : dayName(noon(trip.from), now)}` : 'Ninguno a la vista' },
     cuadernos: { text: logs.length ? listed(logs.slice(0, 3).map(({ name }) => name)) : 'Apunta lo que quieras contar' },
+    comida: { text: diets.length ? 'Tu dieta y lo que comes; también por conversación' : 'Sin dieta guardada: mándasela a Helen en la conversación' },
     equipo: { text: out.length ? `En pausa: ${listed(out)}` : 'Todos bien' },
     auto: { text: routines ? few(routines, 'activa', 'activas') : 'Ninguna activa' },
     historial: { text: history[0] ? `${ago(history[0].at, now)}: ${history[0].what}` : 'Lo que cambio, para deshacerlo' },

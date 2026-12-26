@@ -52,6 +52,7 @@ export default function FoodPage() {
   return (
     <div className="page">
       <h1>Comida</h1>
+      <p className="empty">Esto es solo para mirarlo y tocarlo a mano: la comida se gestiona hablando con Helen en la conversación, foto incluida.</p>
       <div className="tabs tabs--snug" role="tablist" aria-label="Apartados de Comida">
         {TABS.map((name) => (
           <button key={name} type="button" role="tab" id={`tab-${name}`} aria-selected={name === tab} aria-controls="panel" onClick={() => setTab(name)}>

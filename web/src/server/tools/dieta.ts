@@ -209,6 +209,9 @@ interface Args {
   cuando?: string;
   momento?: Moment;
   cual?: string;
+  /** Only inside the signed confirmation: the original already kept, and where it came from. */
+  _file?: { id: string; url: string };
+  _source?: 'foto' | 'pdf';
 }
 
 const EVERY = [1, 2, 3, 4, 5, 6, 7];
@@ -249,16 +252,36 @@ function fit(meals: DietMeal[], field: 'kcal' | 'protein', goal?: number): DietM
   return meals.map((meal) => (meal[field] === undefined ? meal : { ...meal, [field]: Math.round(meal[field] * ratio) }));
 }
 
-async function keep(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+async function keep(args: Args, food: Food, ctx: ToolContext, confirmed = false): Promise<ToolOutcome> {
   const { nombre, desde, hasta, kcal_dia, proteina_dia_g, notas } = args;
   const fresh = (args.comidas ?? []).filter(({ que }) => que?.trim()).map(written);
   if (!fresh.length && !kcal_dia) throw new ToolError(ctx.files ? 'No has leído ninguna comida. Léela entera y ponla en comidas, o dile que no se ve bien.' : 'Faltan las comidas o, por lo menos, cuántas kcal al día. Pregúntaselo o pídele una foto.');
   if (fresh.length > 200) throw new ToolError('Son demasiadas comidas para una dieta: une las que se repiten poniendo varios días.');
   const from = desde ? dayFor(desde, ctx) : today(ctx);
+  // A diet read from a photo or a PDF in the conversation is learned only with his yes:
+  // she says what she read, who gave it and what she could not read, and waits.
+  if (ctx.files?.length && !confirmed) {
+    let kept: { id: string; url: string } | undefined;
+    for (const photo of ctx.files) kept ??= (await keepFile(own(ctx), 'Dieta', photo)) ?? undefined;
+    const who = args.autor?.trim() ? `, la de ${args.autor.trim()}` : '';
+    const daily = kcal_dia ? `, unas ${thousands(kcal_dia)} kcal al día` : '';
+    const detail = `He leído tu dieta${who}: ${fresh.length} ${fresh.length === 1 ? 'comida' : 'comidas'}${daily}, desde ${from === today(ctx) ? 'hoy' : sayDay(from, today(ctx))}.${args.no_se_lee?.length ? ` No se leía bien ${listed(args.no_se_lee)}: eso no me lo invento.` : ''} Si me das el sí, pasa a ser tu plan base y la sigo desde la conversación.`;
+    return {
+      result: { propuesta: detail, comidas: fresh.length, ...(args.autor ? { autor: args.autor } : {}), falta_su_si: 'guardar la dieta leída de la foto como plan base' },
+      ask: {
+        question: '¿Me la aprendo así?',
+        detail,
+        confirm: 'Sí, guárdala',
+        cancel: 'No, cámbiala',
+        run: { tool: 'dieta_ok', args: { ...args, ...(kept ? { _file: kept } : {}), _source: ctx.files.some(({ mime }) => mime === 'application/pdf') ? 'pdf' : 'foto' } },
+      },
+      done: `${detail} ¿Me la aprendo así?`,
+    };
+  }
   // The other page of the same diet, sent right after, completes it. Anything else from that same day is written again.
   const same = food.diets.find((diet) => diet.from === from);
   const page = same && fresh.length && !fresh.some((a) => same.meals.some((b) => a.moment === b.moment && common(a.days, b.days).length)) ? same : undefined;
-  let file = page?.file;
+  let file = page?.file ?? args._file;
   for (const photo of ctx.files ?? []) {
     const kept = await keepFile(own(ctx), 'Dieta', photo);
     file ??= kept ?? undefined;
@@ -280,7 +303,7 @@ async function keep(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutco
     ...(args.autor?.trim() || page?.author ? { author: (args.autor?.trim() || page!.author!).slice(0, 80) } : {}),
     ...(args.quien || page?.authorKind ? { authorKind: args.quien ?? page!.authorKind } : {}),
     savedAt: page?.savedAt ?? ctx.now.toISOString(),
-    source: ctx.files?.some(({ mime }) => mime === 'application/pdf') ? 'pdf' : ctx.files?.length ? 'foto' : (page?.source ?? 'dictada'),
+    source: args._source ?? (ctx.files?.some(({ mime }) => mime === 'application/pdf') ? 'pdf' : ctx.files?.length ? 'foto' : (page?.source ?? 'dictada')),
     ...(args.no_se_lee?.length ? { illegible: args.no_se_lee.map((one) => one.slice(0, 160)).slice(0, 20) } : page?.illegible ? { illegible: page.illegible } : {}),
   });
   const diet = args.activa === false || from > today(ctx) ? saved : await activateDiet(ctx.docs, saved.id);
@@ -659,6 +682,15 @@ export const dietaTools: HelenTool[] = [
       if (args.hacer === 'sustituir') return substitute(args, food, ctx);
       if (args.hacer === 'ajuste_kcal') return calorieAdjust(food, ctx);
       return args.hacer === 'ver' ? look(args, food, ctx) : compare(args, food, ctx);
+    },
+  },
+  {
+    name: 'dieta_ok',
+    description: 'Guarda la dieta leída de la foto que Eneko ha confirmado.',
+    approvedOnly: true,
+    parameters: { type: 'object', properties: { hacer: { type: 'string' } } },
+    async run(args: Args, ctx) {
+      return keep({ ...args, hacer: 'guardar' }, readFood(ctx.docs), ctx, true);
     },
   },
 ];

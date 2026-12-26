@@ -171,11 +171,14 @@ test('the diet marked active wins over a newer one', () => {
 
 test('a diet from a photo keeps author, active mark and illegible amounts, and asks', async () => {
   const world = new World();
-  const done = await said('dieta', {
+  const proposed = await run('dieta', {
     hacer: 'guardar', nombre: 'Definición', autor: 'la nutricionista', quien: 'nutricionista', kcal_dia: 2200,
     no_se_lee: ['la cantidad de arroz de la comida'],
     comidas: [{ dias: [], momento: 'comida', que: 'Pollo con arroz', kcal: 700, proteina_g: 50 }],
   }, await open('esta es mi dieta nueva', [photo]));
+  assert.match(proposed.done!, /¿Me la aprendo así\?/);
+  assert.equal(world.doc('diet')?.diets.length ?? 0, 0, 'not learned before his yes');
+  const done = (await runApproved(proposed.ask!.run, await open('sí, guárdala'))).done!;
   assert.match(done, /Es la que está en marcha/);
   assert.match(done, /Te la dio la nutricionista/);
   assert.match(done, /No se leía bien la cantidad de arroz/);

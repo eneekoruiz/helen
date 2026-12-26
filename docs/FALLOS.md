@@ -43,4 +43,4 @@ Las ideas de mejora, suyas y de Helen, van en otro registro (`suggestions`, herr
 
 ## Turno de noche (punto 47)
 
-Entre las 3 y las 5, si queda presupuesto del día, Ellen prepara el diagnóstico de hasta tres fallos abiertos (causa probable, dónde mirar y qué prueba lo demuestra), cuenta los intentos y deja el encargo para Helen, la programadora externa, en Sugerencias. Tras tres intentos sin cerrarse, el diagnóstico lo dice claro y pide revisar el diseño o preguntar. Ellen nunca aplica código sola ni pasa el encargo a un ordenador: eso sigue necesitando tu toque en «Pasárselo a Claude». Se apaga en Control, Funciones, «Turno de noche».
+Entre las 3 y las 5, si queda presupuesto del día, Helen prepara el diagnóstico de hasta tres fallos abiertos (causa probable, dónde mirar y qué prueba lo demuestra), cuenta los intentos y deja el encargo para Helen, la programadora externa, en Sugerencias. Tras tres intentos sin cerrarse, el diagnóstico lo dice claro y pide revisar el diseño o preguntar. Helen nunca aplica código sola ni pasa el encargo a un ordenador: eso sigue necesitando tu toque en «Pasárselo a Claude». Se apaga en Control, Funciones, «Turno de noche».

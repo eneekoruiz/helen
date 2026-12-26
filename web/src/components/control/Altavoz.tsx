@@ -255,7 +255,7 @@ export default function Altavoz({ state }: { state: HelenState }) {
           ))}
         </ul>
       ) : (
-        <p className="empty">Sin reservas preparadas. Ellen propone, tú confirmas, y pagar nunca lo hace sola.</p>
+        <p className="empty">Sin reservas preparadas. Helen propone, tú confirmas, y pagar nunca lo hace sola.</p>
       )}
 
       <h2>Quién habla</h2>

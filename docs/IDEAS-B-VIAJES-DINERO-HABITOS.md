@@ -1,6 +1,6 @@
 # Ideas B: viajes, dinero y hábitos (lote 8)
 
-Capacidades de la sección Ideas de Muse traídas a Ellen. Cada una tiene su
+Capacidades de la sección Ideas de Muse traídas a Helen. Cada una tiene su
 interruptor en Control → Funciones («Viajes: hoteles, vuelos y coche»,
 «Seguimiento de vuelos», «Objetivo de ahorro», «Factura de internet»,
 «Seguro de coche», «Romper un hábito»), su área del equipo (Calle, Dinero,
@@ -10,7 +10,7 @@ chat: `viajes_buscar`, `itinerario`, `vuelo_seguimiento`, `ahorro`,
 `factura_internet`, `seguro_coche` y `romper_habito`.
 
 Regla de todo el lote: reservar, gastar, contratar y cancelar preguntan
-siempre antes, y pagar, reservar o cambiar nunca lo hace sola. Donde Ellen
+siempre antes, y pagar, reservar o cambiar nunca lo hace sola. Donde Helen
 no tiene conector (una web de hoteles, una aerolínea, una aseguradora), las
 ofertas vienen de ti, de Helen o de una fuente pública que configures, y el
 flujo termina en propuesta para ti o en encargo en la cola de Helen parando
@@ -31,7 +31,7 @@ código AGPL/GPL copiado, todo escrito desde cero.
   facturada»…) se marca como tenido o no consta. Nombra la oferta más
   barata y la mejor relación calidad-precio cuando difieren. Sin ofertas,
   «buscar» encarga a Helen traer al menos tres con total, cancelación y
-  disponibilidad al mirarlas. **Bloqueo:** Ellen no tiene conector de
+  disponibilidad al mirarlas. **Bloqueo:** Helen no tiene conector de
   viajes; sin fuente configurada la búsqueda es de Helen, y una oferta
   puede agotarse entre la comparación y la reserva: por eso se para antes
   de pagar con el total exacto.
@@ -55,7 +55,7 @@ código AGPL/GPL copiado, todo escrito desde cero.
   (retraso de 15 min o más, puerta, terminal, cancelación, embarque) se te
   avisa una vez. El latido encarga a Helen revisar los vuelos de hoy y
   mañana como mucho cada 3 horas. **Bloqueo:** sin fuente de vuelos
-  configurada Ellen no sabe el estado por sí misma: lo mira Helen con sus
+  configurada Helen no sabe el estado por sí misma: lo mira Helen con sus
   conectores o se lo cuentas tú; nunca se inventa.
 - **Objetivo de ahorro con recortes (Dinero).** Objetivo con nombre, total,
   lo que llevas y fecha; contra tu gasto real de los últimos 90 días en tus
@@ -65,7 +65,7 @@ código AGPL/GPL copiado, todo escrito desde cero.
   salud, estudios, transporte), sin contar dos veces un fijo que también
   está en su categoría. Aceptar un recorte solo marca la propuesta:
   cancelar o bajar algo es tuyo, o de Helen con tu sí. Apartar lo apuntas
-  tú; Ellen no mueve dinero. **Bloqueo:** sin conector bancario, si tu
+  tú; Helen no mueve dinero. **Bloqueo:** sin conector bancario, si tu
   gasto no está apuntado en tus cuentas no hay recortes que proponer y se
   dice así. El latido avisa una vez cuando faltan 7 días para la fecha.
 - **Factura de internet y mejor tarifa (Dinero).** Pegar la factura la lee
@@ -104,16 +104,16 @@ código AGPL/GPL copiado, todo escrito desde cero.
   sin juicio, pero si hay dependencia o síntomas (abstinencia, mono,
   temblores, no poder parar…) se dice claro y se manda a un profesional
   —médico de cabecera o servicio de adicciones, 112 si se encuentra muy
-  mal—; con una sustancia sin más se nombra esa ayuda sin sermón. Ellen
+  mal—; con una sustancia sin más se nombra esa ayuda sin sermón. Helen
   acompaña con avisos y plan, no sustituye esa ayuda.
 
 ## Bloqueos que quedan
 
 - Sin conector de viajes, aerolíneas, compañías de internet ni
-  aseguradoras en Ellen: buscar ofertas, revisar vuelos y preparar
+  aseguradoras en Helen: buscar ofertas, revisar vuelos y preparar
   reservas o cambios es de Helen por su cola (o tuyo con el enlace), y el
   último paso con el total exacto es siempre tuyo. Configurar fuentes
-  públicas de búsqueda acorta el encargo, pero no convierte a Ellen en
+  públicas de búsqueda acorta el encargo, pero no convierte a Helen en
   quien reserva.
 - Sin conector bancario: el ahorro y los recortes salen de lo apuntado en
   tus cuentas, y apartar dinero lo apuntas tú.

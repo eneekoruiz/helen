@@ -3,17 +3,17 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { MessageCircle, Settings, SlidersHorizontal, Utensils, WalletCards } from 'lucide-react';
+import { MessageCircle, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 
 import { needsHim } from '@/lib/greeting';
 
 import { useData } from './HelenProvider';
 import MicButton from './MicButton';
 
+// Food is managed in the conversation with Helen; its management view lives in Control, not down here.
 const PAGES = [
   { href: '/', label: 'Helen', Icon: MessageCircle },
   { href: '/finanzas', label: 'Finanzas', Icon: WalletCards },
-  { href: '/recipes', label: 'Comida', Icon: Utensils },
   { href: '/control', label: 'Control', Icon: SlidersHorizontal },
   { href: '/settings', label: 'Ajustes', Icon: Settings },
 ];

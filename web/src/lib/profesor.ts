@@ -215,7 +215,7 @@ export interface CultureQuestion {
   level: 1 | 2 | 3;
 }
 
-/** Her own bank, written for Ellen. No question bank copied from anywhere. */
+/** Her own bank, written for Helen. No question bank copied from anywhere. */
 export const CULTURE: CultureQuestion[] = [
   { id: 'h1', category: 'Historia', q: '¿En qué año cayó el Muro de Berlín?', a: '1989', why: 'Cayó el 9 de noviembre de 1989 y Alemania se reunificó al año siguiente.', level: 1 },
   { id: 'h2', category: 'Historia', q: '¿Qué civilización construyó Machu Picchu?', a: 'La inca', aliases: ['incas', 'los incas'], why: 'Lo levantaron los incas en el siglo XV, en los Andes peruanos.', level: 1 },
@@ -453,7 +453,7 @@ export interface Lesson {
   deeper: string;
 }
 
-/** Her own routes, written for Ellen. Each lesson ends with questions and a way to go deeper. */
+/** Her own routes, written for Helen. Each lesson ends with questions and a way to go deeper. */
 export const LESSONS: Lesson[] = [
   {
     id: 'ciencia-sueno', route: 'Ciencia cotidiana', title: 'Por qué dormimos en ciclos',

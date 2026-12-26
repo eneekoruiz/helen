@@ -2,7 +2,7 @@
  * Ideas A by voice and chat (lote 7): subscriptions, triage and day plan,
  * comparator with reviews, style and look book, price drop watching, memory
  * import, personal panel and morning newspaper. Cancelling, buying and
- * claiming always ask first and end in Helen's queue or in his hands; Ellen
+ * claiming always ask first and end in Helen's queue or in his hands; Helen
  * never pays, cancels or claims alone, and never invents a price or a review.
  */
 import { euros } from '../../lib/ideas.ts';
@@ -303,7 +303,7 @@ export const ideasTools: HelenTool[] = [
   {
     name: 'vigilancia_precios',
     description:
-      'Vigilar bajadas de precio de compras ya hechas y proponer reclamar la diferencia. vigilar: apunta una compra (qué, tienda, cuánto pagó, cuándo, plazo de reclamación si se sabe). precio_ahora: apunta el precio actual que él o Helen han visto; Ellen no entra en tiendas con su cuenta. revisar: encarga a Helen revisar los precios vigilados. reclamar: propone reclamar la diferencia y pide su sí; con el sí va a Helen o le deja el texto para enviarlo él. ya_reclamada/cerrar: estado. Nunca reclama sola.',
+      'Vigilar bajadas de precio de compras ya hechas y proponer reclamar la diferencia. vigilar: apunta una compra (qué, tienda, cuánto pagó, cuándo, plazo de reclamación si se sabe). precio_ahora: apunta el precio actual que él o Helen han visto; Helen no entra en tiendas con su cuenta. revisar: encarga a Helen revisar los precios vigilados. reclamar: propone reclamar la diferencia y pide su sí; con el sí va a Helen o le deja el texto para enviarlo él. ya_reclamada/cerrar: estado. Nunca reclama sola.',
     status: 'Vigilando precios',
     when: (ctx) => mentions(ctx, /bajado de precio|bajada de precio|reclamar|vigila.*precio|precio.*(?:bajo|bajado)|ajuste de precio/),
     parameters: {
@@ -468,7 +468,7 @@ export const ideasTools: HelenTool[] = [
   {
     name: 'panel_dia',
     description:
-      'Panel personal con todo lo que Ellen hace y periódico matutino imprimible. panel: correo, suscripciones, compras, estilo, memoria, casa y equipo/Helen en unas líneas, con lo que espera su sí; se refresca cada mañana y al pedirlo. periodico: calendario, entregas, plazos, tiempo y noticias de su perfil en texto listo para imprimir (en Control, en Ideas, con vista de impresión). Lo que no tiene datos se dice, no se inventa.',
+      'Panel personal con todo lo que Helen hace y periódico matutino imprimible. panel: correo, suscripciones, compras, estilo, memoria, casa y equipo/Helen en unas líneas, con lo que espera su sí; se refresca cada mañana y al pedirlo. periodico: calendario, entregas, plazos, tiempo y noticias de su perfil en texto listo para imprimir (en Control, en Ideas, con vista de impresión). Lo que no tiene datos se dice, no se inventa.',
     status: 'Preparando tu panel',
     when: (ctx) => mentions(ctx, /panel|periodico|resumen de (?:hoy|la manana)|todo lo que haces|imprimir.*(?:dia|periodico)/),
     parameters: { type: 'object', properties: { hacer: { type: 'string', enum: ['panel', 'periodico'] } }, required: ['hacer'] },
