@@ -50,7 +50,7 @@ así que no controla luces ni estufa de la cuenta Amazon.
 Estufa/clima: aprobación del propietario para agente externo, máximo 120
 minutos (45 por defecto), temperatura 5-26 °C, temporizador de apagado y
 auditoría. Los apagados vencidos se ejecutan al llamar a
-`POST /home/timers/run`; hace falta un disparador periódico (cron/daemon) que
+`POST /api/agent/v2/home/timers/run`; hace falta un disparador periódico (cron/daemon) que
 lo invoque, la API sola no garantiza el apagado si nadie la llama.
 
 ## Fallos sin botón

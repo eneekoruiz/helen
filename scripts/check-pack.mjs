@@ -19,7 +19,8 @@ const problems = [];
 for (const file of REQUIRED) if (!paths.includes(file)) problems.push(`missing from the package: ${file}`);
 for (const file of paths) for (const pattern of FORBIDDEN) if (pattern.test(file)) problems.push(`must not be published: ${file}`);
 // A published file must not carry a maintainer's machine paths or user names.
-const PRIVATE_PATH = /[A-Za-z]:\\Users\\[A-Za-z0-9._ -]+\\|\/Users\/[a-z][a-z0-9._-]+\/|\/home\/[a-z][a-z0-9._-]+\//;
+// The agent API lives under /api/agent/v2/home/…: that "home" is a route, not a machine path.
+const PRIVATE_PATH = /[A-Za-z]:\\Users\\[A-Za-z0-9._ -]+\\|\/Users\/[a-z][a-z0-9._-]+\/|(?<!\/api\/agent\/v2)\/home\/[a-z][a-z0-9._-]+\//;
 for (const file of paths) {
   if (!/\.(md|json|ya?ml|txt|mjs|js|ts|html)$/.test(file) || file.endsWith('.d.ts')) continue;
   let text = '';

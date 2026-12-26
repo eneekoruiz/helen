@@ -152,6 +152,11 @@ export async function restoreBackup(ctx: Context, id: string): Promise<{ documen
   } catch {
     throw new ToolError('Esa copia no se puede leer. Prueba con otra o descarga la exportación.');
   }
+  return restoreExport(ctx, file);
+}
+
+/** Puts an export back, with the same care as a copy: nothing newer is deleted, secrets are never touched. */
+export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ documents: number; tasks: number; lists: number }> {
   if (file?.format !== 'ellen-export' || !file.documents || !file.recordatorios) throw new ToolError('Esa copia no es una exportación de Helen y no la he tocado.');
 
   let documents = 0;

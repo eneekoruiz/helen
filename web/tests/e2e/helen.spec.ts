@@ -117,6 +117,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       server.actions.push(body);
       if (body.action === 'failures' || body.action === 'failure') return route.fulfill({ json: { ok: true, failures: [MISTAKE] } });
       if (body.action === 'facts') return route.fulfill({ json: { ok: true, facts: [], lessons: server.lessons } });
+      if (body.action === 'known') return route.fulfill({ json: { ok: true, known: { facts: [], lessons: server.lessons, corrections: [], contacts: [], accounts: [], notebooks: [] } } });
       if (body.action === 'forgetLesson') server.lessons = server.lessons.filter(({ id }) => id !== body.id);
       if (body.action === 'pairDevice') return route.fulfill({ json: { ok: true, code: 'ABCD-2345' } });
       if (body.action === 'people') return route.fulfill({ json: { ok: true, people: PEOPLE.filter(({ name }) => name.toLowerCase().includes(String(body.q).toLowerCase())) } });
@@ -793,7 +794,7 @@ test('his Recordatorios opens over her, and closing it brings what has changed i
   await app.getByRole('button', { name: 'Cerrar' }).click();
   await expect(app).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Recordatorios' })).toBeFocused();
-  await page.getByRole('link', { name: 'Helen' }).click();
+  await page.getByRole('navigation', { name: 'Secciones' }).getByRole('link', { name: 'Helen' }).click();
   await expect(page.getByRole('checkbox', { name: 'Apuntada allí' }).first()).toBeVisible();
 });
 
@@ -938,12 +939,12 @@ test('«he dejado el coche aquí»: the card asks the phone where it is and keep
 test('says that an answer was wrong, finds it in Control and copies the report', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const state = { ...base(), turns: [{ id: 'u', at: new Date().toISOString(), channel: 'web' as const, role: 'user' as const, text: 'apunta leche' }, { id: 'h', at: new Date().toISOString(), channel: 'web' as const, role: 'helen' as const, text: 'Apuntado.' }] };
-  const server = await open(page, { state });
-  await page.getByRole('button', { name: 'Ha fallado' }).click();
-  await page.getByLabel('Qué querías (puedes dejarlo vacío)').fill('en la compra');
-  await page.getByRole('button', { name: 'Guardar' }).click();
-  await expect(page.getByText('Apuntado en Fallos.')).toBeVisible();
-  expect(server.actions).toContainEqual({ action: 'failure', do: 'apuntar', turn: 'h', note: 'en la compra' });
+  // No button in every message: he says it, and she writes her own failure down.
+  await open(page, { state, answers: [says('Apuntado como F-1: lo he hecho mal.')] });
+  await expect(page.getByRole('button', { name: 'Ha fallado' })).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Escribe a Helen' }).fill('apúntalo, que no lo has hecho bien: era en la compra');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('Apuntado como F-1: lo he hecho mal.')).toBeVisible();
 
   await page.goto('/control#fallos');
   await page.getByText(MISTAKE.what, { exact: true }).click();
