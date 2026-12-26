@@ -118,6 +118,7 @@ function SiriSetup({ origin }: { origin: string }) {
   const [fresh, setFresh] = useState('');
   const [freshAgent, setFreshAgent] = useState('');
   const [agentHome, setAgentHome] = useState(false);
+  const [agentGallery, setAgentGallery] = useState(false);
   const [guestName, setGuestName] = useState('');
   const [freshGuest, setFreshGuest] = useState('');
   const now = useNow();
@@ -152,6 +153,7 @@ function SiriSetup({ origin }: { origin: string }) {
             'failures:write',
             'home:read',
             ...(agentHome ? ['home:control'] : []),
+            ...(agentGallery ? ['gallery:review'] : []),
           ],
           expiresDays: 90,
           dailyBudget: 50,
@@ -245,6 +247,9 @@ function SiriSetup({ origin }: { origin: string }) {
       </p>
       <label className="field">
         <input type="checkbox" checked={agentHome} onChange={(event) => setAgentHome(event.target.checked)} /> También puede controlar la casa (luces; la estufa sigue pidiendo tu sí, con límites y apagado automático)
+      </label>
+      <label className="field">
+        <input type="checkbox" checked={agentGallery} onChange={(event) => setAgentGallery(event.target.checked)} /> También puede encargar y leer la revisión mensual de Smart Gallery (informe con conteos y propuestas; nada se borra sin tu OK)
       </label>
       {freshAgent ? (
         <>

@@ -27,6 +27,7 @@ export const AGENT_SCOPES: AgentScope[] = [
   'failures:read',
   'failures:write',
   'finance:request',
+  'gallery:review',
 ];
 /** Model turns an agent key may spend in a day unless he says otherwise when making it. */
 export const AGENT_DAILY_BUDGET = 50;

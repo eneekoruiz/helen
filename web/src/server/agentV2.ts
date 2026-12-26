@@ -19,6 +19,26 @@ import { code as failureCode } from '../lib/failures.ts';
 import { createContext, type Context } from './context.ts';
 import { complain, readFailures } from './failures.ts';
 import { addRequest, approvedText, newRequestId, patchRequest, proposalText, readRequests, requestTitle, requestView, type FinanceRequest } from './financeRequests.ts';
+import {
+  claimReview,
+  completeReview,
+  createReview,
+  failReview,
+  galleryMonthSchema,
+  galleryRelativePathSchema,
+  galleryReportSchema,
+  newReviewId,
+  readReview,
+  readReviews,
+  reconcileReview,
+  reportSummaryText,
+  reviewInstructions,
+  reviewView,
+  GALLERY_CRIBADO_FOLDER,
+  NO_GALLERY_REVIEWS,
+  GALLERY_ENTRADA_FOLDER,
+  type GalleryReview,
+} from './galleryReviews.ts';
 import { newId } from './crypto.ts';
 import { StoreDocs } from './docs.ts';
 import { adapterOf, auditHome, homeAdapters, policyFor, verified, NO_HOME_DEVICES, type AdapterId, type HomeAction, type HomeApproval } from './homeDevices.ts';
@@ -460,6 +480,158 @@ export const agentV2Routes = {
     }
     await auditJob(mine.ctx.docs, mine.actor, ok ? 'finance:request:approved' : 'finance:request:denied', true, mine.ctx.now, id);
     return json({ ok: true, request: requestView(decided), ...(ok ? { queued: '#lo_hace_helen' } : {}) });
+  }),
+
+  listGalleryReviews: route(async (req: Request) => {
+    const mine = await caller(req, 'gallery:review');
+    const status = new URL(req.url).searchParams.get('status');
+    const reviews = readReviews(mine.ctx.docs)
+      .filter((one) => !status || one.status === status)
+      .toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map(reviewView);
+    return json({ ok: true, reviews });
+  }),
+
+  createGalleryReview: route(async (req: Request) => {
+    const mine = await caller(req, 'gallery:review');
+    const input = await readJson(
+      req,
+      z
+        .object({
+          month: galleryMonthSchema.optional(),
+          note: z.string().trim().max(500).optional(),
+          // Vía principal Drive (el PC puede estar apagado); `pc` cuando esté despierto.
+          via: z.enum(['drive', 'pc']).default('drive'),
+          entradaFolder: galleryRelativePathSchema.optional(),
+          cribadoFolder: galleryRelativePathSchema.optional(),
+          // Subir imágenes nuevas a Drive desde fuera: desactivado por defecto.
+          driveUpload: z.boolean().default(false),
+          confidenceThreshold: z.number().min(0.8).max(0.99).default(0.9),
+        })
+        .strict(),
+      4096,
+    );
+    const month = input.month ?? mine.ctx.now.toISOString().slice(0, 7);
+    // Idempotente por mes salvo clave explícita distinta (repasada intencionada).
+    const idempotencyKey = req.headers.get('idempotency-key')?.slice(0, 128) || `gallery:${month}`;
+    const before = readReviews(mine.ctx.docs).find((one) => one.idempotencyKey === idempotencyKey);
+    if (before) return json({ ok: true, review: reviewView(before), idempotent: true });
+    const open = readReviews(mine.ctx.docs).filter((one) => one.status === 'pendiente' || one.status === 'en_curso').length;
+    if (open >= 3) throw capError(429, 'limit_exceeded', 'Ya hay 3 encargos de Smart Gallery abiertos; espera a que se cierren.');
+    await supervised(mine, 'api_v2_gallery_review_create', 'gallery:review', { month, via: input.via, driveUpload: input.driveUpload });
+    const review: GalleryReview = {
+      id: newReviewId(),
+      month,
+      status: 'pendiente',
+      createdAt: mine.ctx.now.toISOString(),
+      updatedAt: mine.ctx.now.toISOString(),
+      createdBy: mine.actor,
+      ...(input.note ? { note: input.note } : {}),
+      via: input.via,
+      entradaFolder: input.entradaFolder ?? GALLERY_ENTRADA_FOLDER,
+      cribadoFolder: input.cribadoFolder ?? GALLERY_CRIBADO_FOLDER,
+      reconciliacion: 'no_aplica',
+      driveUpload: input.driveUpload,
+      confidenceThreshold: input.confidenceThreshold,
+      idempotencyKey,
+      attempts: 0,
+    };
+    const { review: stored, created } = await createReview(mine.ctx.docs, review);
+    if (!created) return json({ ok: true, review: reviewView(stored), idempotent: true });
+    // Visible en su app de recordatorios, como los pedidos: no es cola
+    // #lo_hace_helen (eso es para la Helen externa); el cribado se reclama aquí.
+    try {
+      const [reminder] = await mine.ctx.tasks.add([
+        { title: `Revisión Smart Gallery ${month}`, notes: reviewInstructions(stored), priority: 'normal' },
+      ]);
+      await patchRaw(mine, reminder!.id, { tags: ['#smart-gallery'] });
+      await mine.ctx.docs.update('galleryreviews', NO_GALLERY_REVIEWS, (current) => ({
+        reviews: (current.reviews ?? []).map((one) => (one.id === stored.id ? { ...one, reminderId: reminder!.id } : one)),
+      }));
+    } catch {
+      // El encargo manda; si el recordatorio falla, el encargo sigue en la API.
+    }
+    await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:create', true, mine.ctx.now, stored.id);
+    return json({ ok: true, review: reviewView(stored), instructions: reviewInstructions(stored) }, { status: 201 });
+  }),
+
+  getGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const mine = await caller(req, 'gallery:review');
+    const { id } = await context.params;
+    const review = readReview(mine.ctx.docs, id);
+    if (!review) throw capError(404, 'review_not_found', 'Ese encargo de Smart Gallery no existe.');
+    return json({ ok: true, review: reviewView(review) });
+  }),
+
+  claimGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const mine = await caller(req, 'gallery:review');
+    const { id } = await context.params;
+    const { worker = mine.actor, leaseMinutes = 240 } = await readJson(
+      req,
+      z.object({ worker: z.string().trim().min(1).max(80).optional(), leaseMinutes: z.number().min(1).max(480).optional() }),
+      4096,
+    );
+    await supervised(mine, 'api_v2_gallery_review_claim', 'gallery:review', { id });
+    const review = await claimReview(mine.ctx.docs, id, worker, leaseMinutes, mine.ctx.now);
+    await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:claim', true, mine.ctx.now, id);
+    return json({ ok: true, review: reviewView(review), instructions: reviewInstructions(review) });
+  }),
+
+  reportGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const mine = await caller(req, 'gallery:review');
+    const { id } = await context.params;
+    const { worker = mine.actor, report } = await readJson(
+      req,
+      z.object({ worker: z.string().trim().min(1).max(80).optional(), report: galleryReportSchema }).strict(),
+      1_000_000,
+    );
+    const reportKey = req.headers.get('idempotency-key')?.slice(0, 128) || undefined;
+    await supervised(mine, 'api_v2_gallery_review_report', 'gallery:review', {
+      id,
+      newPhotos: report.newPhotos.count,
+      corrections: report.corrections.length,
+      doubtful: report.doubtful.length,
+      proposals: report.proposals.length,
+    });
+    const { review, idempotent } = await completeReview(mine.ctx.docs, id, worker, report, reportKey, mine.ctx.now);
+    if (!idempotent && review.reminderId) {
+      const raw = mine.ctx.tasks.raw(review.reminderId);
+      if (raw && !raw.deleted_at)
+        await patchRaw(mine, review.reminderId, { description: reportSummaryText(review) }).catch(() => undefined);
+    }
+    await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:report', true, mine.ctx.now, id);
+    return json({ ok: true, review: reviewView(review), ...(idempotent ? { idempotent: true } : {}) });
+  }),
+
+  failGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const mine = await caller(req, 'gallery:review');
+    const { id } = await context.params;
+    const { error, worker = mine.actor } = await readJson(
+      req,
+      z.object({ error: z.string().trim().min(1).max(500), worker: z.string().max(80).optional() }),
+      4096,
+    );
+    await supervised(mine, 'api_v2_gallery_review_fail', 'gallery:review', { id });
+    const review = await failReview(mine.ctx.docs, id, worker, error, mine.ctx.now);
+    if (review.reminderId) {
+      const raw = mine.ctx.tasks.raw(review.reminderId);
+      if (raw && !raw.deleted_at)
+        await patchRaw(mine, review.reminderId, {
+          description: `${reviewInstructions(review)}\nError en la pasada: ${review.error}. Se puede reclamar de nuevo para reintentar; nada se ha borrado.`,
+        }).catch(() => undefined);
+    }
+    await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:fail', true, mine.ctx.now, id);
+    return json({ ok: true, review: reviewView(review) });
+  }),
+
+  reconcileGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const mine = await caller(req, 'gallery:review');
+    const { id } = await context.params;
+    const { worker = mine.actor } = await readJson(req, z.object({ worker: z.string().trim().min(1).max(80).optional() }), 4096);
+    await supervised(mine, 'api_v2_gallery_review_reconcile', 'gallery:review', { id });
+    const { review, idempotent } = await reconcileReview(mine.ctx.docs, id, worker, mine.ctx.now);
+    await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:reconcile', true, mine.ctx.now, id);
+    return json({ ok: true, review: reviewView(review), ...(idempotent ? { idempotent: true } : {}) });
   }),
 
   listFailures: route(async (req: Request) => {

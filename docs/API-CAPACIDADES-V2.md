@@ -86,3 +86,30 @@ ningún otro scope y sin nombre no se crea.
   Sheet «Dinero» (MOVIMIENTOS), cerrando el trabajo con el resultado
   verificado. Esta Helen no accede a Apple Reminders. Al denegar, el
   recordatorio se cierra y no queda nada en la cola.
+
+## Smart Gallery (`gallery:review`)
+
+Delegación del cribado mensual de fotos nuevas; detalle completo en
+`docs/SMART-GALLERY.md`. Vía principal `drive` (el PC puede estar apagado:
+Helen/Muse criba desde la carpeta privada de Drive
+`Espiritualismo/Galería/Entrada - cribado fotos` y la Helen local reconcilia en el PC cuando
+despierte); vía `pc` cuando el PC está encendido y el agente local abre Smart
+Gallery en su navegador. Scope único y acotado `gallery:review`, marcable al
+crear la clave de agente en Ajustes.
+
+- `POST /gallery/reviews` `{month?, note?, via?, entradaFolder?, cribadoFolder?, driveUpload?, confidenceThreshold?}`:
+  encargo mensual idempotente por mes, nace `pendiente` con recordatorio
+  `#smart-gallery`. `driveUpload` (subir imágenes nuevas a Drive desde el
+  agente) viene desactivado por defecto.
+- `GET /gallery/reviews` (`?status=`) y `GET /gallery/reviews/{id}`: estado
+  e informe. El informe lleva conteos de fotos nuevas, clasificaciones,
+  correcciones aplicadas (solo confianza ≥ umbral, registradas y
+  reversibles), cola de dudosas para Eneko, duplicadas, ráfagas, espacio
+  recuperable y propuestas de limpieza. Referencias relativas y hashes:
+  nunca fotos ni rutas completas (esquema estricto).
+- `POST /gallery/reviews/{id}/claim|report|fail`: reclamar con lease,
+  devolver el informe (`hecho`) o marcar `error` reintentable.
+- `POST /gallery/reviews/{id}/reconcile`: la Helen local confirma la
+  reconciliación en el PC de un cribado hecho por Drive.
+- Ningún endpoint borra fotos: las limpiezas solo se proponen y esperan el
+  OK de Eneko.
