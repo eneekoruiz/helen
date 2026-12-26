@@ -24,7 +24,7 @@ export const EXPORT_DOCS: readonly DocName[] = [
   'chat', 'memory', 'meals', 'diet', 'pc', 'nudges', 'contacts', 'people', 'errands', 'watches', 'money', 'lives',
   'nudgeprefs', 'logs', 'places', 'spots', 'intents', 'study', 'settings', 'inbox', 'threads', 'cleanup', 'whatsapp',
   'history', 'signups', 'team', 'grades', 'quiz', 'trips', 'details', 'house', 'lessons', 'failures', 'suggestions',
-  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agentjobs', 'financerequests', 'homedevices', 'bunker',
+  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'bunker',
 ];
 
 /** What stays out of the export, and why. It travels inside the file, so whoever opens it knows what is missing. */
@@ -152,15 +152,7 @@ export async function restoreBackup(ctx: Context, id: string): Promise<{ documen
   } catch {
     throw new ToolError('Esa copia no se puede leer. Prueba con otra o descarga la exportación.');
   }
-  return restoreExport(ctx, file);
-}
-
-/**
- * Puts an export back (a kept copy or a relevo package). Restoring never deletes, and it
- * never touches credentials: the export does not carry them.
- */
-export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ documents: number; tasks: number; lists: number }> {
-  if (file?.format !== 'ellen-export' || !file.documents || !file.recordatorios) throw new ToolError('Eso no es una exportación de Helen y no lo he tocado.');
+  if (file?.format !== 'ellen-export' || !file.documents || !file.recordatorios) throw new ToolError('Esa copia no es una exportación de Helen y no la he tocado.');
 
   let documents = 0;
   for (const name of EXPORT_DOCS) {

@@ -24,7 +24,8 @@ export type CapabilityScope =
   | 'home:control'
   | 'failures:read'
   | 'failures:write'
-  | 'finance:request';
+  | 'finance:request'
+  | 'gallery:review';
 
 export interface Capability {
   id: string;
@@ -58,6 +59,13 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'home.timers.run', title: 'Ejecutar apagados automáticos vencidos de estufa/calefacción', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/timers/run', available: true },
   { id: 'finance.request.create', title: 'Pedir tarjetas o avisar de un pago (clave individual de una persona; queda como propuesta para Eneko)', risk: 'propose', scope: 'finance:request', method: 'POST', path: '/api/agent/v2/finance/requests', available: true },
   { id: 'finance.request.list', title: 'Ver los pedidos propios (Eneko ve todos; cada persona solo los suyos)', risk: 'read', scope: 'finance:request', method: 'GET', path: '/api/agent/v2/finance/requests', available: true },
+  { id: 'gallery.review.create', title: 'Encargar la pasada mensual de Smart Gallery al agente local (idempotente por mes; Drive desactivado por defecto)', risk: 'propose', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews', available: true },
+  { id: 'gallery.review.list', title: 'Listar encargos de Smart Gallery y su estado', risk: 'read', scope: 'gallery:review', method: 'GET', path: '/api/agent/v2/gallery/reviews', available: true },
+  { id: 'gallery.review.get', title: 'Ver un encargo y su informe (conteos, correcciones, dudosas y propuestas; nunca fotos ni rutas completas)', risk: 'read', scope: 'gallery:review', method: 'GET', path: '/api/agent/v2/gallery/reviews/{id}', available: true },
+  { id: 'gallery.review.claim', title: 'El agente local reclama el encargo con lease para cribar las fotos nuevas', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/claim', available: true },
+  { id: 'gallery.review.report', title: 'El agente local devuelve el informe JSON; las limpiezas solo se proponen, ningún endpoint borra', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/report', available: true },
+  { id: 'gallery.review.fail', title: 'Marcar el encargo en error sin fingir éxito (se puede reclamar de nuevo)', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/fail', available: true },
+  { id: 'gallery.review.reconcile', title: 'La Helen local confirma la reconciliación en el PC de un cribado hecho por Drive', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/reconcile', available: true },
   { id: 'finance.request.decide', title: 'Aprobar o denegar un pedido: solo Eneko; al aprobar entra en la cola #lo_hace_helen', risk: 'approval', scope: 'finance:request', method: 'POST', path: '/api/agent/v2/finance/requests/{id}/decide', available: true },
   {
     id: 'home.alexa.control',
@@ -86,7 +94,9 @@ export type CapabilityErrorCode =
   | 'reminder_not_found'
   | 'validation_failed'
   | 'limit_exceeded'
-  | 'request_not_found';
+  | 'request_not_found'
+  | 'review_not_found'
+  | 'review_conflict';
 
 export const capError = (status: number, errorCode: CapabilityErrorCode, message: string, extra: Record<string, unknown> = {}): ApiError =>
   new ApiError(status, status === 401 ? 'signed_out' : 'internal', message, { retry: status >= 500, extra: { errorCode, ...extra } });
