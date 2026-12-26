@@ -23,7 +23,7 @@ export const EXPORT_DOCS: readonly DocName[] = [
   'chat', 'memory', 'meals', 'diet', 'pc', 'nudges', 'contacts', 'people', 'errands', 'watches', 'money', 'lives',
   'nudgeprefs', 'logs', 'places', 'spots', 'intents', 'study', 'settings', 'inbox', 'threads', 'cleanup', 'whatsapp',
   'history', 'signups', 'team', 'grades', 'quiz', 'trips', 'details', 'house', 'lessons', 'failures', 'suggestions',
-  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa',
+  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar',
 ];
 
 /** What stays out of the export, and why. It travels inside the file, so whoever opens it knows what is missing. */

@@ -6,7 +6,7 @@ import { ToolError, type Docs } from './tool.ts';
  * Safety tools (contrasena, cerrar_todo, equipo, fallo, deshacer) are in no feature, so they can never be turned off.
  */
 export const FEATURES = [
-  { id: 'compra', name: 'Compra', does: 'La lista de la compra y llenar el carro', tools: ['compra', 'llenar_carro', 'llenar_carro_ok'], whenOff: 'La compra está apagada. Puedes encenderla en Control, en Funciones.' },
+  { id: 'compra', name: 'Compra', does: 'La lista de la compra y llenar el carro', tools: ['compra', 'llenar_carro', 'llenar_carro_ok', 'especialista_compra'], whenOff: 'La compra está apagada. Puedes encenderla en Control, en Funciones.' },
   { id: 'tareas', name: 'Tareas y citas', does: 'Apuntar, ver y cambiar tus tareas y tus citas', tools: ['apuntar', 'ver_tareas', 'cambiar_tareas', 'completar_tareas', 'borrar_tareas', 'borrar_tareas_ok', 'crear_evento'], whenOff: 'Las tareas y citas están apagadas. Puedes encenderlas en Control, en Funciones.' },
   { id: 'memoria', name: 'Memoria', does: 'Lo que recuerda de ti y buscar en todo', tools: ['memoria', 'buscar_en_todo'], whenOff: 'La memoria está apagada. Puedes encenderla en Control, en Funciones.' },
   { id: 'rutinas', name: 'Rutinas', does: 'Lo que hace sola a su hora: buenos días, cierre y demás', tools: ['rutinas'], whenOff: 'Las rutinas están apagadas. Puedes encenderlas en Control, en Funciones.' },
@@ -19,6 +19,9 @@ export const FEATURES = [
   { id: 'nutricion', name: 'Nutricionista y coach', does: 'Nerea y Unai: dieta, comidas, recetas, entreno guiado, alérgenos y propuestas. El plan de la persona real manda', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato'], whenOff: 'La nutricionista y el coach están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'profesora', name: 'Leire, la profesora', does: 'Lagunas, cultura general, misiones, lecciones de 2 minutos, práctica de idiomas y conversaciones difíciles', tools: ['apuntes', 'profesora'], whenOff: 'Leire, tu profesora, está apagada. Puedes encenderla en Control, en Funciones.' },
   { id: 'iniciativa', name: 'Iniciativa', does: 'Escribe cuando toca: vigilancias de fuentes, patrones (máx. 1 al día), revisión de hechos, recordatorio de deudas, llamada a ti y tareas periódicas a otra IA', tools: ['iniciativa', 'iniciativa_ok', 'tarea_periodica', 'tarea_periodica_ok'], whenOff: 'La iniciativa está apagada. Puedes encenderla en Control, en Funciones.' },
+  { id: 'informacion', name: 'Información y compañía', does: 'Preguntar a tus documentos con fuentes y noticias a tu medida con modo radio', tools: ['documentos', 'noticias'], whenOff: 'La información y la compañía están apagadas. Puedes encenderlas en Control, en Funciones.' },
+  { id: 'despensa', name: 'Despensa y cocina', does: 'Qué hay en casa, caducidades al abrir o congelar, códigos de barras y modo cocina manos libres', tools: ['despensa', 'cocina'], whenOff: 'La despensa y el modo cocina están apagados. Puedes encenderlos en Control, en Funciones.' },
+  { id: 'casa_conectada', name: 'Casa conectada y familia', does: 'Home Assistant con tu instancia y el acceso limitado de la familia (menú y compra)', tools: ['casa_conectada', 'familia'], whenOff: 'La casa conectada y el acceso de la familia están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 

@@ -5,7 +5,8 @@ import { own, type Context } from '../context.ts';
 import { NO_CONTACTS } from '../docs.ts';
 import { accounts, accountSaid, as, hisWords, ownerOf } from '../google/accounts.ts';
 import { GoogleError } from '../google/auth.ts';
-import { describeStyle, inHisStyle, isAddress, KINDS, learnStyle, search, sort, thread, type Thread } from '../google/gmail.ts';
+import { classifyMail } from '../../lib/hogar.ts';
+import { createDraft, describeStyle, inHisStyle, isAddress, KINDS, learnStyle, search, sort, thread, mime, type Thread } from '../google/gmail.ts';
 import { findPerson, person } from '../google/people.ts';
 import { isPhone, makeDraft, MAX_BODY, phoneOf } from '../google/send.ts';
 import { findPeople, NO_PEOPLE } from '../people.ts';
@@ -116,11 +117,19 @@ export const correoTools: HelenTool[] = [
       if (buscar) return { result: { aviso: DATA, encontrados: found.map((t) => brief(t, ctx)) } };
       const groups = Object.fromEntries(KINDS.map((kind) => [kind, [] as Thread[]]));
       for (const t of found) groups[sort(t)]!.push(t);
+      const verdict = (t: Thread) => {
+        const last = t.messages.at(-1)!;
+        return classifyMail({ subject: last.subject, text: last.text, from: last.from, mine: last.mine, list: last.list, labels: last.labels });
+      };
       return {
         result: {
           aviso: DATA,
           miradas: `${found.length} conversaciones de las últimas dos semanas`,
-          ...Object.fromEntries((['urge', 'contestar', 'hacer', 'esperando'] as const).filter((kind) => groups[kind]!.length).map((kind) => [kind, groups[kind]!.slice(0, 6).map((t) => brief(t, ctx))])),
+          ...Object.fromEntries(
+            (['urge', 'contestar', 'hacer', 'esperando'] as const)
+              .filter((kind) => groups[kind]!.length)
+              .map((kind) => [kind, groups[kind]!.slice(0, 6).map((t) => ({ ...brief(t, ctx), porque: verdict(t).why, sugiere: verdict(t).suggest, ...(verdict(t).draft ? { borrador: 'puedo prepararlo con redactar_correo; lo envía él' } : {}) }))])),
+          nota: 'Cada correo va con su porqué y lo que sugieres hacer. Nada se archiva, se contesta ni se envía sin que él lo pida.',
           referencia: groups.referencia!.length,
           ruido: groups.ruido!.length,
         },
@@ -152,7 +161,7 @@ export const correoTools: HelenTool[] = [
   },
   {
     name: 'redactar_correo',
-    description: 'Deja escrito un correo en una tarjeta para que él lo retoque y lo envíe. No envía nada. Escríbelo como él: natural y corto. El saludo y la despedida suyos se ponen solos.',
+    description: 'Deja escrito un correo en una tarjeta para que él lo retoque y lo envíe. No envía nada. Escríbelo como él: natural y corto. El saludo y la despedida suyos se ponen solos. Con en_gmail, además lo deja como borrador de verdad en su Gmail (pide su sí; necesita el permiso de ordenar la bandeja, si no lo tiene se lo dices).',
     status: 'Escribiendo el borrador',
     parameters: {
       type: 'object',
@@ -162,10 +171,12 @@ export const correoTools: HelenTool[] = [
         asunto: { type: 'string', maxLength: 200 },
         cuerpo: { type: 'string', minLength: 1, maxLength: 2500, description: 'El texto, sin saludo ni despedida' },
         hilo: { type: 'string', pattern: '^[0-9a-zA-Z_-]{1,40}$', description: 'Para contestar dentro de esa conversación' },
+        en_gmail: { type: 'boolean', description: 'Dejarlo también como borrador en Gmail, sin enviar' },
       },
       required: ['cuerpo'],
     },
-    async run({ para, desde, asunto, cuerpo, hilo }: { para?: string; desde?: string; asunto?: string; cuerpo: string; hilo?: string }, context) {
+    asks: (args: { en_gmail?: boolean; para?: string }) => (args.en_gmail ? `Dejar el borrador en tu Gmail${args.para ? ` para ${args.para}` : ''}, sin enviarlo` : null),
+    async run({ para, desde, asunto, cuerpo, hilo, en_gmail }: { para?: string; desde?: string; asunto?: string; cuerpo: string; hilo?: string; en_gmail?: boolean }, context) {
       const ctx = own(context);
       const out = chosen(ctx, desde);
       const inside = hilo && connected(ctx) ? await threadOf(ctx, hilo, false) : undefined;
@@ -188,7 +199,23 @@ export const correoTools: HelenTool[] = [
       const body = inHisStyle(cuerpo, style, to.toName?.includes('@') ? undefined : to.toName).slice(0, MAX_BODY);
       // From another account it is a new conversation: the old one is not there.
       const answers = inside && (!out || out.account === inside.account) ? { thread: hilo } : {};
-      return written(makeDraft(ctx, { via: 'gmail', ...to, ...(from ? { from } : {}), subject: subject.slice(0, 300), body, ...answers }), ctx);
+      const draft = makeDraft(ctx, { via: 'gmail', ...to, ...(from ? { from } : {}), subject: subject.slice(0, 300), body, ...answers });
+      if (en_gmail) {
+        if (!connected(ctx)) throw new ToolError('Google no está conectado: el borrador queda en la tarjeta y lo abres en tu correo ya escrito.');
+        if (!to.to) throw new ToolError('Para dejarlo en Gmail hace falta saber a quién va. Elige en la tarjeta y pídemelo otra vez.');
+        try {
+          const its = as(ctx.docs, out?.account ?? inside?.account);
+          const last = hilo && answers.thread ? (await thread(its, hilo, false)).messages.at(-1) : undefined;
+          const made = await createDraft(its, mime(to.to, subject.slice(0, 300), body, last, from), answers.thread);
+          const shown = written(draft, ctx);
+          return { ...shown, result: { ...shown.result, borrador_en_gmail: made.id, nota: 'Está en Borradores de Gmail, SIN ENVIAR: lo retoca y lo envía él.' }, done: `${shown.done} Y te lo he dejado en Borradores de Gmail, sin enviar.` };
+        } catch (error) {
+          if (error instanceof Error && error.message === 'sin_permiso_borrador')
+            throw new ToolError('Para dejar borradores en Gmail hace falta el permiso de ordenar tu bandeja (gmail.modify), que aún no me has dado. El borrador queda en la tarjeta: lo abres en tu correo ya escrito y lo envías tú.');
+          throw error;
+        }
+      }
+      return written(draft, ctx);
     },
   },
   {

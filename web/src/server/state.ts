@@ -9,6 +9,7 @@ import { emergencyPlan, modeOf } from './emergency.ts';
 import { equipoView, lifeMode } from './equipo.ts';
 import { cuerpoView } from './cuerpo.ts';
 import { profesorView } from './profesor.ts';
+import { hogarView } from './hogar.ts';
 import { iniciativaView } from './iniciativa.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
@@ -129,6 +130,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     equipo: equipoView(ctx),
     profesor: profesorView(ctx),
     iniciativa: iniciativaView(ctx),
+    hogar: hogarView(ctx),
     cuerpo: await (async () => {
       const view = cuerpoView(ctx);
       try {
