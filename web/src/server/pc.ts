@@ -36,7 +36,7 @@ export class StorePc implements Pc {
       ...(report.load ? { load: report.load } : {}),
       repos: report.repos ?? [],
       tasks: (report.tasks ?? []).map((task) => ({ ...task, device: id })),
-      sessions: known(report.sessions, notes),
+      sessions: known(report.sessions, notes, { online: this.now.getTime() - Date.parse(at) < SILENCE, now: this.now }),
       quotas: report.quotas ?? [],
       projects: report.projects ?? [],
       can: report.can ?? [],

@@ -10,6 +10,8 @@ import { equipoView, lifeMode } from './equipo.ts';
 import { cuerpoView } from './cuerpo.ts';
 import { profesorView } from './profesor.ts';
 import { hogarView } from './hogar.ts';
+import { altavozView } from './altavoz.ts';
+import { permisosView } from './permisos.ts';
 import { iniciativaView } from './iniciativa.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
@@ -131,6 +133,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     profesor: profesorView(ctx),
     iniciativa: iniciativaView(ctx),
     hogar: hogarView(ctx),
+    altavoz: altavozView(ctx),
+    permisos: permisosView(ctx),
     cuerpo: await (async () => {
       const view = cuerpoView(ctx);
       try {

@@ -3,7 +3,7 @@ import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
 import { listed } from './money.ts';
 
-export type Section = 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -18,7 +18,7 @@ const all = (parts: Array<string | false | undefined>, none: string) => {
 };
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
-  const { hogar, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
+  const { hogar, altavoz, permisos, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
   const today = dayKey(now);
   const mine = errands.filter(({ status }) => status === 'needs_you').length;
   const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
@@ -39,6 +39,19 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const doing = iniciativa?.activity.length ?? 0;
   const proposals = iniciativa?.proposals.length ?? 0;
   return {
+    altavoz: {
+      text: altavoz
+        ? [
+            altavoz.playback ? `Suena ${altavoz.playback.title}` : 'Música, radio y alarmas',
+            altavoz.alarms.length ? `${altavoz.alarms.length} alarmas` : '',
+            permisos?.paused ? 'en pausa amable' : '',
+            permisos?.pending.length ? `${permisos.pending.length} pendientes con Helen` : '',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : 'Música, radio, alarmas y permisos',
+      n: permisos?.pending.length,
+    },
     casa: {
       text: hogar
         ? [

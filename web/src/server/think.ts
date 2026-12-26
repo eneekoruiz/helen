@@ -15,6 +15,7 @@ import { callOf, type Deed } from './lessons.ts';
 import { rules, situation } from './prompt.ts';
 import type { Thing } from './split.ts';
 import { ownerOf, TEAM } from './team.ts';
+import { overMonthlyCap } from './permisos.ts';
 import { dayOf, sayWhen } from './time.ts';
 import type { Ask, ToolContext, ToolOutcome } from './tool.ts';
 import { findTool, runTool, toolDeclarations } from './tools/index.ts';
@@ -102,7 +103,7 @@ export function usedToday({ usage }: ChatDoc, { now, timeZone }: Context): numbe
 }
 
 export async function* think({ said, files, doc, reply, ctx, signal, lane }: Thought & { lane?: Lane }): AsyncGenerator<ChatEvent> {
-  const light = usedToday(doc, ctx) > env.dailyTokens;
+  const light = usedToday(doc, ctx) > env.dailyTokens || overMonthlyCap(ctx);
   const hard = said.length > 300 || Boolean(files?.length);
 
   const mine: Part[] = [{ text: situation(ctx) }, ...(files ?? []).map(({ mime, data }): Part => ({ inlineData: { mimeType: mime, data } })), { text: said || 'Mira esto.' }];
