@@ -16,6 +16,7 @@ import { ideasView } from './ideas.ts';
 import { ideasBView } from './ideasB.ts';
 import { ideasCView } from './ideasC.ts';
 import { supervisorView } from './supervisor.ts';
+import { appleMirrorView } from './appleMirror.ts';
 import { iniciativaView } from './iniciativa.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
@@ -143,6 +144,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     ideasB: ideasBView(ctx),
     ideasC: ideasCView(ctx),
     supervisor: supervisorView(ctx),
+    appleMirror: appleMirrorView(ctx),
     cuerpo: await (async () => {
       const view = cuerpoView(ctx);
       try {

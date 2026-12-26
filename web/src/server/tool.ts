@@ -195,7 +195,8 @@ export type DocName =
   | 'ideas'
   | 'ideasb'
   | 'ideasc'
-  | 'supervisor';
+  | 'supervisor'
+  | 'apple';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

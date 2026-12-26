@@ -49,6 +49,7 @@ export const FEATURES = [
   { id: 'novedades_locales', name: 'Novedades cerca de ti', does: 'Restaurantes, planes gratis, cortes y alertas con su fuente y su fecha, de fuentes que configures o vía Helen', tools: ['novedades_locales'], whenOff: 'Las novedades locales están apagadas. Puedes encenderlas en Control, en Funciones.' },
   { id: 'tour_capacidades', name: 'Tour de capacidades', does: 'Recorrido animado por lo que Ellen sabe hacer, con su cara y su voz', tools: ['tour_capacidades'], whenOff: 'El tour de capacidades está apagado. Puedes encenderlo en Control, en Funciones.' },
   { id: 'supervisor_ia', name: 'Supervisor de seguridad (capa IA)', does: 'La revisión con IA de lo que las reglas fijas del supervisor dejan dudoso. Apagarla no apaga las reglas: lo dudoso se te pregunta a ti', tools: [], whenOff: 'La capa de IA del supervisor está apagada. Las reglas fijas siguen igual.' },
+  { id: 'apple_espejo', name: 'Espejo en Apple Reminders', does: 'Lo urgente o con hora también suena en Apple (notificaciones, calendario, Siri) y lo que captures allí entra en Ellen. Ellen manda, Apple avisa; lo ejecuta Helen desde tu iPhone', tools: [], whenOff: 'El espejo de Apple está apagado. Puedes encenderlo en Control, en Funciones.' },
   { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 

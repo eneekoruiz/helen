@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo';
   name: string;
   does: string;
   off?: boolean;
@@ -1433,6 +1433,8 @@ export interface HelenState {
   ideasC?: import('./ideasC.ts').IdeasCView;
   /** Security supervisor: fixed rules first, AI only for the doubtful, audit per layer (lote 10). */
   supervisor?: import('./supervisor.ts').SupervisorView;
+  /** Apple mirror: Ellen is the source of truth, Apple only rings (recordatorios híbrido). */
+  appleMirror?: import('./appleMirror.ts').AppleMirrorView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1511,7 +1513,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
