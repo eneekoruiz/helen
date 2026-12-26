@@ -33,7 +33,8 @@ import { ideasTools } from './ideas.ts';
 import { ideasBTools } from './ideasB.ts';
 import { ideasCTools } from './ideasC.ts';
 import { altavozTools } from './altavoz.ts';
-import { levelGate } from '../permisos.ts';
+import { levelGate, readPermisos, TOOL_FUNCTION } from '../permisos.ts';
+import { kindOf, spendOf, supervise } from '../supervisor.ts';
 import { iniciativaTools } from './iniciativa.ts';
 import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
@@ -48,11 +49,12 @@ import { tareasTools } from './tareas.ts';
 import { viajeTools } from './viajes.ts';
 import { vidaTools } from './vida.ts';
 import { whatsappTools } from './whatsapps.ts';
+import { supervisorTools } from './supervisor.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -129,10 +131,40 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const parsed = check.safeParse(args ?? {});
   if (!parsed.success)
     return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
+  // A secret in the arguments never runs, not even with his yes: it goes to the card he fills in himself.
+  const secret = secretInside(parsed.data);
+  if (secret) return secretCard(secret, ctx);
   // His permission levels (15) and the gentle stop (71), only where he set them.
   const gate = approved || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
   if (gate && 'block' in gate) return failed(gate.block);
   const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate ? gate.ask : null));
+  // The security supervisor (lote 10) reviews every action before it runs, approved ones too:
+  // fixed rules first, the AI only for the doubtful. Demo has no data of his, so it is not reviewed.
+  if (!ctx.demo) {
+    const args = (parsed.data ?? {}) as Record<string, unknown>;
+    const kind = kindOf(tool.name, args, tool.readOnly);
+    const functionId = TOOL_FUNCTION[tool.name];
+    const permisos = readPermisos(ctx.docs);
+    const verdict = await supervise(ctx, {
+      tool: tool.name,
+      kind,
+      actor: 'ellen',
+      args,
+      readOnly: tool.readOnly,
+      approvedByEneko: approved,
+      hisWords: ctx.said,
+      othersRead: ctx.others.read,
+      level: functionId ? permisos.levels?.[functionId] : undefined,
+      paused: Boolean(permisos.paused && functionId),
+      spendEuros: spendOf(kind, args),
+    });
+    if (verdict.decision === 'denegar') return failed(verdict.why);
+    if (verdict.decision === 'preguntar' && !detail && !approved)
+      return {
+        result: { falta_su_si: verdict.why },
+        ask: { question: '¿Lo hago?', detail: verdict.why, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } },
+      };
+  }
   if (detail) return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } } };
   try {
     const before = touched(ctx);

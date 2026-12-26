@@ -58,7 +58,8 @@ export async function setLevel(ctx: ToolContext, id: string, level: Level): Prom
   return level;
 }
 
-const TOOL_FUNCTION: Record<string, string> = {
+/** Which permission function a tool belongs to, for the supervisor too. */
+export const TOOL_FUNCTION: Record<string, string> = {
   compra: 'compra',
   llenar_carro: 'compra',
   especialista_compra: 'compra',

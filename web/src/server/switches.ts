@@ -48,6 +48,7 @@ export const FEATURES = [
   { id: 'clonar_web', name: 'Clonar una web que te gusta', does: 'Análisis de estructura y estilo y versión propia sin copiar código, textos ni marcas; construir solo con tu sí', tools: ['clonar_web', 'clonar_web_ok'], whenOff: 'Clonar una web está apagado. Puedes encenderlo en Control, en Funciones.' },
   { id: 'novedades_locales', name: 'Novedades cerca de ti', does: 'Restaurantes, planes gratis, cortes y alertas con su fuente y su fecha, de fuentes que configures o vía Helen', tools: ['novedades_locales'], whenOff: 'Las novedades locales están apagadas. Puedes encenderlas en Control, en Funciones.' },
   { id: 'tour_capacidades', name: 'Tour de capacidades', does: 'Recorrido animado por lo que Ellen sabe hacer, con su cara y su voz', tools: ['tour_capacidades'], whenOff: 'El tour de capacidades está apagado. Puedes encenderlo en Control, en Funciones.' },
+  { id: 'supervisor_ia', name: 'Supervisor de seguridad (capa IA)', does: 'La revisión con IA de lo que las reglas fijas del supervisor dejan dudoso. Apagarla no apaga las reglas: lo dudoso se te pregunta a ti', tools: [], whenOff: 'La capa de IA del supervisor está apagada. Las reglas fijas siguen igual.' },
   { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 

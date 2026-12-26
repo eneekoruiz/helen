@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
-import { Activity, Bot, CookingPot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, UsersRound } from 'lucide-react';
+import { Activity, Bot, CookingPot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
 
 import Actividad from '@/components/control/Actividad';
 import Altavoz from '@/components/control/Altavoz';
@@ -20,6 +20,7 @@ import Repos from '@/components/control/Repos';
 import Signups from '@/components/control/Signups';
 import Team from '@/components/control/Team';
 import Status from '@/components/control/Status';
+import Supervisor from '@/components/control/Supervisor';
 import Suggestions from '@/components/control/Suggestions';
 import Trips from '@/components/control/Trips';
 import University from '@/components/control/University';
@@ -71,6 +72,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
       { id: 'fallos', label: 'Fallos', Icon: Bug, View: Failures },
       { id: 'sugerencias', label: 'Sugerencias', Icon: Lightbulb, View: Suggestions },
       { id: 'estado', label: 'Estado', Icon: Activity, View: Status },
+      { id: 'supervisor', label: 'Supervisor', Icon: ShieldCheck, View: Supervisor },
     ],
   },
   {
