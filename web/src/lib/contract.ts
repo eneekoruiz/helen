@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel';
   name: string;
   does: string;
   off?: boolean;
@@ -1425,6 +1425,8 @@ export interface HelenState {
   altavoz?: import('./altavoz.ts').AltavozView;
   /** Permission levels, today's cost and cap, gentle pause and pending (rest of phase 1). */
   permisos?: import('./permisos.ts').PermisosView;
+  /** Ideas A: subscriptions, triage, comparator, style, price drops, memory import, panel and newspaper (lote 7). */
+  ideas?: import('./ideas.ts').IdeasView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1503,7 +1505,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1655,6 +1657,21 @@ export type ActionRequest =
   | { action: 'spendCap'; capTokens: number; eurosPerMillion?: number }
   | { action: 'pauseAll' | 'resumeAll' }
   | { action: 'handoffPending' }
+  /** Ideas A buttons (lote 7): the tap is his yes for cancelling, buying and claiming. */
+  | { action: 'ideasSubscription'; id: string; do: 'queda' | 'cancelar_helen' | 'cancelar_yo' | 'ya_cancelada' }
+  | { action: 'ideasSource'; name: string; searchUrl?: string }
+  | { action: 'ideasSearch'; what: string; budgetEuros?: number }
+  | { action: 'ideasBuy'; comparison: string; offer?: string }
+  | { action: 'ideasStyle'; colors?: string[]; styles?: string[]; brands?: string[]; avoid?: string[]; budgetEuros?: number; note?: string }
+  | { action: 'ideasGarment'; name: string; kind: 'arriba' | 'abajo' | 'calzado' | 'abrigo' | 'accesorio' | 'vestido'; color?: string; style?: string; season?: 'verano' | 'invierno' | 'entretiempo' | 'todo'; photoUrl?: string }
+  | { action: 'ideasOutfits'; occasion?: string; season?: 'verano' | 'invierno' | 'entretiempo' | 'todo' }
+  | { action: 'ideasOutfitSave'; id: string }
+  | { action: 'ideasWatch'; what: string; shop: string; paidEuros: number; boughtDay?: string; url?: string; claimDays?: number }
+  | { action: 'ideasWatchDo'; id: string; do: 'revisar' | 'precio_ahora' | 'reclamar_helen' | 'reclamar_yo' | 'ya_reclamada' | 'cerrar'; currentEuros?: number }
+  | { action: 'ideasImport'; source: string; text: string }
+  | { action: 'ideasImportChoose'; id: string; marked: string[] }
+  | { action: 'ideasImportUndo'; id: string }
+  | { action: 'ideasRefresh' }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

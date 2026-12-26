@@ -6,6 +6,7 @@ import { Activity, Bot, CookingPot, Bug, ChevronLeft, ChevronRight, GitBranch, G
 
 import Actividad from '@/components/control/Actividad';
 import Altavoz from '@/components/control/Altavoz';
+import Ideas from '@/components/control/Ideas';
 import Casa from '@/components/control/Casa';
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
@@ -46,6 +47,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
     items: [
       { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, View: Chores },
       { id: 'correo', label: 'Correo', Icon: Envelope, View: Mail },
+      { id: 'ideas', label: 'Ideas', Icon: Lightbulb, View: Ideas },
       { id: 'whatsapp', label: 'WhatsApp', Icon: MessageCircle, View: WhatsApp },
     ],
   },

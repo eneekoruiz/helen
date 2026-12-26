@@ -261,7 +261,7 @@ test('what the model reads every time stays small', async () => {
   world.list('limpieza', 'Limpieza');
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
   const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
-  assert.ok(tools.length < 14_600, `tools: ${tools.length} characters`); // +ahorro mensual y borrador en Gmail (fases 7-8)
+  assert.ok(tools.length < 14_900, `tools: ${tools.length} characters`); // +triaje y plan del día (lote 7 Ideas A)
   assert.ok(rules('web').length < 5_800, `rules: ${rules('web').length}`); // +precedencia, salud y modos (fases 2-3)
   assert.ok(situation(await open()).length < 800); // +equipo de personas
   assert.ok(!/undefined|null/.test(situation(await open())));
