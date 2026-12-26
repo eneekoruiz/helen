@@ -37,7 +37,7 @@ Todo lo que Helen apunta hablando se puede crear, cambiar y borrar también con 
 
 ## Historial
 
-Control → Historial guarda los últimos ochenta cambios: lo que le pides, lo que tocas y lo que hace sola. Cada uno tiene su «Deshacer», no solo el último, y deshacer también se puede deshacer. Si algo ha cambiado después, no se pisa: te lo dice. Por voz: «¿qué has hecho hoy?», «deshaz lo del dentista de ayer». Lo que ya salió (un correo, un WhatsApp) queda escrito, pero no se puede recoger; borrar una cita de Google pregunta antes.
+Control → Historial guarda los últimos ochenta cambios: lo que le pides, lo que tocas y lo que hace sola. Cada uno tiene su «Deshacer», no solo el último, y deshacer también se puede deshacer. Si algo ha cambiado después, no se pisa: te lo dice. Por voz: «¿qué has hecho hoy?», «deshaz lo del dentista de ayer». Lo que ya salió (un correo) queda escrito, pero no se puede recoger; borrar una cita de Google pregunta antes.
 
 ## Equipo
 
@@ -79,7 +79,7 @@ Control → Ordenadores → Añadir un ordenador te da una línea con un código
 
 Quién hace cada cosa:
 
-- **Ordenador.** El que está encendido, tiene ese proyecto o ese permiso y menos trabajo. Lo largo va antes al que marcas como «siempre encendido». Si uno no puede con un encargo, pasa a otro. Si se apaga a medias, lo que quizá ya hizo (un WhatsApp, una web, apagar) no se repite: te lo dice.
+- **Ordenador.** El que está encendido, tiene ese proyecto o ese permiso y menos trabajo. Lo largo va antes al que marcas como «siempre encendido». Si uno no puede con un encargo, pasa a otro. Si se apaga a medias, lo que quizá ya hizo (una web, apagar) no se repite: te lo dice.
 - **IA.** Las que tienen más cuota libre que tu reserva (20 % de fábrica). Mantenimiento de repositorios: Codex o Antigravity, y Claude solo si no queda otra. Algo difícil: Claude, luego Codex. Se gasta antes la cuota que está a punto de renovarse. Si nadie llega a la reserva, el encargo espera a que vuelva. En Control puedes elegir tú quién mantiene los repositorios.
 - **Antigravity** no se puede lanzar solo: el encargo queda en el portapapeles de ese ordenador.
 
@@ -129,10 +129,10 @@ Entiende texto, audios, fotos y PDF de hasta 3 MB. Un bot solo puede tener un oy
 
 De una vez también vale: «Alexa, pídele a asistente helen que me recuerde mañana a las nueve llamar a mamá». Alexa espera ocho segundos; si algo tarda más, sigue con ello y te llega por Telegram.
 
-## Siri, terminal y WhatsApp
+## Siri y terminal
 
 - **iPhone.** En Ajustes de la web, «Crear la clave para el iPhone». Te da los pasos del atajo. La clave se enseña una vez y se quita ahí mismo.
-- **Terminal y WhatsApp del ordenador.** `helen ask` y tu chat contigo mismo preguntan a la web sin hacer nada más.
+- **Terminal.** `helen ask` pregunta a la web sin hacer nada más. WhatsApp no es un canal de esta Helen: lo lleva Helen de Muse.
 
 Es la misma conversación en todas partes: lo que te pregunta en el Echo lo puedes contestar en el móvil.
 
@@ -216,7 +216,7 @@ Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro»,
 
 ## Cabos sueltos
 
-Relaciona lo que confirman sus correos, los WhatsApp que se abren aquí, lo que apunta en gastos, la biblioteca, Correos, la farmacia o el taller, y lo que tacha, con sus tareas, asuntos del correo y promesas.
+Relaciona lo que confirman sus correos, lo que apunta en gastos, la biblioteca, Correos, la farmacia o el taller, y lo que tacha, con sus tareas, asuntos del correo y promesas.
 
 - Lo que ha hecho él (un gasto, un mensaje suyo, un tachón) se cierra solo y se deshace en el historial.
 - Lo que viene de otros solo se propone, bajo la tarea: «Parece hecho», con «Tacharla» y «No tiene que ver». Tras tres «Tacharla» con el mismo remitente ofrece «Siempre así», que se quita en Control → Correo.

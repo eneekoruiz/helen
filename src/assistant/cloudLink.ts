@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -18,7 +17,7 @@ import {
   type SessionSources,
 } from "./agentSessions.js";
 import { handleMessage, type BrainOptions } from "./brain.js";
-import { externalJobs, inbox, pcTools } from "./cloudExtras.js";
+import { externalJobs, pcTools } from "./cloudExtras.js";
 import {
   PC_ACTIONS,
   readConfig,
@@ -70,7 +69,6 @@ import {
   RecordatoriosHttpError,
   recordatoriosToken,
 } from "./recordatorios.js";
-import type { WhatsAppOverview } from "./whatsappPeople.js";
 
 /**
  * The link with Helen on the web. This computer tells her how the AI tasks and conversations are going and
@@ -78,16 +76,7 @@ import type { WhatsAppOverview } from "./whatsappPeople.js";
  * this computer listens to the internet. Shapes follow web/src/lib/contract.ts.
  */
 
-export type PcTool = "whatsapp" | "browse";
-export interface PcMessage {
-  id: string;
-  /** E.164. */
-  from: string;
-  text: string;
-  at: string;
-  /** He wrote it from his phone, in that same chat. */
-  mine?: true;
-}
+export type PcTool = "browse";
 export interface JobResult {
   ok: boolean;
   taskId?: string;
@@ -105,20 +94,6 @@ export type ExternalJob = (
   job: { id: string; kind: string } & Record<string, unknown>,
   deps: JobDeps,
 ) => Promise<JobResult>;
-export interface MessageSource {
-  /** Replies not told yet, only from these numbers. */
-  pending(watch: string[], home: string): PcMessage[] | Promise<PcMessage[]>;
-  /** The cloud has them: never tell them again. */
-  reported(ids: string[], home: string): void | Promise<void>;
-  /** Changes when there is something new to tell. */
-  stamp?(home: string): number;
-  /** Everybody he can write to. */
-  people?(home: string): Array<{ phone: string; name: string }>;
-  /** Who he talks with and who waits for an answer: who, how many and since when, never what they say. */
-  overview?(home: string, now: Date): WhatsAppOverview | undefined;
-  /** He wants to be told who he has left without an answer, or he does not. */
-  look?(on: boolean, home: string): void;
-}
 
 interface AgentTask {
   id: string;
@@ -145,10 +120,6 @@ export interface PcReport {
   can: PcAction[];
   tools: PcTool[];
   results?: Array<JobResult & { job: string }>;
-  messages?: PcMessage[];
-  whatsapp?: WhatsAppOverview;
-  /** Only when it is not what was told last time. */
-  people?: Array<{ phone: string; name: string }>;
 }
 
 const JobId = z.string().regex(/^[\w:.-]{1,120}$/);
@@ -190,25 +161,16 @@ type Job = z.infer<typeof JobSchema>;
 const ReplySchema = z.object({
   jobs: z.array(z.unknown()).max(50).default([]),
   next: z.number().catch(60),
-  watch: z
-    .array(z.string().regex(/^\+\d{6,15}$/))
-    .max(50)
-    .default([]),
   peers: z
     .array(z.object({ name: z.string().max(80), share: z.string().max(80) }))
     .max(20)
     .catch([]),
   /** He has removed this computer from the web. */
   leave: z.literal(true).optional(),
-  /** Whether to count who waits for an answer of his by WhatsApp. */
-  look: z.boolean().optional().catch(undefined),
 });
 
 /** What was asked and how it ended, on disk: a restart must never run the same job twice. */
 const LedgerSchema = z.object({
-  watch: z.array(z.string()).default([]),
-  /** Which list of people the cloud has. */
-  people: z.string().optional(),
   lastOk: z.string().optional(),
   problem: z.string().optional(),
   jobs: z
@@ -260,7 +222,6 @@ export interface CloudOptions {
   sources?: SessionSources;
   jobs?: Record<string, ExternalJob>;
   tools?: (deps: JobDeps) => PcTool[] | Promise<PcTool[]>;
-  messages?: MessageSource;
   /** Replaced in tests: processes, files and the network. */
   system?: Omit<ControlDeps, "config" | "fetcher" | "env"> & {
     battery?: () => Promise<Battery | undefined>;
@@ -553,7 +514,6 @@ export function createCloudLink(options: CloudOptions): {
   const clock = options.now ?? (() => new Date());
   const handlers = options.jobs ?? externalJobs;
   const tools = options.tools ?? pcTools;
-  const messages = options.messages ?? inbox;
   const ledger = readLedger(home);
   const running = new Map<string, Promise<void>>();
   let engine: Promise<unknown> = Promise.resolve();
@@ -659,14 +619,10 @@ export function createCloudLink(options: CloudOptions): {
       return;
     }
     const external = Object.hasOwn(handlers, kind) ? handlers[kind] : undefined;
-    if (!external && (kind === "whatsapp" || kind === "browse")) {
+    if (!external && kind === "browse") {
       finish(
         id,
-        refuse(
-          kind === "browse"
-            ? "Este PC todavía no puede manejar el navegador por ti."
-            : "Este PC todavía no puede mandar WhatsApp por ti.",
-        ),
+        refuse("Este PC todavía no puede manejar el navegador por ti."),
       );
       return;
     }
@@ -709,15 +665,6 @@ export function createCloudLink(options: CloudOptions): {
         .filter(([, entry]) => entry.result && !entry.reported)
         .slice(0, 50)
         .map(([job, entry]) => ({ job, ...entry.result! }));
-      const news = (await messages.pending(ledger.watch, home)).filter(
-        (message) => ledger.watch.includes(message.from),
-      );
-      const everybody = messages.people?.(home) ?? [];
-      const list = createHash("sha256")
-        .update(JSON.stringify([config.cloud.url, everybody]))
-        .digest("hex")
-        .slice(0, 16);
-      const whatsapp = messages.overview?.(home, clock());
       const { device, ...about } = await machine(config);
       const report: PcReport = {
         ...buildReport(
@@ -730,11 +677,6 @@ export function createCloudLink(options: CloudOptions): {
         ...about,
         tools: await tools(deps(config)),
         ...(results.length ? { results } : {}),
-        ...(news.length ? { messages: news } : {}),
-        ...(whatsapp ? { whatsapp } : {}),
-        ...(everybody.length && list !== ledger.people
-          ? { people: everybody.map(({ phone, name }) => ({ phone, name })) }
-          : {}),
       };
       const { result } = await recordatoriosRawRequest(
         config.cloud.url,
@@ -751,14 +693,6 @@ export function createCloudLink(options: CloudOptions): {
         return 15;
       }
       for (const { job } of results) ledger.jobs[job]!.reported = true;
-      if (news.length)
-        await messages.reported(
-          news.map((item) => item.id),
-          home,
-        );
-      ledger.watch = reply.watch;
-      if (everybody.length) ledger.people = list;
-      if (reply.look !== undefined) messages.look?.(reply.look, home);
       peers = reply.peers;
       ledger.lastOk = clock().toISOString();
       delete ledger.problem;
@@ -836,19 +770,16 @@ export async function runCloudLink(options: CloudOptions): Promise<void> {
       }
       problem = reason;
     }
-    // Sleep in short steps: a change in the queue, a finished job, an answer or somebody asking for permission is told at once.
+    // Sleep in short steps: a change in the queue, a finished job or somebody asking for permission is told at once.
     const until = Date.now() + seconds * 1000;
     const stamp = queueStamp();
     const asks = permissionStamp(options.home);
-    const mail = options.messages ?? inbox;
-    const heard = mail.stamp?.(options.home);
     while (
       !options.signal?.aborted &&
       !wake.signal.aborted &&
       Date.now() < until &&
       queueStamp() === stamp &&
-      permissionStamp(options.home) === asks &&
-      mail.stamp?.(options.home) === heard
+      permissionStamp(options.home) === asks
     )
       await delay(Math.min(3000, Math.max(50, until - Date.now())), undefined, {
         signal: options.signal
@@ -1015,12 +946,12 @@ export interface HelenAnswer {
 }
 
 /**
- * One assistant everywhere: the terminal and WhatsApp talk to the cloud, with the same conversation as the
- * web, and fall back to the local brain only when the cloud certainly did nothing.
+ * One assistant everywhere: the terminal talks to the cloud, with the same conversation as the
+ * web, and falls back to the local brain only when the cloud certainly did nothing.
  */
 export async function askHelen(
   text: string,
-  options: BrainOptions & { channel: "cli" | "whatsapp" },
+  options: BrainOptions & { channel: "cli" },
   cloud: Pick<CloudOptions, "fetcher" | "env"> = {},
 ): Promise<HelenAnswer> {
   const config = options.config ?? readConfig(options.home);

@@ -1,6 +1,6 @@
 # Gestiones: citas, llamadas, compra y webs
 
-Helen escribe o llama por ti, dentro de las horas que has aprobado. Nada sale sin tu sí.
+Helen te deja los mensajes escritos y llama por ti, dentro de las horas que has aprobado. Nada sale sin tu sí; y por WhatsApp no envía ella: lo lleva Helen de Muse.
 
 ## Qué le puedes decir
 
@@ -15,20 +15,20 @@ Helen escribe o llama por ti, dentro de las horas que has aprobado. Nada sale si
 - Huecos: lunes a viernes de 9:30 a 14:00 y de 16:30 a 20:00, sábados de 10:00 a 14:00. Sin domingos ni festivos nacionales (los
   autonómicos y locales no los sabe). Deja 30 minutos antes y después de lo que ya tienes, incluidas las tareas con hora y los
   horarios que recuerda («los martes por la tarde tiene prácticas»).
-- Si la hora que ofrecen cabe entera en lo aprobado y sigue libre, confirma, la apunta y te avisa. Si no, te pregunta.
-- Como mucho 6 mensajes por gestión y 3 llamadas al día. A los 5 días sin cerrar, la deja y te lo dice.
+- Cuando te contestan, se lo cuentas a Helen: si la hora cabe en lo que habías aprobado, te deja preparada la aceptación, la apunta y te avisa. Si no, decides tú.
+- Como mucho 3 llamadas al día. A los 5 días sin cerrar, la deja y te lo dice.
 - De ti solo da tu nombre y para qué es la cita. Tu teléfono, solo si tú le dictas el mensaje.
 - Nunca paga, envía formularios, publica ni borra en una web.
 
 ## WhatsApp
 
-Lo manda un ordenador tuyo con Helen y WhatsApp vinculado. Sin ninguno, te da un enlace `wa.me` con el texto ya escrito y le
-cuentas tú la respuesta.
+WhatsApp lo lleva Helen de Muse, no esta Helen: aquí no se vincula ningún ordenador, no se lee ni se envía nada por
+WhatsApp. Lo que sí hace es dejarte el texto preparado, con tu sí al texto exacto, y un enlace `wa.me` para abrirlo ya
+escrito; o se lo encargas a Helen de Muse por la cola, que lo manda de verdad. Cuando te contesten, le cuentas la
+respuesta y cierra la gestión contigo.
 
-En Control → WhatsApp ves a quién has dejado sin contestar y las conversaciones que has abierto desde Helen, con lo que te
-responden. «¿A quién tengo sin contestar?», «¿qué me ha dicho Javi?» o «a Leire no hace falta contestarle» también sirven, y
-no pasan por ningún modelo de IA. Si dices tres veces que a alguien no hace falta contestarle, deja de avisarte de esa
-persona. Qué se mira y qué sale del ordenador: [WhatsApp](ASSISTANT-WHATSAPP.md).
+«¿A quién tengo sin contestar?» o «¿qué me ha dicho Javi?» te lo responde igual de claro: eso se lo preguntas a Helen de
+Muse, que es quien lo ve.
 
 ## Llamadas (Twilio)
 

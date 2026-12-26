@@ -21,7 +21,6 @@ test('says what waits for him, and only that is counted', () => {
       errands: [{ status: 'needs_you' }, { status: 'waiting' }, { status: 'done' }],
       inbox: { rules: [], matters: [{}, { outcome: 'Archivado' }] },
       cleanup: { unread: 11214 },
-      whatsapp: { linked: true, waiting: [{ seldom: true }, {}] },
       uni: { subjects: [], exams: [{ day: '2026-12-01', subject: 'Pasada' }, { day: '2027-01-12', subject: 'Redes', ask: {} }, { day: '2027-01-08', subject: 'Otra', no: true }] },
       trips: [{ name: 'Lisboa', from: '2026-12-20', to: '2026-12-24' }],
       team: [{ name: 'Correo', until: '2026-12-22T15:00:00Z' }, { name: 'Casa' }],
@@ -32,7 +31,7 @@ test('says what waits for him, and only that is counted', () => {
   );
   assert.deepEqual(how.gestiones, { text: '1 espera tu decisión, 1 en marcha', n: 1 });
   assert.deepEqual(how.correo, { text: '1 por decidir, 11.214 sin leer', n: 1 });
-  assert.deepEqual(how.whatsapp, { text: '1 espera respuesta', n: 1 });
+  assert.equal('whatsapp' in how, false, 'no WhatsApp section any more');
   assert.deepEqual(how.universidad, { text: 'Redes, 12 ene', n: 1 });
   assert.equal(how.viajes.text, 'Lisboa, hasta jueves');
   assert.equal(how.equipo.text, 'En pausa: Correo');

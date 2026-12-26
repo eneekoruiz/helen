@@ -147,19 +147,18 @@ test('al llegar: said when he arrives, then gone; anything else goes on to the c
   assert.equal(await arrivedAt('he llegado a casa', await open()), 'No tenías nada apuntado para casa.');
 });
 
-test('cuando_pase: by topic, agent and person, once, and expiring', async () => {
+test('cuando_pase: by topic and agent, once; «cuando conteste» is Helen de Muse\'s', async () => {
   new World();
   sent.length = 0;
   await run('guardar_contacto', { nombre: 'Javi', telefono: '600111222' });
   await run('cuando_pase', { hacer: 'apuntar', al: 'tema', de: 'TFG', recordar: 'Preguntar por el tribunal' });
   await run('cuando_pase', { hacer: 'apuntar', al: 'ia', de: 'Claude' });
-  await run('cuando_pase', { hacer: 'apuntar', al: 'mensaje', de: 'Javi', recordar: 'Pedirle los apuntes' });
+  assert.match((await run('cuando_pase', { hacer: 'apuntar', al: 'mensaje', de: 'Javi', recordar: 'Pedirle los apuntes' })).error, /WhatsApp lo lleva Helen de Muse/);
   assert.deepEqual(await intentsFor('qué tal va todo', await open()), []);
   assert.deepEqual(await intentsFor('vamos con el tfg', await open()), ['Preguntar por el tribunal']);
   assert.deepEqual(await intentsFor('otra vez el TFG', await open(later(48))), []);
   await noticeIntents({ type: 'agent_done', agent: 'codex' }, await open());
   await noticeIntents({ type: 'agent_done', agent: 'claude' }, await open());
-  await noticeIntents({ type: 'message', from: '+34600111222', text: 'ya' }, await open(later(91 * 24)));
   assert.deepEqual(sent.map((n) => n.title), ['claude ha terminado']);
 });
 

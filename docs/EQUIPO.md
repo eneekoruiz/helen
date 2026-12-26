@@ -7,7 +7,7 @@ Helen es la única que habla contigo y la única que te pide permiso. Detrás ti
 | Quién       | Qué lleva                                                                          |
 | ----------- | ---------------------------------------------------------------------------------- |
 | Correo      | Gmail, la bandeja de lo que hay que decidir, los borradores y tu Drive             |
-| Gente       | WhatsApp, contactos, cumpleaños, y las citas y recados con otras personas          |
+| Gente       | Contactos, cumpleaños, y las citas y recados con otras personas (WhatsApp, Helen de Muse) |
 | Casa        | La limpieza, los papeles (garantías, DNI, contratos) y el carro del súper          |
 | Cuerpo      | Comidas, dieta, recetas, gimnasio, peso y ánimo                                    |
 | Dinero      | Tus cuentas: ventas, deudas, gastos y ahorros                                      |

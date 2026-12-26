@@ -4,7 +4,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
 import Link from 'next/link';
 
-import { Activity, Bot, CookingPot, Utensils, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
+import { Activity, Bot, CookingPot, Utensils, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
 
 import Actividad from '@/components/control/Actividad';
 import Altavoz from '@/components/control/Altavoz';
@@ -26,7 +26,6 @@ import Supervisor from '@/components/control/Supervisor';
 import Suggestions from '@/components/control/Suggestions';
 import Trips from '@/components/control/Trips';
 import University from '@/components/control/University';
-import WhatsApp from '@/components/control/WhatsApp';
 import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
 import { useRecordatorios } from '@/components/Recordatorios';
@@ -61,7 +60,6 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
       { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, View: Chores },
       { id: 'correo', label: 'Correo', Icon: Envelope, View: Mail },
       { id: 'ideas', label: 'Ideas', Icon: Lightbulb, View: Ideas },
-      { id: 'whatsapp', label: 'WhatsApp', Icon: MessageCircle, View: WhatsApp },
     ],
   },
   {

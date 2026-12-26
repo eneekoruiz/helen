@@ -202,7 +202,7 @@ export async function worked(ctx: Pick<ToolContext, 'docs' | 'now'>, tool: strin
 const MEANT: Record<string, string> = {
   apuntar: 'apuntar algo', ver_tareas: 'saber qué tienes', cambiar_tareas: 'cambiar algo apuntado', completar_tareas: 'tachar algo', borrar_tareas: 'borrar algo', crear_evento: 'crear una cita', compra: 'tocar la lista de la compra',
   temporizador: 'poner un temporizador', deshacer: 'deshacer algo', finanzas: 'mirar o apuntar dinero', 'finanzas apuntar': 'apuntar dinero', 'finanzas ver': 'saber de tu dinero', dieta: 'algo de la dieta', comidas: 'apuntar lo que has comido',
-  buscar_correo: 'buscar en tu correo', leer_correo: 'leer un correo', redactar_correo: 'escribir un correo', redactar_whatsapp: 'escribir un WhatsApp', whatsapps: 'mirar tus WhatsApps', el_tiempo: 'saber el tiempo', memoria: 'que recuerde algo',
+  buscar_correo: 'buscar en tu correo', leer_correo: 'leer un correo', redactar_correo: 'escribir un correo', redactar_whatsapp: 'preparar un WhatsApp', whatsapps: 'encargar tu WhatsApp a Helen de Muse', el_tiempo: 'saber el tiempo', memoria: 'que recuerde algo',
 };
 
 /** About the last thing he asked that was not this question. Without the model. */

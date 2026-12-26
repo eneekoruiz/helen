@@ -27,7 +27,7 @@ La copia resultante y su recibo se guardan por `requestId`. Para el siguiente mo
 
 No sustituye el XLSX original ni transmite datos. Conserva las partes no modificadas y las fórmulas, inserta la fecha como número de calendario de Excel y comprueba el movimiento leyendo el archivo generado. Solo admite la estructura conocida de MOVIMIENTOS y hasta la fila 100; se detiene antes de ampliar rangos sin revisar. Los importes son cadenas decimales con dos decimales como máximo, sin redondeo implícito.
 
-El resultado declara `recalculation:pending-excel`: aún hay que abrir la copia en Excel, recalcular y verificar saldos. Las reglas de deudas/transferencias, WhatsApp, voz y justificantes siguen pendientes. No se presenta esta escritura de copias como un sistema financiero conectado ni como validación contable.
+El resultado declara `recalculation:pending-excel`: aún hay que abrir la copia en Excel, recalcular y verificar saldos. Las reglas de deudas/transferencias, voz y justificantes siguen pendientes. No se presenta esta escritura de copias como un sistema financiero conectado ni como validación contable.
 
 ## Consultas y aprobación privada
 

@@ -48,7 +48,6 @@ import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
 import { tickTrips } from './trips.ts';
 import { readUni } from './uni.ts';
-import { nextWaiting, tickWaiting } from './whatsapp.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
 const GRACE = 3 * HOUR;
@@ -96,7 +95,6 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, tickIdeasC],
   ['estudio', tickUni],
   ['calle', tickTrips],
-  ['gente', tickWaiting],
   ['calle', tickAway],
   ['correo', books],
   ['casa', tickHouse],
@@ -153,7 +151,6 @@ export function nextBeat(ctx: Context): number {
   const coming = [
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
-    nextWaiting(ctx),
     // Half way through his mail it goes on soon.
     pending(ctx) || sweeping(ctx) ? now.getTime() + MINUTE : Infinity,
     nextAway(ctx),

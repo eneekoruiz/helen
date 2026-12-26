@@ -180,7 +180,7 @@ test('a draft goes out exactly as he sees it, inside its thread, once', async ()
   await assert.rejects(act({ action: 'send', draft: second }, await context()), /ya lo he enviado/);
 });
 
-test('recipients come from contacts or his mail, never invented; WhatsApp needs a computer to send it', async () => {
+test('recipients come from contacts or his mail, never invented; a WhatsApp draft is never sent from here', async () => {
   const link = (draft: { to: string; toName?: string; direct: boolean; link: string }) => [draft.to, draft.toName, draft.direct, draft.link];
   const google = new Google();
   google.world.list('user_preferences_helen_contacts', 'c', { helen: { contacts: [{ id: '1', name: 'Marta', phone: '+34600111222' }] } });
@@ -194,14 +194,14 @@ test('recipients come from contacts or his mail, never invented; WhatsApp needs 
   const draft = card((await runTool('redactar_whatsapp', { para: 'marta', texto: 'Llego 5 min tarde' }, await context())).cards, 'draft').draft;
   assert.deepEqual([draft.to, draft.direct], ['+34600111222', false]);
   assert.equal(draft.link, 'https://wa.me/34600111222?text=Llego%205%20min%20tarde');
-  await assert.rejects(act({ action: 'send', draft }, await context()), /ningún ordenador encendido/);
+  await assert.rejects(act({ action: 'send', draft }, await context()), /WhatsApp lo lleva Helen de Muse/);
 
+  // Not even an old computer still offering the retired tool gets it queued.
   google.world.list('user_preferences_helen_pc', 'pc', {
     helen: { devices: { casa: { at: NOW.toISOString(), report: { device: { id: 'casa', name: 'PC', kind: 'sobremesa' }, tools: ['whatsapp'] } } }, jobs: [] },
   });
-  await act({ action: 'send', draft }, await context());
-  const [job] = google.world.doc('pc').jobs;
-  assert.deepEqual([job.kind, job.to, job.text], ['whatsapp', '+34600111222', 'Llego 5 min tarde']);
+  await assert.rejects(act({ action: 'send', draft }, await context()), /WhatsApp lo lleva Helen de Muse/);
+  assert.deepEqual(google.world.doc('pc').jobs, []);
 });
 
 test('searching gives a short answer with at most two sources, and says when the key has no quota for it', async () => {

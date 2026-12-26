@@ -471,6 +471,26 @@ describe("configuration and short-term context", () => {
     ]);
   });
 
+  it("drops the retired WhatsApp channel from an older config instead of failing", () => {
+    const config = writeConfig(
+      {
+        owner: "Eneko",
+        channels: { whatsapp: { ownerJid: "34600111222@s.whatsapp.net" } },
+        privacy: { showSensitiveOn: ["cli", "whatsapp"] },
+        finance: {
+          source: "/tmp/finanzas.xlsx",
+          directory: "/tmp",
+          allowedChannels: ["web", "whatsapp"],
+        },
+      },
+      home,
+    );
+    expect(config.privacy.showSensitiveOn).toEqual(["cli"]);
+    expect(config.finance?.allowedChannels).toEqual(["web"]);
+    expect(config.channels).not.toHaveProperty("whatsapp");
+    expect(readConfig(home).privacy.showSensitiveOn).toEqual(["cli"]);
+  });
+
   it("remembers what HELEN asked for ten minutes", () => {
     const conversation = getConversation(home, "telegram:1", NOW);
     conversation.pending = pendingFor(

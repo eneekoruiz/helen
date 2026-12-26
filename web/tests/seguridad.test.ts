@@ -172,7 +172,7 @@ test('somebody comes in with his password: he hears about it and closes everythi
   await press({ update_id: (update += 1), message: { chat: { id: 7 }, from: { id: 7 }, text: 'qué tengo hoy' } });
   assert.match(world.messages.at(-1)!.text, /^Lo cerraste todo/);
   const computer = await (await pcRoute(later)(new Request(`${ORIGIN}/api/pc`, { method: 'POST', headers: { authorization: `Bearer ${token()}`, 'content-type': 'application/json' }, body: JSON.stringify({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1' }) }), undefined)).json() as any;
-  assert.deepEqual([computer.jobs, computer.watch, computer.look], [[], [], false]);
+  assert.deepEqual([computer.jobs, computer.watch, computer.look], [[], undefined, undefined], 'no WhatsApp watch/look any more');
   assert.equal(world.asked.length, 0, 'no model has been asked');
 
   // With his password he comes in, sees that it is closed and opens it. The one who was there stays out.

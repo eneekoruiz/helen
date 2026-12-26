@@ -69,10 +69,11 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
   sin una base segura de biometría en el servidor no se guarda ninguna huella
   de voz allí: solo nombre y consentimiento.
 - **94 Llamar o escribir a un contacto.** Borrador entero con tu sí y el texto
-  exacto; WhatsApp y correo por las vías existentes, y llamada por el
-  proveedor existente (Twilio) solo tras tu sí y solo a números españoles,
-  entregando tu mensaje tal cual y trayendo la respuesta. Sin Twilio
-  configurado lo dice y te deja el texto.
+  exacto; el correo sale por Gmail, el de WhatsApp queda preparado sin
+  enviar (lo manda Helen de Muse si se lo encargas, o lo abres tú), y la
+  llamada va por el proveedor existente (Twilio) solo tras tu sí y solo a
+  números españoles, entregando tu mensaje tal cual y trayendo la
+  respuesta. Sin Twilio configurado lo dice y te deja el texto.
 
 ## Resto de la fase 1
 

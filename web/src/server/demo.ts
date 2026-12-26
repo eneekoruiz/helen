@@ -15,7 +15,6 @@ import { NO_LESSONS, type LessonsDoc } from './lessons.ts';
 import { NO_SPOTS, type SpotsDoc } from './spots.ts';
 import type { TripsDoc } from './trips.ts';
 import { NO_UNI, type UniDoc } from './uni.ts';
-import type { WhatsAppDoc } from './whatsapp.ts';
 import { NO_MONEY } from './money.ts';
 import { emptySnapshot, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { addDays, addMonths, DAY, dayOf, HOUR, instant, MINUTE } from './time.ts';
@@ -219,14 +218,7 @@ function invent(now: Date, timeZone: string): DemoState {
     load: { cpu: 34, memory: 52 },
     projects: ['tfg-robot', 'gestor-notas', 'practicas-so'],
     can: ['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake'],
-    tools: ['whatsapp', 'browse'],
-    whatsapp: {
-      recent: [{ phone: '+34600000101', name: 'Javi' }, { phone: '+34600000102', name: 'Leire' }],
-      waiting: [
-        { phone: '+34600000102', name: 'Leire', since: ago(52 * HOUR), last: ago(50 * HOUR), texts: 1, audios: 3, seconds: 245, due: ago(20 * HOUR) },
-        { phone: '+34600000103', name: 'Mikel', since: ago(HOUR), last: ago(HOUR), texts: 1, audios: 0, seconds: 0, asks: true, due: new Date(now.getTime() + 5 * HOUR).toISOString() },
-      ],
-    },
+    tools: ['browse'],
     tasks: [
       { id: 'demo-ia-1', agent: 'claude', goal: 'Arreglar los tests que fallan en gestor-notas', project: 'gestor-notas', status: 'running', runAt: null },
       { id: 'demo-ia-2', agent: 'codex', goal: 'Añadir pruebas al analizador de la práctica 2', project: 'practicas-so', status: 'done', runAt: null, answer: 'He añadido 14 pruebas y pasan todas.', finishedAt: ago(3 * HOUR) },
@@ -478,19 +470,6 @@ function invent(now: Date, timeZone: string): DemoState {
       doc('watches', {
         watches: [{ id: 'demo-web-1', what: 'que salgan las notas de Redes', url: 'https://ejemplo.es/notas', every: 'hour', checkedAt: ago(40 * MINUTE), last: 'Todavía no están publicadas', status: 'watching' }],
       } satisfies { watches: Watch[] }),
-      doc('whatsapp', {
-        talks: [
-          {
-            id: '+34600000101',
-            name: 'Javi',
-            at: ago(HOUR),
-            lines: [
-              { id: 'd1', mine: true, text: '¿Quedamos mañana en la biblioteca?', at: ago(2 * HOUR) },
-              { id: 'd2', text: 'Vale, a las 10. ¿Llevas tú los apuntes de redes?', at: ago(HOUR) },
-            ],
-          },
-        ],
-      } satisfies WhatsAppDoc),
       doc('pc', { devices: { 'demo-casa': { report: home, at: now.toISOString() }, 'demo-portatil': { report: laptop, at: ago(5 * HOUR) } }, jobs: [] } satisfies PcDoc),
     ],
     sections: [

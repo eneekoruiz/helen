@@ -1,5 +1,5 @@
 /**
- * What the browser, the channels (Telegram, Alexa, WhatsApp, terminal) and Eneko's PC exchange with Helen.
+ * What the browser, the channels (Telegram, Alexa, terminal) and Eneko's PC exchange with Helen.
  * Types only: safe to import from client and server code.
  */
 
@@ -7,7 +7,7 @@ export const ASSISTANT_NAME = 'Helen';
 /** His own app for tasks. Helen works on that data; she does not try to be that app. */
 export const RECORDATORIOS_APP = 'https://recordatorios-delta.vercel.app';
 
-export type Channel = 'web' | 'telegram' | 'alexa' | 'whatsapp' | 'siri' | 'cli' | 'cron' | 'agent';
+export type Channel = 'web' | 'telegram' | 'alexa' | 'siri' | 'cli' | 'cron' | 'agent';
 
 // ---------------------------------------------------------------- tasks and reminders (Recordatorios)
 
@@ -367,12 +367,11 @@ export interface PcState extends Device {
   projects: string[];
   /** What this PC lets Helen do on it. */
   can: PcAction[];
-  /** whatsapp: his linked account is ready to send. browse: an agent can drive its browser. */
+  /** browse: an agent can drive its browser. */
   tools: PcTool[];
-  whatsapp?: PcReport['whatsapp'];
 }
 
-export type PcTool = 'whatsapp' | 'browse';
+export type PcTool = 'browse';
 
 /** Closed list: free text never becomes a command. sleep and shutdown always ask first. wake turns on another device of the same network. */
 export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake';
@@ -396,52 +395,6 @@ export interface PcReport {
   can?: PcAction[];
   tools?: PcTool[];
   results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string; basket?: Basket }>;
-  /** WhatsApp messages, only of the numbers in PcReply.watch. What is said in any other chat never leaves the PC. `mine`: he wrote it from his phone. */
-  messages?: Array<{ id: string; from: string; text: string; at: string; mine?: boolean }>;
-  /** Who he talks with, the last ones first, and who waits for an answer of his. */
-  whatsapp?: { recent: Array<{ phone: string; name?: string }>; waiting: Unanswered[] };
-  /** Everybody he can write to by WhatsApp. Only when it has changed. */
-  people?: Array<{ phone: string; name: string }>;
-}
-
-/** Somebody who has written to him by WhatsApp and has no answer: who, how much and since when. What it says does not leave his computer. */
-export interface Unanswered {
-  /** E.164. */
-  phone: string;
-  name?: string;
-  /** The first message without an answer, and the last one. */
-  since: string;
-  last: string;
-  texts: number;
-  audios: number;
-  /** Of all the voice messages together. */
-  seconds: number;
-  /** They have asked him something. */
-  asks?: boolean;
-  /** From then on it is longer than he usually takes with them. */
-  due: string;
-  /** He does not usually answer them, or he does not want to hear about it. */
-  seldom?: boolean;
-}
-export interface TalkLine {
-  id: string;
-  mine?: boolean;
-  text: string;
-  at: string;
-  /** Of the ones she sends: on its way, or it did not go out. */
-  state?: 'sending' | 'failed';
-}
-/** A WhatsApp conversation he has open here. */
-export interface Talk {
-  phone: string;
-  name: string;
-  lines: TalkLine[];
-  /** Last thing said. */
-  at: string;
-  /** What they have written and he has not seen here. */
-  fresh?: number;
-  /** He wants to see here whatever they write, not only the answer to what he sends. */
-  follow?: boolean;
 }
 
 export type PcJob =
@@ -451,8 +404,6 @@ export type PcJob =
   | { id: string; kind: 'permission'; request: string; allow: boolean }
   /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
   | { id: string; kind: 'do'; action: PcAction; arg?: string }
-  /** From Eneko's own number, with a text he approved. `to` is E.164. */
-  | { id: string; kind: 'whatsapp'; to: string; text: string; errand: string }
   /** Done in the PC's browser by an agent that only has Playwright. It never pays, sends, publishes or deletes. */
   | { id: string; kind: 'browse'; errand: string; goal: string; url?: string; recipe?: 'mercadona'; items?: string[] }
   /** Finds a file by what he calls it and sends it to his phone (Telegram) or leaves it in the shared folder. */
@@ -463,14 +414,10 @@ export interface PcReply {
   jobs: PcJob[];
   /** Seconds until the next report. */
   next: number;
-  /** Numbers (E.164) with an errand open: report what they answer. */
-  watch?: string[];
   /** His other computers, to share the folder with. */
   peers?: Array<{ name: string; share: string }>;
   /** He has removed it from the web: it has to stop reporting. */
   leave?: true;
-  /** Whether he wants it to count who waits for an answer by WhatsApp. */
-  look?: boolean;
 }
 
 // ---------------------------------------------------------------- people and errands
@@ -616,6 +563,7 @@ export interface LooseEnds {
 
 export interface Draft {
   id: string;
+  /** whatsapp: a text she leaves written for him to open, or to commission from Helen de Muse. She never sends it herself. */
   via: 'gmail' | 'whatsapp';
   /** E-mail address or E.164 number. Empty when it is not known: he chooses who on the card. */
   to: string;
@@ -628,7 +576,7 @@ export interface Draft {
   body: string;
   /** Answer inside this Gmail thread. */
   thread?: string;
-  /** Helen can send it herself. Otherwise the button opens `link`, with everything written. */
+  /** Helen can send it herself (mail only). Otherwise the button opens `link`, with everything written. */
   direct: boolean;
   link: string;
   status: 'draft' | 'sent';
@@ -965,8 +913,6 @@ export type Card =
   | { kind: 'draft'; draft: Draft }
   /** What his mail asks him to decide. It is drawn as it is now, not as it was when she said it. */
   | { kind: 'matters'; title: string; items: Matter[] }
-  | { kind: 'talk'; talk: Talk }
-  | { kind: 'unanswered'; items: Unanswered[] }
   | { kind: 'watch'; watch: Watch }
   | { kind: 'timer'; timer: Timer }
   | { kind: 'automation'; automation: Automation }
@@ -1461,8 +1407,6 @@ export interface HelenState {
   cleanup?: CleanupView;
   /** Accounts his mail says he has opened, changed or closed, still to be dealt with in his password manager. */
   signups?: SignupsView;
-  /** `linked`: some computer of his has the account. `online`: it can send right now. `look`: she counts who waits for an answer. */
-  whatsapp?: { linked: boolean; online: boolean; look: boolean; waiting: Unanswered[]; talks: Talk[] };
   /** What she has changed of his, the newest first. */
   history: HistoryLine[];
   /** Who works for her and how each one is. */
@@ -1565,9 +1509,6 @@ export type ActionRequest =
   | { action: 'signup'; do: 'review' | 'more' | 'have' | 'ignore'; keys?: string[] }
   /** The tap on the button is the permission. */
   | { action: 'send'; draft: Draft }
-  /** WhatsApp. escribir sends `text`: the tap is his permission. luego, no, callar and avisar are about whoever waits for an answer. */
-  | { action: 'talk'; phone: string; name?: string; do: 'escribir' | 'visto' | 'seguir' | 'soltar' | 'quitar' | 'luego' | 'no' | 'callar' | 'avisar'; text?: string }
-  | { action: 'lookAtWhatsApp'; on: boolean }
   | { action: 'unwatch'; id: string }
   | { action: 'forgetDevice'; id: string }
   | { action: 'setDevice'; id: string; name?: string; always?: boolean }

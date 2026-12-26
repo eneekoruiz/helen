@@ -6,6 +6,7 @@
  * here without a model. Spending, paying, booking and calling always ask.
  */
 import { quickAnswer } from '../../lib/altavoz.ts';
+import type { Card } from '../../lib/contract.ts';
 import { FUNCTIONS } from '../../lib/permisos.ts';
 import {
   addAlarm,
@@ -320,7 +321,7 @@ export const altavozTools: HelenTool[] = [
   {
     name: 'contacto_voz',
     description:
-      'Llamar o escribir a un contacto por voz (94). Prepara el borrador entero y le pide su sí con el texto exacto; no envía ni llama todavía. via: whatsapp, correo o llamada. La llamada va por el proveedor existente solo tras su sí, y solo a números españoles.',
+      'Llamar o escribir a un contacto por voz (94). Prepara el borrador entero y le pide su sí con el texto exacto; no envía ni llama todavía. via: whatsapp (queda preparado para Helen de Muse o para abrirlo él; ella no lo envía), correo o llamada. La llamada va por el proveedor existente solo tras su sí, y solo a números españoles.',
     status: 'Preparando el mensaje',
     when: (ctx) => mentions(ctx, /llama a|llamar a|escribe a|escribir a|manda.*(?:whatsapp|mensaje|correo) a|dile a/),
     parameters: {
@@ -346,9 +347,14 @@ export const altavozTools: HelenTool[] = [
       return {
         result: { borrador: draft, falta_su_si: true },
         ask: {
-          question: how === 'llamada' ? `¿Llamo a ${contact.name} y le digo esto?` : `¿Le mando esto a ${contact.name} por ${how}?`,
+          question:
+            how === 'llamada'
+              ? `¿Llamo a ${contact.name} y le digo esto?`
+              : how === 'whatsapp'
+                ? `¿Te dejo esto preparado para ${contact.name} por WhatsApp? Lo lleva Helen de Muse: yo no lo envío desde aquí.`
+                : `¿Le mando esto a ${contact.name} por ${how}?`,
           detail: `«${texto}»`,
-          confirm: how === 'llamada' ? 'Sí, llama' : 'Sí, envíalo',
+          confirm: how === 'llamada' ? 'Sí, llama' : how === 'whatsapp' ? 'Sí, prepáralo' : 'Sí, envíalo',
           cancel: 'No',
           run: { tool: 'contacto_voz_ok', args: { id: draft.id, contacto: contact.name } },
         },
@@ -357,7 +363,7 @@ export const altavozTools: HelenTool[] = [
   },
   {
     name: 'contacto_voz_ok',
-    description: 'Envía o llama con el borrador que él aprobó, tal cual.',
+    description: 'Envía el correo o llama con el borrador que él aprobó, tal cual. El de WhatsApp queda preparado sin enviar.',
     approvedOnly: true,
     parameters: { type: 'object', properties: { id: text(80), contacto: text(80) }, required: ['id', 'contacto'] },
     async run({ id, contacto }: { id: string; contacto: string }, context) {
@@ -394,6 +400,13 @@ export const altavozTools: HelenTool[] = [
         toName: contact.name,
         body: draft.text,
       });
+      // WhatsApp is Helen de Muse's, never sent from here: his yes leaves the draft ready to open or commission.
+      if (draft.via === 'whatsapp')
+        return {
+          result: { borrador: 'SIN ENVIAR', delegado: 'helen-de-muse', para: contact.name, via: draft.via },
+          cards: [{ kind: 'draft', draft: made } satisfies Card],
+          done: `Preparado para ${contact.name} por WhatsApp, sin enviar: lo abres ya escrito o se lo encargas a Helen de Muse. Yo no lo envío desde aquí.`,
+        };
       await sendDraft(made, ctx);
       await settleDraft(ctx, id, 'enviado');
       return { result: { enviado: contact.name, via: draft.via }, done: `Mandado a ${contact.name} por ${draft.via}, tal cual lo aprobaste.` };

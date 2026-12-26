@@ -62,7 +62,7 @@ function written(draft: Draft, ctx: Context) {
   const who = draft.toName ?? draft.to;
   const from = draft.from && accounts(ctx.docs).length > 1 ? `, desde ${ownerOf(ctx.docs, draft.from)?.email === draft.from ? `la cuenta ${ownerOf(ctx.docs, draft.from)!.name}` : draft.from}` : '';
   const done = draft.to
-    ? `Aquí lo tienes, para ${who}${from}. ${draft.direct ? 'Si te parece bien, dale a enviar.' : `Se abre en ${mail ? 'tu correo' : 'WhatsApp'} ya escrito.`}`
+    ? `Aquí lo tienes, para ${who}${from}. ${draft.direct ? 'Si te parece bien, dale a enviar.' : mail ? 'Se abre en tu correo ya escrito.' : 'Se abre en WhatsApp ya escrito, o se lo encargas a Helen de Muse: yo no lo envío.'}`
     : draft.options
       ? `Escrito. ¿Para cuál de estas personas es?`
       : `Escrito, pero no tengo ${mail ? 'el correo' : 'el número'} de ${who}. Ponlo en la tarjeta o dímelo y me lo quedo.`;
@@ -220,7 +220,7 @@ export const correoTools: HelenTool[] = [
   },
   {
     name: 'redactar_whatsapp',
-    description: 'Deja escrito un WhatsApp en una tarjeta para que él lo retoque y lo envíe. No envía nada. Corto y como habla él. Para pedir una cita y seguir la conversación, usa mejor las gestiones.',
+    description: 'Deja escrito un WhatsApp en una tarjeta para que él lo retoque y lo abra ya escrito, o se lo encargue a Helen de Muse, que es quien lleva WhatsApp. No envía nada. Corto y como habla él. Para pedir una cita, usa mejor las gestiones.',
     status: 'Escribiendo el mensaje',
     parameters: {
       type: 'object',
