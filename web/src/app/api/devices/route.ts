@@ -31,6 +31,7 @@ export const POST = route(async (req) => {
           scopes: z.array(z.enum(AGENT_SCOPES)).min(1).max(AGENT_SCOPES.length),
           expiresDays: z.number().int().min(1).max(365).optional(),
           dailyBudget: z.number().int().min(1).max(1000).optional(),
+          person: z.string().trim().min(1).max(60).optional(),
         })
         .optional(),
     }),

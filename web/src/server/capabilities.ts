@@ -23,7 +23,8 @@ export type CapabilityScope =
   | 'home:read'
   | 'home:control'
   | 'failures:read'
-  | 'failures:write';
+  | 'failures:write'
+  | 'finance:request';
 
 export interface Capability {
   id: string;
@@ -55,6 +56,9 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'home.action.light', title: 'Encender/apagar luces con verificación de estado', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/actions', available: true },
   { id: 'home.action.heater', title: 'Estufa/calefacción: aprobación, límites y apagado automático', risk: 'approval', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/actions', available: true },
   { id: 'home.timers.run', title: 'Ejecutar apagados automáticos vencidos de estufa/calefacción', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/timers/run', available: true },
+  { id: 'finance.request.create', title: 'Pedir tarjetas o avisar de un pago (clave individual de una persona; queda como propuesta para Eneko)', risk: 'propose', scope: 'finance:request', method: 'POST', path: '/api/agent/v2/finance/requests', available: true },
+  { id: 'finance.request.list', title: 'Ver los pedidos propios (Eneko ve todos; cada persona solo los suyos)', risk: 'read', scope: 'finance:request', method: 'GET', path: '/api/agent/v2/finance/requests', available: true },
+  { id: 'finance.request.decide', title: 'Aprobar o denegar un pedido: solo Eneko; al aprobar entra en la cola #lo_hace_helen', risk: 'approval', scope: 'finance:request', method: 'POST', path: '/api/agent/v2/finance/requests/{id}/decide', available: true },
   {
     id: 'home.alexa.control',
     title: 'Controlar luces/estufa vía Alexa',
@@ -81,7 +85,8 @@ export type CapabilityErrorCode =
   | 'job_conflict'
   | 'reminder_not_found'
   | 'validation_failed'
-  | 'limit_exceeded';
+  | 'limit_exceeded'
+  | 'request_not_found';
 
 export const capError = (status: number, errorCode: CapabilityErrorCode, message: string, extra: Record<string, unknown> = {}): ApiError =>
   new ApiError(status, status === 401 ? 'signed_out' : 'internal', message, { retry: status >= 500, extra: { errorCode, ...extra } });

@@ -26,6 +26,7 @@ export const AGENT_SCOPES: AgentScope[] = [
   'home:control',
   'failures:read',
   'failures:write',
+  'finance:request',
 ];
 /** Model turns an agent key may spend in a day unless he says otherwise when making it. */
 export const AGENT_DAILY_BUDGET = 50;
@@ -42,11 +43,13 @@ export interface Key {
   lastUsedAt?: string;
   dailyBudget?: number;
   usage?: { day: string; count: number };
+  /** Set only on a guest key (`finance:request`): the one person it speaks for. It sees and asks only as them. */
+  person?: string;
 }
 export const NO_KEYS: { devices: Key[] } = { devices: [] };
 /** `newId` always gives this many letters. */
 const ID = 12;
-const MAX_KEYS = 20;
+const MAX_KEYS = 40;
 
 export const listKeys = (docs: Docs): Key[] => docs.read('devices', NO_KEYS).devices;
 
@@ -65,6 +68,8 @@ export async function createKey(ctx: Context, name: string): Promise<string> {
 
 export interface AgentKeyOptions {
   scopes: AgentScope[];
+  /** Guest keys only: who this key speaks for. Required with `finance:request`, refused without it. */
+  person?: string;
   /** Days until it stops working. 90 unless he says otherwise; never endless. */
   expiresDays?: number;
   dailyBudget?: number;
@@ -73,6 +78,12 @@ export interface AgentKeyOptions {
 export async function createAgentKey(ctx: Context, name: string, options: AgentKeyOptions): Promise<string> {
   const scopes = [...new Set(options.scopes)].filter((scope) => AGENT_SCOPES.includes(scope));
   if (!scopes.length) throw new ToolError('Una clave de agente necesita al menos un permiso.');
+  const person = options.person?.trim().replace(/\s+/g, ' ').slice(0, 60);
+  if (scopes.includes('finance:request')) {
+    // A guest key is one person asking for cards, nothing else: least privilege, bound to them.
+    if (!person) throw new ToolError('Una clave de pedidos necesita el nombre de la persona: solo puede pedir como ella.');
+    if (scopes.length > 1) throw new ToolError('Una clave de pedidos lleva solo el permiso finance:request, ningún otro.');
+  } else if (person) throw new ToolError('El nombre de persona es solo para claves de pedidos (finance:request).');
   const days = Math.min(Math.max(Math.floor(options.expiresDays ?? 90), 1), 365);
   const key: Key = {
     id: newId(),
@@ -82,6 +93,7 @@ export async function createAgentKey(ctx: Context, name: string, options: AgentK
     scopes,
     expiresAt: new Date(ctx.now.getTime() + days * 86_400_000).toISOString(),
     dailyBudget: Math.min(Math.max(Math.floor(options.dailyBudget ?? AGENT_DAILY_BUDGET), 1), 1000),
+    ...(person ? { person } : {}),
   };
   await addKey(ctx, key);
   return `hln_${key.id}${sign('agent', key.id)}`;

@@ -18,6 +18,7 @@ import { CAPABILITIES, capError, type CapabilityScope } from './capabilities.ts'
 import { code as failureCode } from '../lib/failures.ts';
 import { createContext, type Context } from './context.ts';
 import { complain, readFailures } from './failures.ts';
+import { addRequest, approvedText, newRequestId, patchRequest, proposalText, readRequests, requestTitle, requestView, type FinanceRequest } from './financeRequests.ts';
 import { newId } from './crypto.ts';
 import { StoreDocs } from './docs.ts';
 import { adapterOf, auditHome, homeAdapters, policyFor, verified, NO_HOME_DEVICES, type AdapterId, type HomeAction, type HomeApproval } from './homeDevices.ts';
@@ -374,6 +375,91 @@ export const agentV2Routes = {
     const job = await failJob(mine.ctx.docs, id, worker, error, retryable, mine.ctx.now);
     await auditJob(mine.ctx.docs, mine.actor, 'jobs:fail', true, mine.ctx.now, id);
     return json({ ok: true, job: jobView(mine, job) });
+  }),
+
+  listFinanceRequests: route(async (req: Request) => {
+    const mine = await caller(req, 'finance:request');
+    const all = readRequests(mine.ctx.docs);
+    // A guest key sees only its own person; the owner sees everyone.
+    const visible = mine.owner ? all : all.filter((one) => one.person === mine.key?.person);
+    return json({ ok: true, requests: visible.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requestView) });
+  }),
+
+  createFinanceRequest: route(async (req: Request) => {
+    const mine = await caller(req, 'finance:request');
+    const person = mine.key?.person;
+    if (mine.owner || !person)
+      throw capError(403, 'scope_required', 'Pedir es con la clave individual de cada persona; Eneko aprueba o deniega, no pide por nadie.');
+    const input = await readJson(
+      req,
+      z
+        .object({
+          kind: z.enum(['tarjetas', 'pago']),
+          cards: z.array(z.object({ value: z.number().positive().max(1000), count: z.number().int().min(1).max(100) })).min(1).max(10).optional(),
+          amount: z.number().positive().max(100_000).optional(),
+          note: z.string().trim().max(500).optional(),
+        })
+        .refine((one) => (one.kind === 'tarjetas' ? Boolean(one.cards?.length) : one.amount !== undefined), {
+          message: 'Un pedido de tarjetas dice cuántas y de cuánto; un aviso de pago dice cuánto.',
+        }),
+      4096,
+    );
+    const idempotencyKey = req.headers.get('idempotency-key')?.slice(0, 128) || undefined;
+    if (idempotencyKey) {
+      const before = readRequests(mine.ctx.docs).find((one) => one.person === person && one.idempotencyKey === idempotencyKey);
+      if (before) return json({ ok: true, request: requestView(before), idempotent: true });
+    }
+    // One person asking is not a flood: a handful of open requests at most.
+    const open = readRequests(mine.ctx.docs).filter((one) => one.person === person && one.status === 'pending').length;
+    if (open >= 5) throw capError(429, 'limit_exceeded', 'Ya tienes 5 pedidos esperando el sí de Eneko; espera a que los mire.');
+    await supervised(mine, 'api_v2_finance_request_create', 'finance:request', { kind: input.kind });
+    const request: FinanceRequest = {
+      id: newRequestId(),
+      person,
+      kind: input.kind,
+      ...(input.cards ? { cards: input.cards } : {}),
+      ...(input.amount !== undefined ? { amount: input.amount } : {}),
+      ...(input.note ? { note: input.note } : {}),
+      status: 'pending',
+      createdAt: mine.ctx.now.toISOString(),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    };
+    const [created] = await mine.ctx.tasks.add([{ title: requestTitle(request), notes: proposalText(request), priority: 'high' }]);
+    await patchRaw(mine, created!.id, { tags: ['#salir-de-casa', '#pedido-tarjetas'] });
+    await addRequest(mine.ctx.docs, { ...request, reminderId: created!.id });
+    await auditJob(mine.ctx.docs, mine.actor, 'finance:request:create', true, mine.ctx.now, request.id);
+    return json(
+      { ok: true, request: requestView(request), status: 'needs_approval', why: 'Queda como propuesta: Eneko lo aprueba y entonces se apunta y se le recuerda antes de salir de casa.' },
+      { status: 201 },
+    );
+  }),
+
+  decideFinanceRequest: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const mine = await caller(req, 'finance:request');
+    if (!mine.owner) throw capError(403, 'approval_required', 'Aprobar un pedido es cosa de Eneko: nadie se aprueba el suyo.');
+    const { id } = await context.params;
+    const { ok } = await readJson(req, z.object({ ok: z.boolean() }), 1024);
+    const request = readRequests(mine.ctx.docs).find((one) => one.id === id);
+    if (!request) throw capError(404, 'request_not_found', 'Ese pedido no existe.');
+    if (request.status !== 'pending') throw capError(409, 'job_conflict', `Ese pedido ya está ${request.status === 'approved' ? 'aprobado' : 'denegado'}.`, { status: request.status });
+    const decided = await patchRequest(mine.ctx.docs, id, { status: ok ? 'approved' : 'denied', decidedAt: mine.ctx.now.toISOString() });
+    if (request.reminderId) {
+      const raw = mine.ctx.tasks.raw(request.reminderId);
+      if (raw && !raw.deleted_at) {
+        if (ok) {
+          // Same reminder, now also a #lo_hace_helen job with self-contained instructions.
+          await patchRaw(mine, request.reminderId, {
+            tags: ['#salir-de-casa', '#pedido-tarjetas', '#lo_hace_helen'],
+            description: approvedText(decided),
+          });
+        } else {
+          await patchRaw(mine, request.reminderId, { description: `${proposalText(request)}\nDenegado por Eneko.` });
+          await mine.ctx.tasks.setDone([request.reminderId], true);
+        }
+      }
+    }
+    await auditJob(mine.ctx.docs, mine.actor, ok ? 'finance:request:approved' : 'finance:request:denied', true, mine.ctx.now, id);
+    return json({ ok: true, request: requestView(decided), ...(ok ? { queued: '#lo_hace_helen' } : {}) });
   }),
 
   listFailures: route(async (req: Request) => {

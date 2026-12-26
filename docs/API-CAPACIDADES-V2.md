@@ -62,3 +62,27 @@ bien», «no, eso es una cita») y nada si es broma, error de Eneko, un «no»
 ambiguo o conversación normal. Se registra en el registro de fallos existente,
 deduplicado entre corrección, orden explícita y entrada manual. La vía manual
 discreta queda en Control > Fallos. Por API: `GET/POST /failures`.
+
+## Pedidos individuales de tarjetas (`finance:request`)
+
+Cada compañero habla en individual, nada de grupo. En Ajustes, Eneko crea
+una **clave de pedidos** por persona (nombre como lo apunta en sus cuentas,
+caduca en 180 días, se quita de la lista para revocarla). Esa clave lleva
+solo el scope `finance:request` y está atada a esa persona: no puede llevar
+ningún otro scope y sin nombre no se crea.
+
+- `POST /finance/requests` con su clave: `{kind:'tarjetas', cards:[{value,count}], amount?, note?}`
+  o `{kind:'pago', amount, note?}`, con `Idempotency-Key` opcional. La
+  persona sale de la clave, nunca del cuerpo. Máximo 5 pedidos pendientes
+  por persona.
+- `GET /finance/requests`: cada persona ve solo los suyos; Eneko (sesión)
+  ve todos. Nadie ve pedidos ni deudas de otro, ni el libro.
+- Un pedido no mueve dinero: nace `pending` con un recordatorio etiquetado
+  `salir-de-casa` y la propuesta de movimiento en sus notas.
+- `POST /finance/requests/{id}/decide` `{ok}`: solo Eneko. Al aprobar, el
+  mismo recordatorio gana la etiqueta `#lo_hace_helen` y las instrucciones
+  completas para Helen/Muse: crear el recordatorio urgente en Apple
+  Reminders con ubicación «al salir de casa» y apuntar el movimiento en la
+  Sheet «Dinero» (MOVIMIENTOS), cerrando el trabajo con el resultado
+  verificado. Esta Helen no accede a Apple Reminders. Al denegar, el
+  recordatorio se cierra y no queda nada en la cola.
