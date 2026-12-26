@@ -3,7 +3,9 @@ import type { Subject } from '../../lib/contract.ts';
 import { average, num, verdict } from '../../lib/grades.ts';
 import { listed } from '../../lib/money.ts';
 import { mentions, notHis } from '../extras/shared.ts';
-import { answer, quizOpen, quizStats, startQuiz, stopQuiz } from '../quiz.ts';
+import type { Confidence } from '../../lib/profesor.ts';
+import { recordEvent } from '../profesor.ts';
+import { answer, quizOpen, quizStats, startQuiz, stopQuiz, type NewQuestion } from '../quiz.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { deleteSubject, readUni, saveSubject, setUni, subjectOf, type UniDoc } from '../uni.ts';
 
@@ -102,12 +104,13 @@ const notes: HelenTool<Args> = {
 interface QuizArgs {
   hacer: 'empezar' | 'responder' | 'parar';
   asignatura?: string;
-  preguntas?: Array<{ pregunta: string; respuesta: string }>;
+  preguntas?: NewQuestion[];
+  confianza?: Confidence;
 }
 
 const quiz: HelenTool<QuizArgs> = {
   name: 'apuntes',
-  description: 'Preguntas de sus apuntes, de una en una. empezar: escríbelas tú de lo adjunto, su Drive o un cuaderno, sin enseñar respuestas. Si contesta a una pregunta abierta: responder.',
+  description: 'Preguntas de sus apuntes, de una en una. empezar: escríbelas tú de lo adjunto, su Drive o un cuaderno, sin enseñar respuestas, cada una con su tema, temas relacionados y, si ayuda, una explicación visual como datos (tabla, diagrama, línea o comparación). Si contesta a una pregunta abierta: responder, con su confianza según cómo suene (seguro si lo afirma, dudando si titubea; un acierto de suerte no cuenta como sabido).',
   status: 'Con tus apuntes',
   when: (ctx) => quizOpen(ctx) || mentions(ctx, /pregunt|apuntes|repasa|examina|\btest\b/),
   parameters: {
@@ -115,17 +118,39 @@ const quiz: HelenTool<QuizArgs> = {
     properties: {
       hacer: { type: 'string', enum: ['empezar', 'responder', 'parar'] },
       asignatura: { type: 'string', maxLength: 60 },
-      preguntas: { type: 'array', maxItems: 10, items: { type: 'object', properties: { pregunta: { type: 'string', maxLength: 400 }, respuesta: { type: 'string', maxLength: 600 } }, required: ['pregunta', 'respuesta'] } },
+      preguntas: {
+        type: 'array',
+        maxItems: 10,
+        items: {
+          type: 'object',
+          properties: {
+            pregunta: { type: 'string', maxLength: 400 },
+            respuesta: { type: 'string', maxLength: 600 },
+            tema: { type: 'string', maxLength: 80 },
+            relacionados: { type: 'array', maxItems: 8, items: { type: 'string', maxLength: 80 } },
+            visual: { type: 'object', description: 'Diagrama o tabla como datos, igual que en profesora visual' },
+          },
+          required: ['pregunta', 'respuesta'],
+        },
+      },
+      confianza: { type: 'string', enum: ['seguro', 'dudando', 'sin_decir'] },
     },
     required: ['hacer'],
   },
-  async run({ hacer, asignatura = '', preguntas = [] }, ctx) {
+  async run({ hacer, asignatura = '', preguntas = [], confianza }, ctx) {
     if (hacer === 'parar') {
       await stopQuiz(ctx);
       return { result: {}, done: 'Vale, lo dejamos aquí.' };
     }
     // His words as he said them, not as the model would tidy them up.
-    if (hacer === 'responder') return { result: {}, done: await answer(ctx, ctx.said) };
+    if (hacer === 'responder') {
+      const answered = await answer(ctx, ctx.said, confianza ?? 'sin_decir');
+      if (answered.finished) {
+        await recordEvent(ctx, 'repaso', 10 + answered.asked, `Ronda de repaso de ${answered.asked} preguntas`);
+        if (answered.missed || answered.again) await recordEvent(ctx, 'laguna', 5, `Lagunas trabajadas: ${answered.gapTopic ?? ''}`);
+      }
+      return { result: {}, done: answered.text };
+    }
     const subject = subjectOf(readUni(ctx), asignatura)?.name ?? asignatura.trim();
     if (preguntas.length && !subject) throw new ToolError('¿De qué asignatura son?');
     return { result: {}, done: await startQuiz(ctx, subject, preguntas) };
