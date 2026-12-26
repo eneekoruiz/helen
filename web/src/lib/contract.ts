@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades';
   name: string;
   does: string;
   off?: boolean;
@@ -1429,6 +1429,8 @@ export interface HelenState {
   ideas?: import('./ideas.ts').IdeasView;
   /** Ideas B: travel, itinerary, flights, savings, internet bill, car insurance and habits (lote 8). */
   ideasB?: import('./ideasB.ts').IdeasBView;
+  /** Ideas C: crossword, quiz, podcast, creation, room, web, local news and tour (lote 9). */
+  ideasC?: import('./ideasC.ts').IdeasCView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1507,7 +1509,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1691,6 +1693,26 @@ export type ActionRequest =
   | { action: 'ideasBCarDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiado'; quote?: string }
   | { action: 'ideasBHabit'; habit: string; triggerTimes?: string[]; triggerContexts?: string[]; ifThen?: string; replacement?: string; leadMinutes?: number }
   | { action: 'ideasBHabitDo'; habit?: string; do: 'resistio' | 'recaida' | 'pica' | 'pausar' | 'reanudar' | 'cerrar'; context?: string }
+  /** Ideas C buttons (lote 9): the tap is his yes for delegating, publishing and building. */
+  | { action: 'ideasCCrossword'; guesses: Record<string, string>; theme?: string }
+  | { action: 'ideasCCrosswordReveal'; theme?: string }
+  | { action: 'ideasCQuiz'; answers: Record<string, 'explorador' | 'creador' | 'organizador' | 'conector'> }
+  | { action: 'ideasCPodcast'; topic: string; title?: string; cadenceDays?: number; minutes?: number }
+  | { action: 'ideasCPodcastDo'; show?: string; do: 'episodio' | 'escuchado' | 'pausar' | 'reanudar' }
+  | { action: 'ideasCCreation'; kind: 'juego_selfie' | 'juego_navidad' | 'video'; template?: string; title?: string; prompt?: string; inputRef?: string; consent?: boolean }
+  | { action: 'ideasCCreationDo'; id: string; do: 'encargar' | 'descartar' | 'publicado' }
+  | { action: 'ideasCYear'; year?: number; account?: string; posts?: number; stories?: number; reels?: number; topMoments?: string[]; themes?: string[] }
+  | { action: 'ideasCYearDo'; do: 'reunir' | 'publicar' }
+  | { action: 'ideasCRoom'; name: string; widthM: number; depthM: number; photoRef?: string; consent?: boolean }
+  | { action: 'ideasCRoomPiece'; room?: string; kind: string; name?: string }
+  | { action: 'ideasCRoomMove'; room?: string; piece: string; x?: number; y?: number; rot?: 0 | 90; remove?: boolean }
+  | { action: 'ideasCRoomPhoto'; room?: string }
+  | { action: 'ideasCWeb'; url: string; goal?: string }
+  | { action: 'ideasCWebDo'; id?: string; do: 'analizar_helen' | 'construir' }
+  | { action: 'ideasCLocal'; area: string }
+  | { action: 'ideasCLocalSource'; name: string; url?: string }
+  | { action: 'ideasCLocalDo'; do: 'buscar' }
+  | { action: 'ideasCTour'; step: number }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

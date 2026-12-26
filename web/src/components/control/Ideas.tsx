@@ -9,6 +9,7 @@ import { euros } from '@/lib/ideas';
 
 import { useData } from '../HelenProvider';
 import IdeasB from './IdeasB';
+import IdeasC from './IdeasC';
 
 /**
  * Ideas A in Control (lote 7): panel and printable newspaper, subscriptions
@@ -378,9 +379,11 @@ export default function Ideas({ state }: { state: HelenState }) {
 
       <IdeasB state={state} />
 
+      <IdeasC state={state} />
+
       <h2>Lo que falta</h2>
       <ul className="plain">
-        {view.missing.map((line) => (
+        {[...view.missing, ...(state.ideasC?.missing ?? [])].map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>

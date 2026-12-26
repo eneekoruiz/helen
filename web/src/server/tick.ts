@@ -39,6 +39,7 @@ import { tickAlarms, tickRain } from './altavoz.ts';
 import { isPaused, tickCap } from './permisos.ts';
 import { tickIdeas } from './ideas.ts';
 import { tickIdeasB } from './ideasB.ts';
+import { tickIdeasC } from './ideasC.ts';
 import { reviewFacts, tickDebts, tickPatterns, tickRecurring, tickSourceWatches } from './iniciativa.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { backupBeat } from './backup.ts';
@@ -91,6 +92,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['correo', tickSignups],
   [null, tickIdeas],
   [null, tickIdeasB],
+  [null, tickIdeasC],
   ['estudio', tickUni],
   ['calle', tickTrips],
   ['gente', tickWaiting],

@@ -110,6 +110,33 @@ import {
   setHabitStatus,
   watchFlight,
 } from './ideasB.ts';
+import {
+  addFurniture,
+  addLocalSource,
+  addPodcastShow,
+  answerCrossword,
+  answerQuiz,
+  createOrder,
+  delegateCreation,
+  delegateLocalSearch,
+  delegateRoomPhoto,
+  delegateWebAnalysis,
+  delegateWebBuild,
+  delegateYearGather,
+  delegateYearPublish,
+  discardCreation,
+  makeEpisode,
+  markCreationPublished,
+  markEpisodeListened,
+  moveFurniture,
+  revealCrossword,
+  saveRoom,
+  saveWebClone,
+  saveYear,
+  setLocalArea,
+  setPodcastStatus,
+  setTourStep,
+} from './ideasC.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
@@ -495,6 +522,50 @@ export const actionSchema = z.discriminatedUnion('action', [
     leadMinutes: z.int().min(1).max(180).optional(),
   }),
   z.object({ action: z.literal('ideasBHabitDo'), habit: id.optional(), do: z.enum(['resistio', 'recaida', 'pica', 'pausar', 'reanudar', 'cerrar']), context: optional(80) }),
+  z.object({ action: z.literal('ideasCCrossword'), guesses: z.record(z.string().max(8), z.string().trim().max(24)), theme: optional(30) }),
+  z.object({ action: z.literal('ideasCCrosswordReveal'), theme: optional(30) }),
+  z.object({ action: z.literal('ideasCQuiz'), answers: z.record(z.string().max(30), z.enum(['explorador', 'creador', 'organizador', 'conector'])) }),
+  z.object({ action: z.literal('ideasCPodcast'), topic: z.string().trim().min(2).max(80), title: optional(80), cadenceDays: z.int().min(1).max(90).optional(), minutes: z.int().min(1).max(60).optional() }),
+  z.object({ action: z.literal('ideasCPodcastDo'), show: id.optional(), do: z.enum(['episodio', 'escuchado', 'pausar', 'reanudar']) }),
+  z.object({
+    action: z.literal('ideasCCreation'),
+    kind: z.enum(['juego_selfie', 'juego_navidad', 'video']),
+    template: optional(40),
+    title: optional(120),
+    prompt: optional(600),
+    inputRef: optional(500),
+    consent: z.boolean().optional(),
+  }),
+  z.object({ action: z.literal('ideasCCreationDo'), id, do: z.enum(['encargar', 'descartar', 'publicado']) }),
+  z.object({
+    action: z.literal('ideasCYear'),
+    year: z.int().min(2000).max(2100).optional(),
+    account: optional(60),
+    posts: z.int().min(0).max(100000).optional(),
+    stories: z.int().min(0).max(100000).optional(),
+    reels: z.int().min(0).max(100000).optional(),
+    topMoments: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
+    themes: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+  }),
+  z.object({ action: z.literal('ideasCYearDo'), do: z.enum(['reunir', 'publicar']) }),
+  z.object({ action: z.literal('ideasCRoom'), name, widthM: z.number().min(1).max(30), depthM: z.number().min(1).max(30), photoRef: optional(500), consent: z.boolean().optional() }),
+  z.object({ action: z.literal('ideasCRoomPiece'), room: id.optional(), kind: z.string().trim().min(2).max(30), name: optional(60) }),
+  z.object({
+    action: z.literal('ideasCRoomMove'),
+    room: id.optional(),
+    piece: z.string().trim().min(1).max(80),
+    x: z.number().min(-5).max(35).optional(),
+    y: z.number().min(-5).max(35).optional(),
+    rot: z.union([z.literal(0), z.literal(90)]).optional(),
+    remove: z.boolean().optional(),
+  }),
+  z.object({ action: z.literal('ideasCRoomPhoto'), room: id.optional() }),
+  z.object({ action: z.literal('ideasCWeb'), url: z.string().trim().min(8).max(1000), goal: optional(160) }),
+  z.object({ action: z.literal('ideasCWebDo'), id: id.optional(), do: z.enum(['analizar_helen', 'construir']) }),
+  z.object({ action: z.literal('ideasCLocal'), area: z.string().trim().min(2).max(80) }),
+  z.object({ action: z.literal('ideasCLocalSource'), name, url: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasCLocalDo'), do: z.literal('buscar') }),
+  z.object({ action: z.literal('ideasCTour'), step: z.int().min(0).max(50) }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -1047,6 +1118,81 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       else await setHabitStatus(ctx, request.habit, request.do === 'pausar' ? 'pausado' : request.do === 'reanudar' ? 'activo' : 'cerrado');
       return;
     }
+    case 'ideasCCrossword':
+      featureGate(ctx, 'crucigramas');
+      return void (await answerCrossword(ctx, request.guesses, request.theme));
+    case 'ideasCCrosswordReveal':
+      featureGate(ctx, 'crucigramas');
+      return void (await revealCrossword(ctx, request.theme));
+    case 'ideasCQuiz':
+      featureGate(ctx, 'quiz_personalidad');
+      return void (await answerQuiz(ctx, request.answers));
+    case 'ideasCPodcast':
+      featureGate(ctx, 'podcast_tema');
+      return void (await addPodcastShow(ctx, request));
+    case 'ideasCPodcastDo': {
+      featureGate(ctx, 'podcast_tema');
+      if (request.do === 'episodio') await makeEpisode(ctx, request.show);
+      else if (request.do === 'escuchado') await markEpisodeListened(ctx);
+      else await setPodcastStatus(ctx, request.show, request.do === 'pausar' ? 'pausado' : 'activo');
+      return;
+    }
+    case 'ideasCCreation': {
+      featureGate(ctx, request.kind === 'video' ? 'videos_generados' : 'juegos_selfie');
+      const order = await createOrder(ctx, request);
+      // The button says «encargar»: with consent it goes to Helen, without it stays a draft.
+      if (request.consent) await delegateCreation(ctx, order.id, true);
+      return;
+    }
+    case 'ideasCCreationDo': {
+      // The tap is his yes for delegating with the photo he referenced.
+      if (request.do === 'encargar') await delegateCreation(ctx, request.id, true);
+      else if (request.do === 'descartar') await discardCreation(ctx, request.id);
+      else await markCreationPublished(ctx, request.id);
+      return;
+    }
+    case 'ideasCYear':
+      featureGate(ctx, 'resumen_instagram');
+      return void (await saveYear(ctx, request));
+    case 'ideasCYearDo': {
+      featureGate(ctx, 'resumen_instagram');
+      if (request.do === 'reunir') await delegateYearGather(ctx);
+      else await delegateYearPublish(ctx);
+      return;
+    }
+    case 'ideasCRoom':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await saveRoom(ctx, request));
+    case 'ideasCRoomPiece':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await addFurniture(ctx, request.room, request));
+    case 'ideasCRoomMove':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await moveFurniture(ctx, request.room, request.piece, request));
+    case 'ideasCRoomPhoto':
+      featureGate(ctx, 'habitacion_3d');
+      return void (await delegateRoomPhoto(ctx, request.room, true));
+    case 'ideasCWeb':
+      featureGate(ctx, 'clonar_web');
+      return void (await saveWebClone(ctx, request));
+    case 'ideasCWebDo': {
+      featureGate(ctx, 'clonar_web');
+      if (request.do === 'analizar_helen') await delegateWebAnalysis(ctx, request.id);
+      else await delegateWebBuild(ctx, request.id);
+      return;
+    }
+    case 'ideasCLocal':
+      featureGate(ctx, 'novedades_locales');
+      return void (await setLocalArea(ctx, request.area));
+    case 'ideasCLocalSource':
+      featureGate(ctx, 'novedades_locales');
+      return void (await addLocalSource(ctx, request));
+    case 'ideasCLocalDo':
+      featureGate(ctx, 'novedades_locales');
+      return void (await delegateLocalSearch(ctx));
+    case 'ideasCTour':
+      featureGate(ctx, 'tour_capacidades');
+      return void (await setTourStep(ctx, request.step));
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':

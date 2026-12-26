@@ -18,7 +18,7 @@ const all = (parts: Array<string | false | undefined>, none: string) => {
 };
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
-  const { hogar, altavoz, permisos, ideas, ideasB, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
+  const { hogar, altavoz, permisos, ideas, ideasB, ideasC, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
   const today = dayKey(now);
   const mine = errands.filter(({ status }) => status === 'needs_you').length;
   const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
@@ -48,6 +48,8 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
             ideasB?.flightWatches.some(({ status, done }) => !done && (status === 'retrasado' || status === 'cancelado')) ? 'un vuelo con cambios' : '',
             ideasB?.habits.some(({ plan }) => plan.status === 'activo') ? 'hábito en marcha' : '',
             ideasB?.savings.length ? 'objetivo de ahorro' : '',
+            ideasC && !ideasC.crossword.progress?.doneAt ? 'crucigrama de hoy' : '',
+            ideasC?.local.items.some(({ kind }) => kind === 'alerta' || kind === 'corte') ? 'novedad local con fuente' : '',
           ]
             .filter(Boolean)
             .join(', ')
