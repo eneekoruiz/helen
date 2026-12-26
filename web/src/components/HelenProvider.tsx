@@ -65,6 +65,8 @@ export interface Done {
   code?: string;
   /** The line of the history that takes it back. */
   undo?: string;
+  guestCode?: string;
+  pantry?: { name: string; qty: number; unit: string; alert?: string; listed?: boolean };
 }
 /** What goes away with one tap says so, with the way back at hand. The forms that say it themselves are not here. */
 const GONE: Partial<Record<ActionRequest['action'], string>> = {

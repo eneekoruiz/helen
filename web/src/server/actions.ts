@@ -55,6 +55,7 @@ import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
+import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
 import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 
 const id = z.string().min(1).max(200);
@@ -326,6 +327,15 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('revokeNeverAsk'), id }),
   z.object({ action: z.literal('recurring'), id, on: z.boolean() }),
   z.object({ action: z.literal('helenQueue'), id, result: optional(1000), question: optional(500) }),
+  z.object({ action: z.literal('pantryTap'), id, do: z.enum(['gastado', 'repuesto']) }),
+  z.object({ action: z.literal('pantryState'), id, state: z.enum(['cerrado', 'abierto', 'congelado']) }),
+  z.object({ action: z.literal('pantryAdd'), name, qty: z.number().min(0).max(1000).optional(), unit: optional(20), expires: z.iso.date().optional(), barcode: optional(20) }),
+  z.object({ action: z.literal('productSave'), barcode: z.string().trim().min(8).max(20), name, brand: optional(60) }),
+  z.object({ action: z.literal('newsTopic'), topic: name, weight: z.int().min(-1).max(2) }),
+  z.object({ action: z.literal('newsHeard') }),
+  z.object({ action: z.literal('guestAdd'), name }),
+  z.object({ action: z.literal('guestRevoke'), id }),
+  z.object({ action: z.literal('homeAssistantUrl'), url: z.string().trim().max(300) }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -360,6 +370,10 @@ export interface Done {
   code?: string;
   /** Out of a mailing list, or where he has to do it himself. */
   leave?: { left: boolean; url: string };
+  /** A family guest code, shown once to him. */
+  guestCode?: string;
+  /** What a pantry tap left, and whether it went to the shopping list. */
+  pantry?: { name: string; qty: number; unit: string; alert?: string; listed?: boolean };
 }
 
 /** The buttons of a WhatsApp conversation and of whoever waits for an answer. */
@@ -692,6 +706,31 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await setRecurring(ctx, request.id, { on: request.on }));
     case 'helenQueue':
       return void (await answerHelenQueue(ctx, request.id, request));
+    case 'pantryTap': {
+      const tapped = await tapPantry(ctx, request.id, request.do);
+      return { pantry: { name: tapped.item.name, qty: tapped.item.qty, unit: tapped.item.unit, ...(tapped.alert ? { alert: tapped.alert } : {}), ...(tapped.listed ? { listed: true } : {}) } };
+    }
+    case 'pantryState': {
+      const item = hogarView(ctx).pantry.find((one) => one.id === request.id);
+      if (!item) throw new ToolError('Eso ya no está en la despensa.');
+      return void (await setPantryState(ctx, item.name, request.state));
+    }
+    case 'pantryAdd':
+      return void (await addPantry(ctx, { name: request.name, qty: request.qty, unit: request.unit, expires: request.expires, barcode: request.barcode }));
+    case 'productSave':
+      return void (await saveProduct(ctx, { barcode: request.barcode, name: request.name, brand: request.brand }));
+    case 'newsTopic':
+      return void (await setNewsTopic(ctx, request.topic, request.weight));
+    case 'newsHeard':
+      return void (await markHeard(ctx, newsQueue(ctx).map(({ id: newsId }) => newsId)));
+    case 'guestAdd': {
+      const made = await addGuest(ctx, request.name);
+      return { guestCode: made.code };
+    }
+    case 'guestRevoke':
+      return void (await revokeGuest(ctx, request.id));
+    case 'homeAssistantUrl':
+      return void (await setHomeAssistantUrl(ctx, request.url));
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':

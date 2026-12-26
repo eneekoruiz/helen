@@ -152,7 +152,7 @@ export interface WatchedAllergen {
 /** A proposal from Nerea or Unai. Nothing changes until he accepts it: the real plan rules. */
 export interface BodyProposal {
   id: string;
-  kind: 'kcal' | 'progresion' | 'sustitucion' | 'menu' | 'dieta' | 'otro';
+  kind: 'kcal' | 'progresion' | 'sustitucion' | 'menu' | 'dieta' | 'compra' | 'otro';
   /** Who proposes it: "Nerea" or "Unai" as he has them named. */
   who: string;
   text: string;
@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada';
   name: string;
   does: string;
   off?: boolean;
@@ -1419,6 +1419,8 @@ export interface HelenState {
   profesor?: import('./profesor.ts').ProfesorView;
   /** Initiative and recurring agent tasks (phase 6 + 102). */
   iniciativa?: import('./iniciativa.ts').IniciativaView;
+  /** Home, shopping and pantry, news and own documents (phases 7 rest + 8). */
+  hogar?: import('./hogar.ts').HogarView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1497,7 +1499,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1626,6 +1628,16 @@ export type ActionRequest =
   | { action: 'revokeNeverAsk'; id: string }
   | { action: 'recurring'; id: string; on: boolean }
   | { action: 'helenQueue'; id: string; result?: string; question?: string }
+  /** Phase 8 buttons: the tablet taps, pantry state, news topics, guests, Home Assistant address. */
+  | { action: 'pantryTap'; id: string; do: 'gastado' | 'repuesto' }
+  | { action: 'pantryState'; id: string; state: 'cerrado' | 'abierto' | 'congelado' }
+  | { action: 'pantryAdd'; name: string; qty?: number; unit?: string; expires?: string; barcode?: string }
+  | { action: 'productSave'; barcode: string; name: string; brand?: string }
+  | { action: 'newsTopic'; topic: string; weight: number }
+  | { action: 'newsHeard' }
+  | { action: 'guestAdd'; name: string }
+  | { action: 'guestRevoke'; id: string }
+  | { action: 'homeAssistantUrl'; url: string }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

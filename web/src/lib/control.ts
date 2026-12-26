@@ -3,7 +3,7 @@ import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
 import { listed } from './money.ts';
 
-export type Section = 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -18,7 +18,7 @@ const all = (parts: Array<string | false | undefined>, none: string) => {
 };
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
-  const { iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
+  const { hogar, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
   const today = dayKey(now);
   const mine = errands.filter(({ status }) => status === 'needs_you').length;
   const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
@@ -39,6 +39,18 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const doing = iniciativa?.activity.length ?? 0;
   const proposals = iniciativa?.proposals.length ?? 0;
   return {
+    casa: {
+      text: hogar
+        ? [
+            hogar.alerts.length ? `${hogar.alerts.length} avisos de despensa` : hogar.pantry.length ? `${hogar.pantry.length} cosas en la despensa` : 'Despensa, compra y cocina',
+            hogar.news.queue.filter((item) => !item.heard).length ? `${hogar.news.queue.filter((item) => !item.heard).length} noticias en la radio` : '',
+            hogar.homeAssistant.configured ? 'Home Assistant conectado' : '',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : 'Despensa, compra y cocina',
+      n: hogar?.alerts.length,
+    },
     actividad: { text: doing ? `${few(doing, 'cosa en marcha', 'cosas en marcha')}${proposals ? `, ${few(proposals, 'propuesta', 'propuestas')} de olvido` : ''}` : 'Qué hace ahora, y parar', n: proposals },
     gestiones: { text: all([mine > 0 && few(mine, 'espera tu decisión', 'esperan tu decisión'), going > 0 && `${going} en marcha`, watches.length > 0 && `vigilo ${few(watches.length, 'web', 'webs')}`], 'Citas, encargos y contactos'), n: mine },
     correo: { text: inbox ? all([undecided > 0 && `${undecided} por decidir`, Boolean(cleanup?.unread) && `${figure(cleanup!.unread)} sin leer`], 'Al día') : 'Sin conectar', n: undecided },

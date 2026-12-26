@@ -34,6 +34,7 @@ import { FACTORY, previousRun, readQuiet, readSettings } from './settings.ts';
 import { isOff } from './switches.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
+import { tickPantry } from './hogar.ts';
 import { reviewFacts, tickDebts, tickPatterns, tickRecurring, tickSourceWatches } from './iniciativa.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { backupBeat } from './backup.ts';
@@ -87,6 +88,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['calle', tickAway],
   ['correo', books],
   ['casa', tickHouse],
+  ['casa', tickPantry],
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
   [null, locks],
