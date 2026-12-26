@@ -3,7 +3,7 @@ import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
 import { listed } from './money.ts';
 
-export type Section = 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -18,7 +18,7 @@ const all = (parts: Array<string | false | undefined>, none: string) => {
 };
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
-  const { errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
+  const { iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
   const today = dayKey(now);
   const mine = errands.filter(({ status }) => status === 'needs_you').length;
   const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
@@ -36,7 +36,10 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const repos = new Map(devices.flatMap((device) => device.repos.map((repo) => [repo.url, repo] as const)));
   const red = [...repos.values()].filter(({ ci }) => ci === 'failing').length;
   const noon = (day: string) => `${day}T12:00:00`;
+  const doing = iniciativa?.activity.length ?? 0;
+  const proposals = iniciativa?.proposals.length ?? 0;
   return {
+    actividad: { text: doing ? `${few(doing, 'cosa en marcha', 'cosas en marcha')}${proposals ? `, ${few(proposals, 'propuesta', 'propuestas')} de olvido` : ''}` : 'Qué hace ahora, y parar', n: proposals },
     gestiones: { text: all([mine > 0 && few(mine, 'espera tu decisión', 'esperan tu decisión'), going > 0 && `${going} en marcha`, watches.length > 0 && `vigilo ${few(watches.length, 'web', 'webs')}`], 'Citas, encargos y contactos'), n: mine },
     correo: { text: inbox ? all([undecided > 0 && `${undecided} por decidir`, Boolean(cleanup?.unread) && `${figure(cleanup!.unread)} sin leer`], 'Al día') : 'Sin conectar', n: undecided },
     whatsapp: { text: waiting ? few(waiting, 'espera respuesta', 'esperan respuesta') : whatsapp?.linked ? 'Al día' : 'Sin conectar', n: waiting },

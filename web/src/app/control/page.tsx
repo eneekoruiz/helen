@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
 import { Activity, Bot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, UsersRound } from 'lucide-react';
 
+import Actividad from '@/components/control/Actividad';
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
 import Chores from '@/components/control/Chores';
@@ -57,6 +58,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Cómo trabaja Helen',
     items: [
+      { id: 'actividad', label: 'Actividad', Icon: Activity, View: Actividad },
       { id: 'auto', label: 'Rutinas', Icon: Repeat, View: Automations },
       { id: 'equipo', label: 'Equipo', Icon: UsersRound, View: Team },
       { id: 'historial', label: 'Historial', Icon: Clock, View: History },

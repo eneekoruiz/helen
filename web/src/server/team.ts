@@ -20,13 +20,13 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
   { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas'] },
   { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes', 'profesora'] },
   { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje', 'sitios', 'salir'] },
-  { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'hacer_en_web', 'hacer_en_web_ok', 'vigilar_web'] },
+  { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'hacer_en_web', 'hacer_en_web_ok', 'vigilar_web', 'tarea_periodica', 'tarea_periodica_ok'] },
 ];
 
 /** What belongs to nobody is hers: it goes straight to her and cannot be turned off. */
 export const HERS = [
   'apuntar', 'ver_tareas', 'cambiar_tareas', 'completar_tareas', 'borrar_tareas', 'borrar_tareas_ok', 'crear_evento', 'compra', 'temporizador', 'rutinas', 'modo', 'cuando_pase',
-  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia',
+  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok',
 ];
 
 const owners = new Map<string, Specialist>(TEAM.flatMap(({ id, tools }) => tools.map((tool) => [tool, id] as const)));
