@@ -66,15 +66,15 @@ permitidas sin más no se registran, para no inundar el registro. Se guardan
 las últimas 200 decisiones en el documento `supervisor`, que viaja en la
 exportación de tus datos.
 
-## Integración con el PR #126 (bloqueo documentado)
+## Integración con el PR #126
 
-La API de agente con scopes (`feat/agent-api-mvp`) **no está en esta cadena**:
-es independiente desde `main` y está pendiente de tu revisión y fusión. El
-supervisor ya tiene el gancho: `supervise()` acepta actor externo con sus
-`scopes` y el `requiredScope` de cada acción, y una acción con scope sin su
-scope no pasa. Cuando #126 se fusione, su puerta debe pasar los scopes de la
-clave a `supervise()` antes de ejecutar, igual que `runTool` hace con Helen.
-Mientras tanto, ninguna superficie externa nueva queda abierta por este lote.
+La API de agente con scopes (PR #126) ya está en `main`, y esta rama añade
+la API v2 de capacidades sobre ella: la misma clave de agente lleva scopes
+v1 y v2, `caller()` de v2 la comprueba con caducidad y revocación, y cada
+escritura v2 pasa a `supervise()` con los scopes de la clave y el
+`requiredScope` de la capacidad. Una clave antigua de dispositivo sin
+scopes se rechaza; nunca es acceso total. Falta que Eneko revise y fusione
+esta rama, despliegue y cree su clave de agente.
 
 ## MCP dual: protocolo vigente y formato antiguo
 
@@ -110,5 +110,5 @@ nuevas.
 herramientas de lectura, `escribir` para el resto). Se activan con
 `HELEN_MCP_SCOPES=leer` (o `leer,escribir`) al arrancar el servidor. Sin esa
 variable, el cliente local conserva la confianza de hoy, igual que con
-raíces/force/jobs; cuando #126 traiga claves de agente con scopes, este es el
-sitio donde se enchufan.
+raíces/force/jobs; las claves de agente con scopes del #126 se enchufan en
+este mismo sitio cuando el cliente MCP las presente.

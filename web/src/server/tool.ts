@@ -199,6 +199,8 @@ export type DocName =
   | 'ideasc'
   | 'supervisor'
   | 'apple'
+  | 'agentjobs'
+  | 'homedevices'
   | 'agent'
   | 'bunker';
 

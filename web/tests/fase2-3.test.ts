@@ -167,7 +167,8 @@ test('17 and 66: everything she knows, and why she said that', async () => {
   assert.match(why, /He entendido que querías tocar la lista de la compra/);
   assert.match(why, /gemini-3.5-flash-lite/);
   const viaAction = await act(actionSchema.parse({ action: 'why', turn: 't1' }), await open());
-  assert.match(viaAction!.why!, /Ha fallado/);
+  assert.match(viaAction!.why!, /apúntalo/);
+  assert.doesNotMatch(viaAction!.why!, /toca «Ha fallado»/);
 });
 
 test('67 and 77: bad day and life modes pause streaks and lower the pace', async () => {

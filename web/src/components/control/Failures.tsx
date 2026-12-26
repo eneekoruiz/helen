@@ -30,6 +30,7 @@ export default function Failures() {
   const [list, setList] = useState<Failure[] | null>(null);
   const [only, setOnly] = useState<FailureStatus | ''>('');
   const [sure, setSure] = useState(false);
+  const [note, setNote] = useState('');
   const send = useCallback(
     async (request: ActionRequest) => {
       const done = await act(request);
@@ -41,8 +42,30 @@ export default function Failures() {
   useEffect(() => {
     void send({ action: 'failures' });
   }, [send]);
+  // The discreet manual way, here in the panel — never a button on every answer.
+  // Normally she deduces it from the conversation, or he just says «apúntalo».
+  const manual = (
+    <form
+      className="failed__form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void send({ action: 'failure', do: 'apuntar', note }).then(() => setNote(''));
+      }}
+    >
+      <input aria-label="Qué querías (puedes dejarlo vacío)" placeholder="Apuntar un fallo a mano: qué querías" value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
+      <button type="submit" className="chip">
+        Apuntar
+      </button>
+    </form>
+  );
   if (!list) return <p className="empty">Mirando mis fallos.</p>;
-  if (!list.length) return <p className="empty">Aquí apunto lo que hago mal: cuando algo revienta, cuando me corriges o cuando me dices «has funcionado mal». De momento no hay nada.</p>;
+  if (!list.length)
+    return (
+      <section>
+        <p className="empty">Aquí apunto lo que hago mal: cuando algo revienta, cuando me corriges o cuando me dices «apúntalo, que no lo has hecho bien». De momento no hay nada.</p>
+        {manual}
+      </section>
+    );
   const month = now.toISOString().slice(0, 7);
   const count = (statuses: FailureStatus[]) => list.filter(({ status }) => statuses.includes(status)).length;
   const hand = async (id?: string) => {
@@ -54,6 +77,7 @@ export default function Failures() {
       <p>
         {one(count(['abierto', 'vuelto', 'en_ello']), 'abierto')}, {count(['por_comprobar'])} por comprobar y {one(list.filter(({ status, since }) => status === 'arreglado' && since.startsWith(month)).length, 'arreglado')} este mes.
       </p>
+      {manual}
       <div className="failures__tools">
         <label>
           <span className="sr">Ver por estado</span>

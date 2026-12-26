@@ -86,35 +86,6 @@ function exchanges(turns: Turn[]): Exchange[] {
 /** A draft he is retouching stays as he has it while the rest of the conversation is updated. */
 const cardKey = (card: Card, index: number) => (card.kind === 'draft' ? `${card.draft.id} ${card.draft.status}` : index);
 
-/** A quiet way to say that she got it wrong, with a line about what he wanted. */
-function Failed({ turn }: { turn: string }) {
-  const { act } = useData();
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState('');
-  const [done, setDone] = useState(false);
-  if (done) return <p className="failed__done" role="status">Apuntado en Fallos.</p>;
-  if (!open)
-    return (
-      <button type="button" className="link failed" onClick={() => setOpen(true)}>
-        Ha fallado
-      </button>
-    );
-  return (
-    <form
-      className="failed__form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void act({ action: 'failure', do: 'apuntar', turn, note }).then((ok) => setDone(Boolean(ok)));
-      }}
-    >
-      <input autoFocus aria-label="Qué querías (puedes dejarlo vacío)" placeholder="Qué querías (si quieres)" value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
-      <button type="submit" className="chip">
-        Guardar
-      </button>
-    </form>
-  );
-}
-
 /** «¿Por qué me dices esto?» on every answer (point 66): what she understood and what she based it on. */
 function Why({ turn }: { turn: string }) {
   const { act } = useData();
@@ -154,11 +125,7 @@ function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
       {cards.map((card, index) => (
         <CardView key={cardKey(card, index)} card={card} />
       ))}
-      {answer && text && (
-        <>
-          <Why turn={answer} /> <Failed turn={answer} />
-        </>
-      )}
+      {answer && text && <Why turn={answer} />}
     </div>
   );
 }

@@ -116,7 +116,13 @@ export async function note(ctx: Around, seen: Seen): Promise<Failure | undefined
   try {
     const convo = seen.convo ?? convoOf(ctx);
     await ctx.docs.update('failures', NO_FAILURES, (doc) => {
-      const old = doc.list.find((one) => one.key === key);
+      // The same conversation told three ways — corrected, said outright, or the discreet
+      // manual entry in Control — is one mistake, not three.
+      const conversational = new Set(['dicho', 'corregido', 'deshecho']);
+      const hash = key.split(':')[1];
+      const old = doc.list.find(
+        (one) => one.key === key || (conversational.has(seen.kind) && conversational.has(one.kind) && one.key.split(':')[1] === hash),
+      );
       back = old?.status === 'arreglado';
       const { test, awaits, said, did = [], wanted, error, convo: _, ...rest } = seen;
       const fresh: Partial<Failure> = {
@@ -135,7 +141,7 @@ export async function note(ctx: Around, seen: Seen): Promise<Failure | undefined
       if (old) {
         const status: FailureStatus = back ? 'vuelto' : old.status === 'por_comprobar' ? 'abierto' : old.status;
         const { used: _, ...was } = old;
-        found = { ...was, ...fresh, what: old.what, last: at, count: old.count + 1, status, since: status === old.status ? old.since : at };
+        found = { ...was, ...fresh, key: old.key, kind: old.kind, what: old.what, last: at, count: old.count + 1, status, since: status === old.status ? old.since : at };
         return { ...doc, list: doc.list.map((one) => (one === old ? found! : one)) };
       }
       found = { ...(fresh as Failure), id: newId(), n: doc.next, at, last: at, count: 1, status: 'abierto', since: at };
@@ -221,10 +227,20 @@ export async function complain(ctx: Around, { turn, note: wanted }: { turn?: str
   const said = last?.said || (i > 0 ? turns[i - 1]!.text : undefined);
   const answered = i >= 0 ? turns[i]!.text : undefined;
   const about = said ?? answered ?? '';
+  // She may already have deduced this same failure from his correction a minute ago:
+  // «apúntalo» then counts that one again instead of opening a second record.
+  const recent = turn
+    ? undefined
+    : readFailures(ctx.docs).list.findLast(
+        (one) =>
+          ['dicho', 'corregido', 'deshecho'].includes(one.kind) &&
+          ctx.now.getTime() - Date.parse(one.last) < 10 * 60_000 &&
+          (!last || Date.parse(one.last) >= Date.parse(last.at) - 5000),
+      );
   const failure = await note(ctx, {
-    kind: 'dicho',
+    kind: recent?.kind ?? 'dicho',
     what: about ? `Me has dicho que fallé con «${clean(about, 80)}».` : 'Me has dicho que he fallado.',
-    key: about || (wanted ?? ctx.now.toISOString()),
+    key: recent?.said ?? about ?? (wanted ?? ctx.now.toISOString()),
     tool: last?.steps.at(-1)?.tool,
     // The conversation around that answer, and not the one of now.
     convo: i < 0 ? undefined : turns.slice(Math.max(0, i - 5), i + 1).filter(({ text }) => text).map(({ role, text }) => ({ role, text: clean(text) })),
@@ -324,6 +340,6 @@ export function whyAnswer(ctx: Pick<ToolContext, 'docs' | 'now' | 'timeZone'>, t
   const parts = [base];
   if (based.length) parts.push(`Me he basado en lo que sé de ti: ${based.map(({ text, by, at }) => `«${text}» (${at.slice(0, 10)}${by ? `, lo dijo ${by}` : ''})`).join('; ')}.`);
   if (mine.model) parts.push(`Contestó el modelo ${mine.model}${mine.ms ? ` en ${Math.round(mine.ms / 100) / 10} s` : ''}.`);
-  parts.push('Si no te encaja, toca «Ha fallado» y lo apunto para arreglarlo.');
+  parts.push('Si no te encaja, dímelo o dime «apúntalo» y lo apunto para arreglarlo, sin botones.');
   return parts.join(' ');
 }

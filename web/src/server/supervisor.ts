@@ -5,9 +5,9 @@
  * sensitive text. The switch (`supervisor_ia` in Funciones) turns the AI
  * layer off, never the fixed rules: doubtful then escalates to Eneko.
  *
- * External agents go through the same door: `supervise` takes their scopes
- * when the agent API of PR #126 lands and passes them; until then a scoped
- * action without its scope does not pass (see SCOPES_NOTE).
+ * External agents go through the same door: `supervise` takes the scopes
+ * from their agent key (PR #126, integrated with the v2 capabilities) and
+ * a scoped action without its scope does not pass (see SCOPES_NOTE).
  */
 import {
   applyAiVerdict,
