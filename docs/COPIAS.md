@@ -49,3 +49,14 @@ cambió después de la copia y también estaba en ella, gana la copia: para eso 
 No se pueden reponer desde aquí las secciones, los ciclos, las preferencias de la app ni el diario: la interfaz de
 escritura de Recordatorios solo admite tareas y listas. Esas partes sí van en la exportación, para leerlas o
 recuperarlas a mano si hiciera falta.
+
+## Relevo entre ordenadores (carpeta privada de Drive)
+
+La carpeta «Relevo tu Helen» de Drive (Materialismo > Taller) es el buzón para estrenar un ordenador: el código
+va por GitHub, los datos vivos por la nube y la API, y por la carpeta solo viaja un paquete JSON con la
+exportación de arriba y una nota de puesta en marcha. Sin secretos, igual que la exportación.
+
+Está apagado hasta configurarlo: en Control > Copias y exportación > Relevo entre ordenadores se pega el ID de
+la carpeta (el de la dirección, después de `/folders/`), o se pone `HELEN_RELEVO_FOLDER_ID` en el entorno, que
+manda sobre el ajuste. Hace falta Google conectado. Desde ahí se sube el paquete, se ven los que hay y se
+restaura uno tocando dos veces; restaurar nunca toca las claves, que se ponen a mano o desde el gestor.

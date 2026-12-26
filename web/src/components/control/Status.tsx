@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useNow } from '@/hooks/useNow';
-import type { BackupMeta, HelenState, StatusLine } from '@/lib/contract';
+import type { ActionRequest, BackupMeta, HelenState, RelevoPackage, RelevoState, StatusLine } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 
 import { useData } from '../HelenProvider';
@@ -23,6 +23,26 @@ export default function Status({ state }: { state: HelenState }) {
   const [backups, setBackups] = useState<BackupMeta[]>(kept);
   const [sure, setSure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [relevo, setRelevo] = useState<RelevoState | undefined>(state.relevo);
+  const [folderId, setFolderId] = useState(state.relevo?.folderId ?? '');
+  const [packages, setPackages] = useState<RelevoPackage[]>([]);
+  useEffect(() => setRelevo(state.relevo), [state.relevo]);
+
+  const sendRelevo = async (
+    request: Extract<ActionRequest, { action: 'relevo' }>,
+    done: string,
+  ) => {
+    setBusy(true);
+    try {
+      const answer = await act(request);
+      if (answer?.relevo) setRelevo(answer.relevo);
+      if (answer?.relevoPackages) setPackages(answer.relevoPackages);
+      if (answer) toast(done);
+    } finally {
+      setBusy(false);
+      setSure(null);
+    }
+  };
   useEffect(() => setBackups(kept), [kept]);
 
   const send = async (request: { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }, done: string) => {
@@ -93,6 +113,58 @@ export default function Status({ state }: { state: HelenState }) {
       ) : (
         <p className="empty">Todavía no hay ninguna copia. La primera se hace sola, o toca «Hacer copia ahora».</p>
       )}
+
+      <h3>Relevo entre ordenadores</h3>
+      <p className="empty">
+        Tu carpeta privada de Drive «Relevo tu Helen» como buzón: sube un paquete con tu configuración y estado, sin secretos, y restáuralo en un ordenador nuevo. El código va por
+        GitHub y las claves nunca van en el paquete.
+        {relevo?.configured
+          ? ` Configurada${relevo.source === 'entorno' ? ' por el entorno' : ''}${relevo.drive ? '' : ', pero Google no está conectado'}.`
+          : ' Ahora está apagado: pega el ID de la carpeta para encenderlo.'}
+      </p>
+      <div className="chips">
+        <input
+          aria-label="ID de la carpeta de relevo de Drive"
+          placeholder="ID de la carpeta (después de /folders/)"
+          value={folderId}
+          onChange={(event) => setFolderId(event.target.value)}
+        />
+        <button type="button" className="chip" disabled={busy} onClick={() => void sendRelevo({ action: 'relevo', do: 'configurar', folderId }, folderId.trim() ? 'Carpeta de relevo guardada' : 'Relevo apagado')}>
+          Guardar carpeta
+        </button>
+        <button type="button" className="chip" disabled={busy || !relevo?.configured} onClick={() => void sendRelevo({ action: 'relevo', do: 'exportar' }, 'Paquete de relevo subido')}>
+          Subir paquete de relevo
+        </button>
+        <button type="button" className="chip" disabled={busy || !relevo?.configured} onClick={() => void sendRelevo({ action: 'relevo', do: 'listar' }, 'Paquetes de relevo')}>
+          Ver paquetes
+        </button>
+      </div>
+      {packages.length ? (
+        <ul className="failures" aria-label="Paquetes de relevo">
+          {packages.map((pack) => (
+            <li key={pack.id}>
+              <p>
+                {pack.name} · {ago(pack.at, now)} · {size(pack.bytes)}
+              </p>
+              <div className="failures__tools">
+                <button
+                  type="button"
+                  className={sure === pack.id ? 'chip chip--danger' : 'chip'}
+                  disabled={busy}
+                  onClick={() =>
+                    sure === pack.id
+                      ? void sendRelevo({ action: 'relevo', do: 'importar', id: pack.id, confirm: true }, 'Relevo restaurado')
+                      : setSure(pack.id)
+                  }
+                >
+                  {sure === pack.id ? 'Toca otra vez para restaurar el relevo' : 'Restaurar relevo'}
+                </button>
+                {sure === pack.id && <small>Repone la configuración y el estado del paquete encima de lo de ahora, sin tocar tus claves. Lo nuevo que no esté en el paquete no se borra.</small>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </section>
   );
 }

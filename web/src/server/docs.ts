@@ -114,6 +114,8 @@ export interface SettingsDoc {
   quiet?: Quiet;
   /** The recaps he has already looked at, the last ones. */
   recaps?: string[];
+  /** ID de la carpeta privada de Drive para el relevo entre ordenadores. Sin él, el relevo está apagado. */
+  relevoFolderId?: string;
 }
 
 export const NO_CONTACTS: { contacts: Contact[] } = { contacts: [] };

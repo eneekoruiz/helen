@@ -52,6 +52,10 @@ export const env = {
   get alexaSkills() {
     return (read('ALEXA_SKILL_ID') ?? '').split(/[\s,]+/).filter(Boolean);
   },
+  /** Carpeta privada de Drive para el relevo entre ordenadores. Sin esto ni ajuste, el relevo está apagado. */
+  get relevoFolderId() {
+    return read('HELEN_RELEVO_FOLDER_ID');
+  },
   get googleClient() {
     const id = read('GOOGLE_CLIENT_ID');
     const secret = read('GOOGLE_CLIENT_SECRET');

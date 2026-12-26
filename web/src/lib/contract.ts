@@ -1340,6 +1340,20 @@ export interface BackupMeta {
   why: 'auto' | 'manual';
 }
 
+/** El relevo entre ordenadores por su carpeta privada de Drive. Apagado hasta configurarla. */
+export interface RelevoState {
+  configured: boolean;
+  source?: 'entorno' | 'ajustes';
+  folderId?: string;
+  drive: boolean;
+}
+export interface RelevoPackage {
+  id: string;
+  name: string;
+  at: string;
+  bytes: number;
+}
+
 export interface HelenState {
   /** Grades and what goes with them. */
   uni?: Uni;
@@ -1436,6 +1450,7 @@ export interface HelenState {
   quietSent?: number;
   status?: StatusLine[];
   backups?: BackupMeta[];
+  relevo?: RelevoState;
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
 }
@@ -1460,6 +1475,7 @@ export type ActionRequest =
   | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
+  | { action: 'relevo'; do: 'configurar' | 'exportar' | 'listar' | 'importar'; folderId?: string; id?: string; confirm?: boolean }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }

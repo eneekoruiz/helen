@@ -47,7 +47,8 @@ import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
 import { setAppleMirror, syncAppleMirror } from './appleMirror.ts';
 import { setQuiet } from './settings.ts';
 import { makeBackup, readBackups, restoreBackup } from './backup.ts';
-import type { BackupMeta } from '../lib/contract.ts';
+import { exportRelevo, importRelevo, listRelevo, relevoState, setRelevoFolder } from './relevo.ts';
+import type { BackupMeta, RelevoPackage, RelevoState } from '../lib/contract.ts';
 import { launchById } from './tick.ts';
 import { wall } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -369,6 +370,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('feature'), id: z.enum(FEATURES.map(({ id }) => id)), on: z.boolean() }),
   z.object({ action: z.literal('setQuiet'), quiet: z.object({ from: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), max: z.int().min(0).max(500).optional() }) }),
   z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
+  z.object({ action: z.literal('relevo'), do: z.enum(['configurar', 'exportar', 'listar', 'importar']), folderId: z.string().trim().max(200).optional(), id: id.optional(), confirm: z.boolean().optional() }),
   z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({ action: z.literal('water'), day: z.iso.date(), ml: z.int().min(0).max(10_000) }),
@@ -595,6 +597,8 @@ export interface Done {
   failures?: Failure[];
   suggestions?: Suggestion[];
   backups?: BackupMeta[];
+  relevo?: RelevoState;
+  relevoPackages?: RelevoPackage[];
   project?: string;
   /** To write in the computer that joins. */
   code?: string;
@@ -717,6 +721,16 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
         await restoreBackup(ctx, request.id);
       }
       return { backups: readBackups(docs) };
+    }
+    case 'relevo': {
+      if (request.do === 'configurar') await setRelevoFolder(docs, request.folderId ?? '');
+      else if (request.do === 'exportar') return { relevo: relevoState(ctx), relevoPackages: [await exportRelevo(ctx)] };
+      else if (request.do === 'listar') return { relevo: relevoState(ctx), relevoPackages: await listRelevo(ctx) };
+      else {
+        if (!request.id) throw new ToolError('Falta qué paquete de relevo restaurar.');
+        await importRelevo(ctx, request.id, request.confirm === true);
+      }
+      return { relevo: relevoState(ctx) };
     }
     case 'matter':
       return void (request.do === 'reabrir' ? await reopen(ctx, request.id) : await settle(ctx, [request.id], request.do));

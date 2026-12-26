@@ -49,6 +49,7 @@ import { readFeatures } from './switches.ts';
 import { quietSent } from './notices.ts';
 import { buildStatus } from './status.ts';
 import { readBackups } from './backup.ts';
+import { relevoState } from './relevo.ts';
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
 const RHYTHM = { day: 1, week: 2, month: 3, year: 4 };
@@ -177,6 +178,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     quietSent: quietSent(ctx),
     status: await buildStatus(ctx),
     backups: readBackups(docs),
+    relevo: relevoState(ctx),
     ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
     ...((found) => (found ? { threads: found } : {}))(readThreads(ctx)),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
