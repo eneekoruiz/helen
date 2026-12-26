@@ -16,10 +16,10 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
   { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok', 'cabos', 'documentos', 'triaje_dia'] },
   { id: 'gente', name: 'Gente', does: 'WhatsApp, contactos, cumpleaños y citas con otros', tools: ['whatsapps', 'redactar_whatsapp', 'guardar_contacto', 'contacto_voz', 'contacto_voz_ok', 'reserva', 'reserva_ok', 'cumpleanos', 'pedir_cita', 'pedir_cita_ok', 'responder_gestion', 'responder_gestion_ok', 'ver_gestiones', 'buscar_huecos', 'de_otros'] },
   { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles y el carro del súper', tools: ['limpieza', 'papel', 'llenar_carro', 'llenar_carro_ok', 'casa', 'despensa', 'especialista_compra', 'casa_conectada', 'familia', 'cocina', 'altavoz', 'comparador', 'comparador_ok', 'estilo', 'vigilancia_precios', 'vigilancia_precios_ok'] },
-  { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato', 'plato_ok'] },
-  { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas', 'suscripciones', 'suscripciones_ok'] },
+  { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato', 'plato_ok', 'romper_habito'] },
+  { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas', 'suscripciones', 'suscripciones_ok', 'ahorro', 'factura_internet', 'factura_internet_ok', 'seguro_coche', 'seguro_coche_ok'] },
   { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes', 'profesora'] },
-  { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje', 'sitios', 'salir'] },
+  { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje', 'sitios', 'salir', 'viajes_buscar', 'viajes_buscar_ok', 'itinerario', 'vuelo_seguimiento'] },
   { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'hacer_en_web', 'hacer_en_web_ok', 'vigilar_web', 'tarea_periodica', 'tarea_periodica_ok'] },
 ];
 

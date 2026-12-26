@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos';
   name: string;
   does: string;
   off?: boolean;
@@ -1427,6 +1427,8 @@ export interface HelenState {
   permisos?: import('./permisos.ts').PermisosView;
   /** Ideas A: subscriptions, triage, comparator, style, price drops, memory import, panel and newspaper (lote 7). */
   ideas?: import('./ideas.ts').IdeasView;
+  /** Ideas B: travel, itinerary, flights, savings, internet bill, car insurance and habits (lote 8). */
+  ideasB?: import('./ideasB.ts').IdeasBView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1505,7 +1507,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1672,6 +1674,23 @@ export type ActionRequest =
   | { action: 'ideasImportChoose'; id: string; marked: string[] }
   | { action: 'ideasImportUndo'; id: string }
   | { action: 'ideasRefresh' }
+  /** Ideas B buttons (lote 8): the tap is his yes for booking and switching. */
+  | { action: 'ideasBTravelSearch'; kind: 'hotel' | 'vuelo' | 'coche'; from?: string; to: string; checkIn: string; checkOut?: string; guests?: number; budgetEuros?: number; needs?: string[] }
+  | { action: 'ideasBTravelSource'; name: string; kind?: 'hotel' | 'vuelo' | 'coche' | 'todo'; searchUrl?: string }
+  | { action: 'ideasBBook'; comparison: string; offer?: string; do: 'helen' | 'yo' | 'ya_reservada' | 'descartar' }
+  | { action: 'ideasBItinerary'; name: string; fromDay: string; toDay: string }
+  | { action: 'ideasBItineraryItem'; itinerary?: string; day: string; time?: string; kind: 'vuelo' | 'hotel' | 'coche' | 'actividad' | 'traslado' | 'otro'; title: string; detail?: string; place?: string }
+  | { action: 'ideasBFlight'; code: string; day: string; from?: string; to?: string; scheduledDepart?: string; scheduledArrive?: string }
+  | { action: 'ideasBFlightDo'; code?: string; do: 'revisar' | 'cerrar' }
+  | { action: 'ideasBSavings'; name: string; targetEuros: number; savedEuros?: number; byDay?: string }
+  | { action: 'ideasBSavingsDo'; goal?: string; do: 'aportar' | 'pausar' | 'reanudar'; euros?: number }
+  | { action: 'ideasBCut'; cut: string; do: 'aceptada' | 'descartada' }
+  | { action: 'ideasBInternet'; provider?: string; monthlyEuros?: number; speedMbps?: number; includesMobile?: boolean; mobileGb?: number; permanenceUntil?: string; text?: string }
+  | { action: 'ideasBInternetDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiada'; offer?: string }
+  | { action: 'ideasBCar'; insurer?: string; annualEuros?: number; renewalDay?: string; text?: string }
+  | { action: 'ideasBCarDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiado'; quote?: string }
+  | { action: 'ideasBHabit'; habit: string; triggerTimes?: string[]; triggerContexts?: string[]; ifThen?: string; replacement?: string; leadMinutes?: number }
+  | { action: 'ideasBHabitDo'; habit?: string; do: 'resistio' | 'recaida' | 'pica' | 'pausar' | 'reanudar' | 'cerrar'; context?: string }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

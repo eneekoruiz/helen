@@ -82,6 +82,34 @@ import {
   undoMemoryImport,
   watchPrice,
 } from './ideas.ts';
+import {
+  addHabitPlan,
+  addItineraryItem,
+  addSaved,
+  addSavingsGoal,
+  addTravelSource,
+  closeFlightWatch,
+  decideCut,
+  delegateBooking,
+  delegateCarQuotes,
+  delegateFlightCheck,
+  delegateTariffSearch,
+  delegateTravelSearch,
+  discardComparison,
+  markBooked,
+  markCarSwitched,
+  markHabitDay,
+  markTariffSwitched,
+  noteHabitMoment,
+  proposeCarSwitch,
+  proposeTariffSwitch,
+  saveCarPolicy,
+  saveInternetBill,
+  saveItinerary,
+  setGoalStatus,
+  setHabitStatus,
+  watchFlight,
+} from './ideasB.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
@@ -415,6 +443,58 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('ideasImportChoose'), id, marked: z.array(z.string().min(1).max(20)).max(200) }),
   z.object({ action: z.literal('ideasImportUndo'), id }),
   z.object({ action: z.literal('ideasRefresh') }),
+  z.object({
+    action: z.literal('ideasBTravelSearch'),
+    kind: z.enum(['hotel', 'vuelo', 'coche']),
+    from: optional(80),
+    to: z.string().trim().min(1).max(80),
+    checkIn: z.iso.date(),
+    checkOut: z.iso.date().optional(),
+    guests: z.int().min(1).max(20).optional(),
+    budgetEuros: z.number().min(0).max(1_000_000).optional(),
+    needs: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
+  }),
+  z.object({ action: z.literal('ideasBTravelSource'), name, kind: z.enum(['hotel', 'vuelo', 'coche', 'todo']).optional(), searchUrl: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasBBook'), comparison: id, offer: id.optional(), do: z.enum(['helen', 'yo', 'ya_reservada', 'descartar']) }),
+  z.object({ action: z.literal('ideasBItinerary'), name, fromDay: z.iso.date(), toDay: z.iso.date() }),
+  z.object({
+    action: z.literal('ideasBItineraryItem'),
+    itinerary: id.optional(),
+    day: z.iso.date(),
+    time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).optional(),
+    kind: z.enum(['vuelo', 'hotel', 'coche', 'actividad', 'traslado', 'otro']),
+    title: z.string().trim().min(1).max(160),
+    detail: optional(240),
+    place: optional(120),
+  }),
+  z.object({ action: z.literal('ideasBFlight'), code: z.string().trim().min(2).max(20), day: z.iso.date(), from: optional(40), to: optional(40), scheduledDepart: optional(40), scheduledArrive: optional(40) }),
+  z.object({ action: z.literal('ideasBFlightDo'), code: optional(20), do: z.enum(['revisar', 'cerrar']) }),
+  z.object({ action: z.literal('ideasBSavings'), name, targetEuros: z.number().positive().max(1_000_000), savedEuros: z.number().min(0).max(1_000_000).optional(), byDay: z.iso.date().optional() }),
+  z.object({ action: z.literal('ideasBSavingsDo'), goal: id.optional(), do: z.enum(['aportar', 'pausar', 'reanudar']), euros: z.number().positive().max(1_000_000).optional() }),
+  z.object({ action: z.literal('ideasBCut'), cut: z.string().min(1).max(80), do: z.enum(['aceptada', 'descartada']) }),
+  z.object({
+    action: z.literal('ideasBInternet'),
+    provider: optional(60),
+    monthlyEuros: z.number().positive().max(100_000).optional(),
+    speedMbps: z.number().min(0).max(100_000).optional(),
+    includesMobile: z.boolean().optional(),
+    mobileGb: z.number().min(0).max(10_000).optional(),
+    permanenceUntil: z.iso.date().optional(),
+    text: z.string().min(8).max(20_000).optional(),
+  }),
+  z.object({ action: z.literal('ideasBInternetDo'), do: z.enum(['buscar', 'cambiar_helen', 'cambiar_yo', 'ya_cambiada']), offer: id.optional() }),
+  z.object({ action: z.literal('ideasBCar'), insurer: optional(60), annualEuros: z.number().positive().max(100_000).optional(), renewalDay: z.iso.date().optional(), text: z.string().min(8).max(20_000).optional() }),
+  z.object({ action: z.literal('ideasBCarDo'), do: z.enum(['buscar', 'cambiar_helen', 'cambiar_yo', 'ya_cambiado']), quote: id.optional() }),
+  z.object({
+    action: z.literal('ideasBHabit'),
+    habit: z.string().trim().min(1).max(120),
+    triggerTimes: z.array(z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/)).max(8).optional(),
+    triggerContexts: z.array(z.string().trim().min(1).max(80)).max(8).optional(),
+    ifThen: optional(300),
+    replacement: optional(160),
+    leadMinutes: z.int().min(1).max(180).optional(),
+  }),
+  z.object({ action: z.literal('ideasBHabitDo'), habit: id.optional(), do: z.enum(['resistio', 'recaida', 'pica', 'pausar', 'reanudar', 'cerrar']), context: optional(80) }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -897,6 +977,76 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'ideasRefresh':
       featureGate(ctx, 'panel');
       return void (await refreshMorning(ctx));
+    case 'ideasBTravelSearch':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await delegateTravelSearch(ctx, request));
+    case 'ideasBTravelSource':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await addTravelSource(ctx, request));
+    case 'ideasBBook': {
+      featureGate(ctx, 'viajes_buscar');
+      if (request.do === 'ya_reservada') await markBooked(ctx, request.comparison);
+      else if (request.do === 'descartar') await discardComparison(ctx, request.comparison);
+      else await delegateBooking(ctx, request.comparison, request.offer, request.do);
+      return;
+    }
+    case 'ideasBItinerary':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await saveItinerary(ctx, request));
+    case 'ideasBItineraryItem':
+      featureGate(ctx, 'viajes_buscar');
+      return void (await addItineraryItem(ctx, request.itinerary, request));
+    case 'ideasBFlight':
+      featureGate(ctx, 'seguimiento_vuelos');
+      return void (await watchFlight(ctx, request));
+    case 'ideasBFlightDo': {
+      featureGate(ctx, 'seguimiento_vuelos');
+      if (request.do === 'revisar') await delegateFlightCheck(ctx, request.code);
+      else await closeFlightWatch(ctx, request.code);
+      return;
+    }
+    case 'ideasBSavings':
+      featureGate(ctx, 'ahorro');
+      return void (await addSavingsGoal(ctx, request));
+    case 'ideasBSavingsDo': {
+      featureGate(ctx, 'ahorro');
+      if (request.do === 'aportar') await addSaved(ctx, request.goal, request.euros ?? 0);
+      else await setGoalStatus(ctx, request.goal, request.do === 'pausar' ? 'pausada' : 'activa');
+      return;
+    }
+    case 'ideasBCut':
+      featureGate(ctx, 'ahorro');
+      return void (await decideCut(ctx, request.cut, request.do));
+    case 'ideasBInternet':
+      featureGate(ctx, 'factura_internet');
+      return void (await saveInternetBill(ctx, request));
+    case 'ideasBInternetDo': {
+      featureGate(ctx, 'factura_internet');
+      if (request.do === 'buscar') await delegateTariffSearch(ctx);
+      else if (request.do === 'ya_cambiada') await markTariffSwitched(ctx, request.offer);
+      else await proposeTariffSwitch(ctx, request.offer, request.do === 'cambiar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasBCar':
+      featureGate(ctx, 'seguro_coche');
+      return void (await saveCarPolicy(ctx, request));
+    case 'ideasBCarDo': {
+      featureGate(ctx, 'seguro_coche');
+      if (request.do === 'buscar') await delegateCarQuotes(ctx);
+      else if (request.do === 'ya_cambiado') await markCarSwitched(ctx, request.quote);
+      else await proposeCarSwitch(ctx, request.quote, request.do === 'cambiar_yo' ? 'yo' : 'helen');
+      return;
+    }
+    case 'ideasBHabit':
+      featureGate(ctx, 'habitos');
+      return void (await addHabitPlan(ctx, request));
+    case 'ideasBHabitDo': {
+      featureGate(ctx, 'habitos');
+      if (request.do === 'resistio' || request.do === 'recaida') await markHabitDay(ctx, request.habit, request.do);
+      else if (request.do === 'pica') await noteHabitMoment(ctx, request.habit, request.context);
+      else await setHabitStatus(ctx, request.habit, request.do === 'pausar' ? 'pausado' : request.do === 'reanudar' ? 'activo' : 'cerrado');
+      return;
+    }
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':
