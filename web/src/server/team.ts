@@ -16,7 +16,7 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
   { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok', 'cabos'] },
   { id: 'gente', name: 'Gente', does: 'WhatsApp, contactos, cumpleaños y citas con otros', tools: ['whatsapps', 'redactar_whatsapp', 'guardar_contacto', 'cumpleanos', 'pedir_cita', 'pedir_cita_ok', 'responder_gestion', 'responder_gestion_ok', 'ver_gestiones', 'buscar_huecos', 'de_otros'] },
   { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles y el carro del súper', tools: ['limpieza', 'papel', 'llenar_carro', 'llenar_carro_ok', 'casa'] },
-  { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo'] },
+  { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato', 'plato_ok'] },
   { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas'] },
   { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes'] },
   { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje', 'sitios', 'salir'] },

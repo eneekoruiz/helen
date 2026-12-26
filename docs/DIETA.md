@@ -42,3 +42,7 @@ Con una dieta puesta, los buenos días te dicen qué hay para comer y cenar, y e
 El Excel «Dieta y comidas» tiene la dieta, todo lo que has comido, la comparación de cada día y el resumen por semanas y meses. Con Drive conectado se mantiene solo en `Helen/Dieta`.
 
 Helen no sustituye a tu nutricionista: el plan base que te han dado manda. Compara lo que comes con ese plan y puede proponerte ajustes (cambiar un plato por otro equivalente, repartir mejor el día), pero quedan como propuesta hasta que tú los aceptas; no te hace una dieta nueva por su cuenta. Lo que diga una persona real —tu nutricionista, tu madre— manda sobre lo que proponga ella, y se guarda quién lo dijo y cuándo. Con enfermedad, medicación, alergias, lesiones o síntomas raros, te lo dice claro y te manda al médico.
+
+La fase 4 completa (Nerea y Unai, foto del plato con confirmación, alérgenos, recetas desde enlace,
+menú en el calendario, entreno guiado sin conexión, mapa de músculos y deuda de sueño) está en
+`docs/NUTRICION-Y-COACH.md`.

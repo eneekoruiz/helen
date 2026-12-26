@@ -51,3 +51,18 @@ export async function saveDiet(docs: Docs, diet: New<Diet>): Promise<Diet> {
 export async function deleteDiet(docs: Docs, id: string): Promise<void> {
   await docs.update('diet', NO_DIET, ({ diets }) => ({ diets: diets.filter((diet) => diet.id !== id) }));
 }
+
+/** The one in force, explicitly: only one carries the mark (9). The rest stay kept. */
+export async function activateDiet(docs: Docs, id: string): Promise<Diet> {
+  let found: Diet | undefined;
+  await docs.update('diet', NO_DIET, ({ diets }) => ({
+    diets: diets.map((diet) => {
+      const { active: _active, ...rest } = diet;
+      const next = diet.id === id ? { ...rest, active: true as const } : rest;
+      if (diet.id === id) found = next;
+      return next;
+    }),
+  }));
+  if (!found) throw new ToolError('Esa dieta ya no está guardada.');
+  return found;
+}

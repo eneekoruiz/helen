@@ -1,6 +1,6 @@
 # Helen en la web: ordenadores, canales y avisos
 
-La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [cuadernos](CUADERNOS.md), [Recordatorios dentro de Helen](RECORDATORIOS.md), [contraseñas y papeles](GESTOR.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md), [extras](EXTRAS.md) y [la app del móvil](APP.md).
+La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciende poniendo variables en Vercel (tu proyecto, Settings, Environment Variables, entorno Production) y volviendo a desplegar. La lista entera está en [`web/.env.example`](../web/.env.example). Con guía propia: [finanzas](FINANZAS.md), [dieta y comidas](DIETA.md), [nutricionista y coach](NUTRICION-Y-COACH.md), [cuadernos](CUADERNOS.md), [Recordatorios dentro de Helen](RECORDATORIOS.md), [contraseñas y papeles](GESTOR.md), [gestiones y llamadas](GESTIONES.md), [correo y calendario de Google](GOOGLE.md), [tu Drive](DRIVE.md), [voz en directo](VOZ.md), [extras](EXTRAS.md) y [la app del móvil](APP.md).
 
 | Para tener | Hace falta |
 |---|---|

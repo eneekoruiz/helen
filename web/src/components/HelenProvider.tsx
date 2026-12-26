@@ -149,7 +149,7 @@ const SESSION_KEY = 'helen:session';
 const VOICE_KEY = 'helen:voice';
 const UNSEEN = 'Sin conexión: ves lo de la última vez. Lo que digas o marques sale solo en cuanto vuelva.';
 /** Without connection these wait: doing them later, or twice, comes to the same. */
-const CAN_WAIT: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'delete', 'restore', 'move']);
+const CAN_WAIT: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'delete', 'restore', 'move', 'water', 'guided', 'mealState', 'saveMeal', 'bodyProposal', 'allergen', 'bodyPrefs']);
 /** While something waits, or what he sees is old, it is tried again this often. */
 const AGAIN_MS = 20_000;
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;

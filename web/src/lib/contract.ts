@@ -43,6 +43,16 @@ export interface CalendarItem {
 
 export type Moment = 'desayuno' | 'media_manana' | 'comida' | 'merienda' | 'cena' | 'otro';
 
+export type MealState = 'segun_plan' | 'cambiada' | 'saltada';
+export interface MealPart {
+  name: string;
+  /** As he would say it: "150 g", "una cucharada". */
+  amount?: string;
+  kcal: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+}
 export interface Meal {
   id: string;
   at: string;
@@ -52,10 +62,21 @@ export interface Meal {
   /** He wants them always, even if they are only close. */
   kcal?: number;
   protein?: number;
-  /** Worked out by eye: not a figure he gave. */
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  /** Worked out by eye: not a figure he gave. It is always said as an estimate. */
   about?: true;
   /** It was what his diet had: the id of that `DietMeal`. */
   planned?: string;
+  /** Against the plan: as planned, changed for something else, or skipped (point 99). */
+  state?: MealState;
+  /** How it was noted: a plate photo, a label photo, a menu, his words or his voice (101, 39, 76). */
+  source?: 'foto' | 'etiqueta' | 'carta' | 'texto' | 'voz';
+  /** The breakdown he confirmed before it was saved, for a plate photo (101). */
+  parts?: MealPart[];
+  /** Watched allergens found in it, by name (60). */
+  allergens?: string[];
 }
 
 /** Something to eat on some days at one moment. Several for the same day and moment are alternatives: "opción 1, opción 2". */
@@ -67,9 +88,12 @@ export interface DietMeal {
   text: string;
   kcal?: number;
   protein?: number;
+  carbs?: number;
+  fat?: number;
 }
 
 /** What he is meant to eat. The one in force is the last that has begun; the ones before are kept, to compare each month with its own. */
+export type DietAuthorKind = 'nutricionista' | 'madre' | 'otra' | 'propia' | 'nerea';
 export interface Diet {
   id: string;
   name: string;
@@ -83,6 +107,16 @@ export interface Diet {
   notes?: string;
   /** The photo or the PDF it came from, in his Drive. */
   file?: { id: string; url: string };
+  /** Who gave it, and when it was saved: a real person outranks Nerea (9, 6). */
+  author?: string;
+  authorKind?: DietAuthorKind;
+  savedAt?: string;
+  /** How it arrived: her own folder in Drive keeps the originals (9). */
+  source?: 'foto' | 'pdf' | 'dictada' | 'propia';
+  /** Explicitly the one in force, even if a newer one exists. Only one at a time. */
+  active?: true;
+  /** Amounts that could not be read: she asks instead of guessing them (9). */
+  illegible?: string[];
 }
 
 export interface RecipeSummary {
@@ -96,6 +130,134 @@ export interface RecipeSummary {
   ingredients: Array<{ name: string; amount: number; unit: string }>;
   instructions: string;
   tags: string[];
+  /** Saved from a link he passed on, with where it came from (40). */
+  sourceUrl?: string;
+  savedAt?: string;
+  servings?: number;
+  /** Watched allergens in it, by name (60). */
+  allergens?: string[];
+}
+
+// ---------------------------------------------------------------- nutritionist and coach (phase 4)
+
+/** An allergen he wants watched in diets, recipes, meals and menus (60). */
+export interface WatchedAllergen {
+  id: string;
+  name: string;
+  /** Who said it and when: a real person's word, kept as it was said. */
+  by?: string;
+  at: string;
+}
+
+/** A proposal from Nerea or Unai. Nothing changes until he accepts it: the real plan rules. */
+export interface BodyProposal {
+  id: string;
+  kind: 'kcal' | 'progresion' | 'sustitucion' | 'menu' | 'dieta' | 'otro';
+  /** Who proposes it: "Nerea" or "Unai" as he has them named. */
+  who: string;
+  text: string;
+  detail?: string;
+  at: string;
+  status: 'pendiente' | 'aceptada' | 'descartada';
+  /** What accepting it would set, when it is a figure: the day's kcal, or an exercise weight. */
+  kcal?: number;
+  exercise?: string;
+  kilos?: number;
+  /** A diet of Nerea's own, waiting to be made the one in force. */
+  dietId?: string;
+  /** A checked substitution waiting for his yes: what goes, what comes and its figures. */
+  swap?: { dietId: string; from: string; to: string; kcal?: number; protein?: number };
+}
+
+/** A progress photo. Private: only the Drive reference is kept, never shared (37). */
+export interface ProgressPhoto {
+  id: string;
+  at: string;
+  pose?: string;
+  weightKg?: number;
+  note?: string;
+  file?: { id: string; url: string };
+}
+
+/** A dish he eats often, learnt from what he confirms, so it can be noted in one tap (101). */
+export interface UsualDish {
+  id: string;
+  name: string;
+  kcal: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  times: number;
+  lastAt: string;
+}
+
+export interface GuidedSet {
+  kilos?: number;
+  reps?: number;
+  done?: true;
+}
+export interface GuidedExercise {
+  name: string;
+  sets: GuidedSet[];
+  restSeconds: number;
+  /** What to do instead when the machine is busy (57). */
+  alternative?: string;
+}
+/** A workout guided exercise by exercise. It lives on the phone too, so it works offline (36, 70). */
+export interface GuidedSession {
+  id: string;
+  day: string;
+  name: string;
+  exercises: GuidedExercise[];
+  /** Where he is: exercise and set. */
+  at: { exercise: number; set: number };
+  /** Resting until then (ISO), or done. */
+  restUntil?: string;
+  done?: true;
+  updatedAt: string;
+}
+
+/** One day of what his watch or phone counted (38). */
+export interface HealthDay {
+  day: string;
+  steps?: number;
+  minutes?: number;
+  sleepMinutes?: number;
+  heartRate?: number;
+  restingHeartRate?: number;
+  weightKg?: number;
+  source?: string;
+}
+
+export interface BodyPrefs {
+  /** What a spoon, a glass or a handful weighs for him, in grams: adjustable (96). */
+  spoonG?: number;
+  teaspoonG?: number;
+  glassMl?: number;
+  handfulG?: number;
+  /** What he is after, for calorie proposals: maintaining is the safe default (39). */
+  goal?: 'mantener' | 'perder' | 'ganar';
+  /** Rest between sets in the guided workout, seconds (36). */
+  restSeconds?: number;
+  /** Water he aims for a day, ml (99). */
+  waterMl?: number;
+}
+
+/** Everything phase 4 keeps, as the screens see it. */
+export interface CuerpoView {
+  allergens: WatchedAllergen[];
+  proposals: BodyProposal[];
+  recipes: RecipeSummary[];
+  photos: ProgressPhoto[];
+  usual: UsualDish[];
+  water: Array<{ day: string; ml: number }>;
+  guided?: GuidedSession;
+  health: HealthDay[];
+  prefs: BodyPrefs;
+  /** Latest body measures from his journal, for the diet screen (99). */
+  measures?: Array<{ name: string; value: number; unit: string; day: string }>;
+  /** The weekly menu already put in his calendar, so it is not put twice (41). */
+  menuSync?: { dietId: string; week: string; events: string[]; at: string };
 }
 
 // ---------------------------------------------------------------- AI agents running on the PC
@@ -1207,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion';
   name: string;
   does: string;
   off?: boolean;
@@ -1251,6 +1413,8 @@ export interface HelenState {
   events: CalendarItem[];
   meals: Meal[];
   diets: Diet[];
+  /** Nutritionist and coach: allergens, proposals, saved recipes, progress photos, water, guided workout (phase 4). */
+  cuerpo?: CuerpoView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1295,7 +1459,7 @@ export interface HelenState {
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
   vault?: { key: VaultKey; since: string; waiting: number };
   /** Where he goes, where he left the car and the last day his iPhone has told about. */
-  places?: { spots: Spot[]; car?: Car; health?: { day: string; steps?: number; minutes?: number } };
+  places?: { spots: Spot[]; car?: Car; health?: HealthDay };
   /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
   balance?: Balance;
   /** Mistakes of hers that are not mended yet. */
@@ -1329,7 +1493,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1443,6 +1607,14 @@ export type ActionRequest =
   | { action: 'settleHouse'; id: string }
   /** A thing of `house`, or a holiday he added. */
   | { action: 'forgetDetail'; id: string }
+  /** Phase 4 buttons: water, a proposal answered, allergens, the guided workout, his preferences. */
+  | { action: 'water'; day: string; ml: number }
+  | { action: 'bodyProposal'; id: string; do: 'aceptar' | 'descartar' }
+  | { action: 'allergen'; do: 'apuntar' | 'quitar'; name?: string; id?: string }
+  | { action: 'guided'; session: GuidedSession }
+  | { action: 'bodyPrefs'; prefs: BodyPrefs }
+  | { action: 'mealState'; day: string; moment: Moment; state: MealState }
+  | { action: 'activateDiet'; id: string }
   /** The switches and values of the small warnings. `holiday.day` is "MM-DD". */
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 

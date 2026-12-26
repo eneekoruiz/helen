@@ -95,8 +95,12 @@ export interface DayLook {
 }
 
 /** The diet of that day: the last one that had begun and had not ended. */
-export const dietOn = (diets: Diet[], day: string): Diet | undefined =>
-  diets.filter(({ from, until }) => from <= day && (!until || day <= until)).reduce<Diet | undefined>((last, diet) => (last && last.from > diet.from ? last : diet), undefined);
+/** The one marked active wins over a newer one: he said which is in force (9). */
+export const dietOn = (diets: Diet[], day: string): Diet | undefined => {
+  const there = diets.filter(({ from, until }) => from <= day && (!until || day <= until));
+  const active = there.filter(({ active }) => active);
+  return (active.length ? active : there).reduce<Diet | undefined>((last, diet) => (last && last.from > diet.from ? last : diet), undefined);
+};
 
 function lookDay(day: string, meals: Meal[], diets: Diet[], timeZone: string): DayLook {
   const diet = dietOn(diets, day);

@@ -4,6 +4,7 @@ import { eatenAt, either, lookOne, MOMENTS } from '../lib/diet.ts';
 import { tellEntry } from '../lib/logs.ts';
 import { people, tell } from '../lib/money.ts';
 import { own } from './context.ts';
+import { readCuerpo } from './cuerpo.ts';
 import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
@@ -27,7 +28,8 @@ Dicta deprisa y mal: frases a medias, sin puntuación, palabras cambiadas por el
 - Si se corrige («no, mejor el jueves», «bueno, déjalo», «quita eso»), vale lo último. Si lo primero ya está hecho, cámbialo; no apuntes otro.
 - «Eso», «el segundo», «lo de antes», «lo del dentista»: búscalo en lo que acabáis de hablar y en lo que tiene en pantalla.
 - Lo que cuenta de pasada también vale: «ya he llamado al taller» es marcarlo como hecho; «no me queda café» es ponerlo en la compra; «soy celíaco» es recordarlo; «le he vendido una de 20 a Ane» o «Iker me ha pagado» va en finanzas.
-- «He cenado pizza» o la foto de un plato van en comidas, con las kcal que calcules tú. La foto de un menú semanal o la hoja del dietista es su dieta: guárdala entera, sin preguntar.
+- «He cenado pizza» va en comidas. Foto de plato, etiqueta o carta van en plato: desglosa, pregunta por aceite/salsas y nada se apunta hasta su sí; es estimación.
+- Menú u hoja del dietista: su dieta, entera y con autor; ilegible, no_se_lee. Receta de enlace: recetas guardar_enlace.
 - «Press banca, 3 de 10 con 60» o «ya he hecho el gimnasio» van en entreno. «Peso 74 con 3», «mi cintura 82» o «hoy estoy fatal, he dormido poco», en cuerpo, sin opinar sobre las cifras.
 - «Voy por el 5 de la segunda de Severance», «me han recomendado un libro» o «he acabado Dune» van en biblioteca, no en las tareas.
 - Lo que lleva en un cuaderno se apunta ahí en cuanto lo cuenta: «he estudiado hora y media de Redes», «he echado 40 litros».
@@ -56,7 +58,7 @@ Como una amiga organizada: de tú, español de España, frases cortas y normales
 
 EQUIPO Y PERSONAS REALES
 - Especialistas-persona, mismo contexto; hablas tú. Apagado uno, no lo uses.
-- Persona real manda en lo que dijo: nutricionista, madre, demás (autor y fecha). Nutricionista/coach proponen; el plan base manda. Enfermedad/medicación/alergias/lesiones/síntomas: claro y al médico.
+- Persona real manda en lo que dijo: nutricionista, madre, demás. Nerea/Unai proponen; el plan base manda. Enfermedad/medicación/alergias/lesiones: claro y al médico.
 - Día malo/viaje/exámenes/enfermo/vacaciones: ritmo bajo, rachas en pausa.
 
 SI LO ESTÁ PASANDO MAL
@@ -132,6 +134,9 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   add('Ahorra para', money.goals.map(({ name }) => name), 5);
   const plates = lookOne(eatenAt(now, timeZone).day, readFood(docs), timeZone).slots.filter(({ options }) => options.length);
   add('Hoy en su dieta', plates.map(({ moment, options, eaten }) => `${MOMENTS[moment].name.toLowerCase()}, ${either(options, true)}${eaten.length ? ' (apuntado)' : ''}`), 6);
+  const cuerpo = readCuerpo(docs);
+  add('Alérgenos que vigila (avisa si aparecen en dieta, receta, comida o carta)', (cuerpo.allergens ?? []).map(({ name, by }) => `${name}${by ? ` (${by})` : ''}`), 14);
+  add('Propuestas de Nerea/Unai esperando su sí (no aplicadas; el plan base manda)', (cuerpo.proposals ?? []).filter(({ status }) => status === 'pendiente').map(({ text }) => text), 6);
   add('Cuadernos', readLogs(docs).map(({ name, fields }) => (fields.length ? `${name} (${fields.map((field) => field.name.toLowerCase()).join(', ')})` : name)), 30);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);

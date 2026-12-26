@@ -16,6 +16,7 @@ export const FEATURES = [
   { id: 'noche', name: 'Turno de noche', does: 'De noche prepara el diagnóstico y el encargo de arreglo para Helen; nunca aplica código sola', tools: [], whenOff: 'El turno de noche está apagado. Puedes encenderlo en Control, en Funciones.' },
   { id: 'equipo', name: 'Equipo de especialistas', does: 'Las personas del equipo, su reunión semanal, sus debates, objetivos y propuestas', tools: [], whenOff: 'El equipo de especialistas está apagado. Puedes encenderlo en Control, en Funciones.' },
   { id: 'modos', name: 'Modos de vida', does: 'Día malo, viaje, exámenes y enfermo: bajan el ritmo y pausan rachas y objetivos', tools: [], whenOff: 'Los modos de vida están apagados. Puedes encenderlos en Control, en Funciones.' },
+  { id: 'nutricion', name: 'Nutricionista y coach', does: 'Nerea y Unai: dieta, comidas, recetas, entreno guiado, alérgenos y propuestas. El plan de la persona real manda', tools: ['comidas', 'dieta', 'recetas', 'entreno', 'cuerpo', 'plato'], whenOff: 'La nutricionista y el coach están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 

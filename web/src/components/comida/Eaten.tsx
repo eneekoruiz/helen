@@ -52,6 +52,10 @@ export default function Eaten({ meals, children }: { meals: Meal[]; children?: R
                 <span className="row__meta">
                   <span>{clock(meal.at)}</span>
                   <Facts {...meal} />
+                  {meal.about && meal.kcal !== undefined && <span>estimación</span>}
+                  {meal.state === 'saltada' && <span>saltada</span>}
+                  {meal.state === 'cambiada' && <span>cambiada</span>}
+                  {meal.allergens?.length ? <span>ojo: {meal.allergens.join(', ')}</span> : null}
                 </span>
               </button>
             </li>

@@ -11,7 +11,9 @@ import { dayMonth, dayName } from '@/lib/dates';
 import { about, dietOn, eatenAt, MOMENTS, ORDER, WEEK, weekday } from '@/lib/diet';
 
 import Over from '../finanzas/Over';
-import { useData } from '../HelenProvider';
+import { useRouter } from 'next/navigation';
+
+import { useData, useTalk } from '../HelenProvider';
 import QuickAdd from '../QuickAdd';
 import Attach from './Attach';
 import { MomentField, numberIn, Numbers, zone } from './MealForm';
@@ -148,7 +150,13 @@ function DietForm({ diet, onClose }: { diet: Diet; onClose(): void }) {
 }
 
 export default function Plan({ onDownload }: { onDownload(): void }) {
-  const { state } = useData();
+  const { state, act } = useData();
+  const { send } = useTalk();
+  const router = useRouter();
+  const ask = (text: string) => {
+    router.push('/');
+    void send({ text });
+  };
   const now = useNow();
   const { day: today } = eatenAt(now, zone());
   const diets = [...state!.diets].sort((a, b) => b.from.localeCompare(a.from));
@@ -184,7 +192,33 @@ export default function Plan({ onDownload }: { onDownload(): void }) {
           {when}
           {diet.until ? ` hasta el ${dayMonth(day(diet.until))}` : ''}
           {says ? `. ${says} al día` : ''}.
+          {diet.author ? ` Te la dio ${diet.author}${diet.savedAt ? ` (guardada el ${dayMonth(day(diet.savedAt.slice(0, 10)))})` : ''}.` : ''}
+          {diet.active ? ' Es la que está en marcha.' : ''}
         </p>
+        {diet.illegible?.length ? <p className="error">No se leía bien: {diet.illegible.join('; ')}. Dime cuánto es y lo corrijo.</p> : null}
+        <div className="chips">
+          {!diet.active && (
+            <button type="button" className="button button--main" onClick={() => void act({ action: 'activateDiet', id: diet.id })}>
+              Poner esta en marcha
+            </button>
+          )}
+          {diet.file && (
+            <>
+              <a className="button" href={diet.file.url} target="_blank" rel="noreferrer">
+                <ExternalLink aria-hidden="true" /> Ver el original
+              </a>
+              <a className="button" href={diet.file.url} target="_blank" rel="noreferrer">
+                Abrir en Drive
+              </a>
+            </>
+          )}
+          <button type="button" className="button" onClick={() => ask('Pon el menú de esta semana en mi calendario')}>
+            Menú semanal en el calendario
+          </button>
+          <button type="button" className="button" onClick={() => ask('¿Toca ajustar las kcal según cómo evoluciona mi peso?')}>
+            Revisar las kcal
+          </button>
+        </div>
         {diet.notes && <p className="empty">{diet.notes}</p>}
         {diets.length > 1 && (
           <label className="field">
@@ -235,6 +269,29 @@ export default function Plan({ onDownload }: { onDownload(): void }) {
         <button type="button" className="button" onClick={() => setDish({ days: [on], moment: 'comida', text: '' })}>
           <Plus aria-hidden="true" /> Añadir una comida
         </button>
+      </section>
+      <section>
+        <h2>Alérgenos vigilados</h2>
+        {(state!.cuerpo?.allergens ?? []).length ? (
+          <ul className="sheet sheet--plain">
+            {(state!.cuerpo?.allergens ?? []).map((allergen) => (
+              <li key={allergen.id} className="row">
+                <span className="row__body">
+                  <span className="row__title">{allergen.name}</span>
+                  <span className="row__meta">
+                    <span>{allergen.by ? `te lo dijo ${allergen.by} · ` : ''}desde el {dayMonth(day(allergen.at.slice(0, 10)))}</span>
+                  </span>
+                </span>
+                <button type="button" className="link" onClick={() => void act({ action: 'allergen', do: 'quitar', id: allergen.id })}>
+                  Dejar de vigilar
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="empty">Ninguno. Si me dices uno, lo miro en tu dieta, tus recetas, lo que comes y las cartas.</p>
+        )}
+        <QuickAdd label="Vigilar un alérgeno" placeholder="Gluten, leche, frutos secos…" say={(text) => `Vigila este alérgeno: ${text}`} />
       </section>
       <section>
         <h2>¿Te han dado otra?</h2>

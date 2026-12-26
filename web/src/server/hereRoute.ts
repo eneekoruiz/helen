@@ -5,6 +5,7 @@ import { createContext } from './context.ts';
 import { arrived } from './extras/arrive.ts';
 import { ApiError, json, limit, readJson, requireSameOrigin, route } from './http.ts';
 import { open } from './session.ts';
+import { writeWeight } from './cuerpo.ts';
 import { report, tickAway } from './spots.ts';
 import { DAY, MINUTE, saidAt } from './time.ts';
 
@@ -32,6 +33,12 @@ const body = z.object({
   pasos: figure(0, 200_000),
   minutos: figure(0, 1440),
   entrenos: z.array(z.object({ tipo: z.string().trim().min(1).max(60), minutos: z.preprocess((value) => (typeof value === 'string' ? Number(value.replace(',', '.')) : value), z.number().min(0).max(1440)), inicio: z.iso.datetime({ offset: true }).optional() })).max(30).optional(),
+  // Watch and phone health (38): sleep, heart rate and body weight, when the device sends them.
+  sueno_minutos: figure(0, 1440),
+  frecuencia: figure(20, 240),
+  frecuencia_reposo: figure(20, 200),
+  peso_kg: figure(20, 400),
+  fuente: text(60),
 });
 
 export const hereRoute = route(async (req) => {
@@ -44,16 +51,17 @@ export const hereRoute = route(async (req) => {
     if (store.demo) throw new ApiError(401, 'signed_out', 'Falta la clave de este dispositivo.', { retry: false });
   }
   limit(`aqui ${store.accountId}`, 60, 60);
-  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos } = await readJson(req, body, 16_000);
+  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos, sueno_minutos, frecuencia, frecuencia_reposo, peso_kg, fuente } = await readJson(req, body, 16_000);
   const where = lat === undefined || lon === undefined || (!lat && !lon) ? undefined : { lat, lon, accuracy: exactitud };
   if ((que === 'llego' && !sitio && !where) || (que === 'estoy' && !sitio && !where) || (que === 'coche' && !sitio && !where)) throw new ApiError(400, 'internal', 'Falta el sitio o la ubicación.', { retry: false });
-  if (que === 'salud' && pasos === undefined && minutos === undefined && !entrenos?.length) throw new ApiError(400, 'internal', 'Faltan los pasos, los minutos o los entrenos.', { retry: false });
+  if (que === 'salud' && pasos === undefined && minutos === undefined && !entrenos?.length && sueno_minutos === undefined && frecuencia === undefined && peso_kg === undefined) throw new ApiError(400, 'internal', 'Faltan los pasos, los minutos, los entrenos, el sueño, la frecuencia o el peso.', { retry: false });
 
   const ctx = createContext(store, { channel: 'siri' });
   // One that waited for the connection counts from when it happened, within a week.
   const then = saidAt(cuando || undefined);
   const at = then && ctx.now.getTime() - then.getTime() < 7 * DAY && then <= ctx.now ? then : ctx.now;
-  let { di, spot } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos });
+  let { di, spot } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
+  if (que === 'salud' && peso_kg !== undefined) await writeWeight(ctx, dia || at.toISOString().slice(0, 10), peso_kg).catch(() => false);
   // What he asked to be reminded of there. Not for an arrival that is told long after.
   if (spot && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
     const due = await arrived(spot.name, ctx);

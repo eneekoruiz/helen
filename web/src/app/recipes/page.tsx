@@ -10,6 +10,7 @@ import { RecipeCard } from '@/components/Cards';
 import { zone } from '@/components/comida/MealForm';
 import Plan from '@/components/comida/Plan';
 import Progress from '@/components/comida/Progress';
+import Entreno from '@/components/comida/Entreno';
 import Today from '@/components/comida/Today';
 import { useData, useTalk } from '@/components/HelenProvider';
 import QuickAdd from '@/components/QuickAdd';
@@ -35,7 +36,7 @@ const RECIPES: RecipeSummary[] = data.map((recipe) => ({
   tags: recipe.tags,
 }));
 
-const TABS = ['Hoy', 'Cómo voy', 'Mi dieta', 'Compra', 'Recetas'] as const;
+const TABS = ['Hoy', 'Cómo voy', 'Mi dieta', 'Entreno', 'Compra', 'Recetas'] as const;
 
 export default function FoodPage() {
   const { state } = useData();
@@ -62,6 +63,7 @@ export default function FoodPage() {
         {tab === 'Hoy' && <Today onPlan={() => setTab('Mi dieta')} />}
         {tab === 'Cómo voy' && <Progress />}
         {tab === 'Mi dieta' && <Plan onDownload={() => void download()} />}
+        {tab === 'Entreno' && <Entreno />}
         {tab === 'Compra' && (
           <section>
             {state.shopping.length > 0 ? <TaskSheet tasks={state.shopping} showList={false} max={20} /> : <p className="empty">No te falta nada por comprar.</p>}
@@ -82,6 +84,12 @@ export default function FoodPage() {
         )}
         {tab === 'Recetas' && (
           <section>
+            <QuickAdd label="Guardar una receta desde un enlace" placeholder="Pega el enlace de la receta" say={(text) => `Guarda esta receta en mi recetario: ${text}`} />
+            {(state.cuerpo?.recipes ?? []).length > 0 && <h2>Guardadas por ti</h2>}
+            {(state.cuerpo?.recipes ?? []).map((recipe) => (
+              <RecipeCard key={recipe.id} recipe={recipe} open={false} />
+            ))}
+            <h2>Del recetario</h2>
             {RECIPES.map((recipe) => (
               <RecipeCard key={recipe.id} recipe={recipe} open={false} />
             ))}
