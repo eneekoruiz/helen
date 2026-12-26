@@ -3,7 +3,7 @@ import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
 import { listed } from './money.ts';
 
-export type Section = 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'whatsapp' | 'universidad' | 'viajes' | 'cuadernos' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -18,7 +18,7 @@ const all = (parts: Array<string | false | undefined>, none: string) => {
 };
 
 export function lines(state: HelenState, now: Date): Record<Section, Line> {
-  const { hogar, altavoz, permisos, ideas, ideasB, ideasC, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
+  const { hogar, altavoz, permisos, ideas, ideasB, ideasC, supervisor, iniciativa, errands, watches, inbox, cleanup, whatsapp, uni, trips = [], logs, team = [], automations, history, devices, failures = 0, suggestions = 0, status = [] } = state;
   const today = dayKey(now);
   const mine = errands.filter(({ status }) => status === 'needs_you').length;
   const going = errands.filter(({ status }) => status === 'active' || status === 'waiting').length;
@@ -39,6 +39,18 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const doing = iniciativa?.activity.length ?? 0;
   const proposals = iniciativa?.proposals.length ?? 0;
   return {
+    supervisor: {
+      text: supervisor
+        ? [
+            supervisor.aiOn ? 'Reglas fijas e IA en lo dudoso' : 'Reglas fijas, IA apagada',
+            supervisor.counts.denegar ? `${supervisor.counts.denegar} denegadas` : '',
+            supervisor.counts.preguntar ? `${supervisor.counts.preguntar} preguntadas` : '',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : 'Reglas fijas primero, IA en lo dudoso',
+      n: supervisor?.counts.preguntar,
+    },
     ideas: {
       text: ideas
         ? [

@@ -15,6 +15,7 @@ import { permisosView } from './permisos.ts';
 import { ideasView } from './ideas.ts';
 import { ideasBView } from './ideasB.ts';
 import { ideasCView } from './ideasC.ts';
+import { supervisorView } from './supervisor.ts';
 import { iniciativaView } from './iniciativa.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
@@ -141,6 +142,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     ideas: await ideasView(ctx, await ctx.calendar.between(from, tomorrow).catch(() => [])),
     ideasB: ideasBView(ctx),
     ideasC: ideasCView(ctx),
+    supervisor: supervisorView(ctx),
     cuerpo: await (async () => {
       const view = cuerpoView(ctx);
       try {

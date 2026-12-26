@@ -59,6 +59,7 @@ import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, save
 import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
 import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
+import { setAi, setSupervisorLimits } from './supervisor.ts';
 import {
   addGarment,
   addSource,
@@ -566,6 +567,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('ideasCLocalSource'), name, url: z.string().trim().max(600).optional() }),
   z.object({ action: z.literal('ideasCLocalDo'), do: z.literal('buscar') }),
   z.object({ action: z.literal('ideasCTour'), step: z.int().min(0).max(50) }),
+  z.object({ action: z.literal('supervisor'), ai: z.boolean().optional(), spendLimitEuros: z.number().min(0).max(100000).optional(), tokenBudget: z.int().min(0).max(100000000).optional() }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -1193,6 +1195,12 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'ideasCTour':
       featureGate(ctx, 'tour_capacidades');
       return void (await setTourStep(ctx, request.step));
+    case 'supervisor': {
+      if (request.ai !== undefined) await setAi(ctx, request.ai);
+      if (request.spendLimitEuros !== undefined || request.tokenBudget !== undefined)
+        await setSupervisorLimits(ctx, { spendLimitEuros: request.spendLimitEuros, tokenBudget: request.tokenBudget });
+      return;
+    }
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':
