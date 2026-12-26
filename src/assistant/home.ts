@@ -97,13 +97,6 @@ const ChannelsSchema = z
           .optional(),
       })
       .optional(),
-    /** The owner's own linked account, paired by hand first (docs/ASSISTANT-WHATSAPP.md). */
-    whatsapp: z
-      .object({
-        ownerJid: z.string().regex(/^\d{5,20}@(?:s\.whatsapp\.net|lid)$/),
-      })
-      .strict()
-      .optional(),
   })
   .prefault({});
 
@@ -159,11 +152,24 @@ export const CHANNEL_NAMES = [
   "http",
   "web",
   "telegram",
-  "whatsapp",
   "alexa",
   "mcp",
 ] as const;
 export type ChannelName = (typeof CHANNEL_NAMES)[number];
+
+/**
+ * A list of channels from an older config may still name the retired WhatsApp
+ * channel: it is dropped, not an error, so the rest of the config keeps working.
+ */
+const channelList = (fallback: ChannelName[] = []) =>
+  z
+    .array(z.string())
+    .transform((names) =>
+      names.filter((name): name is ChannelName =>
+        (CHANNEL_NAMES as readonly string[]).includes(name),
+      ),
+    )
+    .default(fallback);
 
 /** Closed list of what the cloud may ask this computer to do: free text never becomes a command. */
 export const PC_ACTIONS = [
@@ -190,7 +196,7 @@ export const GoogleCalendarConfigSchema = z
       .regex(/^[^\r\n]+$/)
       .default("primary"),
     redirectUri: z.string().url().optional(),
-    allowedChannels: z.array(z.enum(CHANNEL_NAMES)).default([]),
+    allowedChannels: channelList(),
     permissions: z.array(z.literal("calendar:read")).default([]),
   })
   .strict();
@@ -244,7 +250,7 @@ export const AssistantConfigSchema = z.object({
         ),
       agent: z.enum(["codex", "claude", "antigravity"]).default("codex"),
       executionBackend: z.enum(["orca", "provider-cli"]).optional(),
-      allowedChannels: z.array(z.enum(CHANNEL_NAMES)).default([]),
+      allowedChannels: channelList(),
       permissions: z
         .array(z.enum(["system:read", "automation:queue"]))
         .default([]),
@@ -255,7 +261,7 @@ export const AssistantConfigSchema = z.object({
     .object({
       source: z.string().min(1).max(4096),
       directory: z.string().min(1).max(4096),
-      allowedChannels: z.array(z.enum(CHANNEL_NAMES)).default([]),
+      allowedChannels: channelList(),
       permissions: z
         .array(z.enum(["finance:read", "finance:copy", "tasks:write"]))
         .default([]),
@@ -345,9 +351,7 @@ export const AssistantConfigSchema = z.object({
   privacy: z
     .object({
       /** Channels that may show items marked sensitive. Voice never does. */
-      showSensitiveOn: z
-        .array(z.enum(CHANNEL_NAMES))
-        .default(["cli", "http", "web"]),
+      showSensitiveOn: channelList(["cli", "http", "web"]),
     })
     .prefault({}),
   /** A daily summary pushed to the delivery channels (empty: off). */

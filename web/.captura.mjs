@@ -3,7 +3,7 @@ const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--ena
 const text = 'Tienes libre el lunes por la tarde y el martes a partir de las cinco. ¿Le escribo a Javi?';
 const events = [
   { type: 'text', delta: text },
-  { type: 'ask', ask: { id: 'a', question: '¿Le escribo esto a Javi por WhatsApp?', detail: '«Hola, Javi. Soy Helen, la asistente virtual de Eneko. ¿Tenéis hueco para cortarle el pelo el lunes por la tarde o el martes a partir de las cinco?»\n\nSi le va bien uno de esos huecos, lo cierro yo.', confirm: 'Sí, escríbele', cancel: 'Mejor no' } },
+  { type: 'ask', ask: { id: 'a', question: '¿Te dejo preparado esto para Javi por WhatsApp?', detail: '«Hola, Javi. Soy Helen, la asistente virtual de Eneko. ¿Tenéis hueco para cortarle el pelo el lunes por la tarde o el martes a partir de las cinco?»\n\nSi le va bien uno de esos huecos, lo cierro yo.', confirm: 'Sí, escríbele', cancel: 'Mejor no' } },
   { type: 'done', turn: { id: 'h', at: new Date().toISOString(), channel: 'web', role: 'helen', text, cards: [] } },
 ];
 for (const [name, o] of Object.entries({

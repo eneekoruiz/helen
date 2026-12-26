@@ -431,41 +431,20 @@ test('decides about his mail from Control, and what he marks is done alone from 
   expect(server.asked[0]!.text).toBe('Contesta al correo de Nerea: Te pregunta si vienes el jueves');
 });
 
-test('answers on WhatsApp whoever he had forgotten, and reads what they say back', async ({ page }) => {
-  const [leire, javi] = ['+34600000102', '+34600000101'];
-  const whatsapp = {
-    linked: true, online: true, look: true,
-    waiting: [
-      { phone: leire, name: 'Leire', since: day(-3), last: day(-2), texts: 1, audios: 3, seconds: 245, due: day(-1) },
-      { phone: '+34600000103', name: 'Mikel', since: day(0), last: day(0), texts: 1, audios: 0, seconds: 0, asks: true, due: day(2) },
-    ],
-    talks: [{ phone: javi, name: 'Javi', at: day(-2), lines: [{ id: 'd1', mine: true, text: '¿Quedamos?', at: day(-2) }] }],
-  };
-  const server = await open(page, { state: { ...base(), whatsapp } }, '/');
-  // Only what is already late calls him.
-  await expect(page.getByRole('link', { name: 'Control (1 por atender)' })).toBeVisible();
-  await page.goto('/control#whatsapp');
-  const waits = page.getByRole('region', { name: 'Leire espera respuesta' });
-  await expect(waits).toContainText('3 audios (4 min) y un mensaje');
-  await expect(waits).toHaveAttribute('data-status', 'needs_you');
-  await waits.getByRole('button', { name: 'Contestar a Leire', exact: true }).click();
-  const chat = page.getByRole('region', { name: 'WhatsApp con Leire' });
-  await chat.getByRole('textbox', { name: 'Escribir a Leire' }).fill('Perdona, te escucho ahora');
-  const line = { id: 'j1', mine: true, text: 'Perdona, te escucho ahora', at: new Date().toISOString() };
-  server.state.whatsapp = { ...whatsapp, waiting: whatsapp.waiting.slice(1), talks: [{ phone: leire, name: 'Leire', at: line.at, lines: [line, { id: 'm1', text: 'Tranquilo, sin prisa', at: line.at }] }, ...whatsapp.talks] };
-  await chat.getByRole('button', { name: 'Enviar' }).click();
-  await expect(chat.getByRole('list', { name: 'Mensajes' })).toContainText('Tranquilo, sin prisa');
-  expect(server.actions[0]).toEqual({ action: 'talk', phone: leire, name: 'Leire', do: 'escribir', text: 'Perdona, te escucho ahora' });
-  await expect(waits).toHaveCount(0);
+test('WhatsApp is Helen de Muse\'s: no section to link it here, and a draft only opens', async ({ page }) => {
+  const draft: Draft = { id: 'd1', via: 'whatsapp', to: '+34600000102', toName: 'Leire', body: 'Perdona, te escucho ahora', link: 'https://wa.me/34600000102?text=Perdona', direct: false, status: 'draft' };
+  const server = await open(page, { state: { ...base(), turns: [{ id: 't1', at: day(0), role: 'helen', channel: 'web', text: 'Te lo dejo preparado.', cards: [{ kind: 'draft', draft }] }] } }, '/');
+  const card = page.getByRole('form', { name: 'WhatsApp preparado, sin enviar' });
+  await expect(card).toContainText('Sin enviar: lo abres ya escrito o se lo encargas a Helen de Muse');
+  await expect(card.getByRole('link', { name: 'Abrir en WhatsApp' })).toHaveAttribute('href', /wa\.me\/34600000102/);
+  await expect(card.getByRole('button', { name: 'Enviar' })).toHaveCount(0);
+  expect(server.actions).toEqual([]);
 
-  await page.getByRole('region', { name: 'Mikel espera respuesta' }).getByRole('button', { name: 'No hace falta contestar a Mikel' }).click();
-  expect(server.actions.at(-1)).toEqual({ action: 'talk', phone: '+34600000103', do: 'no' });
-  await page.getByRole('switch', { name: /Decirme a quién dejo sin contestar/ }).click();
-  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'lookAtWhatsApp', on: false });
-  await page.getByRole('button', { name: 'Escribir a alguien' }).click();
-  await page.getByRole('textbox', { name: 'A quién va el WhatsApp' }).fill('611 22 33 44');
-  await page.getByRole('button', { name: /Usar este/ }).click();
-  await expect(page.getByRole('region', { name: 'WhatsApp con 611 22 33 44' })).toContainText('Aquí verás lo que os escribáis desde ahora');
+  await page.goto('/control');
+  await expect(page.getByRole('navigation', { name: 'Apartados de Control' }).getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
+  await page.goto('/settings');
+  await expect(page.getByText('Lo hace Helen de Muse')).toBeVisible();
+  await expect(page.getByText(/assistant whatsapp start|vincula.*WhatsApp/i)).toHaveCount(0);
 });
 
 test('answers his AIs from the phone: a permission, a question with his words, and puts one away', async ({ page }) => {

@@ -55,11 +55,11 @@ test('the terminal talks to the same Helen, and a yes with the id does it', asyn
   world.add('Uno');
   world.add('Dos');
   world.replies = [[call('borrar_tareas', { cuales: ['uno', 'dos'] })]];
-  const second = await ask({ text: 'borra uno y dos', channel: 'whatsapp' });
+  const second = await ask({ text: 'borra uno y dos', channel: 'cli' });
   assert.match(second.text, /\?$/);
   assert.ok(second.ask.id.length <= 200);
   assert.ok(!world.titled('Uno')!.deleted_at);
-  assert.equal((await ask({ text: 'sí', channel: 'whatsapp', confirm: { id: second.ask.id, ok: true } })).text, 'Borrado: Uno y Dos.');
+  assert.equal((await ask({ text: 'sí', channel: 'cli', confirm: { id: second.ask.id, ok: true } })).text, 'Borrado: Uno y Dos.');
   assert.ok(world.titled('Uno')!.deleted_at && world.titled('Dos')!.deleted_at);
 });
 
@@ -147,27 +147,15 @@ test('Telegram: a question brings its buttons, and they work once', async () => 
   assert.equal(world.telegram.filter(({ body }) => body.text === 'Ese botón ya no vale.').length, 2);
 });
 
-test('Telegram: a draft with its two buttons', async () => {
-  const report = { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', tools: ['whatsapp'] };
-  world.list(docId('pc'), '', { helen: { devices: { torre: { report, at: new Date().toISOString() } }, jobs: [] } });
+test('Telegram: a WhatsApp draft is left written to open, never sent from a computer', async () => {
   world.list(docId('contacts'), '', { helen: { contacts: [{ id: 'c', name: 'Javi', phone: '+34600112233' }] } });
-  const draft = async () => {
-    world.replies = [[call('redactar_whatsapp', { para: 'Javi', texto: 'Llego en diez minutos' })], say('Te lo dejo escrito.')];
-    world.telegram.length = 0;
-    await writes({ text: 'dile a Javi que llego en diez minutos' });
-    const { text, buttons } = world.messages.at(-1)!;
-    assert.equal(text, 'Para Javi\n\nLlego en diez minutos');
-    assert.deepEqual(buttons.map((button) => button.text), ['Enviar', 'Cancelar']);
-    return buttons.map((button) => button.callback_data);
-  };
-  const [, cancel] = await draft();
-  await writes({ data: cancel });
-  assert.equal(world.messages.at(-1)!.text, 'Vale, lo dejo.');
-  assert.equal(world.doc('pc').jobs.length, 0);
-  const [send] = await draft();
-  await writes({ data: send });
-  assert.equal(world.messages.at(-1)!.text, 'Se lo he pasado al ordenador, que lo manda ahora.');
-  assert.deepEqual(world.doc('pc').jobs.map(({ kind, to, text }: any) => [kind, to, text]), [['whatsapp', '+34600112233', 'Llego en diez minutos']]);
+  world.replies = [[call('redactar_whatsapp', { para: 'Javi', texto: 'Llego en diez minutos' })], say('Te lo dejo escrito.')];
+  await writes({ text: 'dile a Javi que llego en diez minutos' });
+  const { text, buttons } = world.messages.at(-1)!;
+  assert.equal(text, 'Para Javi\n\nLlego en diez minutos');
+  assert.deepEqual(buttons.map((button) => button.text), ['Abrir en WhatsApp']);
+  assert.match(buttons[0].url, /^https:\/\/wa\.me\/34600112233\?text=/);
+  assert.deepEqual(world.doc('pc')?.jobs ?? [], [], 'no computer is asked to send anything');
 });
 
 test('Telegram: if the model fails he is told, without the token anywhere', async () => {

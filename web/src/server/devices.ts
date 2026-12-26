@@ -78,7 +78,6 @@ export function canDo(job: StoredJob, device: PcState): boolean {
       return device.tasks.some(({ id }) => id === job.taskId);
     case 'do':
       return device.can.includes(job.action);
-    case 'whatsapp':
     case 'browse':
       return device.tools.includes(job.kind);
     case 'file':
@@ -99,9 +98,9 @@ export function chooseDevice(job: StoredJob, devices: PcState[]): PcState | null
 }
 
 /** Something that reaches other people or the outside is never done twice by mistake. */
-const ONCE = new Set<StoredJob['kind']>(['whatsapp', 'browse', 'do', 'permission']);
-/** "Sube el volumen" makes no sense ten minutes later, nor "llego en diez minutos" tomorrow. */
-const lasts = (job: StoredJob): number => (job.kind === 'do' || job.kind === 'permission' ? 5 * MINUTE : job.kind === 'whatsapp' && job.tell ? HOUR : Infinity);
+const ONCE = new Set<StoredJob['kind']>(['browse', 'do', 'permission']);
+/** "Sube el volumen" makes no sense ten minutes later. */
+const lasts = (job: StoredJob): number => (job.kind === 'do' || job.kind === 'permission' ? 5 * MINUTE : Infinity);
 
 /** Until when the jobs can be left alone. 0: one is under way, or a computer that is on is about to take it. */
 export const settled = (jobs: StoredJob[], devices: PcState[]): number =>

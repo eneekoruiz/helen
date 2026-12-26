@@ -14,7 +14,7 @@ import Loose from './Loose';
 const STARTERS = [
   { label: 'Pedir una cita', say: 'Quiero que me pidas una cita', Icon: CalendarPlus },
   { label: 'Escribir un correo', say: 'Ayúdame a escribir un correo', Icon: Mail },
-  { label: 'Mandar un WhatsApp', say: 'Quiero mandar un WhatsApp', Icon: MessageCircle },
+  { label: 'WhatsApp (Helen de Muse)', say: 'Quiero mandar un WhatsApp, encárgaselo a Helen de Muse', Icon: MessageCircle },
   { label: 'Hacer la compra', say: 'Llena el carro de Mercadona con la lista de la compra', Icon: ShoppingBasket },
 ];
 

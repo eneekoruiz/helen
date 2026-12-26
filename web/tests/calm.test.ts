@@ -50,7 +50,7 @@ test('a computer with nothing new does not wake the database, and still shows as
   for (let minute = 1; minute < 30; minute += 1) {
     wait(1);
     const { reply, asked } = await tells(pc('Torre', { quotas: [{ agent: 'codex', window: 'semana', usedPercent: minute, resetsAt: null }] }));
-    assert.deepEqual([asked, reply], [0, { ok: true, jobs: [], next: 60, watch: [], peers: [] }], `minute ${minute}`);
+    assert.deepEqual([asked, reply], [0, { ok: true, jobs: [], next: 60, peers: [] }], `minute ${minute}`);
   }
   const [torre] = (await ctx()).pc.state();
   assert.deepEqual([torre!.online, torre!.quotas[0]!.usedPercent], [true, 29], 'and what it says is up to date');

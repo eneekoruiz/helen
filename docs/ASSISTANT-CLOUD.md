@@ -33,7 +33,7 @@ Sin `--tareas`, `--archivos` o `--control` no se permite nada de eso. `--control
 - Archivos: solo el que pidas, solo a tu chat privado de Telegram o a la carpeta común. Nunca ocultos, claves ni `.env`. Se busca en Escritorio, Documentos, Descargas y proyectos.
 - Las capturas de pantalla van a tu Telegram, no a la web.
 
-Con la nube conectada, `serve` no sondea Telegram: lo lleva la web. `helen ask`, `helen chat` y el WhatsApp propio preguntan a la web y solo contestan en local si la web seguro que no ha hecho nada.
+Con la nube conectada, `serve` no sondea Telegram: lo lleva la web. `helen ask` y `helen chat` preguntan a la web y solo contestan en local si la web seguro que no ha hecho nada.
 
 ## Carpeta común
 

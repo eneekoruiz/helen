@@ -10,18 +10,17 @@ import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { env } from './env.ts';
 import { NO_LIVES, readLives } from './extras/lives.ts';
 import { ask } from './gemini.ts';
-import { closeMatter, NO_INBOX, noted, ORDERS, waiting, type Deed, type MailFact } from './inbox.ts';
+import { closeMatter, NO_INBOX, noted, waiting, type Deed, type MailFact } from './inbox.ts';
 import { readMoney, saveMovements } from './money.ts';
 import { readSpots } from './spots.ts';
 import { likeness } from './tasks.ts';
 import { addDays, DAY, dayOf, daysBetween, sayDay, startOfDay } from './time.ts';
 import { ToolError, type ToolContext } from './tool.ts';
-import { NO_WHATSAPP, unanswered } from './whatsapp.ts';
 import { fold, mentionsDay } from './when.ts';
 
 export interface Clue {
   id: string;
-  source: 'correo' | 'whatsapp' | 'gasto' | 'sitio';
+  source: 'correo' | 'gasto' | 'sitio';
   /** Something he has done himself. */
   mine?: true;
   kind?: Deed;
@@ -179,8 +178,6 @@ export function targets(ctx: ToolContext): Target[] {
 }
 
 const PLACES = /biblioteca|correos|farmacia|taller|oficina de correos/;
-/** A message only says something is done if it sounds like it. */
-const DONE = /\bya\b|hecho|hecha|enviad|mandad|pagad|recogid|entregad|devuelt|confirmad|cancelad|anulad|recibid|llegad|\blisto/;
 
 function cluesOf(ctx: ToolContext): Clue[] {
   const now = ctx.now.getTime();
@@ -188,14 +185,6 @@ function cluesOf(ctx: ToolContext): Clue[] {
   const mail = (ctx.docs.read('inbox', NO_INBOX).facts ?? [])
     .filter(({ kind, at }) => fresh(at) && kind !== 'compra' && !['suscripcion', 'invitacion', 'factura', 'plazo', 'entrega', 'respuesta'].includes(kind))
     .map((fact): Clue => ({ id: `correo-${fact.id}`, source: 'correo', kind: fact.kind as Deed, from: fact.address, who: fact.who, text: `${fact.kind}: ${fact.what}`, said: `${small(fact.what)} de ${fact.who}`, amount: fact.amount, due: fact.due }));
-  const chats = ctx.docs.read('whatsapp', NO_WHATSAPP).talks.flatMap(({ id: phone, name, lines }) =>
-    lines
-      .filter(({ at, text, state }) => fresh(at) && state !== 'failed' && DONE.test(fold(text)) && !ORDERS.test(fold(text)))
-      .map((line): Clue => {
-        const quoted = line.text.replace(/\s+/g, ' ').slice(0, 60);
-        return { id: `wa-${line.id}`, source: 'whatsapp', ...(line.mine ? { mine: true as const } : {}), from: phone, who: name, text: line.text.slice(0, 200), said: line.mine ? `le has escrito a ${name}: «${quoted}»` : `${name} te ha escrito: «${quoted}»` };
-      }),
-  );
   // One she noted from a mail is not something he has done.
   const fromMail = new Set(ctx.docs.read('inbox', NO_INBOX).matters.map(({ made }) => made?.movement));
   const money = readMoney(ctx)
@@ -206,7 +195,7 @@ function cluesOf(ctx: ToolContext): Clue[] {
     const name = spots.find(({ id }) => id === spot)?.name;
     return out && name && fresh(out) && PLACES.test(fold(name)) ? [{ id: `sitio-${spot}-${out}`, source: 'sitio', from: spot, who: name, text: name, said: `has estado en ${name}` }] : [];
   });
-  return [...mail, ...chats, ...money, ...places];
+  return [...mail, ...money, ...places];
 }
 
 // ---------------------------------------------------------------- the model, only when there is a candidate
@@ -458,10 +447,6 @@ export function readThreads(ctx: ToolContext): LooseEnds | undefined {
   const decide = waiting(own(ctx)).map(({ who, what }) => `${who}: ${small(what)}`);
   const others = [
     ...ctx.docs.read('errands', { errands: [] as Array<{ title: string; status: string; createdAt: string }> }).errands.filter(({ status }) => status === 'waiting' || status === 'active').map(({ title, createdAt }) => `${title}, ${since(createdAt)}`),
-    ...ctx.docs.read('whatsapp', NO_WHATSAPP).talks.flatMap(({ name, lines }) => {
-      const last = lines.at(-1);
-      return last?.mine && last.state !== 'failed' && ctx.now.getTime() - Date.parse(last.at) < 14 * DAY ? [`Que conteste ${name}, ${since(last.at)}`] : [];
-    }),
   ];
   const late = openTasks(ctx).filter(({ id }) => (doc.moved[id]?.n ?? 0) >= 3).map(({ id, title }) => `${title}, aplazada ${doc.moved[id]!.n} veces`);
   const { movements } = readMoney(ctx);

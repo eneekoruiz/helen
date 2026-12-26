@@ -1,7 +1,6 @@
 import type { Card, HelenState, TaskItem } from './contract.ts';
 import { clock, dayName, daysFrom } from './dates.ts';
 import { pressing } from './matters.ts';
-import { forHim } from './whatsapp.ts';
 import { people } from './money.ts';
 import { yours } from './sessions.ts';
 
@@ -61,11 +60,10 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
   return { text: parts.join(' '), cards };
 }
 
-/** Things waiting for a decision of his: errands, mails that cannot wait, blocked jobs and conversations where it is his turn. */
+/** Things waiting for a decision of his: errands, mails that cannot wait and blocked jobs. */
 export function needsHim(state: HelenState, now = new Date()): number {
   const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter(yours).length, 0);
-  const { waiting, talks } = forHim(state, now);
-  return waiting.length + talks.length + state.errands.filter((errand) => errand.status === 'needs_you').length + (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).length + agents;
+  return state.errands.filter((errand) => errand.status === 'needs_you').length + (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).length + agents;
 }
 
 /** "limpiar" for the cleaning list; any other list keeps its name. */

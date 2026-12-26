@@ -1,22 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PcReport, Unanswered } from '../src/lib/contract.ts';
-import { needsHim } from '../src/lib/greeting.ts';
-import { pile, sinceWhen } from '../src/lib/whatsapp.ts';
+import type { Card, PcReport } from '../src/lib/contract.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext } from '../src/server/context.ts';
+import { NO_PC } from '../src/server/docs.ts';
 import { receive } from '../src/server/pcRoute.ts';
-import { findPeople, peopleFromWhatsApp } from '../src/server/people.ts';
+import { findPeople, NO_PEOPLE } from '../src/server/people.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { shortcut as quick } from '../src/server/shortcuts.ts';
 import { buildState } from '../src/server/state.ts';
 import { runTool } from '../src/server/tools/index.ts';
-import { nextWaiting, tickWaiting, whatsappMorning } from '../src/server/whatsapp.ts';
 import { NOW, token, World } from './fakes.ts';
 
 const MINUTE = 60_000;
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * MINUTE);
-const iso = (minutes: number) => at(minutes).toISOString();
 const ctx = async (minutes = 0, said = '') => {
   const store = new RemoteStore(token());
   await store.load();
@@ -24,131 +21,106 @@ const ctx = async (minutes = 0, said = '') => {
 };
 const JAVI = '+34600111222';
 const LEIRE = '+34600333444';
-const left = (extra: Partial<Unanswered> = {}): Unanswered => ({ phone: LEIRE, name: 'Leire', since: iso(-50 * 60), last: iso(-48 * 60), texts: 0, audios: 3, seconds: 245, due: iso(-60), ...extra });
-const report = (extra: Partial<PcReport> = {}): PcReport => ({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', tools: ['whatsapp'], ...extra });
-const tells = async (minutes: number, extra: Partial<PcReport> = {}) => receive(report(extra), await ctx(minutes));
-const does = async (minutes: number, request: object) => act(actionSchema.parse({ action: 'talk', ...request }), await ctx(minutes));
-const shown = async (minutes: number) => (await buildState(await ctx(minutes))).whatsapp!;
-function phone(world: World) {
-  process.env.TELEGRAM_BOT_TOKEN = '1:prueba';
-  process.env.TELEGRAM_OWNER_ID = '7';
-  return () => world.messages.map(({ text, buttons }) => [text, ...buttons.map((button: any) => button.text)].join(' | '));
+const draftOf = (cards: Card[] | undefined) => cards!.find((card): card is Extract<Card, { kind: 'draft' }> => card.kind === 'draft')!.draft;
+
+async function withJavi() {
+  const c = await ctx();
+  await c.docs.update('contacts', { contacts: [] }, () => ({ contacts: [{ id: 'c1', name: 'Javi', phone: JAVI }] }));
+  return c;
 }
 
-test('he writes from here, sees it go out and reads the answer in the same place', async () => {
-  const world = new World();
-  const heard = phone(world);
-  await tells(0);
-  await does(1, { phone: JAVI, name: 'Javi', do: 'escribir', text: '¿Quedamos a las 6?' });
-  assert.deepEqual((await shown(1)).talks[0]!.lines.map(({ text, state }) => [text, state]), [['¿Quedamos a las 6?', 'sending']]);
-  const first = await tells(2);
-  assert.deepEqual([first.jobs[0]!.kind, first.watch, first.next], ['whatsapp', [JAVI], 10], 'and it waits for his answer, coming back soon');
-  await tells(3, { results: [{ job: first.jobs[0]!.id, ok: true }] });
-  assert.equal((await shown(3)).talks[0]!.lines[0]!.state, undefined);
-
-  const answer = { id: 'm1', from: JAVI, text: 'Vale, ¿en la biblio?', at: iso(4) };
-  await tells(4, { messages: [answer] });
-  await tells(5, { messages: [answer] });
-  const talk = (await shown(5)).talks[0]!;
-  assert.deepEqual([talk.name, talk.fresh, talk.lines.map(({ text }) => text)], ['Javi', 1, ['¿Quedamos a las 6?', 'Vale, ¿en la biblio?']]);
-  assert.deepEqual(heard(), ['Javi te ha contestado\nVale, ¿en la biblio?']);
-  assert.equal(needsHim(await buildState(await ctx(5)), at(5)), 1);
-  await does(6, { phone: JAVI, do: 'visto' });
-  assert.equal((await shown(6)).talks[0]!.fresh, 0);
-
-  // He goes on from his phone: here it is seen too, and nobody tells him what he has just written.
-  await tells(7, { messages: [{ id: 'm2', from: JAVI, text: 'Sí, a las 6', at: iso(7), mine: true }] });
-  assert.equal((await shown(7)).talks[0]!.lines.at(-1)!.mine, true);
-  assert.equal(heard().length, 1);
-});
-
-test('one that does not go out says so, and nobody else gets in', async () => {
+test('by voice, WhatsApp questions are handed to Helen de Muse, without reading anything here', async () => {
   new World();
-  await tells(0);
-  await does(1, { phone: JAVI, name: 'Javi', do: 'escribir', text: 'Hola' });
-  const { jobs } = await tells(2);
-  await tells(3, { results: [{ job: jobs[0]!.id, ok: false, message: 'Ese número no tiene WhatsApp.' }], messages: [{ id: 'x', from: '+34699999999', text: 'Oferta', at: iso(3) }] });
-  const { talks } = await shown(3);
-  assert.deepEqual([talks.length, talks[0]!.lines[0]!.state], [1, 'failed']);
-  // A week later it is not an answer any more, unless he wants to see that conversation here.
-  assert.deepEqual((await tells(8 * 24 * 60)).watch, []);
-  await does(8 * 24 * 60, { phone: JAVI, do: 'seguir', name: 'Javi' });
-  assert.deepEqual((await tells(8 * 24 * 60 + 1)).watch, [JAVI]);
-  await does(8 * 24 * 60 + 2, { phone: JAVI, do: 'quitar' });
-  assert.deepEqual((await shown(8 * 24 * 60 + 3)).talks, []);
-});
-
-test('a password they send him does not stay written here', async () => {
-  new World();
-  await tells(0);
-  await does(1, { phone: JAVI, name: 'Javi', do: 'escribir', text: '¿Cuál es la clave del wifi?' });
-  await tells(2, { messages: [{ id: 'm1', from: JAVI, text: 'La contraseña del wifi es Perro-Verde-88', at: iso(2) }] });
-  assert.doesNotMatch(JSON.stringify(await shown(2)), /Perro-Verde/);
-});
-
-test('whoever he has left without an answer is told once, and his answer to it counts', async () => {
-  const world = new World();
-  const heard = phone(world);
-  const waiting = [left(), left({ phone: JAVI, name: 'Javi', due: iso(600), audios: 0, seconds: 0, texts: 1, asks: true }), left({ phone: '+34600555666', name: 'Tienda', seldom: true })];
-  const looks = async (minutes: number) => {
-    await tells(minutes, { whatsapp: { recent: [], waiting } });
-    await tickWaiting(await ctx(minutes));
-  };
-  await looks(0);
-  await looks(5);
-  assert.deepEqual(heard(), ['No has contestado a Leire\nTe ha mandado 3 audios (4 min), desde hace 2 días. | Luego | No hace falta']);
-  assert.equal(nextWaiting(await ctx(5)), Date.parse(iso(600)));
-  assert.match(whatsappMorning(await ctx(5)), /te falta contestar a Leire \(3 audios \(4 min\)\)/);
-  assert.deepEqual((await shown(5)).waiting.map(({ name, seldom }) => [name, Boolean(seldom)]), [['Leire', false], ['Javi', false], ['Tienda', true]]);
-
-  await does(6, { phone: LEIRE, do: 'luego' });
-  assert.deepEqual((await shown(6)).waiting.map(({ name }) => name), ['Javi', 'Tienda']);
-  await looks(24 * 60);
-  assert.equal(heard().length, 2, 'later is later, and then she says it again, with Javi too');
-  assert.match(heard()[1]!, /2 personas sin contestar/);
-});
-
-test('she learns who needs no answer', async () => {
-  new World();
-  for (const [i, last] of [-300, -200, -100].entries()) {
-    await tells(i, { whatsapp: { recent: [], waiting: [left({ last: iso(last) })] } });
-    await does(i, { phone: LEIRE, do: 'no' });
-    assert.deepEqual((await shown(i)).waiting, []);
+  for (const said of ['¿A quién tengo sin contestar?', '¿A quién no he contestado?', '¿Quién está esperando respuesta?', '¿Qué WhatsApps me faltan por responder?', '¿Qué me ha contestado Javi?', '¿Me ha contestado Javi?', 'Léeme los whatsapps de Javi']) {
+    const answer = (await quick(said, await ctx(1, said)))?.text ?? '';
+    assert.match(answer, /WhatsApp lo lleva Helen de Muse/, said);
+    assert.doesNotMatch(answer, /vincular|ordenador encendido con WhatsApp/, said);
   }
-  await tells(10, { whatsapp: { recent: [], waiting: [left({ last: iso(5) })] } });
-  assert.equal((await shown(10)).waiting[0]!.seldom, true);
-  await does(11, { phone: LEIRE, do: 'avisar' });
-  assert.equal((await shown(11)).waiting[0]!.seldom, undefined);
-  // Without wanting it, nothing is looked at.
-  await act({ action: 'lookAtWhatsApp', on: false }, await ctx(12));
-  assert.deepEqual([(await tells(13)).look, (await shown(13)).waiting], [false, []]);
+  for (const args of [{ hacer: 'leer', quien: 'Leire' }, { hacer: 'sin_contestar' }]) {
+    const out = await runTool('whatsapps', args, await ctx(2, 'whatsapp de Leire'));
+    assert.deepEqual(out.result, { delegado: 'helen-de-muse', canal: 'cola/API' });
+    assert.match(out.done ?? '', /Yo no lo vinculo, no lo leo ni lo envío desde aquí/);
+  }
 });
 
-test('by voice, without the model reading anything', async () => {
+test('a WhatsApp text is left written in a draft, never sent from here', async () => {
   new World();
-  const whatsapp = { recent: [], waiting: [left({ asks: true })] };
-  await tells(0, { whatsapp });
-  for (const said of ['¿A quién tengo sin contestar?', '¿A quién no he contestado?', '¿Quién está esperando respuesta?', '¿Qué WhatsApps me faltan por responder?']) assert.match((await quick(said, await ctx(1, said)))?.text ?? '', /Leire, 3 audios \(4 min\) desde hace 2 días/, said);
-  await does(1, { phone: JAVI, name: 'Javi', do: 'escribir', text: '¿Vienes?' });
-  await tells(2, { whatsapp, messages: [{ id: 'm1', from: JAVI, text: 'Llego en diez minutos', at: iso(2) }] });
-  for (const said of ['¿Qué me ha contestado Javi?', '¿Me ha contestado Javi?', 'Léeme los whatsapps de Javi']) assert.match((await quick(said, await ctx(3, said)))?.text ?? '', /Javi: «Llego en diez minutos»/, said);
-  const none = await runTool('whatsapps', { hacer: 'leer', quien: 'Leire' }, await ctx(4, 'whatsapp de Leire'));
-  assert.match(none.done ?? '', /Leire te ha mandado 3 audios \(4 min\) y no le has contestado/);
-  await runTool('whatsapps', { hacer: 'no_hace_falta', quien: 'Leire' }, await ctx(5, 'a Leire no hace falta'));
-  assert.match((await quick('¿A quién tengo sin contestar?', await ctx(6, '¿A quién tengo sin contestar?')))!.text, /No tienes a nadie/);
+  await withJavi();
+  const out = await runTool('redactar_whatsapp', { para: 'Javi', texto: '¿Quedamos a las 6?' }, await ctx(3, 'whatsapp a Javi'));
+  const draft = draftOf(out.cards);
+  assert.deepEqual([draft.direct, draft.status, draft.to], [false, 'draft', JAVI]);
+  assert.match(draft.link, /^https:\/\/wa\.me\/34600111222\?text=/);
+  assert.match(out.done ?? '', /se lo encargas a Helen de Muse: yo no lo envío/);
+
+  // Even tapping send on the card does not send it: the refusal says who carries it.
+  await assert.rejects(act({ action: 'send', draft }, await ctx(4)), /WhatsApp lo lleva Helen de Muse/);
+
+  // The whatsapps tool with a text and a person leaves the same kind of draft.
+  const handed = await runTool('whatsapps', { hacer: 'mandar', quien: 'Javi', texto: 'Llego en diez minutos' }, await ctx(5, 'manda un whatsapp a Javi'));
+  assert.equal(draftOf(handed.cards).direct, false);
+  assert.match(handed.done ?? '', /texto preparado en la tarjeta/);
 });
 
-test('he chooses among the people of his WhatsApp, the last ones first', async () => {
+test('an old computer still reporting WhatsApp is heard for the rest, and nothing of it is shown', async () => {
+  new World();
+  const old = {
+    device: { id: 'torre', name: 'Torre', kind: 'sobremesa' },
+    version: '1',
+    tools: ['whatsapp', 'browse'],
+    messages: [{ id: 'm1', from: JAVI, text: 'Llego en diez minutos', at: at(0).toISOString() }],
+    whatsapp: { recent: [{ phone: JAVI, name: 'Javi' }], waiting: [{ phone: LEIRE, name: 'Leire', since: at(-60).toISOString(), last: at(-60).toISOString(), texts: 1, audios: 0, seconds: 0, due: at(-30).toISOString() }] },
+    people: [{ phone: LEIRE, name: 'Leire' }],
+  } as unknown as PcReport;
+  const reply = await receive(old, await ctx(1));
+  assert.deepEqual(reply.jobs, []);
+  assert.equal('watch' in reply, false);
+  assert.equal('look' in reply, false);
+  const state = await buildState(await ctx(2));
+  assert.equal('whatsapp' in state, false);
+  assert.deepEqual(state.devices[0]?.tools, ['browse'], 'the retired tool is dropped, the browser stays');
+  assert.doesNotMatch(JSON.stringify(state.turns), /Llego en diez minutos/);
+});
+
+test('a WhatsApp job left waiting for a computer is dropped and he is told once', async () => {
   new World();
   const c = await ctx();
-  await peopleFromWhatsApp(c.docs, [{ name: 'Leire Etxeberria', phone: LEIRE }, { name: 'Javi', phone: JAVI }]);
-  await tells(0, { whatsapp: { recent: [{ phone: JAVI, name: 'Javi' }, { phone: LEIRE }], waiting: [] } });
-  assert.deepEqual((await findPeople(await ctx(1), '', 'whatsapp')).slice(0, 2).map(({ to }) => to), [JAVI, LEIRE]);
-  assert.deepEqual((await findPeople(await ctx(1), 'leir', 'whatsapp')).map(({ name }) => name), ['Leire Etxeberria']);
+  const notices: string[] = [];
+  c.notify = async (notice) => (notices.push(notice.title), true);
+  await c.docs.update('pc', NO_PC, (doc) => ({
+    ...doc,
+    jobs: [{ id: 'viejo', createdAt: at(-60).toISOString(), kind: 'whatsapp', to: JAVI, text: 'Hola', errand: 'e1', tell: true } as never],
+  }));
+  const reply = await receive({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', tools: ['browse'] }, c);
+  assert.deepEqual(reply.jobs, []);
+  assert.deepEqual(notices, ['Tu WhatsApp no ha salido']);
+  assert.deepEqual((await ctx(1)).docs.read('pc', NO_PC).jobs, [], 'and it does not wait for the next computer');
 });
 
-test('how much and since when, as he would say it', () => {
-  assert.equal(pile({ texts: 2, audios: 1, seconds: 40 }), 'un audio (40 s) y 2 mensajes');
-  assert.equal(sinceWhen(iso(-5 * 60), NOW), 'desde hace 5 h');
-  assert.equal(sinceWhen(iso(-26 * 60), NOW), 'desde hace un día');
+test('old cards and actions of the retired view do not come back; old contacts stay findable', async () => {
+  new World();
+  const c = await ctx();
+  await c.docs.update('chat', { turns: [], usage: { day: '', tokens: 0 } } as never, () => ({
+    usage: { day: '', tokens: 0 },
+    turns: [
+      {
+        id: 't1',
+        at: at(-60).toISOString(),
+        channel: 'web',
+        role: 'helen',
+        text: 'Esto te han contestado.',
+        cards: [
+          { kind: 'talk', talk: { phone: JAVI, name: 'Javi', at: at(-60).toISOString(), lines: [{ id: 'm1', text: 'Vale', at: at(-60).toISOString() }] } },
+          { kind: 'unanswered', items: [{ phone: LEIRE, name: 'Leire', since: at(-60).toISOString(), last: at(-60).toISOString(), texts: 1, audios: 0, seconds: 0, due: at(-30).toISOString() }] },
+        ],
+      },
+    ],
+  }) as never);
+  const state = await buildState(await ctx(1));
+  assert.deepEqual(state.turns[0]?.cards, [], 'the words stay, the retired cards do not');
+  assert.equal(actionSchema.safeParse({ action: 'talk', phone: JAVI, do: 'escribir', text: 'Hola' }).success, false);
+  assert.equal(actionSchema.safeParse({ action: 'lookAtWhatsApp', on: true }).success, false);
+
+  // Contacts the old link brought in are still his address book.
+  await c.docs.update('people', NO_PEOPLE, (doc) => ({ ...doc, whatsapp: [{ name: 'Leire Etxeberria', phones: [LEIRE] }] }));
+  assert.deepEqual((await findPeople(await ctx(2), 'leir', 'whatsapp')).map(({ name, to }) => [name, to]), [['Leire Etxeberria', LEIRE]]);
 });

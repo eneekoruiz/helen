@@ -1,4 +1,4 @@
-/** POST /api/ask: the same Helen for the terminal, WhatsApp on the computer and Siri. The other end is `askHelen` in src/assistant/cloudLink.ts. */
+/** POST /api/ask: the same Helen for the terminal and Siri. The other end is `askHelen` in src/assistant/cloudLink.ts. */
 import { z } from 'zod';
 import type { Card, ChatRequest, Proposal } from '../lib/contract.ts';
 import { requireOpen } from './access.ts';
@@ -14,7 +14,7 @@ const FILES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/hei
 
 const body = z.object({
   text: z.string().max(4000).default(''),
-  channel: z.enum(['cli', 'whatsapp', 'siri']).default('siri'),
+  channel: z.enum(['cli', 'siri']).default('siri'),
   confirm: z.object({ id: z.string().max(200), ok: z.boolean() }).optional(),
   timeZone: z.string().max(60).optional(),
 });

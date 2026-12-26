@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PcReport } from '../src/lib/contract.ts';
 import { POST as aqui } from '../src/app/api/aqui/route.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { balance, howItGoes } from '../src/server/balance.ts';
@@ -133,8 +132,6 @@ test('each thing at nothing has its least, and what she looks at can be chosen',
   w.add('Beber agua', { categoryId: 'bien', title: '[D] Beber agua' });
   w.list('limpieza', 'Limpieza');
   w.add('[M] Baño', { categoryId: 'limpieza' });
-  const report: PcReport = { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', can: [], whatsapp: { waiting: [{ phone: '34600000000', name: 'Ane', since: '2026-12-22T09:00:00.000Z', last: '2026-12-22T09:00:00.000Z', count: 1 }] } as never };
-  w.list(docId('pc'), '', { helen: { devices: { torre: { report, at: EVENING.toISOString() } }, jobs: [] } });
   const say = async (things: string[]) => {
     const ctx = await open(EVENING);
     await ctx.docs.update('spots', { spots: [], visits: [], health: [] } as SpotsDoc, (doc) => ({ ...doc, day: undefined, balance: { things: things as never, steps: 8000, hours: 6 } }));
@@ -143,7 +140,7 @@ test('each thing at nothing has its least, and what she looks at can be chosen',
   assert.match((await say(['estudio']))!, /bloque de 25 minutos/);
   assert.match((await say(['bienestar']))!, /beber agua/);
   assert.match((await say(['casa']))!, /De casa, solo una: (B|b)año/);
-  assert.match((await say(['gente']))!, /^Ane espera respuesta/);
+  assert.equal(await say(['gente']), undefined, 'who waits on WhatsApp is Helen de Muse\'s, not counted here');
   assert.equal(await say(['cuerpo']), undefined);
   assert.match(await howItGoes(await open(EVENING)), /9\.000 pasos/);
 });

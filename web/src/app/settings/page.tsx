@@ -393,7 +393,6 @@ const Var = ({ children }: { children: string }) => <code>{children}</code>;
 function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
   const { state } = useData();
   const online = state?.devices.filter((device) => device.online) ?? [];
-  const whatsapp = online.some((device) => device.tools.includes('whatsapp'));
   return (
     <section>
       <h2>Dónde te escucha</h2>
@@ -431,9 +430,8 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
           </>
         )}
       </Connection>
-      <Connection name="WhatsApp" on={whatsapp}>
-        <p>{whatsapp ? 'Puede escribir por ti desde tu número. Siempre te enseña antes el mensaje.' : 'Sin conectar te deja el mensaje escrito y lo envías tú. Para que lo envíe ella hace falta un ordenador encendido con WhatsApp vinculado:'}</p>
-        {!whatsapp && <CopyLine text="helen assistant whatsapp start" />}
+      <Connection name="WhatsApp" on={false} state="Lo hace Helen de Muse">
+        <p>WhatsApp no se vincula aquí: lo lleva Helen de Muse, que funciona en el móvil y en el ordenador sin dejar ningún PC encendido. Pídeselo a ella; esta Helen te deja el texto preparado y se lo encarga por la cola.</p>
       </Connection>
       <Connection id="google" name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
         {features.google === 'off' && !window.HelenApp ? (

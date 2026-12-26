@@ -90,7 +90,7 @@ async function show({ text, ask, cards = [] }: Heard, ctx: Context): Promise<voi
   ];
   await sendWith(ctx, [text, ask?.detail && !text.includes(ask.detail) ? ask.detail : ''].filter(Boolean).join('\n'), buttons);
   for (const draft of drafts)
-    await sendWith(ctx, `Para ${draft.toName ?? draft.to}${draft.subject ? `\nAsunto: ${draft.subject}` : ''}\n\n${draft.body}`, draft.direct ? [{ label: 'Enviar', act: { action: 'send', draft } }, { label: 'Cancelar' }] : /^https?:/.test(draft.link) ? [{ label: 'Abrir y enviar', url: draft.link }] : []);
+    await sendWith(ctx, `Para ${draft.toName ?? draft.to}${draft.subject ? `\nAsunto: ${draft.subject}` : ''}\n\n${draft.body}`, draft.direct ? [{ label: 'Enviar', act: { action: 'send', draft } }, { label: 'Cancelar' }] : /^https?:/.test(draft.link) ? [{ label: draft.via === 'whatsapp' ? 'Abrir en WhatsApp' : 'Abrir y enviar', url: draft.link }] : []);
 }
 
 const link = (card: Card): NonNullable<Notice['buttons']> => {

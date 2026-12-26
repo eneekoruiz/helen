@@ -17,7 +17,8 @@ import { ToolError, type DocName, type Docs } from './tool.ts';
 
 /**
  * Every hidden document but the ones that hold credentials or sessions: those never leave, not even in his own
- * export, so the file is safe to keep wherever he keeps his papers.
+ * export, so the file is safe to keep wherever he keeps his papers. `whatsapp` is the retired link's old
+ * document: nothing reads or writes it now, but his copy keeps it whole.
  */
 export const EXPORT_DOCS: readonly DocName[] = [
   'chat', 'memory', 'meals', 'diet', 'pc', 'nudges', 'contacts', 'people', 'errands', 'watches', 'money', 'lives',

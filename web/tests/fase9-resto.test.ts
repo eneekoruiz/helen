@@ -65,7 +65,7 @@ async function pcOn(ctx: Context, can: string[] = ['media', 'volume', 'notify'])
     devices: {
       torre: {
         at: ctx.now.toISOString(),
-        report: { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: [], tasks: [], sessions: [], quotas: [], can: can as never, tools: ['whatsapp'] as never },
+        report: { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: [], tasks: [], sessions: [], quotas: [], can: can as never, tools: ['browse'] as never },
       },
     },
     jobs: [],
@@ -270,7 +270,7 @@ test('point 93: voice profiles are opt-in and local, unclear speakers are not gu
 
 // ---------------------------------------------------------------- 94: call or write
 
-test('point 94: draft whole, his yes, then WhatsApp; calls only with the provider configured', async () => {
+test('point 94: draft whole, his yes, then a WhatsApp left prepared for Helen de Muse; calls only with the provider configured', async () => {
   new World();
   const ctx = await open('llama a Ane');
   await ctx.docs.update('contacts', { contacts: [] }, () => ({ contacts: [{ id: 'c1', name: 'Ane', phone: '+34600112233', whatsapp: true }] }));
@@ -279,7 +279,8 @@ test('point 94: draft whole, his yes, then WhatsApp; calls only with the provide
   assert.ok(asked.ask);
   assert.match(asked.ask!.detail!, /Llego en diez minutos/);
   const sent = await runApproved(asked.ask!.run, await open());
-  assert.match(String(sent.done), /Mandado a Ane/);
+  assert.match(String(sent.done), /Preparado para Ane por WhatsApp, sin enviar/);
+  assert.match(String(sent.done), /se lo encargas a Helen de Muse/);
   const call = await runTool('contacto_voz', { contacto: 'Ane', via: 'llamada', texto: 'Hola' }, await open('llama a Ane'));
   assert.match(JSON.stringify(call.result), /no_puedo_llamar|falta_su_si/);
 });

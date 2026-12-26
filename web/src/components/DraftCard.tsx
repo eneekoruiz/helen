@@ -9,7 +9,6 @@ import { ExternalLink, Mail, MessageCircle, Send } from 'lucide-react';
 import type { Draft } from '@/lib/contract';
 
 import { useData } from './HelenProvider';
-import TalkCard from './TalkCard';
 import WhoTo from './WhoTo';
 
 /** The same message in the app it belongs to, for when Helen cannot send it herself. */
@@ -22,7 +21,7 @@ function outside({ via, to, subject, body }: Draft): string {
 export default function DraftCard({ draft }: { draft: Draft }) {
   const { act, state: data } = useData();
   const [message, setMessage] = useState(draft);
-  const [state, setState] = useState<'draft' | 'moving' | 'sending' | 'queued' | 'sent'>(draft.status);
+  const [state, setState] = useState<'draft' | 'moving' | 'sending' | 'sent'>(draft.status);
   const [picking, setPicking] = useState(!draft.to);
   const mail = message.via === 'gmail';
   const who = message.toName ?? message.to;
@@ -31,7 +30,7 @@ export default function DraftCard({ draft }: { draft: Draft }) {
   const send = async () => {
     setState('sending');
     const done = await act({ action: 'send', draft: message });
-    setState(!done ? 'draft' : done.queued ? 'queued' : 'sent');
+    setState(!done ? 'draft' : 'sent');
   };
   const change = async (what: { to?: string; name?: string; from?: string }) => {
     setState('moving');
@@ -41,19 +40,16 @@ export default function DraftCard({ draft }: { draft: Draft }) {
     setState('draft');
   };
 
-  // Once it is on its way, the conversation takes its place: the answer comes there.
-  const talk = !mail && (state === 'sent' || state === 'queued') && data?.whatsapp?.talks.find(({ phone }) => phone === message.to);
-  if (talk) return <TalkCard talk={talk} />;
-  if (state === 'sent' || state === 'queued')
+  if (state === 'sent')
     return (
       <div className="letter letter--sent">
-        <Send aria-hidden="true" /> <p>{state === 'sent' ? `Enviado a ${who}.` : `Lo está enviando tu ordenador a ${who}. Si falla, te aviso.`}</p>
+        <Send aria-hidden="true" /> <p>Enviado a {who}.</p>
       </div>
     );
   return (
     <form
       className="letter"
-      aria-label={mail ? 'Correo por enviar' : 'WhatsApp por enviar'}
+      aria-label={mail ? 'Correo por enviar' : 'WhatsApp preparado, sin enviar'}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -87,7 +83,7 @@ export default function DraftCard({ draft }: { draft: Draft }) {
       {mail && <input className="letter__subject" aria-label="Asunto" value={message.subject ?? ''} onChange={(event) => setMessage({ ...message, subject: event.target.value })} required />}
       <textarea className="letter__body" aria-label="Mensaje" value={message.body} onChange={(event) => setMessage({ ...message, body: event.target.value })} required />
       <div className="letter__foot">
-        {message.direct ? (
+        {mail && message.direct ? (
           <button type="submit" className="button button--main" disabled={state !== 'draft'}>
             <Send aria-hidden="true" /> {state === 'sending' ? 'Enviando…' : 'Enviar'}
           </button>
@@ -96,6 +92,7 @@ export default function DraftCard({ draft }: { draft: Draft }) {
             <ExternalLink aria-hidden="true" /> Abrir en {mail ? 'el correo' : 'WhatsApp'}
           </a>
         )}
+        {!mail && <small>Sin enviar: lo abres ya escrito o se lo encargas a Helen de Muse, que es quien lleva WhatsApp.</small>}
         {mail && !message.direct && !froms.length && (
           <small>
             Sale desde la cuenta que tengas puesta en tu app de correo. Para elegirla aquí,{' '}

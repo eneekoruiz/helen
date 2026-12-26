@@ -30,7 +30,7 @@ export function doc(world: World, name: string, helen: object): void {
   world.lists.set(id, { id, name: id, version: 1, helen });
 }
 
-export function computer(world: World, tools: string[] = ['whatsapp', 'browse'], at = NOW): void {
+export function computer(world: World, tools: string[] = ['browse'], at = NOW): void {
   doc(world, 'pc', { devices: { casa: { report: { device: { id: 'casa', name: 'PC de casa', kind: 'sobremesa' }, version: '1', tools }, at: at.toISOString() } }, jobs: [] });
 }
 
@@ -45,4 +45,3 @@ export const contacts = (world: World): void =>
 export const jobs = (world: World): any[] => world.doc('pc')?.jobs ?? [];
 export const errand = (world: World): any => world.doc('errands').errands.at(-1);
 export const model = (value: object) => say(JSON.stringify(value));
-export const incoming = (text: string, id = 'm1', from = '+34600111222', at = '2026-12-22T15:00:00Z') => [{ id, from, text, at }];

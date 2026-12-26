@@ -29,7 +29,7 @@ Si no dices algo, elige lo razonable y te lo cuenta: la tarjeta se vende por su 
 
 ## En la pantalla
 
-- **Cuentas.** Quién te debe y a quién debes, con un toque para decir que está pagado o pedírselo por WhatsApp (te deja el mensaje escrito). Las tarjetas se venden tocándolas. Debajo, dónde está tu dinero y cuánto falta para tus metas, lo que se repite y cómo ha ido cada mes.
+- **Cuentas.** Quién te debe y a quién debes, con un toque para decir que está pagado o pedírselo por WhatsApp (te deja el mensaje escrito, para abrirlo tú o encargárselo a Helen de Muse). Las tarjetas se venden tocándolas. Debajo, dónde está tu dinero y cuánto falta para tus metas, lo que se repite y cómo ha ido cada mes.
 - **Historial.** Cada movimiento con su día. Se busca, se cambia, se borra y se descarga para Excel.
 - **Ajustes.** Lo que te cuesta y a cuánto vendes cada tarjeta, el nombre de tu proveedor, otras cuentas, un tope de gasto al mes y si el Echo puede decir tus cuentas en voz alta. De fábrica no las dice: por el altavoz solo apunta, y si preguntas te lo manda al móvil.
 

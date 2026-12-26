@@ -44,7 +44,6 @@ import { uniState } from './uni.ts';
 import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
-import { readWhatsApp } from './whatsapp.ts';
 import { pendingCount, readSuggestions } from './suggestions.ts';
 import { readFeatures } from './switches.ts';
 import { quietSent } from './notices.ts';
@@ -60,7 +59,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const from = startOfDay(today, timeZone);
   const tomorrow = startOfDay(addDays(today, 1), timeZone);
   const emergency = emergencyPlan(store, tasks, now, timeZone);
-  const devices = ctx.pc.state().map(({ whatsapp: _, ...device }) => device);
+  const devices = ctx.pc.state();
 
   const open = tasks.all().filter((task) => !task.done);
   const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
@@ -79,7 +78,6 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const money = readMoney(ctx);
   const lines = new Map(money.movements.map((m) => [m.id, m]));
   const logs = readLogs(docs);
-  const whatsapp = readWhatsApp(ctx);
   const spots = readSpots(ctx);
   const places = publicPlaces(ctx);
   /** Cards from before, with today's data: what he ticked since then is ticked. */
@@ -93,7 +91,6 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     }
     if (card.kind === 'agents') return { ...card, devices };
     if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
-    if (card.kind === 'talk') return { ...card, talk: whatsapp.talks.find(({ phone }) => phone === card.talk.phone) ?? card.talk };
     // A card that has its position does not ask for it again.
     if (card.kind === 'here') return spots.car && card.as === 'coche' && spots.car.lat !== undefined && spots.car.at >= card.at ? { ...card, saved: true } : card.as === 'sitio' && spots.spots.some(({ name, last }) => name === card.name && last && last >= card.at) ? { ...card, saved: true } : card;
     if (card.kind === 'errand') return { ...card, errand: errands.find(({ id }) => id === card.errand.id) ?? card.errand };
@@ -112,7 +109,10 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     ...(ask ? { ask: view(ask) } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { drive: { ...(folder ? { folder: `https://drive.google.com/drive/folders/${folder}` } : {}), books: bookStates(ctx) } } : {}),
     ...(vault ? { vault } : {}),
-    turns: chat.turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(refresh) } : turn)),
+    // Cards of the retired WhatsApp view are not shown again; the words of the turn stay.
+    turns: chat.turns.map((turn) =>
+      turn.cards ? { ...turn, cards: turn.cards.filter((card) => !['talk', 'unanswered'].includes(card.kind)).map(refresh) } : turn,
+    ),
     overdue: dated.filter((task) => new Date(task.due!) < from),
     today: dated.filter((task) => new Date(task.due!) >= from && new Date(task.due!) < tomorrow),
     upcoming: dated.filter((task) => new Date(task.due!) >= tomorrow).slice(0, 100),
@@ -161,7 +161,6 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     })(),
     ...(news ? { recap: news } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { mail: accounts(docs) } : {}),
-    whatsapp,
     history: readHistory(ctx),
     team: readTeam(ctx),
     uni: uniState(ctx),

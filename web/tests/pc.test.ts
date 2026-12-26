@@ -23,13 +23,12 @@ const Reply = z.strictObject({
       z.strictObject({ id, kind: z.literal('cancel'), taskId: z.string().max(120) }),
       z.strictObject({ id, kind: z.literal('do'), action: z.string(), arg: z.string().max(2000).optional() }),
       z.strictObject({ id, kind: z.literal('file'), query: z.string().min(2).max(200), to: z.enum(['telegram', 'shared']) }),
-      z.looseObject({ id, kind: z.enum(['whatsapp', 'browse']) }),
+      z.looseObject({ id, kind: z.literal('browse') }),
     ]),
   ).max(50),
   next: z.number().min(3).max(300),
-  watch: z.array(z.string().regex(/^\+\d{6,15}$/)).max(50),
-  peers: z.array(z.object({ name: z.string().max(80), share: z.string().max(80) })).max(20),
-  look: z.boolean(),
+  peers: z.array(z.object({ name: z.string().max(80), share: z.string().max(80) })).max(20).optional(),
+  leave: z.literal(true).optional(),
 });
 
 const later: Array<() => Promise<void>> = [];
@@ -172,47 +171,31 @@ test('saying the same again writes nothing, and a timer brings the computer back
   assert.ok((await ctx()).docs.read('pc', NO_PC).devices.torre);
 });
 
-test('a WhatsApp of his that does not go out is a draft again, and never goes twice', async () => {
+test('a WhatsApp draft is never queued to a computer: pressing send says who carries it', async () => {
   const world = new World();
-  const told = phone(world);
-  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', { tools: ['whatsapp'], ...extra }));
+  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', { tools: ['browse'], ...extra }));
   await torre();
   const draft = makeDraft(await ctx(), { via: 'whatsapp', to: '+34600112233', toName: 'Javi', body: 'Llego en diez minutos' });
+  assert.equal(draft.direct, false);
   world.list(docId('chat'), '', { helen: { turns: [{ id: 't', at: new Date().toISOString(), channel: 'web', role: 'helen', text: 'Aquí va.', cards: [{ kind: 'draft', draft }] }], usage: { day: '', tokens: 0 } } });
-  const status = () => world.doc('chat').turns[0].cards[0].draft.status;
-  const press = async () => act({ action: 'send', draft }, await ctx());
+  await assert.rejects(act({ action: 'send', draft }, await ctx()), /WhatsApp lo lleva Helen de Muse/);
+  assert.deepEqual((await torre()).jobs, [], 'nothing is queued for the computer');
+  assert.equal(world.doc('chat').turns[0].cards[0].draft.status, 'draft', 'and it stays a draft, ready to open or commission');
 
-  assert.deepEqual(await press(), { queued: true }, 'it has not been sent yet, and the screen has to know');
-  await assert.rejects(press(), /ya lo he enviado/);
-  const [first] = (await torre()).jobs;
-  assert.deepEqual([first!.kind, (first as any).text, status()], ['whatsapp', 'Llego en diez minutos', 'sent']);
-  await torre({ results: [{ job: first!.id, ok: false, message: 'WhatsApp no está vinculado' }] });
-  assert.equal(told().length, 1);
-  assert.match(told()[0]!, /^Tu WhatsApp no ha salido\nWhatsApp no está vinculado\. Lo tienes en la conversación/);
-  assert.equal(status(), 'draft');
-
-  assert.deepEqual(await press(), { queued: true }, 'he can try again');
-  const [second] = (await torre()).jobs;
-  await torre({ results: [{ job: second!.id, ok: true }] });
-  assert.equal(told().length, 1, 'what goes well needs no telling');
-  assert.equal(status(), 'sent');
-
-  const job = { id: 'j', createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), kind: 'whatsapp', to: '+34600112233', text: 'x', errand: draft.id, tell: true } as StoredJob;
-  assert.equal(share([job], [], new Date()).late.length, 1, 'nobody wants it the next day');
-  assert.equal(share([{ ...job, tell: undefined }], [], new Date()).jobs.length, 1, 'those of an errand have their own deadline');
 });
 
-test('what he was waiting for: an agent that stops, somebody who answers', async () => {
+test('what he was waiting for: an agent that stops; an old «cuando conteste» never fires', async () => {
   const world = new World();
   const told = phone(world);
   const intent = { createdAt: new Date().toISOString(), times: 1, fired: 0 };
   world.list(docId('intents'), '', {
     helen: { intents: [{ ...intent, id: 'a', on: 'ia', about: 'claude', remind: 'Prueba el robot' }, { ...intent, id: 'b', on: 'mensaje', about: 'Javi', phone: '+34600112233', remind: 'Pregúntale por el partido' }], told: [] },
   });
-  const session = (state: 'working' | 'waiting', extra: Partial<PcReport> = {}) => pc('Torre', { sessions: [{ id: 's', agent: 'claude', project: 'robot', goal: 'Rutas', state, last: '', updatedAt: new Date().toISOString() }], ...extra });
-  assert.deepEqual((await tells(session('working'))).watch, ['+34600112233']);
+  const session = (state: 'working' | 'waiting') => pc('Torre', { sessions: [{ id: 's', agent: 'claude', project: 'robot', goal: 'Rutas', state, last: '', updatedAt: new Date().toISOString() }] });
+  const reply = await tells(session('working'));
+  assert.equal('watch' in reply, false);
   assert.deepEqual(told(), []);
   await tells(session('waiting'));
-  await tells(session('waiting', { messages: [{ id: 'm', from: '+34600112233', text: 'vale', at: new Date().toISOString() }] }));
-  assert.deepEqual(told(), ['Claude ha terminado\nPrueba el robot', 'Javi ha contestado\nPregúntale por el partido']);
+  await tells(session('waiting'));
+  assert.deepEqual(told(), ['Claude ha terminado\nPrueba el robot'], 'the message intent of the retired link does not fire');
 });

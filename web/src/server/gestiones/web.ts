@@ -136,7 +136,7 @@ const basketSchema = z.object({
 
 const euros = (value: number) => `${value.toFixed(2).replace('.', ',')} €`;
 
-/** Results of `whatsapp` and `browse` jobs. What a page or the PC says is shown to him, never obeyed. */
+/** Results of `browse` jobs. What a page or the PC says is shown to him, never obeyed. */
 export async function handleErrandResult(results: NonNullable<PcReport['results']>, ctx: ToolContext): Promise<void> {
   for (const result of results) {
     const errand = readErrands(ctx.docs).find((e) => e.jobs.includes(result.job));
@@ -147,10 +147,6 @@ export async function handleErrandResult(results: NonNullable<PcReport['results'
     if (!claimed) {
       // The errand is already closed; a confirmation that did not go out still matters.
       if (!result.ok && errand.status === 'done') await tell(ctx, { ...errand, sent: errand.sent + 1 }, errand.title, 'Está apuntada, pero mi último mensaje no ha salido. Confírmaselo tú.');
-      continue;
-    }
-    if (errand.via === 'whatsapp') {
-      if (!result.ok) await handBack(ctx, errand.id, `No he podido enviar el WhatsApp${note ? `: ${note}` : ''}. Escríbeles tú.`);
       continue;
     }
     if (!result.ok) {

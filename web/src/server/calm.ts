@@ -22,7 +22,7 @@ interface Known extends Heard {
   /** Session that Recordatorios accepted, so that nobody gets an answer with an invented one. */
   token: string;
   mark: string;
-  answer: Pick<PcReply, 'next' | 'watch' | 'peers'>;
+  answer: Pick<PcReply, 'next' | 'peers'>;
 }
 
 /** What he does directly in Recordatorios is not seen from here, so nothing rests for longer than this. */
@@ -109,7 +109,7 @@ export const listen = (email: string, token: string, seen: string | null, report
 
 /** The answer for a computer that says nothing new while nothing is due, or null to do it properly. */
 export async function shortcut(email: string, token: string, report: PcReport, alike: (a: PcReport, b: PcReport) => boolean): Promise<PcReply | null> {
-  if (!cache() || report.results?.length || report.messages?.length) return null;
+  if (!cache() || report.results?.length) return null;
   const [quiet, known] = await Promise.all([resting(email), read<Known>(`pc ${email} ${report.device.id}`)]);
   if (!quiet || !known || known.mark !== quiet.mark || known.token !== fingerprint(token) || !alike(known.report, report)) return null;
   await listen(email, token, quiet.mark, report, known.answer);

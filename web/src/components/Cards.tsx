@@ -22,8 +22,6 @@ import Lines from './finanzas/Lines';
 import { useData, useTalk } from './HelenProvider';
 import MatterCard from './MatterCard';
 import { CarCard, HereCard } from './PlaceCards';
-import TalkCard from './TalkCard';
-import WaitingCard from './WaitingCard';
 import { useRecordatorios } from './Recordatorios';
 import SecretCard from './SecretCard';
 import TaskSheet from './TaskSheet';
@@ -247,16 +245,6 @@ export default function CardView({ card }: { card: Card }) {
       return <ErrandCard errand={card.errand} />;
     case 'draft':
       return <DraftCard draft={card.draft} />;
-    case 'talk':
-      return <TalkCard talk={card.talk} />;
-    case 'unanswered':
-      return (
-        <section aria-label="Sin contestar">
-          {card.items.map((item) => (
-            <WaitingCard key={item.phone} item={item} />
-          ))}
-        </section>
-      );
     case 'matters':
       return (
         <section aria-label={card.title}>

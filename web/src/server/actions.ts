@@ -24,7 +24,7 @@ import { removeWatch } from './extras/index.ts';
 import { saveWatch } from './extras/watch.ts';
 import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
-import { makeDraft, readdress, sendDraft } from './google/send.ts';
+import { readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
 import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus, whyAnswer } from './failures.ts';
 import { STATUSES, type Failure } from '../lib/failures.ts';
@@ -55,7 +55,6 @@ import { answerExam } from './exams.ts';
 import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
-import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
 import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
 import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
@@ -326,8 +325,6 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
   z.object({ action: z.literal('address'), draft, to: z.string().max(254).optional(), name: z.string().trim().max(120).optional(), from: z.string().max(254).optional() }),
-  z.object({ action: z.literal('talk'), phone: z.string().regex(/^\+[1-9]\d{6,14}$/), name: z.string().trim().max(120).optional(), do: z.enum(['escribir', 'visto', 'seguir', 'soltar', 'quitar', 'luego', 'no', 'callar', 'avisar']), text: z.string().trim().max(3000).optional() }),
-  z.object({ action: z.literal('lookAtWhatsApp'), on: z.boolean() }),
   z.object({ action: z.literal('people'), q: z.string().trim().max(80), via: z.enum(['gmail', 'whatsapp']) }),
   z.object({ action: z.literal('importPeople'), people: z.array(z.object({ name: z.string().max(300), phones: z.array(z.string().max(60)).max(20).optional(), emails: z.array(z.string().max(254)).max(20).optional() })).min(1).max(10_000) }),
   z.object({ action: z.literal('mailAccount'), email: z.string().max(254), name: z.string().trim().min(1).max(40).optional(), main: z.boolean().optional() }),
@@ -609,21 +606,6 @@ export interface Done {
   pantry?: { name: string; qty: number; unit: string; alert?: string; listed?: boolean };
 }
 
-/** The buttons of a WhatsApp conversation and of whoever waits for an answer. */
-async function onTalk(ctx: Context, { phone, name, do: what, text }: Extract<Action, { action: 'talk' }>): Promise<Done | void> {
-  if (what === 'escribir') {
-    if (!text) throw new ToolError('El mensaje está vacío.');
-    await sendDraft(makeDraft(ctx, { via: 'whatsapp', to: phone, ...(name ? { toName: name } : {}), body: text }), ctx);
-    return { queued: true };
-  }
-  if (what === 'visto') return seen(ctx, phone);
-  if (what === 'seguir' || what === 'soltar') return follow(ctx, phone, what === 'seguir', name);
-  if (what === 'quitar') return drop(ctx, phone);
-  if (what === 'luego') return putOff(ctx, phone);
-  if (what === 'no') return noNeed(ctx, phone);
-  return mute(ctx, phone, what === 'callar');
-}
-
 const undidAtOnce = (ctx: Context, said: string) =>
   note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice con «${clean(said, 80)}».`, key: said, said, did: ctx.docs.read('chat', NO_CHAT).trace?.findLast((one) => one.said === clean(said, 300))?.steps });
 
@@ -898,12 +880,9 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await docs.update('contacts', NO_CONTACTS, (doc) => ({ contacts: doc.contacts.filter((contact) => contact.id !== request.id) })));
     }
     case 'send':
+      // Mail only: a WhatsApp draft is refused by sendDraft, with the way to commission it instead.
       await sendDraft(request.draft, ctx);
-      return request.draft.via === 'whatsapp' ? { queued: true } : {};
-    case 'talk':
-      return onTalk(ctx, request);
-    case 'lookAtWhatsApp':
-      return void (await look(ctx, request.on));
+      return {};
     case 'saveSubject':
       return void (await saveSubject(ctx, request.subject));
     case 'deleteSubject':

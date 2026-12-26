@@ -15,7 +15,7 @@ import { greet, suggestions } from '@/lib/greeting';
 import CardView, { Ask } from './Cards';
 import { useData, useTalk } from './HelenProvider';
 
-const FROM: Partial<Record<Channel, string>> = { telegram: 'por Telegram', alexa: 'por el Echo', whatsapp: 'por WhatsApp', siri: 'por Siri', cli: 'desde la terminal', cron: 'aviso' };
+const FROM: Partial<Record<Channel, string>> = { telegram: 'por Telegram', alexa: 'por el Echo', siri: 'por Siri', cli: 'desde la terminal', cron: 'aviso' };
 /** After this long without talking she starts again from what matters today. */
 const FRESH_MS = 3 * 3_600_000;
 

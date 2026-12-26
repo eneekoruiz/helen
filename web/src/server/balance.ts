@@ -12,7 +12,6 @@ import { addDays, dayOf, startOfDay } from './time.ts';
 import type { Said } from './routines.ts';
 import type { Notice } from './tool.ts';
 import { fold } from './when.ts';
-import { answer, readWhatsApp } from './whatsapp.ts';
 import { inline } from './words.ts';
 
 export const THINGS: Thing[] = ['cuerpo', 'bienestar', 'gente', 'casa', 'estudio'];
@@ -114,17 +113,7 @@ export async function look(ctx: Context, day: string): Promise<Partial<Record<Th
     };
   }
 
-  // People: who is waiting for his answer. Only the phone's last report, so it is always about now.
-  const whatsapp = readWhatsApp(ctx);
-  if (whatsapp.linked && whatsapp.look) {
-    const waiting = whatsapp.waiting.filter(({ seldom }) => !seldom);
-    const [one] = waiting;
-    out.gente = {
-      done: !one,
-      got: one ? `${waiting.length === 1 ? one.name : `${waiting.length} personas`} sin contestar` : 'nadie esperando',
-      least: () => ({ text: `${one!.name} espera respuesta. Dos líneas y listo.`, buttons: answer(one!.phone) }),
-    };
-  }
+  // People: WhatsApp is Helen de Muse's, so who waits for an answer is not counted here.
 
   const wanted = new Set(balanceOf(ctx).things);
   return Object.fromEntries(Object.entries(out).filter(([thing]) => wanted.has(thing as Thing)));

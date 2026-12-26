@@ -59,7 +59,7 @@ test('with the card open, what he writes goes in that same card', async () => {
 });
 
 test('where there is no card to write in, he is sent to the web without repeating it', async () => {
-  for (const channel of ['alexa', 'siri', 'telegram', 'whatsapp', 'cli'] as const) {
+  for (const channel of ['alexa', 'siri', 'telegram', 'cli'] as const) {
     const { reply, cards, kept } = guardSecret('la contraseña de Netflix es perro123', await context('', channel))!;
     assert.match(reply, /^Las contraseñas no me las (?:digas en voz alta|escribas por aquí)/);
     assert.match(reply, /en la web/);

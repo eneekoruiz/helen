@@ -1,6 +1,6 @@
 /**
  * The extras. What the rest of the server hooks up:
- * `noticeIntents` when an agent finishes or a WhatsApp arrives, `intentNumbers` in `PcReply.watch`, `intentsFor` and
+ * `noticeIntents` when an agent finishes, `intentsFor` and
  * `arrivedAt` with each message of his, `morningExtras` in the good morning, `publicWatches` and `removeWatch` for the
  * screens. What the clock does goes in `BEATS`, in `tick.ts`.
  */
@@ -20,7 +20,7 @@ import { watchTool } from './watch.ts';
 import { cityOf, forecast, rainOnTheWayBack, weatherTool } from './weather.ts';
 
 export { arrivedAt } from './arrive.ts';
-export { intentNumbers, intentsFor, noticeIntents, type ExtraEvent } from './intents.ts';
+export { intentsFor, noticeIntents, type ExtraEvent } from './intents.ts';
 export { publicWatches, removeWatch } from './watch.ts';
 
 export const extraTools: HelenTool[] = [watchTool, studyTool, studyOkTool, birthdayTool, weatherTool, arriveTool, intentTool, linkTool, livesTool, freeTimeTool, houseTool, outTool];
