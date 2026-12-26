@@ -69,7 +69,7 @@ test('a key for the iPhone: shown once, works alone, and dies when he removes it
   assert.match(key, /^hln_[\w-]{55}$/);
   const list = async () => ((await (await keys(request('/api/devices', undefined, { cookie }), undefined)).json()) as any).devices;
   const [saved] = await list();
-  assert.deepEqual(Object.keys(saved).sort(), ['createdAt', 'id', 'name']);
+  assert.deepEqual(Object.keys(saved).sort(), ['createdAt', 'id', 'kind', 'name']);
   assert.ok(!JSON.stringify([...world.lists.values()]).includes(key.slice(16)), 'his data does not hold the key');
 
   world.replies = [say('Hoy, nada.')];
