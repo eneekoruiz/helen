@@ -44,6 +44,7 @@ import { setMate, TEAM } from './team.ts';
 import { forgetSuggestion, readSuggestions, setSuggestionStatus, suggest } from './suggestions.ts';
 import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggestions.ts';
 import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
+import { setAppleMirror, syncAppleMirror } from './appleMirror.ts';
 import { setQuiet } from './settings.ts';
 import { makeBackup, readBackups, restoreBackup } from './backup.ts';
 import type { BackupMeta } from '../lib/contract.ts';
@@ -723,6 +724,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return { suggestions: readSuggestions(docs).list.toSorted((a, b) => b.last.localeCompare(a.last)) };
     }
     case 'feature':
+      if (request.id === 'apple_espejo') { await setAppleMirror(ctx, request.on); if (request.on) await syncAppleMirror(ctx); return; }
       return setFeature(ctx, request.id as FeatureId, request.on);
     case 'setQuiet':
       return void (await setQuiet(docs, request.quiet));

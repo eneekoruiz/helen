@@ -3,6 +3,7 @@
  * It only reuses signals that already exist; nothing here asks the model or the network.
  */
 import { readBackups } from './backup.ts';
+import { appleMirrorView } from './appleMirror.ts';
 import type { Context } from './context.ts';
 import { env } from './env.ts';
 import { openOnes, readFailures } from './failures.ts';
@@ -92,6 +93,7 @@ export async function buildStatus(ctx: Context): Promise<StatusLine[]> {
   const computers = ctx.pc.state();
   const online = computers.filter((one) => one.online);
   const lastSeen = computers.map((one) => one.at).filter((at): at is string => Boolean(at)).sort().at(-1);
+  const apple = appleMirrorView(ctx);
   const [copy] = readBackups(ctx.docs);
   const copyAge = copy ? ctx.now.getTime() - Date.parse(copy.at) : 0;
 
@@ -124,6 +126,11 @@ export async function buildStatus(ctx: Context): Promise<StatusLine[]> {
       detail: teamParts.length ? `${teamParts.join('. ')}.` : 'Todos en su sitio.',
       since: oldest([...resting, ...failed].map((mate) => mate.fail?.at)),
     },
+    !apple.on
+      ? { id: 'apple', label: 'Espejo en Apple', how: 'apagado', detail: 'Apagado: Ellen manda y Apple no avisa. Enciéndelo en Funciones cuando Helen tenga su clave.' }
+      : apple.lastError
+        ? { id: 'apple', label: 'Espejo en Apple', how: 'mal', detail: apple.lastError, since: apple.lastRun }
+        : { id: 'apple', label: 'Espejo en Apple', how: 'bien', detail: `${few(apple.mirrored, 'recordatorio suena', 'recordatorios suenan')} en Apple${apple.pending ? `, ${few(apple.pending, 'operación espera', 'operaciones esperan')} a Helen` : ''}${apple.conflicts.length ? `, ${few(apple.conflicts.length, 'conflicto', 'conflictos')} por mirar` : ''}.`, since: apple.lastRun },
     failures.length
       ? { id: 'fallos', label: 'Fallos', how: 'mal', detail: `${few(failures.length, 'fallo abierto', 'fallos abiertos')}.`, since: oldest(failures.map(({ at }) => at)) }
       : { id: 'fallos', label: 'Fallos', how: 'bien', detail: 'Sin fallos abiertos.' },

@@ -32,6 +32,7 @@ import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
 import { FACTORY, previousRun, readQuiet, readSettings } from './settings.ts';
 import { isOff } from './switches.ts';
+import { syncAppleMirror } from './appleMirror.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
 import { tickPantry } from './hogar.ts';
@@ -102,6 +103,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['casa', tickPantry],
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
+  [null, async (ctx) => (await syncAppleMirror(ctx), false)],
   [null, locks],
   [null, copies],
   [null, learn],

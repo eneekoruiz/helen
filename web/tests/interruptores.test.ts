@@ -73,6 +73,7 @@ test('everything starts on, and the safety tools belong to no feature', async ()
       ['novedades_locales', false],
       ['tour_capacidades', false],
       ['supervisor_ia', false],
+      ['apple_espejo', false],
       ['aprendizaje', false],
     ],
   );
