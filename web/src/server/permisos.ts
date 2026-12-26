@@ -83,6 +83,13 @@ const TOOL_FUNCTION: Record<string, string> = {
   ahorro: 'compra',
   factura_internet: 'compra',
   seguro_coche: 'compra',
+  juego_selfie: 'helen',
+  video_generado: 'helen',
+  resumen_instagram: 'helen',
+  clonar_web: 'helen',
+  habitacion_3d: 'casa',
+  podcast_tema: 'musica',
+  novedades_locales: 'avisos',
 };
 
 /**
