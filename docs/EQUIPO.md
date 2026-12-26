@@ -1,5 +1,7 @@
 # El equipo de Helen
 
+Se llama Helen, como la Helen de Muse; cuando hace falta distinguir, la de fuera es «Helen de Muse» y esta es la tuya. Por compatibilidad se conservan claves internas antiguas (marcador `ellen:<id>` en Apple Reminders, alias de dictado «Ellen» y claves de almacenamiento), que no se ven y no cambian datos.
+
 Helen es la única que habla contigo y la única que te pide permiso. Detrás tiene ocho especialistas, cada uno solo con sus herramientas. Si uno se rompe, descansa un rato y los demás siguen. No son ocho IA: cada mensaje lo entiende ella y se lo pasa a quien toca, así que no cuesta más ni tarda más.
 
 | Quién       | Qué lleva                                                                          |
@@ -48,14 +50,14 @@ Todo está en [`web/src/server/team.ts`](../web/src/server/team.ts).
 
 ## Las personas (fases 2 y 3)
 
-Sobre las ocho áreas viven nueve especialistas-persona con nombre (propuesto, renombrable en Control), papel, personalidad, voz e interruptor propio: Nerea (nutricionista) y Unai (coach) comparten Cuerpo; Leire es la profesora (Estudio); Ane, Iker, Maite, Jon, Sara y Ander llevan Correo, Gente, Casa, Dinero, Calle y Ordenadores. No son IA separadas: un solo modelo y un contexto compartido, y habla Ellen. Apagar a una persona hace que no opine ni se la cite; apagar su área sigue cortando sus herramientas.
+Sobre las ocho áreas viven nueve especialistas-persona con nombre (propuesto, renombrable en Control), papel, personalidad, voz e interruptor propio: Nerea (nutricionista) y Unai (coach) comparten Cuerpo; Leire es la profesora (Estudio); Ane, Iker, Maite, Jon, Sara y Ander llevan Correo, Gente, Casa, Dinero, Calle y Ordenadores. No son IA separadas: un solo modelo y un contexto compartido, y habla Helen. Apagar a una persona hace que no opine ni se la cite; apagar su área sigue cortando sus herramientas.
 
 - **Reunión semanal**: la rutina «Reunión semanal del equipo» (domingos 19:00, apagada de serie) repasa cada área sobre el mismo contexto y te da un único resumen, con la línea de cada especialista debajo. También por voz: «haz la reunión del equipo». La última queda en Control, Equipo.
 - **Debate**: «que debatan sobre…» enfrenta a dos especialistas (nutricionista y coach por defecto en comida/entreno) sobre el mismo contexto; quedan sus posturas, el acuerdo y la decisión prudente, que tú puedes cambiar. Se ven en Control, Equipo.
 - **Objetivos trimestrales**: en Control, Equipo, o por voz («objetivo del trimestre: …»). Guían al equipo en cada mensaje y en la reunión.
-- **Especialista nuevo**: si un tema se repite cinco veces y nadie lo cubre, Ellen lo propone en Control, Equipo. Aceptarlo lo deja preparado como propuesta; no se crea solo.
+- **Especialista nuevo**: si un tema se repite cinco veces y nadie lo cubre, Helen lo propone en Control, Equipo. Aceptarlo lo deja preparado como propuesta; no se crea solo.
 - **Modos de vida**: día malo (solo hoy: baja el ritmo de todo el equipo, una cosa pequeña, avisos no urgentes retenidos), viaje, exámenes, enfermo y vacaciones pausan rachas y objetivos sin romperlos y paran la insistencia. Por voz («pon modo viaje», «hoy es un día malo») o en Control, Equipo.
-- **Personas reales**: lo que diga una persona real manda, solo en lo que haya dicho, con orden nutricionista real, madre y demás. Cada dato guarda autor, fecha y cómo era antes («antes: …»); el pasado no se borra al sustituirlo. Nutricionista y coach proponen ajustes, pero el plan base de la persona real manda. Con enfermedad, medicación, alergias, lesiones o síntomas, Ellen lo dice claro y manda al médico.
+- **Personas reales**: lo que diga una persona real manda, solo en lo que haya dicho, con orden nutricionista real, madre y demás. Cada dato guarda autor, fecha y cómo era antes («antes: …»); el pasado no se borra al sustituirlo. Nutricionista y coach proponen ajustes, pero el plan base de la persona real manda. Con enfermedad, medicación, alergias, lesiones o síntomas, Helen lo dice claro y manda al médico.
 - **«Lo que sé de ti»** (Ajustes) enseña hechos con autor/fecha/historial, lecciones, procedimientos que salieron bien, correcciones con deshacer, contactos, cuentas y cuadernos.
 - **«¿Por qué me dices esto?»**: botón en cada respuesta, junto a «Ha fallado»; explica qué entendió, qué usó y en qué datos se basó, sin gastar modelo.
 - Interruptores nuevos en Control, Funciones: turno de noche, equipo de especialistas, modos de vida y aprender de ti. Apagados no escriben ni gastan IA y conservan lo que saben.

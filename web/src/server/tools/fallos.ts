@@ -28,7 +28,7 @@ export const fallosTools: HelenTool[] = [
   {
     name: 'sugerencia',
     description:
-      'Apunta una sugerencia o idea de mejora para Ellen (apuntar), o enseña las que están pendientes (ver). Si la idea es tuya, de Ellen, usa de_quien: ellen; si te la dice él, de_quien: eneko. No es una tarea suya: eso va en apuntar.',
+      'Apunta una sugerencia o idea de mejora para Helen (apuntar), o enseña las que están pendientes (ver). Si la idea es tuya, de Helen, usa de_quien: ellen; si te la dice él, de_quien: eneko. No es una tarea suya: eso va en apuntar.',
     status: 'Con las sugerencias',
     when: (ctx) => mentions(ctx, /\bsuger|\bideas?\b|\bmejoras?\b|\bmejorar\b|\bpropon|\bse me ocurre/),
     parameters: {

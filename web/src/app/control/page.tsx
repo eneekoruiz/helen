@@ -2,7 +2,9 @@
 
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
-import { Activity, Bot, CookingPot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
+import Link from 'next/link';
+
+import { Activity, Bot, CookingPot, Utensils, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
 
 import Actividad from '@/components/control/Actividad';
 import Altavoz from '@/components/control/Altavoz';
@@ -41,6 +43,16 @@ const Mail = (props: Parameters<typeof Inbox>[0]) => (
   </>
 );
 
+/** Food management, secondary: the conversation is where it happens; this only opens the view. */
+const Comida = () => (
+  <section>
+    <p>La comida se gestiona hablando con Helen: mándale en la conversación la foto de un plato o de tu dieta y lo hace ella. Esta vista es solo para mirarlo y tocarlo a mano.</p>
+    <Link className="button button--main" href="/recipes">
+      Abrir la gestión de comida
+    </Link>
+  </section>
+);
+
 type Item = { id: Section; label: string; Icon: typeof Bot; View: (props: { state: HelenState }) => ReactNode };
 const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
@@ -56,6 +68,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
     title: 'Tu vida',
     items: [
       { id: 'casa', label: 'Casa', Icon: CookingPot, View: Casa },
+      { id: 'comida', label: 'Comida', Icon: Utensils, View: Comida },
       { id: 'altavoz', label: 'Altavoz', Icon: Activity, View: Altavoz },
       { id: 'universidad', label: 'Universidad', Icon: GraduationCap, View: University },
       { id: 'viajes', label: 'Viajes', Icon: Plane, View: Trips },

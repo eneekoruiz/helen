@@ -123,7 +123,7 @@ export async function music(ctx: Context, order: MusicOrder): Promise<{ done: st
   }
 
   if (source === 'helen' || (order.do === 'poner' && (order.artist || order.mood || order.title) && !ctx.pc.state().some(({ online, can }) => online && can.includes('media')))) {
-    const what = `Pon música${musicQuery(order) ? `: ${musicQuery(order)}` : ''}${room ? ` en ${room.room}` : ''}. Ellen no puede elegirla dentro de otra aplicación sin Spotify Premium conectado; hazlo tú con tus conectores y dile a Eneko qué suena.`;
+    const what = `Pon música${musicQuery(order) ? `: ${musicQuery(order)}` : ''}${room ? ` en ${room.room}` : ''}. Helen no puede elegirla dentro de otra aplicación sin Spotify Premium conectado; hazlo tú con tus conectores y dile a Eneko qué suena.`;
     const { delegateToHelen } = await import('./permisos.ts');
     await delegateToHelen(ctx, what);
     await save({ id: newId(), kind: 'musica', title: musicQuery(order) || 'Música', ...(order.artist ? { artist: clean(order.artist) } : {}), ...(order.mood ? { mood: clean(order.mood) } : {}), source: 'helen', ...(room ? { deviceId: room.id, room: room.room } : {}), state: 'sonando', positionSec: 0, updatedAt: now.toISOString() });
@@ -177,7 +177,7 @@ export async function movePlayback(ctx: Context, roomWords: string): Promise<Pla
     if (pc?.can.includes('media')) await ctx.pc.enqueue({ kind: 'do', action: 'media', arg: 'play' }, { device: pc.id });
     if (pc?.can.includes('notify')) await ctx.pc.enqueue({ kind: 'do', action: 'notify', arg: `Sigue aquí: ${next.title}` }, { device: pc.id });
   } else {
-    await pushInbox(ctx, { from: 'Ellen', toDeviceId: found.device.id, toRoom: found.device.room, kind: 'aviso', text: `Sigue aquí: ${next.title}${next.url ? ` · ${next.url}` : ''}` });
+    await pushInbox(ctx, { from: 'Helen', toDeviceId: found.device.id, toRoom: found.device.room, kind: 'aviso', text: `Sigue aquí: ${next.title}${next.url ? ` · ${next.url}` : ''}` });
   }
   return next;
 }
@@ -375,7 +375,7 @@ export async function broadcast(ctx: Context, title: string, text: string): Prom
     }
   for (const device of readAlta(ctx.docs).devices ?? [])
     if (device.kind !== 'pc') {
-      await pushInbox(ctx, { from: 'Ellen', toDeviceId: device.id, toRoom: device.room, kind: 'aviso', text: `${title}: ${text}` });
+      await pushInbox(ctx, { from: 'Helen', toDeviceId: device.id, toRoom: device.room, kind: 'aviso', text: `${title}: ${text}` });
       channels.push(`${device.name} (${device.room})`);
     }
   return channels;

@@ -5,10 +5,10 @@
  * and Christmas games, generated-video templates, a year-in-Instagram summary,
  * a room photo turned into a rearrangeable 2D/3D plan, a web he likes rebuilt
  * as her own version, local news with sources, and an animated tour of what
- * Ellen can do. Pure sums shared by server and screens: no network, no clock of
+ * Helen can do. Pure sums shared by server and screens: no network, no clock of
  * its own, nothing invented.
  *
- * Where Ellen has no model or connector (video generation, Instagram, fetching
+ * Where Helen has no model or connector (video generation, Instagram, fetching
  * a public page), this only builds the flow, the data and the order for Helen's
  * queue, with his yes first. Photos and selfies are references he gives (local
  * or his Drive); they are never uploaded to a third party, and publishing or
@@ -67,7 +67,7 @@ export interface CrosswordTheme {
   words: BankWord[];
 }
 
-/** Her own bank: words and clues written for Ellen, nothing copied. */
+/** Her own bank: words and clues written for Helen, nothing copied. */
 export const CROSSWORD_THEMES: CrosswordTheme[] = [
   {
     id: 'cocina',
@@ -474,7 +474,7 @@ export interface PodcastEpisode {
   script: string[];
   sources: PodcastSource[];
   status: 'guion' | 'escuchado';
-  /** Only when Helen or he brings real audio; Ellen never fakes a file. */
+  /** Only when Helen or he brings real audio; Helen never fakes a file. */
   audioUrl?: string;
   at: string;
 }
@@ -502,7 +502,7 @@ export function podcastScript(show: Pick<PodcastShow, 'topic' | 'title' | 'minut
       sources: [],
     };
   const script = [
-    `Hola, soy Ellen. Esto es ${show.title}, tu pódcast de ${show.topic}, en unos ${show.minutes} minutos.`,
+    `Hola, soy Helen. Esto es ${show.title}, tu pódcast de ${show.topic}, en unos ${show.minutes} minutos.`,
     `Hoy traigo ${usable.length} ${usable.length === 1 ? 'pieza' : 'piezas'}, cada una con su fuente.`,
     ...usable.flatMap((piece, index) => [
       `${index + 1}. ${clean(piece.headline, 200).replace(/[.!?…]+$/, '')}.`,
@@ -530,7 +530,7 @@ export function podcastRss(show: PodcastShow, episodes: readonly PodcastEpisode[
       <title>${escapeXml(episode.title)}</title>
       <guid isPermaLink="false">${escapeXml(episode.id)}</guid>
       <pubDate>${new Date(`${episode.day}T08:00:00Z`).toUTCString()}</pubDate>
-      <description>${escapeXml(episode.script.join('\n'))}</description>${episode.audioUrl ? `\n      <enclosure url="${escapeXml(episode.audioUrl)}" type="audio/mpeg" length="0"/>` : '\n      <!-- sin audio: episodio en guion, para escuchar con la voz de Ellen -->'}
+      <description>${escapeXml(episode.script.join('\n'))}</description>${episode.audioUrl ? `\n      <enclosure url="${escapeXml(episode.audioUrl)}" type="audio/mpeg" length="0"/>` : '\n      <!-- sin audio: episodio en guion, para escuchar con la voz de Helen -->'}
     </item>`,
     )
     .join('\n');
@@ -538,7 +538,7 @@ export function podcastRss(show: PodcastShow, episodes: readonly PodcastEpisode[
 <rss version="2.0">
   <channel>
     <title>${escapeXml(show.title)}</title>
-    <description>Pódcast de ${escapeXml(show.topic)} hecho por Ellen, con fuentes en cada episodio.</description>
+    <description>Pódcast de ${escapeXml(show.topic)} hecho por Helen, con fuentes en cada episodio.</description>
     <language>es</language>${baseUrl ? `\n    <link>${escapeXml(baseUrl)}</link>` : ''}
 ${items}
   </channel>
@@ -623,7 +623,7 @@ export function creationOrderText(order: CreationOrder): string {
     order.inputRef
       ? `Entrada (${order.inputKind ?? 'foto'} suya): ${order.inputRef}. Privacidad: es su foto/vídeo, con su sí del ${order.consentAt ?? 'sin registrar'} solo para este encargo. No lo subas a ningún tercero sin su sí expreso nombrando el servicio; si el generador lo exige, pregúntale antes.`
       : 'Sin foto de entrada.',
-    'Ellen no tiene modelo de vídeo ni cuenta para esto: genéralo tú y deja el resultado en su galería de Ellen (enlace o nota). No publiques nada ni gastes dinero sin su sí; si cuesta, di cuánto antes.',
+    'Helen no tiene modelo de vídeo ni cuenta para esto: genéralo tú y deja el resultado en su galería de Helen (enlace o nota). No publiques nada ni gastes dinero sin su sí; si cuesta, di cuánto antes.',
   ];
   return lines.filter(Boolean).join('\n');
 }
@@ -803,7 +803,7 @@ export interface WebClone {
 const stripTags = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
 /**
- * Structure and style from HTML he or Helen brings (Ellen does not fetch
+ * Structure and style from HTML he or Helen brings (Helen does not fetch
  * arbitrary addresses herself). Counts and shapes only: no text, code, images
  * or brand assets are carried into her version.
  */
@@ -936,7 +936,7 @@ export interface TourStep {
   section: string;
 }
 export const TOUR_STEPS: TourStep[] = [
-  { id: 'hola', title: 'Hola, soy Ellen', body: 'Tu asistente local: te conozco, guardo tus cosas y trabajo con Helen, que es mi jefa y cubre lo de fuera.', face: 'hola', say: 'Hola, soy Ellen. Te enseño lo que sé hacer, en un minuto.', section: 'ideas' },
+  { id: 'hola', title: 'Hola, soy Helen', body: 'Tu asistente local: te conozco, guardo tus cosas y trabajo con Helen, que es mi jefa y cubre lo de fuera.', face: 'hola', say: 'Hola, soy Helen. Te enseño lo que sé hacer, en un minuto.', section: 'ideas' },
   { id: 'dia', title: 'Tu día, ordenado', body: 'Panel cada mañana, periódico imprimible, correo importante separado del ruido y plan del día.', face: 'contenta', say: 'Cada mañana te dejo el panel y el periódico con tu día ordenado.', section: 'ideas' },
   { id: 'equipo', title: 'Mi equipo', body: 'Nutricionista, coach y profesora con nombre y voz propios, cada uno con su interruptor. El plan de la persona real manda.', face: 'piensa', say: 'Trabajo con un equipo de especialistas, y cada uno se puede apagar.', section: 'equipo' },
   { id: 'casa', title: 'Casa y compra', body: 'Despensa, lista que aprende tu recorrido, comparador con reseñas y vigilancia de bajadas de precio.', face: 'contenta', say: 'En casa llevo la despensa, la compra y los precios vigilados.', section: 'casa' },

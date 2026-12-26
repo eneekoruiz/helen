@@ -170,7 +170,7 @@ export default function Plan({ onDownload }: { onDownload(): void }) {
     return (
       <section>
         <p className="tally">Mándame tu dieta y me la aprendo</p>
-        <p>Vale una foto de la hoja, el PDF que te hayan pasado o contármela. Con ella te digo qué toca cada día, y cuánto comes de más o de menos.</p>
+        <p>Vale una foto de la hoja, el PDF que te hayan pasado o contármela, aquí o en la conversación normal con Helen. Con ella te digo qué toca cada día, y cuánto comes de más o de menos.</p>
         <Attach label="Mandar una foto o un PDF" say={NEW} pdf main />
         <QuickAdd label="Contar la dieta" placeholder="De desayuno, avena con plátano; de comida…" say={(text) => `Esta es mi dieta, guárdala: ${text}`} />
       </section>

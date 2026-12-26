@@ -31,7 +31,7 @@ export default function Supervisor({ state }: { state: HelenState }) {
   return (
     <section>
       <p>
-        Cada acción de Ellen y de un agente externo se revisa antes de hacerse. Primero las <strong>reglas fijas</strong>: permisos por niveles, scopes,
+        Cada acción de Helen y de un agente externo se revisa antes de hacerse. Primero las <strong>reglas fijas</strong>: permisos por niveles, scopes,
         interruptores, límites de gasto y cuota, acciones prohibidas (pagar sola, borrar datos o repos, aprobarse a sí misma, tocar permisos, claves o
         pruebas), secretos en los argumentos y confirmaciones obligatorias para gastar, reservar, cancelar, publicar o llamar. Solo lo que las reglas
         dejan <strong>dudoso</strong> pasa a la revisión con IA, que puede permitir, denegar o preguntarte, y nunca aprueba lo que las reglas prohíben.

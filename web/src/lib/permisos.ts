@@ -191,7 +191,7 @@ export interface HelenHandoff {
 export function handoffOrder(items: PendingItem[]): string {
   const lines = items.map((item) => `- ${item.code} (${item.kind}): ${item.text.slice(0, 240)}`);
   return [
-    'Aplica estos pendientes de Ellen, uno a uno:',
+    'Aplica estos pendientes de Helen, uno a uno:',
     ...lines,
     'Reglas: rama apilada, una prueba automática por fallo corregido (punto 26), suite web/ en verde, sin fusionar y sin subir nada sin el sí de Eneko. Lo que necesite su decisión queda como pregunta, no se adivina. Nada de código AGPL/GPL copiado.',
   ].join('\n');
@@ -251,4 +251,4 @@ export interface PermisosView {
 }
 
 export const COACH_NOTE =
-  'eneekoruiz/coach existe, está archivado y su último cambio lo transformó en el panel de Helen purgando lo legado de Coach y Supabase: lo útil ya vive en Ellen (dieta, comidas, entreno, hábitos). No se borra nada; si queda algo que rescatar, lo decides tú.';
+  'eneekoruiz/coach existe, está archivado y su último cambio lo transformó en el panel de Helen purgando lo legado de Coach y Supabase: lo útil ya vive en Helen (dieta, comidas, entreno, hábitos). No se borra nada; si queda algo que rescatar, lo decides tú.';

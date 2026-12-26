@@ -49,7 +49,7 @@ export const iniciativaTools: HelenTool[] = [
   {
     name: 'iniciativa',
     description:
-      'Lo que Ellen hace por iniciativa propia: qué está haciendo ahora y pararlo (12), vigilar fuentes genéricas —página, texto, JSON o RSS— avisando solo si cambian (13), «esto no me lo preguntes más» revocable (52), revisar hechos que quizá ya no sirven, solo como propuesta (34), llamarle por voz con su sí y bloqueo claro si falta número o proveedor (14), y notas de voz convertidas en tareas o recuerdos (30). Los recordatorios por tema van en cuando_pase (49) y las deudas en finanzas (50), con recordatorio amable automático.',
+      'Lo que Helen hace por iniciativa propia: qué está haciendo ahora y pararlo (12), vigilar fuentes genéricas —página, texto, JSON o RSS— avisando solo si cambian (13), «esto no me lo preguntes más» revocable (52), revisar hechos que quizá ya no sirven, solo como propuesta (34), llamarle por voz con su sí y bloqueo claro si falta número o proveedor (14), y notas de voz convertidas en tareas o recuerdos (30). Los recordatorios por tema van en cuando_pase (49) y las deudas en finanzas (50), con recordatorio amable automático.',
     status: 'Mirando mi iniciativa',
     when: (ctx) =>
       /actividad|que estas haciendo|qué estás haciendo|para eso|vigila|fuente|rss|json|no me preguntes|preguntes mas|preguntes más|revoca|olvid|ya no sirve|llamame|llámame|nota de voz|patron|patrón/i.test(ctx.said) ||

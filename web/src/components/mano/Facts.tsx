@@ -11,7 +11,7 @@ import { ago } from '@/lib/dates';
 import { useData } from '../HelenProvider';
 import { FactForm } from './forms';
 
-/** «Lo que Ellen sabe de ti» whole (point 17): facts with author, date and history, lessons, procedures,
+/** «Lo que Helen sabe de ti» whole (point 17): facts with author, date and history, lessons, procedures,
  * corrections with undo, contacts, accounts and notebooks. It only comes when he opens it. */
 export default function Facts() {
   const { act } = useData();

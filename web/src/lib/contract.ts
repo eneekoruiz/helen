@@ -1184,7 +1184,7 @@ export interface CorrectionView {
   wanted: string;
   undone?: true;
 }
-/** «Lo que Ellen sabe de ti» whole (point 17): facts, lessons, procedures, corrections, contacts, accounts and notebooks. */
+/** «Lo que Helen sabe de ti» whole (point 17): facts, lessons, procedures, corrections, contacts, accounts and notebooks. */
 export interface KnownView {
   facts: Fact[];
   lessons: Lesson[];
@@ -1433,7 +1433,7 @@ export interface HelenState {
   ideasC?: import('./ideasC.ts').IdeasCView;
   /** Security supervisor: fixed rules first, AI only for the doubtful, audit per layer (lote 10). */
   supervisor?: import('./supervisor.ts').SupervisorView;
-  /** Apple mirror: Ellen is the source of truth, Apple only rings (recordatorios híbrido). */
+  /** Apple mirror: Helen is the source of truth, Apple only rings (recordatorios híbrido). */
   appleMirror?: import('./appleMirror.ts').AppleMirrorView;
   money: Money;
   logs: LogBook[];

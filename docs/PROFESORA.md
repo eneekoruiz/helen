@@ -3,12 +3,12 @@
 Leire trabaja sobre el área Estudio, con su interruptor de persona en Control → Equipo y la función
 entera («Leire, la profesora») en Control → Funciones. Apagada no se ofrece, no corre, no escribe
 ni gasta IA, y conserva lo que sabe. Lo suyo se ve en Control → Universidad, debajo de las notas.
-Habla Ellen; Leire es el papel, con nombre renombrable como el resto del equipo.
+Habla Helen; Leire es el papel, con nombre renombrable como el resto del equipo.
 
 Todo lo de esta fase es código propio. No se ha copiado nada de Loop (GPL) ni de DeepTutor: el
 repaso espaciado y la fuerza del hábito son fórmulas nuestras a partir de la idea pública de
 repetir con intervalos crecientes. El banco de cultura general, las lecciones y los escenarios de
-práctica están escritos para Ellen.
+práctica están escritos para Helen.
 
 ## Lagunas (7) y aciertos de suerte (64)
 

@@ -58,7 +58,7 @@ export interface Debate {
   positions: DebatePosition[];
   /** Where they agree, if anywhere. */
   agreement?: string;
-  /** What Ellen decided for now, and that he can overrule it. */
+  /** What Helen decided for now, and that he can overrule it. */
   decision?: string;
 }
 

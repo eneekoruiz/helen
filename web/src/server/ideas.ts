@@ -159,8 +159,8 @@ export async function ideasView(ctx: Context, givenEvents?: CalendarItem[]): Pro
   const garments = doc.garments ?? [];
   const missing: string[] = [];
   if (ctx.google !== 'connected') missing.push('Google sin conectar: el correo no se lee y las fotos del look book no van a Drive; las suscripciones salen solo de tus cuentas.');
-  if (!(doc.sources ?? []).length) missing.push('Comparador sin fuentes configuradas: las ofertas las traes tú o se las encargo a Helen por su cola; Ellen no inventa precios ni reseñas.');
-  missing.push('Cancelar, comprar y reclamar: Ellen prepara y propone; con tu sí lo hace Helen por su cola o lo terminas tú en la página del servicio. Pagar y cancelar, nunca sola.');
+  if (!(doc.sources ?? []).length) missing.push('Comparador sin fuentes configuradas: las ofertas las traes tú o se las encargo a Helen por su cola; Helen no inventa precios ni reseñas.');
+  missing.push('Cancelar, comprar y reclamar: Helen prepara y propone; con tu sí lo hace Helen por su cola o lo terminas tú en la página del servicio. Pagar y cancelar, nunca sola.');
   return {
     subscriptions,
     subscriptionsYearCents: subscriptionsYearCents(subscriptions),
@@ -227,7 +227,7 @@ export async function cancelSubscription(ctx: Context, idOrWho: string, via: 'he
     [
       `Cancela la suscripción de Eneko a ${one.who}${one.cents !== undefined ? ` (${euros(one.cents)}/${one.period}${one.annualCents ? `, ${euros(one.annualCents)} al año` : ''})` : ''}. Eneko ya dijo que sí a cancelarla.`,
       one.link ? `Página que traía su correo: ${one.link}` : 'Su correo no traía página de cancelación: búscala en el servicio.',
-      'Reglas: si pide contraseña, código o pagar algo, para y pregúntale; no pagues nada ni aceptes ofertas de retención sin su sí. Al terminar, deja el resultado en la cola para que Ellen lo apunte.',
+      'Reglas: si pide contraseña, código o pagar algo, para y pregúntale; no pagues nada ni aceptes ofertas de retención sin su sí. Al terminar, deja el resultado en la cola para que Helen lo apunte.',
     ].join('\n'),
   );
   const subscription = await decideSubscription(ctx, one.id, 'delegada_helen');
@@ -303,8 +303,8 @@ export async function delegateComparison(ctx: Context, what: string, budgetEuros
     ctx,
     [
       `Busca la mejor versión al mejor precio de: ${need(what, '¿Qué quieres comprar?', 200)}${budgetEuros ? `, hasta ${budgetEuros} €` : ''}.`,
-      sources.length ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.` : 'Sin fuentes configuradas en Ellen: usa tus conectores de compra.',
-      'Trae al menos tres ofertas con tienda, precio con envío, tamaño y €/unidad si aplica, y reseñas resumidas con su fuente y número de reseñas. No compres nada: la propuesta vuelve a Ellen y Eneko decide.',
+      sources.length ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.` : 'Sin fuentes configuradas en Helen: usa tus conectores de compra.',
+      'Trae al menos tres ofertas con tienda, precio con envío, tamaño y €/unidad si aplica, y reseñas resumidas con su fuente y número de reseñas. No compres nada: la propuesta vuelve a Helen y Eneko decide.',
     ].join('\n'),
   );
   return `Comparación de «${what}» en la cola de Helen. Traerá ofertas con reseñas y su fuente; no compra nada sin tu sí.`;
@@ -427,7 +427,7 @@ async function patchWatch(ctx: Context, id: string, patch: Partial<PriceWatch>):
   return found;
 }
 
-/** A current price from him or from Helen. Ellen does not scrape shops behind logins. */
+/** A current price from him or from Helen. Helen does not scrape shops behind logins. */
 export async function recordPrice(ctx: Context, idOrWhat: string, currentEuros: number): Promise<{ watch: PriceWatch; claim: ReturnType<typeof dropClaim> }> {
   const watch = findWatch(ctx, idOrWhat);
   const currentCents = centsOf(currentEuros);
@@ -447,9 +447,9 @@ export async function delegatePriceCheck(ctx: Context): Promise<string> {
   await delegateToHelen(
     ctx,
     [
-      'Revisa el precio de ahora de estas compras de Eneko y deja el resultado en la cola para que Ellen lo apunte:',
+      'Revisa el precio de ahora de estas compras de Eneko y deja el resultado en la cola para que Helen lo apunte:',
       ...watches.map((one) => `- ${one.what} en ${one.shop}, pagó ${euros(one.paidCents)} el ${one.boughtDay}${one.url ? ` (${one.url})` : ''}`),
-      'No reclames nada todavía: si bajó, Ellen le propondrá la reclamación y él decide.',
+      'No reclames nada todavía: si bajó, Helen le propondrá la reclamación y él decide.',
     ].join('\n'),
   );
   await edit(ctx, (doc) => ({

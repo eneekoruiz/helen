@@ -19,7 +19,7 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
   previa (ni flujo OAuth ni almacén de tokens), así que el token vive solo en
   el entorno. **Bloqueo exacto:** controlar la reproducción dentro de Spotify
   necesita Premium y un dispositivo activo; sin eso Spotify responde 403/404
-  y Ellen lo dice y ofrece el ordenador o dejarlo en la cola de Helen, que sí
+  y Helen lo dice y ofrece el ordenador o dejarlo en la cola de Helen, que sí
   tiene conectores. Elegir artista dentro de otra aplicación del PC tampoco
   puede: las teclas multimedia solo dan play/siguiente/anterior.
 - **82 Radio y pódcast.** Emisoras y pódcast configurables con su dirección
@@ -34,7 +34,7 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
   botones en el aviso, y recordatorios por la vía general. **Límite:** una
   alarma que no puede fallar va en el reloj del móvil; estas suenan por
   avisos y ordenadores encendidos.
-- **85 Despertarla diciendo «Ellen».** La tablet en `/tablet` escucha la
+- **85 Despertarla diciendo «Helen».** La tablet en `/tablet` escucha la
   palabra con la página abierta (y pide wake lock), y el Windows de siempre
   sigue con su gramática cerrada. **Bloqueo exacto:** escucha continua solo
   con tablet/web abierta y enchufada; con el móvil bloqueado el navegador no
@@ -52,7 +52,7 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
   si cambia) y añadido lo determinista sin modelo: cuentas, porcentajes y
   conversiones. Lo demás no se inventa: va al modelo.
 - **90 Tablet fija y pasar música.** `/tablet` es el kiosco: reloj grande, lo
-  que suena, alarmas con posponer, intercomunicador y escucha «Ellen». Pasar
+  que suena, alarmas con posponer, intercomunicador y escucha «Helen». Pasar
   la música a otra habitación traspasa la sesión con su posición al aparato
   registrado de esa habitación.
 - **91 Dormir, cuentos y audiolibros.** Sonidos para dormir generados en el
@@ -98,12 +98,12 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
 - **100 Repo Coach.** Buscado en tu GitHub solo lectura: `eneekoruiz/coach`
   existe, está **archivado** y su último cambio (2026-11-10) lo transformó en
   el panel de Helen purgando 81 archivos legados de Coach y desacoplando
-  Supabase. Inventario de lo integrado en Ellen: dieta y comidas, entreno y
+  Supabase. Inventario de lo integrado en Helen: dieta y comidas, entreno y
   coach (Unai), hábitos y panel web viven ya en este repo. No se borra nada;
   si queda algo que rescatar de Coach, lo decides tú con el repo delante.
 - **2 Aplicar pendientes.** Fallos y sugerencias pendientes se le dejan a
   Helen en su cola con tu sí, con las reglas dentro (rama apilada, prueba por
-  fallo, sin fusionar ni subir sin tu sí). Ellen no aplica código sola.
+  fallo, sin fusionar ni subir sin tu sí). Helen no aplica código sola.
 - **26 Prueba por fallo corregido.** Generador de la prueba de regresión para
   cada fallo (frase en seco y herramienta esperada, datos inventados), lista
   para revisar antes de guardarla en `web/tests/`; no la escribe en el repo
@@ -111,7 +111,7 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
 
 ## Bloqueos que quedan, exactos
 
-1. Spotify Premium y tu aplicación/OAuth para reproducir dentro de Ellen;
+1. Spotify Premium y tu aplicación/OAuth para reproducir dentro de Helen;
    mientras, ordenador o cola de Helen.
 2. Tablet real enchufada y abierta para escucha continua y kiosco; móvil
    bloqueado no escucha.

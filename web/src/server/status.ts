@@ -127,7 +127,7 @@ export async function buildStatus(ctx: Context): Promise<StatusLine[]> {
       since: oldest([...resting, ...failed].map((mate) => mate.fail?.at)),
     },
     !apple.on
-      ? { id: 'apple', label: 'Espejo en Apple', how: 'apagado', detail: 'Apagado: Ellen manda y Apple no avisa. Enciéndelo en Funciones cuando Helen tenga su clave.' }
+      ? { id: 'apple', label: 'Espejo en Apple', how: 'apagado', detail: 'Apagado: Helen manda y Apple no avisa. Enciéndelo en Funciones cuando Helen tenga su clave.' }
       : apple.lastError
         ? { id: 'apple', label: 'Espejo en Apple', how: 'mal', detail: apple.lastError, since: apple.lastRun }
         : { id: 'apple', label: 'Espejo en Apple', how: 'bien', detail: `${few(apple.mirrored, 'recordatorio suena', 'recordatorios suenan')} en Apple${apple.pending ? `, ${few(apple.pending, 'operación espera', 'operaciones esperan')} a Helen` : ''}${apple.conflicts.length ? `, ${few(apple.conflicts.length, 'conflicto', 'conflictos')} por mirar` : ''}.`, since: apple.lastRun },

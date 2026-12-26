@@ -407,10 +407,10 @@ export interface AltavozView {
 }
 
 export const ALTA_LIMITS = [
-  'Spotify dentro de Ellen necesita Premium y tu OAuth oficial; sin eso, la música va por tu ordenador o se la dejo a Helen en su cola.',
-  'Escuchar «Ellen» sin tocar solo va con la tablet o la web abierta y enchufada; con el móvil bloqueado no puede.',
-  'Una alarma que no puede fallar va en el reloj del móvil; las de Ellen suenan por avisos y ordenadores.',
+  'Spotify dentro de Helen necesita Premium y tu OAuth oficial; sin eso, la música va por tu ordenador o se la dejo a Helen en su cola.',
+  'Escuchar «Helen» sin tocar solo va con la tablet o la web abierta y enchufada; con el móvil bloqueado no puede.',
+  'Una alarma que no puede fallar va en el reloj del móvil; las de Helen suenan por avisos y ordenadores.',
   'El intercomunicador llega a los dispositivos registrados; sin un aparato en la habitación no hay altavoz que suene.',
   'Reconocer quién habla es opt-in y local: en el servidor no se guarda ninguna huella de voz.',
-  'Reservar y comprar: Ellen prepara y propone, tú confirmas, y pagar nunca lo hace sola.',
+  'Reservar y comprar: Helen prepara y propone, tú confirmas, y pagar nunca lo hace sola.',
 ];

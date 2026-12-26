@@ -1,6 +1,6 @@
 # Ideas A: correo, compras, memoria y panel (lote 7)
 
-Capacidades de la sección Ideas de Muse traídas a Ellen. Cada una tiene su
+Capacidades de la sección Ideas de Muse traídas a Helen. Cada una tiene su
 interruptor en Control → Funciones («Suscripciones olvidadas», «Triaje y plan
 del día», «Comparador con reseñas», «Estilo y look book», «Vigilancia de
 bajadas de precio», «Importar memoria de otra IA», «Panel y periódico
@@ -10,7 +10,7 @@ Ideas. Por voz y chat: `suscripciones`, `triaje_dia`, `comparador`, `estilo`,
 `vigilancia_precios`, `importar_memoria` y `panel_dia`.
 
 Regla de todo el lote: gastar, cancelar, comprar y reclamar preguntan
-siempre antes, y pagar o cancelar nunca lo hace sola. Donde Ellen no tiene
+siempre antes, y pagar o cancelar nunca lo hace sola. Donde Helen no tiene
 conector (una tienda, una página de cancelación con tu cuenta), el flujo
 termina en propuesta para ti o en encargo en la cola de Helen, nunca en una
 capacidad fingida. Sin credenciales reales en ningún sitio; nada de código
@@ -47,7 +47,7 @@ AGPL/GPL copiado, todo escrito desde cero.
   relación calidad-precio cuando difieren, y resume las reseñas con su
   fuente. Sin reseñas no hay nota inventada. Sin ofertas, «buscar» encarga a
   Helen traerlas con sus conectores; comprar pide tu sí y va a Helen parando
-  antes de pagar si el total cambia. **Bloqueo:** Ellen no tiene conector de
+  antes de pagar si el total cambia. **Bloqueo:** Helen no tiene conector de
   tiendas propio; las ofertas las traes tú, una fuente configurada o Helen.
 - **Perfil de estilo y look book (Casa).** Tallas, colores, estilos y marcas
   que te gustan, lo que evitar y presupuesto; prendas con tipo, color,
@@ -59,10 +59,10 @@ AGPL/GPL copiado, todo escrito desde cero.
   (qué, tienda, cuánto pagaste, cuándo, plazo de reclamación de la tienda;
   30 días si no se sabe, dicho como suposición). El precio de ahora lo apuntas
   tú o lo revisa Helen por su cola (el latido delega la revisión cada 3 días
-  mientras dure el plazo); Ellen no entra en tiendas con tu cuenta. Si bajó
+  mientras dure el plazo); Helen no entra en tiendas con tu cuenta. Si bajó
   lo bastante dentro del plazo, la reclamación es propuesta con el texto
   preparado: tu sí primero, y va a Helen o la envías tú. Nunca reclama sola.
-- **Importar memoria desde otra IA (Ellen).** Pegas la respuesta de ChatGPT,
+- **Importar memoria desde otra IA (Helen).** Pegas la respuesta de ChatGPT,
   Claude o la que sea a «¿qué sabes de mí?» y sale una lista de candidatos
   por temas para marcar. Lo de salud o dinero y lo que ya tiene empieza sin
   marcar; las líneas con pinta de contraseña, código o tarjeta quedan fuera
@@ -70,11 +70,11 @@ AGPL/GPL copiado, todo escrito desde cero.
   con autor («importado de X, elegido por Eneko») y fecha, con precedencia
   por debajo de tu palabra; deshacer quita exactamente lo que guardó esa
   importación.
-- **Panel personal (Ellen).** Todo lo que hace en unas líneas por área
+- **Panel personal (Helen).** Todo lo que hace en unas líneas por área
   (correo, suscripciones, compras, estilo, memoria, casa, equipo y cola de
   Helen) con lo que espera tu sí. Se refresca cada mañana desde las 7:00 en
   el latido y al pedirlo.
-- **Periódico matutino imprimible (Ellen, con Calle y Correo).** Calendario,
+- **Periódico matutino imprimible (Helen, con Calle y Correo).** Calendario,
   correo importante, tareas, entregas y plazos, suscripciones que se
   renuevan, bajadas reclamables, el tiempo de tu ciudad (Open-Meteo, sin
   clave; ciudad guardada en memoria) y noticias de tu perfil con su fuente.

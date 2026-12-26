@@ -221,7 +221,7 @@ export function pendingItems(ctx: ToolContext): PendingItem[] {
   return [...failures, ...suggestions].sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** One order into Helen's queue (phase 6). Nothing is applied by Ellen herself. */
+/** One order into Helen's queue (phase 6). Nothing is applied by Helen herself. */
 export async function delegateToHelen(ctx: ToolContext, what: string): Promise<HelenQueueItem> {
   const item: HelenQueueItem = {
     id: newId(),

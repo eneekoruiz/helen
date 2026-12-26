@@ -5,7 +5,7 @@ Dos cosas distintas:
 - **La exportación completa** (`GET /api/export`, botón «Descargar exportación completa» en el panel): un archivo
   `ellen-export-AAAA-MM-DD.json` con todo lo tuyo, legible. Es la copia que vive **fuera** de Recordatorios: guárdala
   donde guardas tus papeles importantes.
-- **Las copias automáticas**: Ellen guarda una al día (y las que hagas a mano con «Hacer copia ahora»), las tres
+- **Las copias automáticas**: Helen guarda una al día (y las que hagas a mano con «Hacer copia ahora»), las tres
   últimas, en el documento oculto `backup` de tu cuenta de Recordatorios, comprimidas. Si tienes el cifrado activado,
   ese documento va cifrado como los demás.
 
@@ -14,13 +14,13 @@ de Recordatorios, porque viven dentro de ella. Para eso está la exportación de
 
 ## Qué lleva la exportación
 
-- `documents`: los documentos ocultos de Ellen (memoria, comidas, dinero, contactos, cuadernos, ajustes, equipo,
+- `documents`: los documentos ocultos de Helen (memoria, comidas, dinero, contactos, cuadernos, ajustes, equipo,
   fallos, sugerencias…), **descifrados** si estaban cifrados.
 - `recordatorios`: tus tareas, tus listas, las secciones, los ciclos y tus preferencias de la app.
 - `journal`: las entradas del diario (peso, ánimo, conversaciones…), hasta 5000, las más recientes. Si hay más, el
   archivo lo dice con `journalTruncated: true`.
 
-Si los datos comprimidos pasan de 3 MB, la copia automática no se guarda (pesaría en cada sincronización) y Ellen lo
+Si los datos comprimidos pasan de 3 MB, la copia automática no se guarda (pesaría en cada sincronización) y Helen lo
 dice; la exportación descargable sigue funcionando igual.
 
 ## Qué queda fuera, y por qué
@@ -34,7 +34,7 @@ El propio archivo lo lista en `excluded`. En resumen, nunca sale ninguna credenc
 - De las preferencias se quita cualquier clave que huela a credencial (`token`, `secret`, `password`…).
 
 Tampoco es una copia de todo lo demás: no lleva tu correo ni tu Drive (eso sigue en Google), ni los archivos locales
-de tus ordenadores. De los ordenadores solo va lo último que le contaron a Ellen, dentro del documento `pc`.
+de tus ordenadores. De los ordenadores solo va lo último que le contaron a Helen, dentro del documento `pc`.
 
 ## Restaurar una copia
 

@@ -129,7 +129,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   if (feature && isOff(ctx, feature.id)) return failed(feature.whenOff);
   const who = ownerOf(tool.name);
   // Nerea and Unai share Cuerpo but switch off separately (phase 3): off means not run, not written.
-  const persona = { comidas: 'nutricionista', dieta: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', entreno: 'coach', apuntes: 'profesor', profesora: 'profesor' }[tool.name] as
+  const persona = { comidas: 'nutricionista', dieta: 'nutricionista', dieta_ok: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', plato_ok: 'nutricionista', entreno: 'coach', apuntes: 'profesor', profesora: 'profesor' }[tool.name] as
     | 'nutricionista'
     | 'coach'
     | 'profesor'

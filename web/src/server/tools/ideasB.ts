@@ -4,7 +4,7 @@
  * suggested cuts, internet bill and tariff, car insurance with the same
  * cover, and breaking a habit. Booking, switching and cancelling always ask
  * first and end in Helen's queue stopping before paying, or in his hands;
- * Ellen never pays, books, switches or cancels alone, and never invents a
+ * Helen never pays, books, switches or cancels alone, and never invents a
  * price, a tariff, a premium or a flight state.
  */
 import { euros, flightWatchText, itineraryText } from '../../lib/ideasB.ts';
@@ -301,7 +301,7 @@ export const ideasBTools: HelenTool[] = [
   {
     name: 'vuelo_seguimiento',
     description:
-      'Seguimiento de vuelos con aviso de cambios. vigilar: código, día, ruta y horas previstas. actualizar: una lectura que él, Helen o una fuente configurada han visto (estado, salida, llegada, terminal, puerta, quién lo dice); si cambia algo importante y no lo ha dicho él, se le avisa. revisar: encarga a Helen revisar los vuelos de hoy y mañana con sus conectores. ver/cerrar: estado. Ellen no inventa el estado de un vuelo sin fuente.',
+      'Seguimiento de vuelos con aviso de cambios. vigilar: código, día, ruta y horas previstas. actualizar: una lectura que él, Helen o una fuente configurada han visto (estado, salida, llegada, terminal, puerta, quién lo dice); si cambia algo importante y no lo ha dicho él, se le avisa. revisar: encarga a Helen revisar los vuelos de hoy y mañana con sus conectores. ver/cerrar: estado. Helen no inventa el estado de un vuelo sin fuente.',
     status: 'Mirando tu vuelo',
     when: (ctx) => mentions(ctx, /seguimiento de vuelo|estado del vuelo|mi vuelo|vuelo.*(?:retras|cancel|puerta|terminal)|vigila.*vuelo/),
     parameters: {
@@ -369,7 +369,7 @@ export const ideasBTools: HelenTool[] = [
   {
     name: 'ahorro',
     description:
-      'Objetivo de ahorro con recortes sugeridos desde su gasto real. objetivo: nombre, cuánto en total, cuánto lleva y para cuándo. ver: cuánto falta, cuánto al mes, su ritmo real de 90 días y recortes propuestos desde categorías y gastos fijos que de verdad paga. aportar: apunta lo que ha apartado él (Ellen no mueve dinero, no hay conector bancario). aceptar_recorte/descartar_recorte: solo marca la propuesta; cancelar o bajar algo nunca lo hace sola. pausar/reanudar: el objetivo.',
+      'Objetivo de ahorro con recortes sugeridos desde su gasto real. objetivo: nombre, cuánto en total, cuánto lleva y para cuándo. ver: cuánto falta, cuánto al mes, su ritmo real de 90 días y recortes propuestos desde categorías y gastos fijos que de verdad paga. aportar: apunta lo que ha apartado él (Helen no mueve dinero, no hay conector bancario). aceptar_recorte/descartar_recorte: solo marca la propuesta; cancelar o bajar algo nunca lo hace sola. pausar/reanudar: el objetivo.',
     status: 'Con tu ahorro',
     when: (ctx) => mentions(ctx, /ahorr|objetivo de ahorro|recortes|gastar menos|apartar dinero/),
     parameters: {

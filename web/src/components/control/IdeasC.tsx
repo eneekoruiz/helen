@@ -293,7 +293,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
 
       <h2>Juegos y vídeos generados</h2>
       <p>
-        Ellen no tiene modelo de vídeo ni de imagen: prepara el encargo y lo genera Helen con tu sí. Tu foto o vídeo no se sube a terceros; si el generador lo
+        Helen no tiene modelo de vídeo ni de imagen: prepara el encargo y lo genera Helen de Muse con tu sí. Tu foto o vídeo no se sube a terceros; si el generador lo
         exige o cuesta dinero, te lo dice antes. Nada se publica.
       </p>
       <p>

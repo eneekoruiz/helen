@@ -124,8 +124,8 @@ export function ideasBView(ctx: Context): IdeasBView {
   const nearest = itineraries.find(({ toDay }) => toDay >= today) ?? itineraries.at(-1);
   const missing: string[] = [];
   if (!(doc.sources ?? []).length)
-    missing.push('Viajes sin fuentes configuradas: las ofertas las traes tú o se las encargo a Helen por su cola; Ellen no inventa precios ni disponibilidad.');
-  missing.push('Reservar, pagar, cambiar de compañía o de seguro: Ellen compara y propone; con tu sí lo prepara Helen parando antes de pagar, o lo terminas tú. Nunca sola.');
+    missing.push('Viajes sin fuentes configuradas: las ofertas las traes tú o se las encargo a Helen por su cola; Helen no inventa precios ni disponibilidad.');
+  missing.push('Reservar, pagar, cambiar de compañía o de seguro: Helen compara y propone; con tu sí lo prepara Helen parando antes de pagar, o lo terminas tú. Nunca sola.');
   if (!doc.internetBill) missing.push('Internet: sin tu factura o tus datos actuales no comparo tarifas a ciegas.');
   if (!doc.carPolicy) missing.push('Seguro de coche: sin tu póliza actual (coberturas campo a campo) no digo «misma cobertura por menos».');
   return {
@@ -221,8 +221,8 @@ export async function delegateTravelSearch(ctx: Context, input: TravelSearchInpu
       `Busca ${TRAVEL_KINDS[search.kind]} para Eneko: ${search.from ? `${search.from} → ` : ''}${search.to}, ${search.checkOut ? `del ${search.checkIn} al ${search.checkOut}` : `el ${search.checkIn}`}${search.guests ? `, ${search.guests} personas` : ''}${search.budgetCents ? `, hasta ${euros(search.budgetCents)} en total` : ''}${search.needs?.length ? `. Necesita: ${search.needs.join(', ')}` : ''}.`,
       sources.length
         ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.`
-        : 'Sin fuentes configuradas en Ellen: usa tus conectores de viajes.',
-      'Trae al menos tres ofertas con el TOTAL con tasas y cargos (di si el precio ya es final), política de cancelación con fecha, qué incluye, reseñas con su fuente si es hotel, escalas y duración si es vuelo, y depósito y km si es coche. Di de cada una si había disponibilidad al mirarla. No reserves ni pagues nada: la comparación vuelve a Ellen y Eneko decide.',
+        : 'Sin fuentes configuradas en Helen: usa tus conectores de viajes.',
+      'Trae al menos tres ofertas con el TOTAL con tasas y cargos (di si el precio ya es final), política de cancelación con fecha, qué incluye, reseñas con su fuente si es hotel, escalas y duración si es vuelo, y depósito y km si es coche. Di de cada una si había disponibilidad al mirarla. No reserves ni pagues nada: la comparación vuelve a Helen y Eneko decide.',
     ].join('\n'),
   );
   await edit(ctx, (doc) => ({ ...doc, comparisons: [...(doc.comparisons ?? []), search].slice(-30) }));
@@ -359,7 +359,7 @@ export async function delegateBooking(
     [
       `Prepara esta reserva para Eneko, que ya dijo que sí: ${text}`,
       offer.url ? `Enlace de la oferta: ${offer.url}` : 'La oferta no traía enlace: búscala en el proveedor.',
-      'Reglas: para ANTES de pagar, con el total exacto en pantalla, y pídele el sí final. Si el total cambia, si no hay disponibilidad o si pide datos que no tienes, para y pregúntale. Nunca pagues tú ni aceptes extras sin su sí. Deja el resultado en la cola para que Ellen lo apunte en el itinerario.',
+      'Reglas: para ANTES de pagar, con el total exacto en pantalla, y pídele el sí final. Si el total cambia, si no hay disponibilidad o si pide datos que no tienes, para y pregúntale. Nunca pagues tú ni aceptes extras sin su sí. Deja el resultado en la cola para que Helen lo apunte en el itinerario.',
     ].join('\n'),
   );
   const next = await patchComparison(ctx, comparison.id, { status: 'delegada_helen', chosenOfferId: offer.id });
@@ -553,9 +553,9 @@ export async function delegateFlightCheck(ctx: Context, idOrCode?: string): Prom
   await delegateToHelen(
     ctx,
     [
-      'Revisa el estado de estos vuelos de Eneko y deja el resultado en la cola para que Ellen lo apunte y le avise si cambia algo:',
+      'Revisa el estado de estos vuelos de Eneko y deja el resultado en la cola para que Helen lo apunte y le avise si cambia algo:',
       ...watches.map((one) => `- ${flightWatchText(one)}`),
-      sources.length ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.` : 'Sin fuente configurada en Ellen: usa tus conectores de vuelos.',
+      sources.length ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.` : 'Sin fuente configurada en Helen: usa tus conectores de vuelos.',
       'Di estado, hora de salida y llegada, terminal y puerta si constan, y de dónde sale cada dato. Si no encuentras un vuelo, dilo: no inventes su estado.',
     ].join('\n'),
   );
@@ -615,7 +615,7 @@ async function patchGoal(ctx: Context, id: string, patch: Partial<SavingsGoal>):
   return found;
 }
 
-/** He notes what he has put aside. Ellen does not move money: there is no bank connector to move it with. */
+/** He notes what he has put aside. Helen does not move money: there is no bank connector to move it with. */
 export async function addSaved(ctx: Context, idOrName: string | undefined, eurosValue: number): Promise<SavingsGoal> {
   const goal = findGoal(ctx, idOrName);
   const cents = centsOf(eurosValue);
@@ -719,7 +719,7 @@ export async function delegateTariffSearch(ctx: Context): Promise<string> {
     ctx,
     [
       `Busca una tarifa de internet mejor para Eneko. Ahora paga ${euros(bill.monthlyCents)}/mes con ${bill.provider}${bill.speedMbps ? `, fibra ${bill.speedMbps} Mb` : ''}${bill.includesMobile ? `, con móvil${bill.mobileGb ? ` de ${bill.mobileGb} GB` : ''}` : ', sin móvil'}${bill.permanenceUntil ? `, permanencia hasta el ${bill.permanenceUntil}` : ''}.`,
-      'Trae al menos tres ofertas con precio mensual, velocidad, móvil y GB, permanencia, instalación y promo con su duración, y el enlace de cada una. Igual o mejor que lo que tiene, o di en qué es peor. No contrates ni cambies nada: la propuesta vuelve a Ellen y Eneko decide.',
+      'Trae al menos tres ofertas con precio mensual, velocidad, móvil y GB, permanencia, instalación y promo con su duración, y el enlace de cada una. Igual o mejor que lo que tiene, o di en qué es peor. No contrates ni cambies nada: la propuesta vuelve a Helen y Eneko decide.',
     ].join('\n'),
   );
   await edit(ctx, (doc) => ({ ...doc, internetStatus: 'buscando_helen' }));
@@ -839,7 +839,7 @@ export async function delegateCarQuotes(ctx: Context): Promise<string> {
     [
       `Busca un seguro de coche con la MISMA cobertura por menos para Eneko. Ahora paga ${euros(policy.annualCents)}/año con ${policy.insurer}${policy.car ? ` (${policy.car})` : ''}${policy.renewalDay ? `, renueva el ${policy.renewalDay}` : ''}.`,
       `Cobertura actual, campo a campo: ${JSON.stringify(policy.coverage)}.`,
-      'Trae al menos tres presupuestos con prima anual y las mismas coberturas campo a campo (tipo, franquicia, asistencia y km, sustitución, lunas, robo, incendio, daños propios, defensa jurídica, ocupantes). Si una cobertura no consta, dilo como «sin dato», no la des por igual. No contrates ni canceles nada: la propuesta vuelve a Ellen y Eneko decide. Si piden datos personales que no tienes (matrícula, DNI, fecha de carné), para y pregúntale.',
+      'Trae al menos tres presupuestos con prima anual y las mismas coberturas campo a campo (tipo, franquicia, asistencia y km, sustitución, lunas, robo, incendio, daños propios, defensa jurídica, ocupantes). Si una cobertura no consta, dilo como «sin dato», no la des por igual. No contrates ni canceles nada: la propuesta vuelve a Helen y Eneko decide. Si piden datos personales que no tienes (matrícula, DNI, fecha de carné), para y pregúntale.',
     ].join('\n'),
   );
   await edit(ctx, (doc) => ({ ...doc, carStatus: 'buscando_helen' }));
