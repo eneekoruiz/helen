@@ -1,12 +1,12 @@
 /**
- * The Apple mirror on the server: state, queue for Helen and captures.
+ * The Apple mirror on the server: state, queue for Helen/Muse and captures.
  *
- * Helen never talks to Apple. She keeps the correspondence and queues
- * operations; Helen, who has the paired iPhone, runs them with the
- * device reminders tools and reports back what she saw. Until the agent
- * API of PR #126 is merged and Helen has her scoped key, the queue waits
- * here and Control says so. Nothing is faked: a mirror counts as done
- * only when Helen confirms the Apple id.
+ * Helen (la local) never talks to Apple. She keeps the correspondence and
+ * queues operations; Helen/Muse, who has the paired iPhone, runs them
+ * with the device reminders tools and reports back what she saw. Until
+ * Helen/Muse has her scoped agent key, the queue waits here and Control
+ * says so. Nothing is faked: a mirror counts as done
+ * only when Helen/Muse confirms the Apple id.
  *
  * Conflicts, decided once:
  * - Completed in Apple completes in Helen, and the other way round.
@@ -149,8 +149,9 @@ export interface AppleReport {
 }
 
 /**
- * Helen reports what Apple holds. Completions land in Helen, captures are
- * imported once and classified, Apple edits lose to Helen but stay visible
+ * Helen/Muse reports what Apple holds. Completions land in Helen,
+ * captures are imported once and classified, Apple edits lose to Helen
+ * but stay visible
  * as conflicts, and mirrors deleted in Apple stop mirroring.
  */
 export async function applyAppleReport(

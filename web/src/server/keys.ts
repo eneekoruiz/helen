@@ -3,14 +3,30 @@
  *
  * Two kinds live in the same document. A device key is his own: it speaks as him on /api/ask. An agent key is for an
  * outside agent (Helen/Muse): it is signed for another purpose, so it is worthless on /api/ask, and it only ever
- * reaches /api/agent/v1 with the scopes, expiry and daily budget it was made with. No scope, no access.
+ * reaches /api/agent/v1 and /api/agent/v2 with the scopes, expiry and daily budget it was made with. No scope, no access.
  */
+import type { CapabilityScope } from './capabilities.ts';
 import type { Context } from './context.ts';
 import { newId, same, sign } from './crypto.ts';
 import { ToolError, type Docs } from './tool.ts';
 
-export type AgentScope = 'ask' | 'tools:read' | 'tasks:create' | 'tasks:read';
-export const AGENT_SCOPES: AgentScope[] = ['ask', 'tools:read', 'tasks:create', 'tasks:read'];
+/** v1 scopes (ask/tools/tasks) plus the v2 capability scopes, on the same agent key. */
+export type AgentScope = 'ask' | 'tools:read' | 'tasks:create' | 'tasks:read' | CapabilityScope;
+export const AGENT_SCOPES: AgentScope[] = [
+  'ask',
+  'tools:read',
+  'tasks:create',
+  'tasks:read',
+  'capabilities:read',
+  'reminders:read',
+  'reminders:write',
+  'jobs:read',
+  'jobs:write',
+  'home:read',
+  'home:control',
+  'failures:read',
+  'failures:write',
+];
 /** Model turns an agent key may spend in a day unless he says otherwise when making it. */
 export const AGENT_DAILY_BUDGET = 50;
 

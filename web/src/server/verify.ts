@@ -6,11 +6,12 @@ import type { Failure, FailureStatus, Wanted } from '../lib/failures.ts';
 import type { Context } from './context.ts';
 import { NO_CHAT, type Trace } from './docs.ts';
 import { env, redact } from './env.ts';
+import { detectFailure, shouldRecord } from './failureDetection.ts';
 import { cameBack, clean, knownCause, NO_FAILURES, note, patience, readFailures, setStatus, type Seen } from './failures.ts';
 import { ask } from './gemini.ts';
 import { GMAIL, google, NO_GOOGLE } from './google/auth.ts';
 import { dry, type Night } from './learn.ts';
-import { alone, asBefore, asks, corrected, NO_LESSONS, principal, readLessons, type Call } from './lessons.ts';
+import { alone, asBefore, asks, NO_LESSONS, principal, readLessons, type Call } from './lessons.ts';
 import { telegram } from './telegramApi.ts';
 import { usedToday, type Reply } from './think.ts';
 import { DAY, dayOf, HOUR, MINUTE, wall } from './time.ts';
@@ -65,14 +66,21 @@ async function judge(ctx: Context, turn: string, slip?: Reply['slip']): Promise<
     await ctx.docs.update('failures', NO_FAILURES, (doc) => ({ ...doc, list: doc.list.map((one): Failure => { if (one.id !== waiting.id) return one; const { awaits: _, ...rest } = one; return { ...rest, wanted: rest.wanted ?? clean(now.said, 300), ...(one.said && alone(one.said) ? { test: { said: one.said, want } } : {}) }; }) }));
 
   const undid = now.steps.some(({ tool }) => tool === 'deshacer') && since < UNDO;
-  // "No, gracias" after a question of hers is an answer to it.
-  if (before?.said && before.steps.length && !before.asked && (undid || (since < SOON && corrected(now.said))) && !now.steps.some(({ tool }) => tool === 'fallo')) {
+  // No button on every answer: she deduces it from the conversation. A joke, his own
+  // mistake or an ambiguous «no» records nothing (see failureDetection.ts).
+  const signal = detectFailure(now.said, {
+    hasPreviousAnswer: Boolean(before?.said),
+    previousAskedQuestion: Boolean(before?.asked),
+    minutesSincePrevious: since / 60_000,
+  });
+  if (before?.said && (undid || shouldRecord(signal)) && !now.steps.some(({ tool }) => tool === 'fallo')) {
     const meant = wantedIn(now.steps, `${before.said} ${now.said}`);
     await note(quiet, {
-      kind: undid ? 'deshecho' : 'corregido',
-      what: `${undid ? 'Deshiciste lo que hice' : 'Me corregiste'} con «${clean(before.said, 80)}».`,
+      kind: undid ? 'deshecho' : signal.kind === 'explicit' ? 'dicho' : 'corregido',
+      what: `${undid ? 'Deshiciste lo que hice' : signal.kind === 'explicit' ? 'Me pediste que apuntara que fallé' : 'Me corregiste'} con «${clean(before.said, 80)}».`,
       key: before.said,
-      tool: before.steps.at(-1)!.tool,
+      tool: before.steps.at(-1)?.tool,
+      why: signal.reason,
       said: before.said,
       did: before.steps,
       wanted: now.said,

@@ -1,0 +1,87 @@
+/**
+ * The capability registry for /api/agent/v2: what an outside agent (Helen/Muse)
+ * may ask this Helen to do, at what risk, and with which scope.
+ *
+ * The GUI stays as the control panel; this is the contract between the two
+ * Helens. Every capability names its risk up front so a caller can tell a read
+ * from something that needs Eneko's yes, and so the supervisor can audit the
+ * same names the API advertises. Scopes ride on the scoped agent key from
+ * PR #126; a legacy device key without scopes gets a typed refusal here,
+ * never silent full access.
+ */
+import { ApiError } from './http.ts';
+
+/** read: nothing changes. propose: leaves a proposal. execute: low risk, reversible. approval: Eneko says yes first. */
+export type RiskLevel = 'read' | 'propose' | 'execute' | 'approval';
+
+export type CapabilityScope =
+  | 'capabilities:read'
+  | 'reminders:read'
+  | 'reminders:write'
+  | 'jobs:read'
+  | 'jobs:write'
+  | 'home:read'
+  | 'home:control'
+  | 'failures:read'
+  | 'failures:write';
+
+export interface Capability {
+  id: string;
+  title: string;
+  risk: RiskLevel;
+  scope: CapabilityScope;
+  method: string;
+  path: string;
+  /** False when the boundary exists but the outside account/device is not connected yet. */
+  available: boolean;
+  unavailableReason?: string;
+}
+
+export const CAPABILITIES: readonly Capability[] = [
+  { id: 'capabilities.list', title: 'Ver capacidades y niveles de riesgo', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/capabilities', available: true },
+  { id: 'health.read', title: 'Salud de la API, adaptadores y cola', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/health', available: true },
+  { id: 'reminders.list', title: 'Leer recordatorios con listas, secciones, ciclos y etiquetas', risk: 'read', scope: 'reminders:read', method: 'GET', path: '/api/agent/v2/reminders', available: true },
+  { id: 'reminders.create', title: 'Crear un recordatorio (con etiqueta #lo_hace_helen si es para la IA)', risk: 'execute', scope: 'reminders:write', method: 'POST', path: '/api/agent/v2/reminders', available: true },
+  { id: 'reminders.update', title: 'Cambiar un recordatorio sin perder campos de la app', risk: 'execute', scope: 'reminders:write', method: 'PATCH', path: '/api/agent/v2/reminders/{id}', available: true },
+  { id: 'reminders.complete', title: 'Completar o reabrir un recordatorio', risk: 'execute', scope: 'reminders:write', method: 'POST', path: '/api/agent/v2/reminders/{id}/complete', available: true },
+  { id: 'reminders.delete', title: 'Borrar un recordatorio: solo se propone, lo aprueba Eneko', risk: 'approval', scope: 'reminders:write', method: 'DELETE', path: '/api/agent/v2/reminders/{id}', available: true },
+  { id: 'jobs.list', title: 'Cola de trabajos #lo_hace_helen que vencen', risk: 'read', scope: 'jobs:read', method: 'GET', path: '/api/agent/v2/jobs', available: true },
+  { id: 'jobs.claim', title: 'Reclamar un trabajo con lease e idempotencia', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/jobs/{id}/claim', available: true },
+  { id: 'jobs.complete', title: 'Cerrar un trabajo escribiendo el resultado en el recordatorio', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/jobs/{id}/complete', available: true },
+  { id: 'jobs.fail', title: 'Marcar un trabajo fallido sin fingir éxito', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/jobs/{id}/fail', available: true },
+  { id: 'failures.list', title: 'Consultar el registro de fallos propios', risk: 'read', scope: 'failures:read', method: 'GET', path: '/api/agent/v2/failures', available: true },
+  { id: 'failures.create', title: 'Registrar un fallo propio sin botón, deduplicado', risk: 'execute', scope: 'failures:write', method: 'POST', path: '/api/agent/v2/failures', available: true },
+  { id: 'home.devices', title: 'Dispositivos de casa por adaptador (Home Assistant / Alexa)', risk: 'read', scope: 'home:read', method: 'GET', path: '/api/agent/v2/home/devices', available: true },
+  { id: 'home.action.light', title: 'Encender/apagar luces con verificación de estado', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/actions', available: true },
+  { id: 'home.action.heater', title: 'Estufa/calefacción: aprobación, límites y apagado automático', risk: 'approval', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/actions', available: true },
+  { id: 'home.timers.run', title: 'Ejecutar apagados automáticos vencidos de estufa/calefacción', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/timers/run', available: true },
+  {
+    id: 'home.alexa.control',
+    title: 'Controlar luces/estufa vía Alexa',
+    risk: 'approval',
+    scope: 'home:control',
+    method: 'POST',
+    path: '/api/agent/v2/home/actions',
+    available: false,
+    unavailableReason:
+      'La skill de Alexa actual es de entrada (hablar con Helen desde el Echo), no una Smart Home skill con account linking: no puede encender dispositivos de la cuenta de Amazon. Hasta conectar eso, o Home Assistant con la integración de Alexa, este adaptador responde adapter_unavailable y no finge control.',
+  },
+] as const;
+
+export const capability = (id: string): Capability | undefined => CAPABILITIES.find((one) => one.id === id);
+
+/** Stable machine-readable codes for v2, carried in `errorCode` next to the house `code`. */
+export type CapabilityErrorCode =
+  | 'scope_required'
+  | 'approval_required'
+  | 'adapter_unavailable'
+  | 'device_unknown'
+  | 'device_state_unknown'
+  | 'job_not_found'
+  | 'job_conflict'
+  | 'reminder_not_found'
+  | 'validation_failed'
+  | 'limit_exceeded';
+
+export const capError = (status: number, errorCode: CapabilityErrorCode, message: string, extra: Record<string, unknown> = {}): ApiError =>
+  new ApiError(status, status === 401 ? 'signed_out' : 'internal', message, { retry: status >= 500, extra: { errorCode, ...extra } });

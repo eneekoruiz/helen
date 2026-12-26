@@ -41,6 +41,9 @@ const MORE = /\b(?:ayer|anteayer|anoche|hoy|manana|lunes|martes|miercoles|jueves
 const KEEP = '(?: (?:y )?(?:guardalo|apuntalo)(?: para (?:que lo (?:vea|revise|mire)(?: [a-z]+)?|claude|codex|luego))?)?';
 const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> = [
   [new RegExp(`^(?:has (?:funcionado|contestado|fallado)(?: mal)?|(?:eso|esto) (?:ha estado|esta|ha salido) mal|(?:lo )?has hecho mal|(?:apunta|guarda|apuntate|guardate) (?:este|ese|el|este ultimo) fallo)${KEEP}$`), () => ({ tool: 'fallo', args: { hacer: 'apuntar' } })],
+  // «Apúntalo, que no lo has hecho bien» and friends: an explicit order, no button needed.
+  [/^(?:apunta(?:lo|te|melo)?|anota(?:lo|te)?|registra(?:lo)?|guarda(?:lo|te)?)\b.*\b(?:fallo|no lo has hecho bien|no lo estas haciendo bien|has fallado|lo has hecho mal|has hecho mal|te has equivocado)\b.*$/, () => ({ tool: 'fallo', args: { hacer: 'apuntar' } })],
+  [/^(?:no lo has hecho bien|no lo estas haciendo bien|has fallado|lo has hecho mal)\b.*\b(?:apunta(?:lo|te)?|anota(?:lo)?|registra(?:lo)?|guarda(?:lo)?)\b.*$/, () => ({ tool: 'fallo', args: { hacer: 'apuntar' } })],
   [/^que (?:me )?has entendido$|^por que (?:has hecho|hiciste) (?:eso|esto)$/, () => ({ tool: 'fallo', args: { hacer: 'entendido' } })],
   // Before anything else, and without waiting for any model.
   [/^(?:bloquea(?:lo|la|te)?|cierra(?:lo|la|te)?) (?:todo|en todas partes|en todos los sitios)(?: ya| ahora)?$|^(?:bloquealo|cierralo) todo(?: ya| ahora)?$/, () => ({ tool: 'cerrar_todo', args: {} })],

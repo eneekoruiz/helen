@@ -116,6 +116,7 @@ function SiriSetup({ origin }: { origin: string }) {
   const [keys, setKeys] = useState<Key[]>([]);
   const [fresh, setFresh] = useState('');
   const [freshAgent, setFreshAgent] = useState('');
+  const [agentHome, setAgentHome] = useState(false);
   const now = useNow();
   const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices), () => setKeys([]));
   useEffect(() => {
@@ -133,7 +134,25 @@ function SiriSetup({ origin }: { origin: string }) {
     try {
       const reply = await api<{ token: string }>('/api/devices', {
         name: 'Agente externo',
-        agent: { scopes: ['ask', 'tools:read', 'tasks:create', 'tasks:read'], expiresDays: 90, dailyBudget: 50 },
+        agent: {
+          scopes: [
+            'ask',
+            'tools:read',
+            'tasks:create',
+            'tasks:read',
+            'capabilities:read',
+            'reminders:read',
+            'reminders:write',
+            'jobs:read',
+            'jobs:write',
+            'failures:read',
+            'failures:write',
+            'home:read',
+            ...(agentHome ? ['home:control'] : []),
+          ],
+          expiresDays: 90,
+          dailyBudget: 50,
+        },
       });
       setFreshAgent(reply.token);
       await load();
@@ -204,8 +223,11 @@ function SiriSetup({ origin }: { origin: string }) {
       )}
       <h3>Clave para un agente externo</h3>
       <p>
-        Para que otro agente tuyo, como Helen/Muse, pueda consultarla y encargarle cosas sin ser tú: solo lee, crea tareas y lo demás te lo propone para que lo apruebes aquí. Caduca en 90 días y tiene un presupuesto de 50 turnos al día.
+        Para que otro agente tuyo, como Helen/Muse, pueda consultarla y encargarle cosas sin ser tú: lee, crea tareas, trabaja la cola de recordatorios #lo_hace_helen y lo demás te lo propone para que lo apruebes aquí. Caduca en 90 días y tiene un presupuesto de 50 turnos de modelo al día.
       </p>
+      <label className="field">
+        <input type="checkbox" checked={agentHome} onChange={(event) => setAgentHome(event.target.checked)} /> También puede controlar la casa (luces; la estufa sigue pidiendo tu sí, con límites y apagado automático)
+      </label>
       {freshAgent ? (
         <>
           <p>Solo se enseña esta vez. Guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código:</p>

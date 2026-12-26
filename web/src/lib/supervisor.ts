@@ -54,9 +54,9 @@ export interface SupervisedAction {
   /** The gentle stop (71) is on. */
   paused?: boolean;
   /**
-   * Scopes of an external agent, from the agent API of PR #126 once it lands.
-   * Until then external callers pass what they have; a scoped action without
-   * its scope does not pass. `requiredScope` is what this action needs.
+   * Scopes of an external agent, from its scoped agent key (PR #126, now
+   * integrated with the v2 capabilities). A scoped action without its scope
+   * does not pass. `requiredScope` is what this action needs.
    */
   scopes?: string[];
   requiredScope?: string;
@@ -255,9 +255,9 @@ export interface SupervisorView {
   tokenBudget: number;
   counts: { permitir: number; denegar: number; preguntar: number; ia: number };
   audit: AuditEntry[];
-  /** Where the scopes of PR #126 plug in, said plainly until it lands. */
+  /** Where the scopes of PR #126 plug in, said plainly. */
   scopesNote: string;
 }
 
 export const SCOPES_NOTE =
-  'Los scopes de la API de agente (PR #126) aún no están en esta cadena: cuando se fusione, cada llamada externa traerá sus scopes y el supervisor los exigirá aquí. Mientras tanto, una acción externa que necesita un scope y no lo trae no pasa.';
+  'Los scopes de la API de agente (PR #126) ya viajan en la clave de agente: cada llamada externa trae los suyos y el supervisor los exige aquí. Una clave antigua sin scopes no pasa como acceso total.';

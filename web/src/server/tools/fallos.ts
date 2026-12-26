@@ -10,7 +10,11 @@ export const fallosTools: HelenTool[] = [
   {
     name: 'fallo',
     description: 'Él dice que tu respuesta anterior estuvo mal o que apuntes un fallo (apuntar), o pregunta qué has entendido o por qué has hecho eso (entendido).',
-    when: (ctx) => mentions(ctx, /\bfall|\bmal\b|\bbug\b|entendid|por que (?:has|hiciste)|equivoc/),
+    when: (ctx) =>
+      mentions(
+        ctx,
+        /\bfall|\bmal\b|\bbug\b|entendid|por que (?:has|hiciste)|equivoc|apuntalo|apunta(?:lo|te)?\b.*\b(?:fallo|mal|bien)|no lo (?:has|estas) haciendo bien|no lo has hecho bien|te has confundido/,
+      ),
     parameters: {
       type: 'object',
       properties: { hacer: { type: 'string', enum: ['apuntar', 'entendido'] }, esperaba: { type: 'string', maxLength: 300, description: 'Lo que él quería, si lo ha dicho' } },
