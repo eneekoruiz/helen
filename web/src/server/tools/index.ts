@@ -6,6 +6,7 @@ import { crashed, worked } from '../failures.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
+import { readPersonas } from '../equipo.ts';
 import { featureOf, isOff, readFeatures } from '../switches.ts';
 import { away, fell, inTime, nameOf, ownerOf, stood } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
@@ -30,6 +31,7 @@ import { iaTools } from './ia.ts';
 import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
 import { papelTools } from './papel.ts';
+import { platoTools } from './plato.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
 import { seguridadTools } from './seguridad.ts';
@@ -42,7 +44,7 @@ import { whatsappTools } from './whatsapps.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -89,7 +91,7 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
 
 /** They write down what has already happened to him, so for them it is still the moment he said it. */
-const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
+const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'plato', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);
 
 /** How many things of his this request has changed so far. */
 const touched = (ctx: ToolContext): number => own(ctx).tasks.undo().length + own(ctx).docs.touched;
@@ -99,6 +101,9 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const feature = featureOf(tool.name);
   if (feature && isOff(ctx, feature.id)) return failed(feature.whenOff);
   const who = ownerOf(tool.name);
+  // Nerea and Unai share Cuerpo but switch off separately (phase 3): off means not run, not written.
+  const persona = { comidas: 'nutricionista', dieta: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', entreno: 'coach' }[tool.name];
+  if (persona && readPersonas(ctx).find(({ id }) => id === persona)?.off) return failed(`${persona === 'coach' ? 'Unai, tu coach' : 'Nerea, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`);
   const out = away(ctx, who);
   if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);
   let check = checks.get(tool.name);

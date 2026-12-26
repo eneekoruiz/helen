@@ -192,7 +192,7 @@ test('a diet from a photo: what it says, what it lacks and since when', async ()
   const world = new World();
   const photo = { name: 'dieta.jpg', mime: 'image/jpeg', data: 'aa==' };
   const save = async (args: object, said = 'esta es mi dieta nueva', files = [photo]) => use('dieta', { hacer: 'guardar', ...args }, await open(said, NOW, files));
-  assert.equal(await save({ comidas: WEEKLY }), 'Guardada tu dieta, desde hoy: la semana entera, unas 2.000 kcal al día.');
+  assert.equal(await save({ comidas: WEEKLY }), 'Guardada tu dieta, desde hoy: la semana entera, unas 2.000 kcal al día. Es la que está en marcha.');
   assert.match(await save({}), /No has leído ninguna comida/);
   const half = [plate('comida', 'Pollo con arroz', 700, ['lunes', 'martes']), plate('cena', 'Sopa', 400, ['lunes', 'martes'])];
   assert.equal(await save({ comidas: half, nombre: 'Volumen', kcal_dia: 2200, desde: 'el lunes' }), 'Guardada tu dieta «Volumen», empieza el lunes: 2 días, 2.200 kcal al día. De miércoles, jueves, viernes, sábado y domingo no pone nada.');
@@ -200,7 +200,7 @@ test('a diet from a photo: what it says, what it lacks and since when', async ()
   const rest = [plate('comida', 'Lentejas', 700, ['miercoles', 'jueves', 'viernes', 'sabado', 'domingo']), plate('cena', 'Pescado', 400, ['miercoles', 'jueves', 'viernes', 'sabado', 'domingo'])];
   assert.equal(await save({ comidas: rest, desde: 'el lunes' }), 'Guardada tu dieta «Volumen», empieza el lunes: la semana entera, 2.200 kcal al día.');
   assert.deepEqual(world.doc('diet').diets.map(({ name, from, meals }: Diet) => [name, from, meals.length]), [['Mi dieta', '2026-12-22', 5], ['Volumen', '2026-12-28', 4]]);
-  assert.equal(await save({ kcal_dia: 1900, proteina_dia_g: 140, desde: 'noviembre' }, 'mi dieta desde noviembre son 1900 kcal', []), 'Guardada tu dieta, desde el 1 de noviembre: 1.900 kcal y 140 g de proteína al día.');
+  assert.equal(await save({ kcal_dia: 1900, proteina_dia_g: 140, desde: 'noviembre' }, 'mi dieta desde noviembre son 1900 kcal', []), 'Guardada tu dieta, desde el 1 de noviembre: 1.900 kcal y 140 g de proteína al día. Es la que está en marcha.');
   assert.equal(world.doc('diet').diets.at(-1).from, '2026-11-01', 'not next November');
 });
 

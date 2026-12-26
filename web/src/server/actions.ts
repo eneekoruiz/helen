@@ -14,7 +14,8 @@ import { settle as settleSignups, startSweep, sweep } from './signups.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { deleteDiet, deleteMeal, saveDiet, saveMeals } from './diet.ts';
+import { decideProposal, setPrefs, saveGuided, setWater, unwatchAllergen, watchAllergen } from './cuerpo.ts';
+import { activateDiet, deleteDiet, deleteMeal, readFood, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
 import { forgetDetail, setDetails } from './extras/details.ts';
@@ -207,7 +208,15 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('setGoal'), goal: z.object({ name: z.string().trim().min(1).max(40), total: cents, by: z.iso.date().optional() }) }),
   z.object({
     action: z.literal('saveMeal'),
-    meal: z.object({ id: id.optional(), at: z.iso.datetime({ offset: true }), moment: moment.optional(), ...food, about: z.literal(true).optional(), planned: id.optional() }),
+    meal: z.object({
+      id: id.optional(), at: z.iso.datetime({ offset: true }), moment: moment.optional(), ...food,
+      carbs: z.int().min(0).max(1000).optional(), fat: z.int().min(0).max(1000).optional(), fiber: z.int().min(0).max(200).optional(),
+      about: z.literal(true).optional(), planned: id.optional(),
+      state: z.enum(['segun_plan', 'cambiada', 'saltada']).optional(),
+      source: z.enum(['foto', 'etiqueta', 'carta', 'texto', 'voz']).optional(),
+      parts: z.array(z.object({ name: z.string().trim().min(1).max(120), amount: z.string().max(60).optional(), kcal: z.int().min(0).max(5000), protein: z.int().min(0).max(500).optional(), carbs: z.int().min(0).max(1000).optional(), fat: z.int().min(0).max(500).optional() })).max(20).optional(),
+      allergens: z.array(z.string().max(60)).max(14).optional(),
+    }),
   }),
   z.object({
     action: z.literal('saveDiet'),
@@ -221,6 +230,12 @@ export const actionSchema = z.discriminatedUnion('action', [
       meals: z.array(z.object({ id, days: z.array(z.int().min(1).max(7)).max(7), moment, ...food })).max(200),
       notes: optional(1000),
       file: z.object({ id, url: z.url({ protocol: /^https$/ }).max(500) }).optional(),
+      author: optional(80),
+      authorKind: z.enum(['nutricionista', 'madre', 'otra', 'propia', 'nerea']).optional(),
+      savedAt: instant.optional(),
+      source: z.enum(['foto', 'pdf', 'dictada', 'propia']).optional(),
+      active: z.literal(true).optional(),
+      illegible: z.array(z.string().max(160)).max(20).optional(),
     }),
   }),
   z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
@@ -275,6 +290,36 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
   z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
+  z.object({ action: z.literal('water'), day: z.iso.date(), ml: z.int().min(0).max(10_000) }),
+  z.object({ action: z.literal('bodyProposal'), id, do: z.enum(['aceptar', 'descartar']) }),
+  z.object({ action: z.literal('allergen'), do: z.enum(['apuntar', 'quitar']), name: optional(60), id: id.optional() }),
+  z.object({
+    action: z.literal('guided'),
+    session: z.object({
+      id, day: z.iso.date(), name: z.string().trim().min(1).max(120),
+      exercises: z.array(z.object({
+        name: z.string().trim().min(1).max(120),
+        sets: z.array(z.object({ kilos: z.number().min(0).max(1000).optional(), reps: z.int().min(0).max(1000).optional(), done: z.literal(true).optional() })).max(10),
+        restSeconds: z.int().min(0).max(600),
+        alternative: optional(120),
+      })).max(30),
+      at: z.object({ exercise: z.int().min(0).max(30), set: z.int().min(0).max(10) }),
+      restUntil: instant.optional(),
+      done: z.literal(true).optional(),
+      updatedAt: instant,
+    }),
+  }),
+  z.object({
+    action: z.literal('bodyPrefs'),
+    prefs: z.object({
+      spoonG: z.number().min(1).max(100).optional(), teaspoonG: z.number().min(1).max(50).optional(),
+      glassMl: z.number().min(50).max(1000).optional(), handfulG: z.number().min(5).max(200).optional(),
+      goal: z.enum(['mantener', 'perder', 'ganar']).optional(),
+      restSeconds: z.int().min(15).max(600).optional(), waterMl: z.int().min(500).max(6000).optional(),
+    }),
+  }),
+  z.object({ action: z.literal('mealState'), day: z.iso.date(), moment, state: z.enum(['segun_plan', 'cambiada', 'saltada']) }),
+  z.object({ action: z.literal('activateDiet'), id }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -516,6 +561,48 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await setGoal(ctx, request.goal));
     case 'saveMeal':
       return void (await saveMeals(docs, [request.meal], now));
+    case 'water':
+      return setWater(ctx, request.day, request.ml);
+    case 'allergen':
+      if (request.do === 'apuntar') {
+        if (!request.name) throw new ToolError('Falta qué alérgeno vigilar.');
+        await watchAllergen(ctx, request.name);
+        return;
+      }
+      if (!request.id) throw new ToolError('Falta cuál dejar de vigilar.');
+      return unwatchAllergen(ctx, request.id);
+    case 'guided':
+      return saveGuided(ctx, request.session);
+    case 'bodyPrefs':
+      return setPrefs(ctx, request.prefs);
+    case 'activateDiet':
+      return void (await activateDiet(docs, request.id));
+    case 'mealState': {
+      // Skipped or changed, said with a tap: a zero-kcal note for that moment, so the day reads right.
+      const food = readFood(docs);
+      const diet = food.diets.filter(({ from, until }) => from <= request.day && (!until || request.day <= until)).sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || b.from.localeCompare(a.from))[0];
+      const planned = diet?.meals.find((meal) => meal.moment === request.moment && (!meal.days.length || meal.days.includes(((new Date(`${request.day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1)));
+      const at = new Date(`${request.day}T12:00:00.000Z`).toISOString();
+      return void (await saveMeals(docs, [{ id: `estado-${request.day}-${request.moment}`, at, moment: request.moment, text: planned?.text ?? 'Sin comer', kcal: 0, protein: 0, about: true, ...(planned ? { planned: planned.id } : {}), state: request.state }], now));
+    }
+    case 'bodyProposal': {
+      const proposal = await decideProposal(ctx, request.id, request.do === 'aceptar');
+      if (request.do === 'descartar') return;
+      // His yes is what applies it: until then the real plan ruled.
+      if (proposal.kind === 'kcal' && proposal.kcal) {
+        const diet = readFood(docs).diets.filter(({ active }) => active)[0] ?? readFood(docs).diets.at(-1);
+        if (diet) await saveDiet(docs, { ...diet, kcal: proposal.kcal });
+      } else if (proposal.kind === 'dieta' && proposal.dietId) await activateDiet(docs, proposal.dietId);
+      else if (proposal.kind === 'sustitucion' && proposal.swap) {
+        const diet = readFood(docs).diets.find(({ id }) => id === proposal.swap!.dietId);
+        if (diet)
+          await saveDiet(docs, {
+            ...diet,
+            meals: diet.meals.map((meal) => (meal.text === proposal.swap!.from ? { ...meal, text: proposal.swap!.to, kcal: proposal.swap!.kcal ?? meal.kcal, protein: proposal.swap!.protein ?? meal.protein } : meal)),
+          });
+      }
+      return;
+    }
     case 'saveDiet':
       return void (await saveDiet(docs, request.diet));
     case 'deleteMeal':

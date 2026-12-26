@@ -7,6 +7,7 @@ import { readFood } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { equipoView, lifeMode } from './equipo.ts';
+import { cuerpoView } from './cuerpo.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
@@ -124,6 +125,20 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     policy,
     mode: (() => { const life = lifeMode(ctx); return life ? { mode: life.kind, ...(life.until ? { until: life.until } : {}) } : modeOf(store, now); })(),
     equipo: equipoView(ctx),
+    cuerpo: await (async () => {
+      const view = cuerpoView(ctx);
+      try {
+        const entries = await ctx.store.journal.search({ kind: 'body', limit: 100 });
+        const fields: Array<[string, string, string]> = [['weight', 'Peso', 'kg'], ['waist', 'Cintura', 'cm'], ['chest', 'Pecho', 'cm'], ['arm', 'Brazo', 'cm'], ['hip', 'Cadera', 'cm'], ['thigh', 'Muslo', 'cm'], ['bodyFat', 'Grasa', '%'], ['muscleMass', 'Masa muscular', 'kg']];
+        const measures = fields.flatMap(([field, name, unit]) => {
+          const last = entries.filter(({ data }) => data.date && data[field] > 0).sort((a, b) => String(b.data.date).localeCompare(String(a.data.date)))[0];
+          return last ? [{ name, value: last.data[field] as number, unit, day: last.data.date as string }] : [];
+        });
+        return measures.length ? { ...view, measures } : view;
+      } catch {
+        return view;
+      }
+    })(),
     ...(news ? { recap: news } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { mail: accounts(docs) } : {}),
     whatsapp,
