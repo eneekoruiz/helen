@@ -32,6 +32,7 @@ import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
 import { papelTools } from './papel.ts';
 import { platoTools } from './plato.ts';
+import { profesoraTools } from './profesora.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
 import { seguridadTools } from './seguridad.ts';
@@ -44,7 +45,7 @@ import { whatsappTools } from './whatsapps.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -70,6 +71,9 @@ export function toolDeclarations(ctx: ToolContext): Array<{ name: string; descri
 /** Runs a tool the model asked for. What goes wrong is told to the model as a result; it only throws when his session is over. */
 export async function runTool(name: string, args: unknown, ctx: ToolContext): Promise<ToolOutcome> {
   const tool = byName.get(name);
+  // Turned off says so plainly, even when the tool would not be offered for these words anyway.
+  const off = tool && featureOf(tool.name);
+  if (off && isOff(ctx, off.id)) return failed(off.whenOff);
   if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) {
     await crashed(ctx, { tool: name, args }, new Error(`No existe la herramienta ${name}.`));
     return failed(`No existe la herramienta ${name}.`);
@@ -102,8 +106,15 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   if (feature && isOff(ctx, feature.id)) return failed(feature.whenOff);
   const who = ownerOf(tool.name);
   // Nerea and Unai share Cuerpo but switch off separately (phase 3): off means not run, not written.
-  const persona = { comidas: 'nutricionista', dieta: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', entreno: 'coach' }[tool.name];
-  if (persona && readPersonas(ctx).find(({ id }) => id === persona)?.off) return failed(`${persona === 'coach' ? 'Unai, tu coach' : 'Nerea, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`);
+  const persona = { comidas: 'nutricionista', dieta: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', entreno: 'coach', apuntes: 'profesor', profesora: 'profesor' }[tool.name] as
+    | 'nutricionista'
+    | 'coach'
+    | 'profesor'
+    | undefined;
+  if (persona && readPersonas(ctx).find(({ id }) => id === persona)?.off)
+    return failed(
+      `${persona === 'coach' ? 'Unai, tu coach' : persona === 'profesor' ? 'Leire, tu profesora' : 'Nerea, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`,
+    );
   const out = away(ctx, who);
   if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);
   let check = checks.get(tool.name);

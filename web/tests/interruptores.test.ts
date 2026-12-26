@@ -41,6 +41,7 @@ test('everything starts on, and the safety tools belong to no feature', async ()
       ['equipo', false],
       ['modos', false],
       ['nutricion', false],
+      ['profesora', false],
       ['aprendizaje', false],
     ],
   );

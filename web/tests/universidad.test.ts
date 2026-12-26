@@ -59,7 +59,7 @@ test('questions one at a time, without the answers, and the ones he fails come b
   const world = new World();
   const preguntas = [{ pregunta: '¿Qué capa enruta?', respuesta: 'La de red' }, { pregunta: '¿Qué puerto usa HTTPS?', respuesta: 'El 443' }];
   const first = await run('apuntes', { hacer: 'empezar', asignatura: 'Redes', preguntas });
-  assert.equal(first, 'Pregunta 1 de 2: ¿Qué capa enruta?');
+  assert.match(first, /^Pregunta 1 de 2: ¿Qué capa enruta\?\n\(Contesta y dime si vas seguro o dudando/);
   world.replies = [say('{"bien":false,"comentario":"Es la de red."}'), say('{"bien":true,"comentario":"Bien."}')];
   assert.equal(await run('apuntes', { hacer: 'responder' }, { said: 'la de transporte' }), 'Es la de red.\n\nPregunta 2 de 2: ¿Qué puerto usa HTTPS?');
   assert.match(await run('apuntes', { hacer: 'responder' }, { said: 'el 443' }), /Has acertado 1 de 2\. Quedan 2 por confirmar: te las vuelvo a preguntar mañana\./);
@@ -75,8 +75,8 @@ test('questions one at a time, without the answers, and the ones he fails come b
     const now = new Date(day);
     await run('apuntes', { hacer: 'empezar', asignatura: 'Redes' }, { now });
     world.replies = [say('{"bien":true,"comentario":"Bien."}'), say('{"bien":true,"comentario":"Bien."}')];
-    await run('apuntes', { hacer: 'responder' }, { now, said: 'la de red' });
-    await run('apuntes', { hacer: 'responder' }, { now, said: 'el 443' });
+    await run('apuntes', { hacer: 'responder', confianza: 'seguro' }, { now, said: 'la de red, seguro' });
+    await run('apuntes', { hacer: 'responder', confianza: 'seguro' }, { now, said: 'el 443, seguro' });
     assert.equal(world.doc('quiz').cards[0]?.due, due);
     day += wait * 86_400_000;
   }

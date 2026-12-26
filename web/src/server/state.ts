@@ -8,6 +8,7 @@ import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { equipoView, lifeMode } from './equipo.ts';
 import { cuerpoView } from './cuerpo.ts';
+import { profesorView } from './profesor.ts';
 import { detailsView } from './extras/details.ts';
 import { publicWatches } from './extras/index.ts';
 import { errandCard, isOpen, readErrands } from './gestiones/store.ts';
@@ -125,6 +126,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     policy,
     mode: (() => { const life = lifeMode(ctx); return life ? { mode: life.kind, ...(life.until ? { until: life.until } : {}) } : modeOf(store, now); })(),
     equipo: equipoView(ctx),
+    profesor: profesorView(ctx),
     cuerpo: await (async () => {
       const view = cuerpoView(ctx);
       try {
