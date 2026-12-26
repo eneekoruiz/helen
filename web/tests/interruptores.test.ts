@@ -37,6 +37,10 @@ test('everything starts on, and the safety tools belong to no feature', async ()
       ['sugerencias', false],
       ['avisos', false],
       ['copias', false],
+      ['noche', false],
+      ['equipo', false],
+      ['modos', false],
+      ['aprendizaje', false],
     ],
   );
   for (const tool of ['contrasena', 'cerrar_todo', 'equipo', 'fallo', 'deshacer']) assert.equal(featureOf(tool), undefined, tool);

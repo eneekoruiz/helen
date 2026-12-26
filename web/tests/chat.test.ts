@@ -125,7 +125,7 @@ test('when a model is full or gone the next one answers and he never knows', asy
   const { text, types } = await turn({ text: 'qué tengo hoy de la uni' });
   assert.equal(text, 'Hoy no tienes nada.');
   assert.ok(!types.includes('error'));
-  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-helium']);
+  assert.deepEqual(world.asked.map(({ model }) => model), ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-3.8-flash']);
   const last = world.asked.at(-1)!;
   const signature = last.body.contents.at(-2).parts[0].thoughtSignature;
   assert.equal(signature, 'skip_thought_signature_validator', 'another model signed that call');

@@ -6,6 +6,7 @@ import { newId } from './crypto.ts';
 import { MAX_FACTS, NO_MEMORY } from './docs.ts';
 import { NO_PLACES, placeOf } from './extras/arrive.ts';
 import { addIntent, liveIntents, NO_INTENTS } from './extras/intents.ts';
+import { supersede } from './facts.ts';
 import { ToolError, type ToolContext } from './tool.ts';
 
 export async function saveTask({ tasks }: Context, { id, ...task }: ByHand['task']): Promise<void> {
@@ -28,8 +29,8 @@ export async function saveFact(ctx: Context, { id, text, by }: ByHand['fact']): 
         facts: facts.map((fact) => {
           if (fact.id !== id) return fact;
           // No `by` at all keeps who said it; an empty one from the form takes it away.
-          const { by: _was, ...rest } = fact;
-          return { ...rest, text, at: ctx.now.toISOString(), ...(by === undefined ? (fact.by ? { by: fact.by } : {}) : who ? { by: who } : {}) };
+          const { by: _was, history: _h, ...rest } = fact;
+          return supersede(fact, { ...rest, text, at: ctx.now.toISOString(), ...(by === undefined ? (fact.by ? { by: fact.by } : {}) : who ? { by: who } : {}) });
         }),
       };
     if (facts.length >= MAX_FACTS) throw new ToolError(`Ya hay ${MAX_FACTS} cosas. Borra alguna que ya no valga.`);

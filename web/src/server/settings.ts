@@ -16,7 +16,7 @@ export const FACTORY: SettingsDoc = {
     routine('repos', 'Ronda de repositorios', 'CI en rojo, PR paradas y alertas de seguridad', '10:00', [1]),
     routine('insistir', 'Insistir con la limpieza', 'Te lo recuerda hasta que lo haces, o propone el plan de emergencia', '19:00'),
     routine('equilibrio', 'El equilibrio del día', 'Si algo está a cero, te propone lo mínimo', '19:00'),
-    { id: 'semana', kind: 'orden', name: 'Repaso semanal', what: REVIEW, on: false, at: '19:00', days: [7], lastAt: null },
+    { id: 'semana', kind: 'orden', name: 'Reunión semanal del equipo', what: REVIEW, on: false, at: '19:00', days: [7], lastAt: null },
   ],
   timers: [],
   policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' },

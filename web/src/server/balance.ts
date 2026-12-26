@@ -5,6 +5,7 @@
 import type { ActionRequest, Balance, TaskItem, Thing } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { emergencyPlan } from './emergency.ts';
+import { pausing } from './equipo.ts';
 import { NO_STUDY } from './extras/study.ts';
 import { editSpots, figure, minutesAt, readSpots, sayMinutes, SPORT } from './spots.ts';
 import { addDays, dayOf, startOfDay } from './time.ts';
@@ -140,6 +141,8 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 /** The routine of the afternoon. Null when there is nothing to say, or it has been said, or he has said «hoy no». */
 export async function balance(ctx: Context): Promise<Said | null> {
+  // Día malo, viaje, exámenes, enfermo o vacaciones: nobody proposes anything (points 67 and 77).
+  if (pausing(ctx)) return null;
   const today = dayOf(ctx.now, ctx.timeZone);
   const { day: last } = readSpots(ctx);
   if (last?.day === today && (last.told || last.off)) return null;

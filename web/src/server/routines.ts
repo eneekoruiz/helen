@@ -5,6 +5,8 @@ import { remember, talk } from './chat.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { emergencyPlan } from './emergency.ts';
+import { pausing } from './equipo.ts';
+import { runMeeting } from './reunion.ts';
 import { redact } from './env.ts';
 import { failuresMorning } from './failures.ts';
 import { morningExtras } from './extras/index.ts';
@@ -90,6 +92,7 @@ async function night(ctx: Context): Promise<Said> {
 
 /** Null when there is nothing to insist on. */
 function insist(ctx: Context, last: string | null): Said | null {
+  if (pausing(ctx)) return null;
   const plan = emergencyPlan(ctx.store, ctx.tasks, ctx.now, ctx.timeZone);
   if (!plan || plan.stage === 0 || plan.stage === 5) return null;
   const left = plan.essentials.filter((task) => !task.done);
@@ -128,8 +131,16 @@ const WHOSE: Partial<Record<Automation['kind'], Specialist>> = { insistir: 'casa
 const REPOS = 'Haz la ronda de mis repositorios: qué tiene la CI en rojo, qué PR están paradas y qué alertas hay. Si hay algo que arreglar, propónmelo.';
 
 /** Does it now. Null when today there is nothing to say. What she says stays in the conversation, to be able to answer it. */
-export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | 'what' | 'lastAt'>): Promise<Said | null> {
+export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | 'what' | 'lastAt'> & { id?: string }): Promise<Said | null> {
   if (away(ctx, WHOSE[item.kind])) return null;
+  // The weekly review is the team meeting now: one summary, each persona's line underneath (point 16).
+  if (item.id === 'semana') {
+    const meeting = await runMeeting(ctx);
+    const said: Said = { text: `${meeting.summary} ${meeting.lines.map(({ name, role, text }) => `${name} (${role}): ${text}`).join(' ')}` };
+    const at = ctx.now.toISOString();
+    await remember(ctx, { user: { id: newId(), at, channel: 'cron', role: 'user', text: '' }, turn: { id: newId(), at, channel: 'cron', role: 'helen', text: said.text }, tokens: 0 });
+    return said;
+  }
   if (item.kind === 'orden' || item.kind === 'repos') return converse(ctx, { text: item.kind === 'repos' ? REPOS : item.what }, 'cron');
   const said = item.kind === 'manana' ? await morning(ctx) : item.kind === 'noche' ? await night(ctx) : item.kind === 'equilibrio' ? await balance(ctx) : insist(ctx, item.lastAt);
   if (!said) return null;

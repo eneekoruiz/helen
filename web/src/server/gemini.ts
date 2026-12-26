@@ -93,86 +93,130 @@ const resting = new Map<string, number>();
 /** Only for tests. */
 export const wakeModels = (): void => resting.clear();
 
-function chain({ light, hard }: Prompt): string[] {
-  const models = [...new Set(light ? [LITE, SPARE] : [...(env.geminiModel ? [env.geminiModel] : hard ? [BIG] : []), ...MODELS])];
+/**
+ * What each model can do and what it costs, relative to the cheapest (point 32). Capability is what the task needs:
+ * 1 small jobs, 2 talking and tools, 3 thinking it over, 4 long or with files. Measured by the doctor runs noted
+ * above; the numbers only have to order the chain, cheapest capable first.
+ */
+export const MODEL_INFO: Record<string, { capability: number; cost: number }> = {
+  [LITE]: { capability: 2, cost: 1 },
+  [SPARE]: { capability: 2, cost: 1 },
+  'gemini-3-flash-preview': { capability: 3, cost: 2 },
+  [BIG]: { capability: 4, cost: 4 },
+  'gemini-3.8-flash': { capability: 3, cost: 3 },
+  'gemma-4-31b-it': { capability: 1, cost: 1 },
+};
+/** What a task needs: small, ordinary, thought over, or hard. */
+export const needsOf = ({ light, hard, think }: Prompt): number => (light ? 1 : hard ? 4 : think ? 3 : 2);
+/** The chain for a task: cheapest model that can do it first, the rest behind as spares, resting ones last. */
+export function chain(prompt: Prompt): string[] {
+  const needs = needsOf(prompt);
+  const pool = prompt.light ? [LITE, SPARE, 'gemma-4-31b-it'] : [...MODELS];
+  const info = (model: string) => MODEL_INFO[model] ?? { capability: 2, cost: 2 };
+  const capable = pool.filter((model) => info(model).capability >= needs).sort((a, b) => info(a).cost - info(b).cost || pool.indexOf(a) - pool.indexOf(b));
+  const rest = pool.filter((model) => !capable.includes(model));
+  const models = [...new Set([...(env.geminiModel && !prompt.light ? [env.geminiModel] : []), ...capable, ...rest])];
   const tired = (model: string) => (resting.get(model) ?? 0) > Date.now();
   return [...models.filter((model) => !tired(model)), ...models.filter(tired)];
 }
 
-/** Milliseconds he waits for a model before another one is asked too. Tests make it shorter. */
-export const patience = { hurry: 1_500, most: 25_000 };
+/** Milliseconds a model gets to show a first sign of life before it is stopped and the next one is asked. Tests shorten it. */
+export const patience = { hurry: 6_000, most: 25_000 };
 
-interface Running {
-  words: AsyncGenerator<string, Answer>;
-  /** Its first sign of life, or what went wrong. It never rejects. */
-  first: Promise<{ model: string; next: IteratorResult<string, Answer> } | { model: string; error: unknown }>;
-  stop: AbortController;
+/**
+ * The spare provider (point 55): any OpenAI-compatible chat endpoint he configures with HELEN_FALLBACK_URL,
+ * HELEN_FALLBACK_KEY and HELEN_FALLBACK_MODEL. Without those three there is no spare and Gemini's error is the
+ * answer. Text only: it answers, it does not call tools, so it is the last resort when Gemini is spent.
+ */
+export interface FallbackProvider {
+  name: string;
+  ask(prompt: Prompt): Promise<{ text: string; tokens: number }>;
+}
+export const fallbackProvider = (): FallbackProvider | null => {
+  const spare = env.fallback;
+  if (!spare) return null;
+  return {
+    name: spare.model,
+    async ask({ system, contents, json, signal }) {
+      const messages = [
+        { role: 'system', content: system },
+        ...contents.map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : 'user', content: parts.map(({ text }) => text ?? '').join('\n') })),
+      ];
+      const response = await fetch(`${spare.url}/chat/completions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${spare.key}` },
+        body: JSON.stringify({ model: spare.model, messages, ...(json ? { response_format: { type: 'json_object' } } : {}) }),
+        signal,
+      });
+      if (!response.ok) throw new ModelError(response.status, `reserva: ${response.statusText}`);
+      const body: any = await response.json();
+      const text = String(body?.choices?.[0]?.message?.content ?? '').trim();
+      if (!text) throw new ModelError(502, 'reserva: respuesta vacía');
+      return { text, tokens: Number(body?.usage?.total_tokens ?? 0) };
+    },
+  };
+};
+async function* fromFallback(prompt: Prompt): AsyncGenerator<string, Answer> {
+  const spare = fallbackProvider()!;
+  const { text, tokens } = await spare.ask(prompt);
+  yield text;
+  return { content: { role: 'model', parts: [{ text }], by: spare.name }, calls: [], finish: 'STOP', model: spare.name, tokens };
 }
 
 /**
- * Yields the words as they come and returns the whole turn. When a model takes too long the next one is asked as well,
- * and he hears the first that says something. Throws an `ApiError` written for him.
+ * Yields the words as they come and returns the whole turn. One model at a time (point 32): the cheapest capable
+ * one first, and only when it fails or shows no sign of life in time is it stopped and the next one asked, so a
+ * slow model never means paying several at once. A slow one is retried last, in case the others all fail.
+ * When every Gemini is spent, the spare provider answers if he configured one (point 55).
  */
 export async function* generate(prompt: Prompt, again = false): AsyncGenerator<string, Answer> {
-  if (!env.geminiKey) throw new ApiError(503, 'no_model', 'Me falta la clave de Gemini. Añade GEMINI_API_KEY en las variables de Vercel y vuelve a desplegar.', { retry: false });
+  if (!env.geminiKey) {
+    if (fallbackProvider()) return yield* fromFallback(prompt);
+    throw new ApiError(503, 'no_model', 'Me falta la clave de Gemini. Añade GEMINI_API_KEY en las variables de Vercel y vuelve a desplegar.', { retry: false });
+  }
   const failures: ModelError[] = [];
   const waiting = chain(prompt);
-  const running = new Map<string, Running>();
-  const start = () => {
-    const model = waiting.shift()!;
-    const stop = new AbortController();
-    const words = attempt(model, { ...prompt, signal: prompt.signal ? AbortSignal.any([prompt.signal, stop.signal]) : stop.signal });
-    running.set(model, { words, stop, first: words.next().then((next) => ({ model, next }), (error: unknown) => ({ model, error })) });
-  };
+  const slow: string[] = [];
   const failed = (model: string, error: unknown) => {
     const failure = error instanceof ModelError ? error : new ModelError(0, error instanceof Error ? error.message : 'unknown');
     failures.push(failure);
     console.warn(`[helen] ${model}: ${failure.status} ${redact(failure.message).slice(0, 200)}`);
     resting.set(model, Date.now() + Math.max(failure.wait, (failure.status === 404 ? 60 : failure.status === 429 ? 1 : 0.5) * MINUTE));
   };
-  try {
-    while (running.size || waiting.length) {
-      if (!running.size) start();
+  while (waiting.length || slow.length) {
+    const model = (waiting.length ? waiting.shift() : slow.shift())!;
+    const stop = new AbortController();
+    const words = attempt(model, { ...prompt, signal: prompt.signal ? AbortSignal.any([prompt.signal, stop.signal]) : stop.signal });
+    let started = false;
+    try {
       let timer: NodeJS.Timeout | undefined;
-      const late = new Promise<null>((resolve) => (timer = waiting.length ? setTimeout(resolve, patience.hurry, null) : undefined));
-      const news = await Promise.race([late, ...[...running.values()].map(({ first }) => first)]);
+      const first = await Promise.race([
+        words.next(),
+        new Promise<null>((resolve) => (timer = waiting.length || slow.length ? setTimeout(resolve, patience.hurry, null) : undefined)),
+      ]);
       clearTimeout(timer);
-      if (!news) {
-        start();
-        continue;
-      }
-      const { words } = running.get(news.model)!;
-      running.delete(news.model);
-      if ('error' in news) {
-        if (prompt.signal?.aborted) throw news.error;
-        failed(news.model, news.error);
-        continue;
-      }
-      // The slow ones are left for later, in case this one breaks before saying a word.
-      for (const [model, { stop }] of running) {
+      if (!first) {
+        // No sign of life in time: stop it before asking another, and keep it for last.
         stop.abort();
         console.warn(`[helen] ${model}: slow`);
         resting.set(model, Date.now() + (model === LITE ? 1 : 10) * MINUTE);
-        waiting.unshift(model);
+        slow.push(model);
+        continue;
       }
-      running.clear();
-      let started = false;
-      try {
-        for (let { next } = news; ; next = await words.next()) {
-          if (next.done) return { ...next.value, model: news.model };
-          if (!next.value) continue;
-          started = true;
-          yield next.value;
-        }
-      } catch (error) {
-        if (prompt.signal?.aborted) throw error;
-        failed(news.model, error);
-        // Half an answer is already on his screen: starting another one would say it twice.
-        if (started) break;
+      for (let next = first; ; next = await words.next()) {
+        if (next.done) return { ...next.value, model };
+        if (!next.value) continue;
+        started = true;
+        yield next.value;
       }
+    } catch (error) {
+      if (prompt.signal?.aborted) throw error;
+      failed(model, error);
+      // Half an answer is already on his screen: starting another one would say it twice.
+      if (started) break;
+    } finally {
+      stop.abort();
     }
-  } finally {
-    for (const { stop } of running.values()) stop.abort();
   }
   if (failures.some(({ status, message }) => status === 403 || /api.key/i.test(message)))
     throw new ApiError(503, 'no_model', 'La clave de Gemini no vale: puede haber caducado o estar restringida. Crea otra en aistudio.google.com y cámbiala en Vercel.', { retry: false });
@@ -183,6 +227,14 @@ export async function* generate(prompt: Prompt, again = false): AsyncGenerator<s
     prompt.signal?.throwIfAborted();
     resting.clear();
     return yield* generate(prompt, true);
+  }
+  // Gemini is spent or down: the spare provider, if he configured one, answers instead of an error.
+  if (fallbackProvider()) {
+    try {
+      return yield* fromFallback(prompt);
+    } catch (error) {
+      console.warn(`[helen] reserva: ${redact(error instanceof Error ? error.message : 'unknown').slice(0, 200)}`);
+    }
   }
   if (failures.some(({ wait }) => wait >= SPENT))
     throw new ApiError(429, 'quota', 'He gastado el cupo gratuito de Google por hoy. Para que no vuelva a pasar, activa la facturación de tu clave en aistudio.google.com: son unos 3 € por cada mil mensajes.');

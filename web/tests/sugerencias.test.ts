@@ -84,7 +84,7 @@ test('a fact keeps who said it: by voice, by hand, and where she reads it back',
   await runTool('memoria', { guardar: ['Hay que repasar los apuntes el mismo día de clase'], de_quien: 'el profesor de Redes' }, await open({ said: 'recuerda esto que dijo mi profesor' }));
   const [fact] = world.doc('memory').facts;
   assert.deepEqual([fact.by, fact.at], ['el profesor de Redes', NOW.toISOString()]);
-  assert.match(situation(await open()), /Hay que repasar los apuntes el mismo día de clase \(lo dijo el profesor de Redes\)/);
+  assert.match(situation(await open()), /Hay que repasar los apuntes el mismo día de clase \(2026-12-22, lo dijo el profesor de Redes\)/);
   const found = await SOURCES.lo_que_sabes_de_el(await open(), { words: [], span: null });
   assert.match(found[0]!.text, /\(lo dijo el profesor de Redes\)$/);
 

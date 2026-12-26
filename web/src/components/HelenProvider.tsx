@@ -15,7 +15,7 @@ import { leaveApp } from '@/lib/client/phone';
 import { alone, drop, empty, keep, kept, type Waiting } from '@/lib/client/shelf';
 import { Speaker } from '@/lib/client/speaker';
 import type { Entry } from '@/lib/client/vault';
-import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, Lesson, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
+import type { ActionRequest, Card, ChatRequest, Draft, Fact, Found, HelenState, KnownView, Lesson, LockedWhy, Proposal, Recap, SessionInfo, TaskItem, Turn } from '@/lib/contract';
 import { LiveSession } from '@/lib/live/session';
 import { DOTS, secretSaid } from '@/lib/secret';
 import type { Viseme } from '@/lib/speech';
@@ -56,6 +56,8 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  known?: KnownView;
+  why?: string;
   failures?: Failure[];
   suggestions?: Suggestion[];
   backups?: BackupMeta[];
@@ -718,11 +720,11 @@ export function HelenProvider({ children }: { children: ReactNode }) {
         if (!reply.ok) throw new ApiError(200, reply.message ?? 'No se ha podido hacer.');
         if (reply.demo !== undefined) demo.current = reply.demo;
         // Looking somebody up changes nothing.
-        if (!['people', 'facts', 'pairDevice', 'failures', 'failure', 'suggestions', 'suggestion'].includes(request.action)) void refresh();
-        const { queued, recap, draft, people, count, facts, lessons, failures, suggestions, backups, project, code, leave, undo } = reply;
+        if (!['people', 'facts', 'known', 'why', 'pairDevice', 'failures', 'failure', 'suggestions', 'suggestion'].includes(request.action)) void refresh();
+        const { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, project, code, leave, undo } = reply;
         const gone = GONE[request.action];
         if (gone) toast(gone, undo ? { action: { label: 'Deshacer', onClick: () => void again.current({ action: 'undo', id: undo }) } } : undefined);
-        return { queued, recap, draft, people, count, facts, lessons, failures, suggestions, backups, project, code, leave, undo };
+        return { queued, recap, draft, people, count, facts, lessons, known, why, failures, suggestions, backups, project, code, leave, undo };
       } catch (error) {
         if (canWait && error instanceof ApiError && error.status === 0) return wait();
         if (after) setState(before);

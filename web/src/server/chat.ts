@@ -8,6 +8,7 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
+import { noteTopics } from './equipo.ts';
 import { judge, type Deed } from './lessons.ts';
 import { stepOf, traceOf } from './failures.ts';
 import { afterTurn, modelFailed } from './verify.ts';
@@ -306,6 +307,7 @@ export async function keep(ctx: Context, turns: Turn[], went?: { before?: Deed &
   const said = turns.find(({ role }) => role === 'user')?.text;
   await record(ctx, ctx.channel === 'cron' ? 'sola' : 'voz', { said });
   if (went && said) await judge(ctx, went.before, said, went.deed);
+  if (said && ctx.channel !== 'cron') await noteTopics(ctx, said).catch(() => undefined);
   const hers = turns.find(({ role }) => role === 'helen');
   if (went && hers) await afterTurn(ctx, hers.id, went.slip);
   await archive(ctx, turns);

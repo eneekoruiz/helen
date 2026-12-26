@@ -1,6 +1,6 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
 import { createHash } from 'node:crypto';
-import type { AgentPolicy, Automation, Contact, Diet, Errand, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
+import type { AgentPolicy, Automation, Contact, Diet, Errand, Fact, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { contents, kept } from './cipher.ts';
@@ -58,7 +58,7 @@ export interface ChatDoc {
 export const NO_CHAT: ChatDoc = { turns: [], usage: { day: '', tokens: 0 } };
 
 export interface MemoryDoc {
-  facts: Array<{ id: string; text: string; at: string; by?: string }>;
+  facts: Fact[];
 }
 export const NO_MEMORY: MemoryDoc = { facts: [] };
 /** What fits in her head at once. */

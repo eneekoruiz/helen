@@ -3,7 +3,7 @@ import { NUDGES, type Nudge } from '../lib/nudges.ts';
 import { moveLives, NO_LIVES } from './extras/lives.ts';
 import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
-import type { ActionRequest, Draft, Fact, Found, Lesson, Recap, TaskItem } from '../lib/contract.ts';
+import type { ActionRequest, Draft, Fact, Found, KnownView, Lesson, Recap, TaskItem } from '../lib/contract.ts';
 import { notToday, setBalance } from './balance.ts';
 import { shut } from './access.ts';
 import { DETAILS } from '../lib/details.ts';
@@ -25,11 +25,13 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { makeDraft, readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
-import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus } from './failures.ts';
+import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus, whyAnswer } from './failures.ts';
 import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
-import { forgetLesson, forgetWords, readLessons } from './lessons.ts';
-import { deleteLog, MAX_FIELDS, saveLog } from './logs.ts';
+import { forgetLesson, forgetWords, readCorrections, readLessons, undoCorrection } from './lessons.ts';
+import { addGoal, dropGoal, setGoalDone, setLifeMode, setPersona, setProposal } from './equipo.ts';
+import { accounts } from './google/accounts.ts';
+import { deleteLog, MAX_FIELDS, readLogs, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { pairCode } from './pair.ts';
 import { findPeople, importPeople, remember } from './people.ts';
@@ -258,6 +260,13 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('nudge'), id: z.enum(Object.keys(NUDGES) as [Nudge, ...Nudge[]]), on: z.boolean() }),
   z.object({ action: z.literal('normal'), key: z.string().min(1).max(200) }),
   z.object({ action: z.literal('forgetChat') }),
+  z.object({ action: z.literal('persona'), id, off: z.boolean().optional(), name: z.string().trim().min(1).max(40).optional() }),
+  z.object({ action: z.literal('quarterGoal'), do: z.enum(['apuntar', 'hecho', 'reabrir', 'borrar']), id: id.optional(), text: z.string().trim().min(3).max(200).optional() }),
+  z.object({ action: z.literal('lifeMode'), kind: z.enum(['normal', 'viaje', 'examenes', 'enfermo', 'vacaciones', 'dia_malo']), until: instant.optional() }),
+  z.object({ action: z.literal('proposal'), id, status: z.enum(['aceptada', 'descartada']) }),
+  z.object({ action: z.literal('why'), turn: id }),
+  z.object({ action: z.literal('known') }),
+  z.object({ action: z.literal('undoCorrection'), id }),
   z.object({ action: z.literal('failures') }),
   z.object({ action: z.literal('suggestions') }),
   z.object({ action: z.literal('suggestion'), do: z.enum(['apuntar', 'estado', 'borrar']), id: id.optional(), text: z.string().trim().min(2).max(400).optional(), status: z.enum(SUGGESTION_STATUSES).optional() }),
@@ -290,6 +299,8 @@ export interface Done {
   count?: number;
   facts?: Fact[];
   lessons?: Lesson[];
+  known?: KnownView;
+  why?: string;
   failures?: Failure[];
   suggestions?: Suggestion[];
   backups?: BackupMeta[];
@@ -580,6 +591,33 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return forgetDetail(ctx, request.id);
     case 'setDetails':
       return setDetails(ctx, request);
+    case 'persona':
+      return void (await setPersona(ctx, request.id, { off: request.off, name: request.name }));
+    case 'quarterGoal': {
+      if (request.do === 'apuntar') await addGoal(ctx, request.text ?? '');
+      else if (request.id && request.do === 'borrar') await dropGoal(ctx, request.id);
+      else if (request.id) await setGoalDone(ctx, request.id, request.do === 'hecho');
+      return;
+    }
+    case 'lifeMode':
+      return void (await setLifeMode(ctx, request.kind, request.until ? new Date(request.until) : undefined));
+    case 'proposal':
+      return void (await setProposal(ctx, request.id, request.status));
+    case 'why':
+      return { why: whyAnswer(ctx, request.turn) };
+    case 'known':
+      return {
+        known: {
+          facts: docs.read('memory', NO_MEMORY).facts,
+          lessons: readLessons(docs),
+          corrections: readCorrections(docs),
+          contacts: docs.read('contacts', NO_CONTACTS).contacts,
+          accounts: ctx.google === 'connected' && !ctx.demo ? accounts(docs) : [],
+          notebooks: readLogs(docs).map((book) => ({ id: book.id, name: book.name, fields: book.fields.map(({ name }) => name), entries: book.entries.length, ...(book.goal ? { goal: `${book.goal.amount} por ${book.goal.per}` } : {}) })),
+        },
+      };
+    case 'undoCorrection':
+      return undoCorrection(ctx, request.id);
     case 'forgetChat':
       await forgetWords(docs);
       await forgetTalk(docs);

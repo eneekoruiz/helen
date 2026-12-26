@@ -13,6 +13,10 @@ export const FEATURES = [
   { id: 'sugerencias', name: 'Sugerencias', does: 'Las ideas que te propone sin que se lo pidas', tools: ['sugerencia'], whenOff: 'Las sugerencias están apagadas. Puedes encenderlas en Control, en Funciones.' },
   { id: 'avisos', name: 'Avisos', does: 'Los avisos que no son urgentes. Los temporizadores siguen sonando', tools: [], whenOff: 'Los avisos están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'copias', name: 'Copias de seguridad', does: 'Las copias de seguridad de tus datos', tools: [], whenOff: 'Las copias de seguridad están apagadas. Puedes encenderlas en Control, en Funciones.' },
+  { id: 'noche', name: 'Turno de noche', does: 'De noche prepara el diagnóstico y el encargo de arreglo para Helen; nunca aplica código sola', tools: [], whenOff: 'El turno de noche está apagado. Puedes encenderlo en Control, en Funciones.' },
+  { id: 'equipo', name: 'Equipo de especialistas', does: 'Las personas del equipo, su reunión semanal, sus debates, objetivos y propuestas', tools: [], whenOff: 'El equipo de especialistas está apagado. Puedes encenderlo en Control, en Funciones.' },
+  { id: 'modos', name: 'Modos de vida', does: 'Día malo, viaje, exámenes y enfermo: bajan el ritmo y pausan rachas y objetivos', tools: [], whenOff: 'Los modos de vida están apagados. Puedes encenderlos en Control, en Funciones.' },
+  { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 
 export type FeatureId = (typeof FEATURES)[number]['id'];

@@ -9,6 +9,8 @@ import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { env } from './env.ts';
 import { warnings } from './failures.ts';
+import { currentGoals, lifeMode, readPersonas } from './equipo.ts';
+import { byPrecedence, factLine } from './facts.ts';
 import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -51,6 +53,11 @@ Como una amiga organizada: de tú, español de España, frases cortas y normales
 - Fechas y horas como se dicen: «el jueves a las cinco y media», nunca «24/12 17:30».
 - Sin emojis, asteriscos, títulos ni enlaces.
 - Si va agobiado o sin ganas, propón empezar por una sola cosa pequeña. No le riñas.
+
+EQUIPO Y PERSONAS REALES
+- Especialistas-persona, mismo contexto; hablas tú. Apagado uno, no lo uses.
+- Persona real manda en lo que dijo: nutricionista, madre, demás (autor y fecha). Nutricionista/coach proponen; el plan base manda. Enfermedad/medicación/alergias/lesiones/síntomas: claro y al médico.
+- Día malo/viaje/exámenes/enfermo/vacaciones: ritmo bajo, rachas en pausa.
 
 SI LO ESTÁ PASANDO MAL
 - Con la comida o con su cuerpo (se da atracones, vomita, deja de comer para compensar, se castiga con ejercicio): nada de cifras, dietas, consejos de comida ni explicaciones de por qué le pasa. Hazle caso, pregúntale cómo está y anímale a contárselo a alguien de confianza o a su médico.
@@ -106,6 +113,15 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   add('En pantalla, por orden', last && now.getTime() - Date.parse(last.at) < 6 * 3_600_000 ? (last.cards ?? []).flatMap(titles) : [], 12);
   const mode = modeOf(ctx.store, now);
   if (mode.mode !== 'normal') lines.push(`Modo ${mode.mode === 'examenes' ? 'exámenes' : 'vacaciones'}${mode.until ? ` hasta ${sayWhen(mode.until, true, now, timeZone)}` : ''}`);
+  const life = lifeMode(ctx);
+  if (life && life.kind !== mode.mode)
+    lines.push(
+      life.kind === 'dia_malo'
+        ? 'Hoy es un día malo: baja el ritmo de todo el equipo, propón una sola cosa pequeña, no insistas con rachas ni objetivos (están en pausa) y no le riñas'
+        : `Modo ${life.kind}${life.until ? ` hasta ${sayWhen(life.until, true, now, timeZone)}` : ''}: rachas y objetivos en pausa, sin insistir${life.kind === 'enfermo' ? '; si hay síntomas, medicación o lesiones, dilo claro y mándale al médico' : ''}`,
+    );
+  add('Equipo (mismo contexto; hablas tú)', readPersonas(ctx).filter(({ off }) => !off).map(({ name, role }) => `${name} ${role}`), 9);
+  add('Objetivos del trimestre que guían al equipo', currentGoals(ctx).map(({ text }) => text), 6);
   const plan = emergencyPlan(ctx.store, tasks, now, timeZone);
   if (plan?.active) lines.push(`Plan de emergencia de limpieza en marcha: le faltan ${plan.essentials.filter((task) => !task.done).length} de ${plan.essentials.length}`);
   add('Sus listas', tasks.lists().map(({ name }) => name), 20);
@@ -120,7 +136,7 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Ahora no están y lo suyo no se puede hacer; si te lo pide, dile por qué', TEAM.flatMap((mate) => (away(ctx, mate.id) ? [`${mate.name} (${mate.does}), ${away(ctx, mate.id)}`] : [])), TEAM.length);
-  add('Lo que sabes de él', docs.read('memory', NO_MEMORY).facts.map(({ text, by }) => (by ? `${text} (lo dijo ${by})` : text)), 40);
+  add('Lo que sabes de él, por precedencia (persona real manda: nutricionista, madre, demás) y con fecha', byPrecedence(docs.read('memory', NO_MEMORY).facts).map(factLine), 40);
   add('Cómo entenderle, aprendido de tus fallos y escrito para él (no cambia qué necesita su sí)', lessons.map(({ text }) => text), lessons.length);
   if (doc.summary) lines.push(`Hablado antes: ${doc.summary}`);
   // Four turns later he is not talking about that any more.

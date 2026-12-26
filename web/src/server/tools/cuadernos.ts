@@ -3,6 +3,7 @@ import type { Card, LogBook, LogEntry, LogField, LogGoal } from '../../lib/contr
 import { adds, amount, around, BEFORE, comesTo, goalLine, goalName, groupings, inARow, inGoal, inOrder, isNumber, lower, mainField, measure, NOW, often, previous, review, shares, summary, tellEntry, times, towards, valueOf, within, type Dated, type Per, type Stretch } from '../../lib/logs.ts';
 import { listed } from '../../lib/money.ts';
 import { NO_CHAT } from '../docs.ts';
+import { pausing } from '../equipo.ts';
 import { mentions } from '../extras/shared.ts';
 import { clockOf, deleteLog, readLogs, saveLog, type Draft, type Shape } from '../logs.ts';
 import { likeness, tokens } from '../tasks.ts';
@@ -202,7 +203,7 @@ function noted(done: string, book: LogBook, saved: LogEntry[], ctx: ToolContext)
   const here = within(all, span);
   // The first time, how it is going is what has just been said.
   const more = saved.some(({ at }) => day(at) >= span.from) && (book.goal || here.length > saved.length);
-  return `${done}${what}.${more ? ` ${summary(book, all, today)[0]}` : ''}`;
+  return `${done}${what}.${more ? ` ${summary(book, all, today, pausing(ctx))[0]}` : ''}`;
 }
 
 /** The summary is not what he has asked: the model answers with the details. */
@@ -233,7 +234,7 @@ function look(args: Args, books: LogBook[], ctx: ToolContext): ToolOutcome {
   const past = (['day', 'week', 'month'] as const).find((name) => is(previous(around(name, today))));
   const label = !stretch ? 'En total' : per ? NOW[per] : past ? BEFORE[past] : /^(?:(?:est[ea]|el|la) |anteayer)/i.test(words) ? capital(words) : `En ${words.replace(/^[uú]ltim[oa]s /i, (last) => `${/o/i.test(last) ? 'los' : 'las'} ${last}`)}`;
 
-  const sentences = summary(book, all, today);
+  const sentences = summary(book, all, today, pausing(ctx));
   // How the goal is going says it all, when he does not ask about another time.
   const main = !cual && (!stretch || (per && per === book.goal?.per)) ? sentences[0]! : review(book, seen, label, !stretch || stretch.to > today);
   const [by] = cual ? [] : groupings(book, seen);
@@ -250,7 +251,7 @@ function look(args: Args, books: LogBook[], ctx: ToolContext): ToolOutcome {
 /** The sums the model may be asked for, so it does none. */
 function detail(book: LogBook, seen: Dated[], all: Dated[], stretch: Stretch | null, ctx: ToolContext) {
   const { today } = clockOf(ctx);
-  const [last, every, row] = [all.at(-1), often(all), inARow(book, all, today)];
+  const [last, every, row] = [all.at(-1), often(all), inARow(book, all, today, pausing(ctx))];
   const before = stretch && within(all, previous(stretch));
   return {
     veces: seen.length,

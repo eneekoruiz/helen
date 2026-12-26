@@ -24,6 +24,7 @@ import { crashed } from './failures.ts';
 import { tickInbox } from './inbox.ts';
 import { tickLives, tickMoney, tickRest } from './nudges.ts';
 import { learn } from './learn.ts';
+import { nightShift } from './noche.ts';
 import { review, verify } from './verify.ts';
 import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
@@ -85,6 +86,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, locks],
   [null, copies],
   [null, learn],
+  [null, nightShift],
   [null, verify],
   [null, review],
 ];

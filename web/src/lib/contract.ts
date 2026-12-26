@@ -984,6 +984,8 @@ export interface Fact {
   at: string;
   /** Who said it, when it was not him: a real person's advice outranks hers. */
   by?: string;
+  /** How it was before, oldest first: the past is kept, not overwritten (point 25). */
+  history?: Array<{ text: string; at: string; by?: string }>;
 }
 
 /** What the forms save. With `id`, something that was already there. */
@@ -1006,8 +1008,29 @@ export interface Lesson {
   /** What he had said when she did not understand him. */
   from: string;
   at: string;
+  /** frase: how to understand him. procedimiento: how something that went well is done (point 24). correccion: learnt from a correction (48). */
+  kind?: 'frase' | 'procedimiento' | 'correccion';
+  /** The steps, for a procedure: tools in order. */
+  steps?: string[];
 }
 
+export interface CorrectionView {
+  id: string;
+  at: string;
+  said: string;
+  was: string[];
+  wanted: string;
+  undone?: true;
+}
+/** «Lo que Ellen sabe de ti» whole (point 17): facts, lessons, procedures, corrections, contacts, accounts and notebooks. */
+export interface KnownView {
+  facts: Fact[];
+  lessons: Lesson[];
+  corrections: CorrectionView[];
+  contacts: Contact[];
+  accounts: Array<{ email: string; name?: string; main?: boolean }>;
+  notebooks: Array<{ id: string; name: string; fields: string[]; entries: number; goal?: string }>;
+}
 export interface HistoryLine {
   id: string;
   at: string;
@@ -1184,7 +1207,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje';
   name: string;
   does: string;
   off?: boolean;
@@ -1240,7 +1263,9 @@ export interface HelenState {
   policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
-  mode: { mode: 'normal' | 'examenes' | 'vacaciones'; until?: string };
+  mode: { mode: import('./equipo.ts').LifeModeKind; until?: string };
+  /** The personas, quarterly goals, life mode, meeting, debates and proposals (phase 3). */
+  equipo?: import('./equipo.ts').EquipoView;
   /** There is a new one and he has not looked at it. */
   recap?: Pick<Recap, 'id' | 'title'>;
   /** His mail accounts, when Google is connected. */
@@ -1304,7 +1329,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1321,6 +1346,13 @@ export type ActionRequest =
   /** All that she knows about him, and how she has learnt to understand him: it is only brought when he looks at it. */
   | { action: 'facts' }
   | { action: 'forgetLesson'; id: string }
+  | { action: 'persona'; id: string; off?: boolean; name?: string }
+  | { action: 'quarterGoal'; do: 'apuntar' | 'hecho' | 'reabrir' | 'borrar'; id?: string; text?: string }
+  | { action: 'lifeMode'; kind: import('./equipo.ts').LifeModeKind; until?: string }
+  | { action: 'proposal'; id: string; status: 'aceptada' | 'descartada' }
+  | { action: 'why'; turn: string }
+  | { action: 'known' }
+  | { action: 'undoCorrection'; id: string }
   /** A code for a computer to join with. It lasts ten minutes and works once. */
   | { action: 'pairDevice' }
   /** Closes her everywhere, at once: the web, Telegram, the Echo, Siri and his computers. Only his password opens her again. */
