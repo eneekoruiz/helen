@@ -289,7 +289,12 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
         ...(deed ? { last: { ...deed, at: turn.at } } : {}),
         ...(trace ? { trace: [...(doc.trace ?? []), trace].slice(-20) } : {}),
         turns: [...doc.turns, ...(user.text || user.files ? [user] : []), stored].slice(-KEEP),
-        usage: { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens },
+        usage: {
+          day,
+          tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens,
+          // The monthly ledger (53) rides in this same save: one trip, as always.
+          history: [...(doc.usage.history ?? []).filter((one) => one.day !== day), { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens }].slice(-62),
+        },
         pending: [...open, ...pending].slice(-10),
         ...(unknown?.length ? { unknown: { turn: turn.id, items: unknown } } : {}),
         ...(undo.length ? { undo: undo.slice(0, 60) } : {}),

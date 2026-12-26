@@ -29,6 +29,8 @@ import { gestorTools } from './gestor.ts';
 import { gmailTools } from './gmail.ts';
 import { iaTools } from './ia.ts';
 import { hogarTools } from './hogar.ts';
+import { altavozTools } from './altavoz.ts';
+import { levelGate } from '../permisos.ts';
 import { iniciativaTools } from './iniciativa.ts';
 import { memoriaTools } from './memoria.ts';
 import { notasTools } from './notas.ts';
@@ -47,7 +49,7 @@ import { whatsappTools } from './whatsapps.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -124,7 +126,10 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const parsed = check.safeParse(args ?? {});
   if (!parsed.success)
     return failed(`Argumentos no válidos: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join('.') || 'objeto'}: ${i.message}`).join('; ')}`);
-  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? null);
+  // His permission levels (15) and the gentle stop (71), only where he set them.
+  const gate = approved || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
+  if (gate && 'block' in gate) return failed(gate.block);
+  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate ? gate.ask : null));
   if (detail) return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } } };
   try {
     const before = touched(ctx);

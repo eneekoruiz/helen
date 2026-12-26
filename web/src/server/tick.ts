@@ -35,6 +35,8 @@ import { isOff } from './switches.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
 import { tickPantry } from './hogar.ts';
+import { tickAlarms, tickRain } from './altavoz.ts';
+import { isPaused, tickCap } from './permisos.ts';
 import { reviewFacts, tickDebts, tickPatterns, tickRecurring, tickSourceWatches } from './iniciativa.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { backupBeat } from './backup.ts';
@@ -62,6 +64,9 @@ const books: Beat = async (ctx) => (await syncBooks(ctx), false);
 /** What happens by itself, in order, and whose it is: `null` is hers. `false` says nothing about how its owner is: it was not its time. */
 export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, timers],
+  [null, tickAlarms],
+  ['calle', tickRain],
+  [null, tickCap],
   [null, dueTasks],
   [null, wakeUp],
   [null, ensureWebhook],
@@ -103,7 +108,10 @@ export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo || isShut(ctx.store)) return;
   const jobs: Array<Promise<unknown>> = [];
   const well = new Map<Specialist, boolean>();
+  // Gentle stop (71): timers and alarms still ring, the rest waits for «reanuda todo».
+  const paused = isPaused(ctx);
   for (const [who, beat] of BEATS) {
+    if (paused && beat !== timers && beat !== tickAlarms) continue;
     if (who && away(ctx, who)) continue;
     try {
       const job = beat(ctx);

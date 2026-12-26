@@ -5,6 +5,7 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { Activity, Bot, CookingPot, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MessageCircle, Monitor, NotebookPen, Plane, Repeat, UsersRound } from 'lucide-react';
 
 import Actividad from '@/components/control/Actividad';
+import Altavoz from '@/components/control/Altavoz';
 import Casa from '@/components/control/Casa';
 import Agents from '@/components/control/Agents';
 import Automations from '@/components/control/Automations';
@@ -52,6 +53,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
     title: 'Tu vida',
     items: [
       { id: 'casa', label: 'Casa', Icon: CookingPot, View: Casa },
+      { id: 'altavoz', label: 'Altavoz', Icon: Activity, View: Altavoz },
       { id: 'universidad', label: 'Universidad', Icon: GraduationCap, View: University },
       { id: 'viajes', label: 'Viajes', Icon: Plane, View: Trips },
       { id: 'cuadernos', label: 'Cuadernos', Icon: NotebookPen, View: Notebooks },

@@ -4,6 +4,7 @@
  */
 import type { AgentSession, AgentTask, PcState, SessionDo, SessionWhy } from '../lib/contract.ts';
 import { moves, progress, WHY } from '../lib/sessions.ts';
+import { classifySession } from '../lib/permisos.ts';
 import type { Context } from './context.ts';
 import { AGENTS } from './devices.ts';
 import { NO_PC, type PcDoc } from './docs.ts';
@@ -16,11 +17,26 @@ import { ToolError, type Notice } from './tool.ts';
 type Notes = NonNullable<PcDoc['sessions']>;
 
 /** The ones he has not put away, with what he has answered. One that goes on after that is again as the computer says. */
-export const known = (sessions: AgentSession[] = [], notes: Notes = []): AgentSession[] =>
+export const known = (sessions: AgentSession[] = [], notes: Notes = [], device?: { online: boolean; now: Date }): AgentSession[] =>
   sessions.flatMap((session) => {
     const note = notes.find(({ id }) => id === session.id);
     if (note?.closed && session.updatedAt <= note.closed) return [];
-    return [note?.sent && session.updatedAt <= note.sent ? { ...session, sent: note.sent } : session];
+    const base = note?.sent && session.updatedAt <= note.sent ? { ...session, sent: note.sent } : session;
+    if (!device || base.sent) return [base];
+    // «Desconectado» and «no claro» (95): explicit signals only, never a guess.
+    const classified = classifySession({
+      deviceOnline: device.online,
+      silentMs: device.now.getTime() - Date.parse(session.updatedAt),
+      working: session.state === 'working',
+      permission: session.why === 'permission',
+      question: session.why === 'question',
+      done: session.why === 'done',
+      quota: session.why === 'quota',
+      failed: session.why === 'failed',
+      stoppedByHim: session.why === 'stopped',
+      half: session.why === 'half',
+    });
+    return [{ ...base, state: classified.state, ...(classified.why ? { why: classified.why } : { why: undefined }) }];
   });
 
 /** Since when each one works, to know if what has just ended was long. The same list when nothing changes: then nothing is written. */
@@ -48,6 +64,8 @@ export async function answerSession(ctx: Context, id: string, what: SessionDo, t
     return session;
   }
   if (session.sent) throw new ToolError('Ya le has contestado: sale en un minuto.');
+  if (session.why === 'disconnected') throw new ToolError(`${device.name} está desconectado: no sé cómo está esa conversación y no lo adivino. Cuando vuelva el ordenador, lo miro otra vez.`);
+  if (session.why === 'unclear') throw new ToolError('No está claro cómo está esa conversación, así que no adivino un permiso ni una respuesta. Mírala en el ordenador o ciérrala aquí.');
   if (what === 'permitir' || what === 'denegar') {
     if (!session.permission) throw new ToolError(`Ese permiso solo se puede dar en ${device.name}.`);
     if (!device.online) throw new ToolError(`${device.name} no contesta ahora mismo.`);
@@ -67,7 +85,7 @@ export async function answerSession(ctx: Context, id: string, what: SessionDo, t
 // ---------------------------------------------------------------- when he hears about it
 
 /** At the computer he sees it himself: only when it goes on waiting is it for the phone. */
-const WAIT: Partial<Record<SessionWhy, number>> = { permission: MINUTE, question: 2 * MINUTE, half: 3 * MINUTE, quota: 0, failed: MINUTE, done: 0 };
+const WAIT: Partial<Record<SessionWhy, number>> = { permission: MINUTE, question: 2 * MINUTE, half: 3 * MINUTE, quota: 0, failed: MINUTE, done: 0, disconnected: 5 * MINUTE, unclear: 5 * MINUTE };
 /** What ended long ago is not news, for instance the first time a computer connects. */
 const OLD = 45 * MINUTE;
 /** He was not going to wait looking at it. */

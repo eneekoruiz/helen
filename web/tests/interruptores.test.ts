@@ -46,10 +46,13 @@ test('everything starts on, and the safety tools belong to no feature', async ()
       ['informacion', false],
       ['despensa', false],
       ['casa_conectada', false],
+      ['altavoz', false],
+      ['reservas', false],
+      ['llamadas_contacto', false],
       ['aprendizaje', false],
     ],
   );
-  for (const tool of ['contrasena', 'cerrar_todo', 'equipo', 'fallo', 'deshacer']) assert.equal(featureOf(tool), undefined, tool);
+  for (const tool of ['contrasena', 'cerrar_todo', 'parar_todo', 'reanudar_todo', 'permisos', 'equipo', 'fallo', 'deshacer']) assert.equal(featureOf(tool), undefined, tool);
   assert.ok((await offered()).includes('compra'), 'shopping is on until he turns it off');
 });
 

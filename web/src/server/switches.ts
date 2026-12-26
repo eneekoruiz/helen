@@ -3,7 +3,7 @@ import { ToolError, type Docs } from './tool.ts';
 
 /**
  * Everything starts on, shopping included, so nothing he uses today breaks: he turns it off in Control if he wants.
- * Safety tools (contrasena, cerrar_todo, equipo, fallo, deshacer) are in no feature, so they can never be turned off.
+ * Safety tools (contrasena, cerrar_todo, parar_todo, reanudar_todo, permisos, equipo, fallo, deshacer) are in no feature, so they can never be turned off.
  */
 export const FEATURES = [
   { id: 'compra', name: 'Compra', does: 'La lista de la compra y llenar el carro', tools: ['compra', 'llenar_carro', 'llenar_carro_ok', 'especialista_compra'], whenOff: 'La compra está apagada. Puedes encenderla en Control, en Funciones.' },
@@ -22,6 +22,9 @@ export const FEATURES = [
   { id: 'informacion', name: 'Información y compañía', does: 'Preguntar a tus documentos con fuentes y noticias a tu medida con modo radio', tools: ['documentos', 'noticias'], whenOff: 'La información y la compañía están apagadas. Puedes encenderlas en Control, en Funciones.' },
   { id: 'despensa', name: 'Despensa y cocina', does: 'Qué hay en casa, caducidades al abrir o congelar, códigos de barras y modo cocina manos libres', tools: ['despensa', 'cocina'], whenOff: 'La despensa y el modo cocina están apagados. Puedes encenderlos en Control, en Funciones.' },
   { id: 'casa_conectada', name: 'Casa conectada y familia', does: 'Home Assistant con tu instancia y el acceso limitado de la familia (menú y compra)', tools: ['casa_conectada', 'familia'], whenOff: 'La casa conectada y el acceso de la familia están apagados. Puedes encenderlos en Control, en Funciones.' },
+  { id: 'altavoz', name: 'Altavoz y música', does: 'Música, radio, pódcast, alarmas, rutinas por voz, intercomunicador, tablet, sonidos para dormir y quién habla', tools: ['altavoz'], whenOff: 'El altavoz y la música están apagados. Puedes encenderlos en Control, en Funciones.' },
+  { id: 'reservas', name: 'Reservas y compras con confirmación', does: 'Preparar reservas y compras; confirmar es tuyo y pagar nunca lo hace sola', tools: ['reserva', 'reserva_ok'], whenOff: 'Las reservas están apagadas. Puedes encenderlas en Control, en Funciones.' },
+  { id: 'llamadas_contacto', name: 'Llamar o escribir a contactos', does: 'Borrador entero y tu sí antes de enviar o llamar', tools: ['contacto_voz', 'contacto_voz_ok'], whenOff: 'Llamar o escribir a contactos está apagado. Puedes encenderlo en Control, en Funciones.' },
   { id: 'aprendizaje', name: 'Aprender de ti', does: 'Procedimientos que salieron bien y correcciones con deshacer', tools: [], whenOff: 'Aprender de ti está apagado. Puedes encenderlo en Control, en Funciones.' },
 ] as const;
 

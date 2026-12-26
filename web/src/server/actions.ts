@@ -57,6 +57,8 @@ import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { drop, follow, look, mute, noNeed, putOff, seen } from './whatsapp.ts';
 import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
 import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
+import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
+import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
@@ -336,6 +338,17 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('guestAdd'), name }),
   z.object({ action: z.literal('guestRevoke'), id }),
   z.object({ action: z.literal('homeAssistantUrl'), url: z.string().trim().max(300) }),
+  z.object({ action: z.enum(['alarmSnooze', 'alarmStop']), id }),
+  z.object({ action: z.literal('stationAdd'), name, kind: z.enum(['radio', 'podcast']), url: z.string().trim().min(8).max(600) }),
+  z.object({ action: z.literal('stationPlay'), name }),
+  z.object({ action: z.literal('deviceRegister'), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
+  z.object({ action: z.literal('intercomHeard'), deviceId: id }),
+  z.object({ action: z.literal('musicSource'), source: z.enum(['pc', 'spotify', 'helen', 'radio']) }),
+  z.object({ action: z.literal('rainWatch'), on: z.boolean() }),
+  z.object({ action: z.literal('bookPosition'), id, positionSec: z.number().min(0).max(10_000_000) }),
+  z.object({ action: z.literal('level'), id: z.string().trim().min(1).max(60), level: z.enum(['sola', 'consultando', 'nunca']) }),
+  z.object({ action: z.literal('spendCap'), capTokens: z.int().min(0).max(1_000_000_000), eurosPerMillion: z.number().min(0).max(10_000).optional() }),
+  z.object({ action: z.enum(['pauseAll', 'resumeAll', 'handoffPending']) }),
   z.object({
     action: z.literal('setDetails'),
     toggle: z.object({ id: z.enum(DETAILS), on: z.boolean() }).optional(),
@@ -731,6 +744,34 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await revokeGuest(ctx, request.id));
     case 'homeAssistantUrl':
       return void (await setHomeAssistantUrl(ctx, request.url));
+    case 'alarmSnooze':
+      return void (await snoozeAlarm(ctx, request.id));
+    case 'alarmStop':
+      return void (await stopAlarm(ctx, request.id));
+    case 'stationAdd':
+      return void (await addStation(ctx, request));
+    case 'stationPlay':
+      return void (await playStation(ctx, request.name));
+    case 'deviceRegister':
+      return void (await registerDevice(ctx, request));
+    case 'intercomHeard':
+      return void (await markIntercomHeard(ctx, request.deviceId));
+    case 'musicSource':
+      return void (await setMusicSource(ctx, request.source));
+    case 'rainWatch':
+      return void (await setRainWatch(ctx, request.on));
+    case 'bookPosition':
+      return void (await saveBookPosition(ctx, request.id, request.positionSec));
+    case 'level':
+      return void (await setLevel(ctx, request.id, request.level));
+    case 'spendCap':
+      return void (await setCap(ctx, request.capTokens, request.eurosPerMillion));
+    case 'pauseAll':
+      return void (await pauseAll(ctx));
+    case 'resumeAll':
+      return void (await resumeAll(ctx));
+    case 'handoffPending':
+      return void (await handoffPending(ctx));
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':

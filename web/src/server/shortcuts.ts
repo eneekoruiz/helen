@@ -44,6 +44,10 @@ const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> =
   [/^que (?:me )?has entendido$|^por que (?:has hecho|hiciste) (?:eso|esto)$/, () => ({ tool: 'fallo', args: { hacer: 'entendido' } })],
   // Before anything else, and without waiting for any model.
   [/^(?:bloquea(?:lo|la|te)?|cierra(?:lo|la|te)?) (?:todo|en todas partes|en todos los sitios)(?: ya| ahora)?$|^(?:bloquealo|cierralo) todo(?: ya| ahora)?$/, () => ({ tool: 'cerrar_todo', args: {} })],
+  [/^(?:para|pausa|parar) todo$|^dejame en paz$/, () => ({ tool: 'parar_todo', args: {} })],
+  [/^reanuda todo$|^vuelve a la normalidad$/, () => ({ tool: 'reanudar_todo', args: {} })],
+  [/^que has hecho hoy(?: y cuanto ha costado)?$|^cuanto ha costado hoy$/, () => ({ tool: 'permisos', args: { hacer: 'hoy' } })],
+  [/^(?:cuanto es )?\d+(?:[.,]\d+)? (?:mas|menos|por|entre) \d+(?:[.,]\d+)?$|^(?:el )?\d+(?:[.,]\d+)? por ciento de \d+(?:[.,]\d+)?$/, (words, ctx) => ({ tool: 'altavoz', args: { hacer: 'respuesta_rapida', que: ctx.said } })],
   [/^que (?:tengo|hay|me toca)(?: que hacer| apuntado| pendiente)?(?: para)? (hoy|manana|pasado manana|el (?:lunes|martes|miercoles|jueves|viernes|sabado|domingo))$/, ([when]) => ({ tool: 'ver_tareas', args: { cuando: when!.replace('manana', 'mañana') } })],
   [/^que (?:tengo|hay) a medias$|^(?:que |cuales )?cabos sueltos(?: tengo| hay| me quedan)?$/, () => ({ tool: 'cabos', args: {} })],
   [/^que (?:me )?(?:falta|queda|tengo) (?:por|de|que) comprar$|^que hay en la (?:lista de la )?compra$/, () => ({ tool: 'compra', args: {} })],

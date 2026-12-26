@@ -285,7 +285,7 @@ export interface AgentTask {
  * permission: it wants to do something and needs his yes. question: it asks him. done: it finished. half: it stopped
  * with things to do. quota: its limit is over. failed: an error. stopped: he stopped it.
  */
-export type SessionWhy = 'permission' | 'question' | 'done' | 'half' | 'quota' | 'failed' | 'stopped';
+export type SessionWhy = 'permission' | 'question' | 'done' | 'half' | 'quota' | 'failed' | 'stopped' | 'disconnected' | 'unclear';
 
 export type SessionDo = 'seguir' | 'contestar' | 'permitir' | 'denegar' | 'cerrar';
 
@@ -1369,7 +1369,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto';
   name: string;
   does: string;
   off?: boolean;
@@ -1421,6 +1421,10 @@ export interface HelenState {
   iniciativa?: import('./iniciativa.ts').IniciativaView;
   /** Home, shopping and pantry, news and own documents (phases 7 rest + 8). */
   hogar?: import('./hogar.ts').HogarView;
+  /** Speaker, music, alarms, intercom, bookings and voice profiles (phase 9). */
+  altavoz?: import('./altavoz.ts').AltavozView;
+  /** Permission levels, today's cost and cap, gentle pause and pending (rest of phase 1). */
+  permisos?: import('./permisos.ts').PermisosView;
   money: Money;
   logs: LogBook[];
   emergency: EmergencyPlan | null;
@@ -1499,7 +1503,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
@@ -1638,6 +1642,19 @@ export type ActionRequest =
   | { action: 'guestAdd'; name: string }
   | { action: 'guestRevoke'; id: string }
   | { action: 'homeAssistantUrl'; url: string }
+  /** Phase 9 + rest of phase 1 buttons: speaker, alarms, devices, levels, cap, pause, pending. */
+  | { action: 'alarmSnooze' | 'alarmStop'; id: string }
+  | { action: 'stationAdd'; name: string; kind: 'radio' | 'podcast'; url: string }
+  | { action: 'stationPlay'; name: string }
+  | { action: 'deviceRegister'; name: string; room: string; kind: 'pc' | 'tablet' | 'movil' | 'altavoz'; kiosk?: boolean }
+  | { action: 'intercomHeard'; deviceId: string }
+  | { action: 'musicSource'; source: 'pc' | 'spotify' | 'helen' | 'radio' }
+  | { action: 'rainWatch'; on: boolean }
+  | { action: 'bookPosition'; id: string; positionSec: number }
+  | { action: 'level'; id: string; level: 'sola' | 'consultando' | 'nunca' }
+  | { action: 'spendCap'; capTokens: number; eurosPerMillion?: number }
+  | { action: 'pauseAll' | 'resumeAll' }
+  | { action: 'handoffPending' }
   | { action: 'setDetails'; toggle?: { id: DetailId; on: boolean }; trashAt?: string; sleepHours?: number; holiday?: { day: string; what: string } };
 
 /** POST /api/recordatorios {ir}: the address of his app, at that place and already signed in. Not `inside`: it can only go in a tab. */

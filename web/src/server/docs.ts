@@ -43,7 +43,7 @@ export interface ChatDoc {
   summary?: string;
   /** Last turn the summary knows about. */
   summarized?: string;
-  usage: { day: string; tokens: number };
+  usage: { day: string; tokens: number; history?: Array<{ day: string; tokens: number }> };
   /** What she proposed and he has not answered. */
   pending?: Pending[];
   /** What was left undone in one of her turns until he answers her questions. */
@@ -123,7 +123,7 @@ export const NO_WATCHES: { watches: Watch[] } = { watches: [] };
 export const docId = (name: DocName): string => `${HIDDEN}helen_${name}`;
 
 /** The documents with lists of his: what changes there can be taken back. The rest is her own bookkeeping. */
-const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'cuerpo', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings', 'inbox', 'grades', 'trips', 'lives', 'house', 'profesor', 'iniciativa', 'hogar']);
+const HIS: ReadonlySet<DocName> = new Set<DocName>(['meals', 'diet', 'cuerpo', 'money', 'logs', 'contacts', 'watches', 'memory', 'places', 'settings', 'inbox', 'grades', 'trips', 'lives', 'house', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos']);
 type Item = { id: string } & Record<string, unknown>;
 const items = (value: unknown): Item[] => (Array.isArray(value) ? value.filter((item): item is Item => typeof item?.id === 'string') : []);
 /** What he would call it: a meal, a contact, a timer, a line of his accounts… */
