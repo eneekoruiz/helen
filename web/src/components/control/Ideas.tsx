@@ -8,6 +8,7 @@ import type { ActionRequest, HelenState } from '@/lib/contract';
 import { euros } from '@/lib/ideas';
 
 import { useData } from '../HelenProvider';
+import IdeasB from './IdeasB';
 
 /**
  * Ideas A in Control (lote 7): panel and printable newspaper, subscriptions
@@ -374,6 +375,8 @@ export default function Ideas({ state }: { state: HelenState }) {
           </button>
         </p>
       ))}
+
+      <IdeasB state={state} />
 
       <h2>Lo que falta</h2>
       <ul className="plain">

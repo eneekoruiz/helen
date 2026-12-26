@@ -79,6 +79,10 @@ const TOOL_FUNCTION: Record<string, string> = {
   comparador: 'compra',
   vigilancia_precios: 'compra',
   importar_memoria: 'memoria',
+  viajes_buscar: 'reservas',
+  ahorro: 'compra',
+  factura_internet: 'compra',
+  seguro_coche: 'compra',
 };
 
 /**
