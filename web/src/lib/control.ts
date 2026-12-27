@@ -1,9 +1,11 @@
 /** What each part of Control says about itself in one line, so that he knows how everything is without opening it. */
+import { toApprove } from './ahora.ts';
 import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
 import { listed } from './money.ts';
+import { yours } from './sessions.ts';
 
-export type Section = 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'aprobar' | 'lugar' | 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -31,13 +33,24 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const online = devices.filter((device) => device.online).map(({ name }) => name);
   const sessions = devices.flatMap((device) => device.sessions);
   const working = devices.flatMap((device) => device.tasks).filter(({ status }) => status === 'running').length + sessions.filter(({ state: how }) => how === 'working').length;
-  const asks = sessions.filter(({ state: how }) => how === 'waiting').length;
+  const asks = sessions.filter(yours).length;
+  const approve = toApprove(state, now).length;
+  const { laundry, him, changes = [] } = state.reglas ?? {};
+  const unheard = changes.filter(({ from, status }) => from === 'muse' && status === 'pendiente').length;
   const repos = new Map(devices.flatMap((device) => device.repos.map((repo) => [repo.url, repo] as const)));
   const red = [...repos.values()].filter(({ ci }) => ci === 'failing').length;
   const noon = (day: string) => `${day}T12:00:00`;
   const doing = iniciativa?.activity.length ?? 0;
   const proposals = iniciativa?.proposals.length ?? 0;
   return {
+    aprobar: { text: approve ? few(approve, 'cosa espera tu sí', 'cosas esperan tu sí') : 'Nada espera tu sí', n: approve },
+    lugar: {
+      text: all(
+        [laundry && { lavando: 'lavadora en marcha', por_tender: 'lavadora sin tender', otra_vez: 'lavadora para repetir' }[laundry.state], him && { casa: 'estás en casa', fuera: 'estás fuera', desconocida: '' }[him.where], unheard > 0 && few(unheard, 'cambio de Muse', 'cambios de Muse')],
+        'Lavadora, levantarte y horarios',
+      ),
+      n: unheard + (laundry && laundry.state !== 'lavando' ? 1 : 0),
+    },
     supervisor: {
       text: supervisor
         ? [

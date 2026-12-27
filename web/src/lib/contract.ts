@@ -1435,10 +1435,14 @@ export interface HelenState {
   policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
+  /** The ones she knows about and cannot look into, with the reason. */
+  blind?: Array<{ id: string; name: string; why: string }>;
   /** How hard they may work now and why. */
   perf?: { manual: import('./bunker.ts').PerfSwitch; mode: import('./bunker.ts').PerfMode; why: string };
   /** How his AI conversations were the last time something changed, ready to paste wherever he goes on. */
   bunker?: { at: string; sessions: number; brief: string };
+  /** Whether Muse comes with her key, and when she last did. */
+  muse?: { on: boolean; seen?: string };
   /** The notices that depend on where he is, shared with Muse. */
   reglas?: import('./reglas.ts').ReglasView;
   /** What outside agents have asked of him, the newest first. */

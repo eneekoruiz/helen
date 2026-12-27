@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 
 import { MessageCircle, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 
+import { useNow } from '@/hooks/useNow';
 import { needsHim } from '@/lib/greeting';
 
 import { useData } from './HelenProvider';
@@ -21,8 +22,9 @@ const PAGES = [
 export default function Nav() {
   const path = usePathname();
   const { state } = useData();
+  const now = useNow();
   const badge: Record<string, number> = {
-    '/control': state ? needsHim(state) : 0,
+    '/control': state ? needsHim(state, now) : 0,
   };
   return (
     <nav className="nav" aria-label="Secciones">
@@ -36,7 +38,8 @@ export default function Nav() {
           {badge[href] ? <span className="sr"> ({badge[href]} por atender)</span> : null}
         </Link>
       ))}
-      <MicButton className="nav__mic" />
+      {/* In the conversation it is where he writes. From anywhere else, one tap and she listens. */}
+      {path !== '/' && <MicButton className="nav__mic" />}
     </nav>
   );
 }

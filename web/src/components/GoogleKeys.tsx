@@ -25,7 +25,7 @@ export default function GoogleKeys({ origin }: { origin: string }) {
     }
   };
   return (
-    <form className="keys" onSubmit={(event) => void save(event)}>
+    <form className="gkeys" onSubmit={(event) => void save(event)}>
       <p>
         Pega aquí las dos claves del cliente «Aplicación web» de tu proyecto de Google. Su dirección de vuelta es <code>{origin}/api/google/callback</code>. Se guardan cifradas.
       </p>
@@ -38,7 +38,7 @@ export default function GoogleKeys({ origin }: { origin: string }) {
         <input name="secret" type="password" required autoComplete="off" />
       </label>
       {wrong && (
-        <p role="alert" className="keys__wrong">
+        <p role="alert" className="gkeys__wrong">
           {wrong}
         </p>
       )}

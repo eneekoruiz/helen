@@ -8,8 +8,8 @@ import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useNow } from '@/hooks/useNow';
-import type { AgentPolicy, AgentQuota, HelenState } from '@/lib/contract';
-import { when } from '@/lib/dates';
+import type { AgentPolicy, AgentQuota, HelenState, Intervention } from '@/lib/contract';
+import { ago, when } from '@/lib/dates';
 import { AGENTS } from '@/lib/sessions';
 
 import prompts from '../../../data/helen_prompts.json';
@@ -54,13 +54,14 @@ function Quotas({ quotas }: { quotas: AgentQuota[] }) {
   );
 }
 
-function NewJob({ projects }: { projects: string[] }) {
+function NewJob({ projects, onSent }: { projects: string[]; onSent?(): void }) {
   const { send } = useTalk();
   const router = useRouter();
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const project = String(form.get('project') ?? '').trim();
+    onSent?.();
     router.push('/');
     void send({ text: `Encarga esto a ${form.get('agent')}${project ? `, en el proyecto ${project}` : ''}, ${form.get('when')}: ${String(form.get('goal')).trim()}` });
   };
@@ -192,7 +193,52 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
   );
 }
 
-export default function Agents({ state }: { state: HelenState }) {
+const SAID: Record<Intervention['do'], string> = { seguir: 'que siga', contestar: 'una respuesta', permitir: 'permiso', denegar: 'que no', cerrar: 'cerrar', mover: 'que siga aquí', empezar: 'algo nuevo' };
+/** What has been said to them from outside their computer: when, whose idea it was and the exact words. */
+function Told({ list }: { list: Intervention[] }) {
+  const now = useNow();
+  return (
+    <details className="fold">
+      <summary>
+        <h2>Lo que se les ha dicho desde fuera</h2> <span>{list.length}</span>
+      </summary>
+      <ul className="plain">
+        {list.map(({ id, at, by, device, agent, project, do: what, text }) => (
+          <li key={id}>
+            <span className="plain__two">
+              {AGENTS[agent]}
+              {project ? ` en ${project}` : ''}: {SAID[what]}
+              {text && <small>«{text}»</small>}
+              <small>
+                {by === 'Tú' ? 'Tú' : `Idea de ${by}, con tu sí`}, {device}, {when(at, false, now)}
+              </small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+/** How they all were the last time something changed, to paste it in whichever AI he goes on with, also on the phone. */
+function Kept({ at, sessions, brief }: NonNullable<HelenState['bunker']>) {
+  const now = useNow();
+  const copy = () => void navigator.clipboard.writeText(brief).then(() => toast('Copiado. Pégalo en la IA con la que sigas.'), () => toast.error('El navegador no deja copiar aquí.'));
+  return (
+    <section>
+      <h2>Para seguir en otro sitio</h2>
+      <p>
+        Guardado {ago(at, now)}, con {sessions === 1 ? 'una conversación' : `${sessions} conversaciones`}. Sirve aunque ese ordenador se apague.
+      </p>
+      <button type="button" className="button" onClick={copy}>
+        <Copy aria-hidden="true" /> Copiar el resumen
+      </button>
+    </section>
+  );
+}
+
+/** `onSent`: over the conversation, it has to get out of the way for him to see her answer. */
+export default function Agents({ state, onSent }: { state: HelenState; onSent?(): void }) {
   const { devices } = state;
   // The same account reports the same quota from every computer: keep the freshest.
   const quotas = [...new Map(devices.toReversed().flatMap((device) => device.quotas.map((quota) => [`${quota.agent} ${quota.window}`, quota] as const))).values()];
@@ -208,10 +254,27 @@ export default function Agents({ state }: { state: HelenState }) {
           ))}
         </section>
       )}
+      {devices.length === 0 && <p className="empty">Para ver tus conversaciones de IA hace falta el programa de Helen en cada ordenador. Se añade en Control, en Ordenadores.</p>}
+      {(state.blind?.length ?? 0) > 0 && (
+        <section>
+          <h2>Aquí no puedo mirar</h2>
+          <ul className="plain">
+            {state.blind!.map(({ id, name, why }) => (
+              <li key={id}>
+                <span className="plain__two">
+                  {name}
+                  <small>{why}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section>
         <h2>Encargar algo</h2>
-        <NewJob projects={projects} />
+        <NewJob projects={projects} onSent={onSent} />
       </section>
+      {state.bunker && <Kept {...state.bunker} />}
       {quotas.length > 0 && (
         <section>
           <h2>Cuota</h2>
@@ -222,6 +285,7 @@ export default function Agents({ state }: { state: HelenState }) {
         <h2>Reparto</h2>
         <Policy policy={state.policy} />
       </section>
+      {(state.interventions?.length ?? 0) > 0 && <Told list={state.interventions!} />}
       <Library />
     </>
   );

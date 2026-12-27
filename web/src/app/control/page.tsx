@@ -4,8 +4,9 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
 import Link from 'next/link';
 
-import { Activity, Bot, CookingPot, Utensils, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
+import { Activity, Bot, CookingPot, Utensils, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, MapPin, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, ShieldQuestion, UsersRound } from 'lucide-react';
 
+import Approvals from '@/components/Approvals';
 import Actividad from '@/components/control/Actividad';
 import Altavoz from '@/components/control/Altavoz';
 import Ideas from '@/components/control/Ideas';
@@ -18,6 +19,7 @@ import Devices from '@/components/control/Devices';
 import Failures from '@/components/control/Failures';
 import History from '@/components/control/History';
 import Inbox from '@/components/control/Inbox';
+import Lugar from '@/components/control/Lugar';
 import Repos from '@/components/control/Repos';
 import Signups from '@/components/control/Signups';
 import Team from '@/components/control/Team';
@@ -57,6 +59,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Pendiente de ti',
     items: [
+      { id: 'aprobar', label: 'Por aprobar', Icon: ShieldQuestion, View: Approvals },
       { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, View: Chores },
       { id: 'correo', label: 'Correo', Icon: Envelope, View: Mail },
       { id: 'ideas', label: 'Ideas', Icon: Lightbulb, View: Ideas },
@@ -65,6 +68,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Tu vida',
     items: [
+      { id: 'lugar', label: 'Avisos por lugar', Icon: MapPin, View: Lugar },
       { id: 'casa', label: 'Casa', Icon: CookingPot, View: Casa },
       { id: 'comida', label: 'Comida', Icon: Utensils, View: Comida },
       { id: 'altavoz', label: 'Altavoz', Icon: Activity, View: Altavoz },

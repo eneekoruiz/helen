@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { RULES, type ReglasView } from '../../src/lib/reglas';
 import type { Failure } from '../../src/lib/failures';
-import type { AccessInfo, AgentSession, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
+import type { AccessInfo, AgentSession, Approval, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -144,6 +145,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
       if (!server.actionFails) {
         for (const item of [...server.state.overdue, ...server.state.today]) if (item.id === body.id) item.done = body.action === 'complete';
         if (body.action === 'saveAutomation') Object.assign(server.state.automations[0]!, body.automation);
+        if (body.action === 'approval') for (const one of server.state.approvals ?? []) if (one.id === body.id) one.status = body.ok ? 'done' : 'denied';
         if (body.action === 'matter') for (const matter of server.state.inbox!.matters) if (matter.id === body.id) Object.assign(matter, body.do === 'reabrir' ? { outcome: undefined, doneAt: undefined } : { outcome: 'Se queda como está', doneAt: new Date().toISOString() });
         if (body.action === 'mailRule') server.state.inbox!.rules = [{ id: 'r1', ...(body.rule as Omit<MailRule, 'id'>), who: 'Netflix' }];
         if (body.action === 'forgetMailRule') server.state.inbox!.rules = [];
@@ -1052,4 +1054,118 @@ test('in the app of the phone, a switch makes its key, looks out for his places 
   await section.getByRole('button', { name: 'Abrir los ajustes del móvil' }).click();
   expect(await page.evaluate(() => (window as unknown as { calls: unknown[] }).calls)).toEqual([['watch', ['la biblioteca']], ['key', 'hln_abcdefghijkl-firma'], ['steps', true], ['places', true], ['settings']]);
   await expect(page.getByRole('link', { name: 'Conectar Google' })).toHaveCount(0);
+});
+
+const approval = (id: string, extra: Partial<Approval> = {}): Approval => ({ id, at: day(0), by: 'Muse', question: '¿Enciendo la estufa?', detail: 'Se apaga a los 45 minutos.', confirm: 'Sí', cancel: 'No', status: 'pending', until: new Date(Date.now() + 3_600_000).toISOString(), ...extra });
+
+test('what Muse asks for waits for his tap: in the conversation, and behind her face with everything else', async ({ page }) => {
+  const server = await open(page, { state: { ...base(), approvals: [approval('a'), approval('b', { question: '¿Le contesto esto a Claude?', detail: '«Postgres»', confirm: 'Díselo' }), approval('c', { question: '¿Borro la tarea?', status: 'done', result: 'Borrada.' }), approval('d', { question: 'Demasiado tarde', until: day(-1) })] } });
+  await expect(page.getByRole('status').filter({ hasText: '2 cosas esperan tu sí' })).toBeVisible();
+  const card = page.getByRole('region', { name: '¿Enciendo la estufa?' });
+  await expect(card).toContainText('Se apaga a los 45 minutos.');
+  await card.getByRole('button', { name: 'Sí' }).click();
+  await expect(card).toHaveCount(0);
+  expect(server.actions.at(-1)).toEqual({ action: 'approval', id: 'a', ok: true });
+
+  await page.getByRole('button', { name: /^Helen\. / }).click();
+  const behind = page.getByRole('dialog', { name: 'Helen' });
+  await expect(behind.getByRole('tab', { name: /Por aprobar/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(behind.getByText('Borrada.')).toBeVisible();
+  await expect(behind.getByRole('button', { name: 'Demasiado tarde' })).toHaveCount(0);
+  await behind.getByRole('region', { name: '¿Le contesto esto a Claude?' }).getByRole('button', { name: 'No' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'approval', id: 'b', ok: false });
+  await behind.getByRole('tab', { name: /Por aprobar/ }).press('ArrowRight');
+  await expect(behind.getByRole('tab', { name: 'Tus IA' })).toBeFocused();
+  await behind.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await expect(behind).toBeHidden();
+});
+
+test('his day is one tap away from the conversation, with its ticks', async ({ page }) => {
+  const server = await open(page);
+  await page.getByRole('button', { name: 'Tu día: 2 por hacer' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Tu día' });
+  await sheet.getByRole('checkbox', { name: 'Pagar el alquiler' }).click();
+  await expect.poll(() => server.actions.at(-1)).toMatchObject({ action: 'complete', id: 'rent' });
+});
+
+test('a conversation without quota goes on with another of his AIs, and what cannot be looked into says why', async ({ page }) => {
+  const stuck: AgentSession = { id: 's', agent: 'claude', project: 'helen', goal: 'Documentar la API', state: 'stopped', why: 'quota', last: 'Llevo la mitad.', updatedAt: day(0) };
+  const pc = (id: string, name: string, sessions: AgentSession[], extra: Partial<PcState> = {}): PcState => ({ id, name, kind: 'sobremesa', at: day(0), online: true, repos: [], tasks: [], sessions, quotas: [], projects: ['helen'], can: ['power'], ...extra });
+  const server = await open(
+    page,
+    {
+      state: {
+        ...base(),
+        devices: [pc('torre', 'Torre', [stuck, { ...stuck, id: 'w', goal: 'Pasar las pruebas', state: 'working', why: undefined, doing: 'Ejecutar: npm test' }], { asks: false }), pc('portatil', 'Portátil', [], { projects: ['Helen'], can: [] })],
+        blind: [{ id: 'movil', name: 'Tu móvil', why: 'En el móvil no se puede mirar dentro de otras aplicaciones.' }],
+        bunker: { at: day(0), sessions: 2, brief: 'Así estaban' },
+        interventions: [{ id: 'i', at: day(0), by: 'Muse', device: 'Torre', agent: 'claude', project: 'helen', do: 'contestar', text: 'Contesto: sí' }],
+        perf: { manual: 'auto', mode: 'equilibrado', why: 'estás en casa' },
+      },
+    },
+    '/control#ia',
+  );
+  await expect(page.getByText('En el móvil no se puede mirar')).toBeVisible();
+  await expect(page.getByText('Ejecutar: npm test')).toBeVisible();
+  await expect(page.getByText('Si es que pide permiso, solo se ve en el ordenador')).toBeVisible();
+  const line = page.getByRole('listitem').filter({ hasText: 'Documentar la API' });
+  await line.getByRole('button', { name: 'Seguir en otro sitio' }).click();
+  await expect(line.getByLabel('Dónde sigue').locator('option')).toHaveText(['Codex en Torre', 'Claude en Portátil', 'Codex en Portátil']);
+  await line.getByLabel('Dónde sigue').selectOption('Claude en Portátil');
+  await line.getByLabel('Qué le digo al que sigue').fill('Empieza por el README');
+  await line.getByRole('button', { name: 'Pasarlo' }).click();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'session', id: 's', do: 'mover', text: 'Empieza por el README', to: { device: 'portatil', agent: 'claude' } });
+  await page.getByText('Lo que se les ha dicho desde fuera').click();
+  await expect(page.getByText('Idea de Muse, con tu sí')).toBeVisible();
+
+  await section(page, 'Ordenadores');
+  await expect(page.getByText('Portátil todavía no me deja cambiarlo')).toBeVisible();
+  await page.getByRole('radio', { name: 'Silencioso' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'perf', mode: 'silencioso' });
+  await expect(page.getByRole('radio', { name: 'Silencioso' })).toHaveAttribute('aria-checked', 'true');
+});
+
+test('the washing machine, who gives each notice, and what Muse has changed', async ({ page }) => {
+  const reglas: ReglasView = {
+    him: { where: 'casa', since: day(0) },
+    still: 42,
+    laundry: { id: 'l', state: 'por_tender', endsAt: new Date(Date.now() - 40 * 60_000).toISOString() },
+    rules: RULES.map((rule) => ({ ...rule, on: true, by: 'helen' as const })),
+    hours: [{ id: 'g', name: 'Polideportivo', week: Array(7).fill(['06:30-22:00']), special: [], sources: ['https://pueblo.example'], problem: 'Su web no contesta. Es lo último que vi.' }],
+    changes: [{ id: 'c', at: day(0), from: 'muse', what: 'Lavadora: insiste cada 20 min.', status: 'pendiente' }],
+  };
+  const server = await open(page, { state: { ...base(), reglas } }, '/control#lugar');
+  await expect(page.getByText('Llevas 42 min sin moverte.')).toBeVisible();
+  await expect(page.getByText('Acabó hace 40 min y está sin tender.')).toBeVisible();
+  await expect(page.getByText('Su web no contesta')).toBeVisible();
+  await page.getByRole('button', { name: 'Ya está tendida' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'laundry', do: 'tendida' });
+  await page.getByRole('switch', { name: /^Levantarte/ }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'rule', id: 'quieto', on: false });
+  await page.getByText('La da Helen. Cambiar').first().click();
+  await page.getByLabel('Quién avisa').first().selectOption('Muse');
+  expect(server.actions.at(-1)).toEqual({ action: 'rule', id: 'lavadora', by: 'muse' });
+  await page.getByRole('button', { name: 'Helen ya lo hace así' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'ruleChange', id: 'c', status: 'aplicado' });
+});
+
+test('connects Muse with what he lets her do, and the key never goes in the words for the chat', async ({ page }) => {
+  await open(page, {}, '/settings#agente');
+  const asked: Array<Record<string, any>> = [];
+  await page.route('**/api/devices', (route) => {
+    if (route.request().method() === 'POST') asked.push(route.request().postDataJSON());
+    return route.fulfill({ json: route.request().method() === 'POST' ? { token: 'hln_secreta' } : { devices: [{ id: 'k', name: 'Muse', kind: 'agent', createdAt: day(-3), lastUsedAt: day(-1), scopes: ['local:read', 'tools:write'], expiresAt: day(80) }] } });
+  });
+  await page.reload();
+  await expect(page.getByText('Mira tus cosas, apuntar y cambiar')).toBeVisible();
+  await page.getByRole('switch', { name: 'Usar tus ordenadores' }).click();
+  await page.getByRole('button', { name: 'Crear otra conexión' }).click();
+  await expect(page.getByText('Bearer hln_secreta')).toBeVisible();
+  const { name, agent } = asked[0]!;
+  expect(agent.scopes).toEqual(expect.arrayContaining(['sessions:respond', 'keys:renew', 'tools:write']));
+  for (const off of ['devices:control', 'home:control']) expect(agent.scopes).not.toContain(off);
+  expect(name).toBe('Muse');
+  const words = page.getByText('Añádela como conector MCP personalizado');
+  await expect(words).toContainText('/api/mcp');
+  await expect(words).not.toContainText('hln_');
 });

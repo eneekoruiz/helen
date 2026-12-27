@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { HelenState, TaskItem } from '../../src/lib/contract.ts';
+import { lineOf } from '../../src/lib/ahora.ts';
+import type { AgentSession, HelenState, TaskItem } from '../../src/lib/contract.ts';
 import { ago, clock, dayAt, dayHeading, dayName, daysFrom, when } from '../../src/lib/dates.ts';
-import { greet, suggestions } from '../../src/lib/greeting.ts';
+import { greet, suggestions, usual } from '../../src/lib/greeting.ts';
+import { placesFor } from '../../src/lib/sessions.ts';
 import { NO_MONEY } from '../../src/server/money.ts';
 
 const now = new Date(2026, 11, 22, 16, 30);
@@ -68,5 +70,30 @@ test('the ideas depend on what is going on and never repeat', () => {
   const ideas = suggestions({ ...empty, overdue: [task('a')], shopping: [task('leche')] }, now);
   assert.equal(ideas[0], 'Ayúdame con lo atrasado');
   assert.equal(new Set(ideas).size, ideas.length);
-  assert.ok(ideas.length <= 5);
+  assert.equal(ideas.length, 3);
+});
+
+test('what he always asks for has its place among them, and what has a number in it does not', () => {
+  const said = (text: string, day: number) => ({ id: `${text}${day}`, at: new Date(2026, 11, day, 9).toISOString(), channel: 'web' as const, role: 'user' as const, text });
+  const turns = [said('¿Qué tal he dormido?', 20), said('qué tal he dormido', 21), said('ponme 10 minutos', 20), said('ponme 10 minutos', 21), said('gracias', 21), said('gracias', 21)];
+  assert.deepEqual(usual(turns), ['¿Qué tal he dormido?']);
+  assert.ok(suggestions({ ...empty, turns, overdue: [task('a')], shopping: [task('leche')] }, now).includes('¿Qué tal he dormido?'));
+});
+
+test('the line under her face: his yes before anything, then what asks him, then what moves', () => {
+  const session = (extra: Partial<AgentSession>): AgentSession => ({ id: 's', agent: 'claude', project: 'helen', goal: 'Arreglar', state: 'working', last: '', updatedAt: at(0), ...extra });
+  const pc = (...sessions: AgentSession[]) => ({ id: 'p', name: 'Torre', kind: 'sobremesa' as const, at: at(0), online: true, repos: [], tasks: [], sessions, quotas: [], projects: ['helen', 'otro'], can: [] });
+  const line = (state: Partial<HelenState>, how = {}) => lineOf({ ...empty, ...state }, now, how).text;
+  const waits = { id: 'a', at: at(0), by: 'Muse', question: '¿Lo hago?', confirm: 'Sí', cancel: 'No', status: 'pending' as const, until: at(1) };
+  assert.equal(line({}), 'Todo al día');
+  assert.equal(line({ today: [task('a')] }), 'Una cosa para hoy');
+  assert.equal(line({ today: [task('a')], devices: [pc(session({}))] }), 'Claude trabaja en helen');
+  assert.equal(line({ devices: [pc(session({}), session({ id: 't', state: 'waiting', why: 'question' }))] }), 'Claude te pregunta');
+  assert.equal(line({ devices: [pc(session({ state: 'waiting', why: 'question' }))], approvals: [waits] }), 'Una cosa espera tu sí');
+  assert.equal(line({ approvals: [{ ...waits, until: at(-1) }] }), 'Todo al día', 'what is out of date asks for nothing');
+  assert.equal(line({ approvals: [waits] }, { live: { status: 'Mirando tu correo', text: '' } }), 'Mirando tu correo');
+  assert.deepEqual(placesFor([pc(session({}))], session({})), [], 'not while it works');
+  const other = { ...pc(), id: 'q', name: 'Portátil', online: false, projects: ['Helen'] };
+  const stuck = session({ state: 'stopped', why: 'quota' });
+  assert.deepEqual(placesFor([pc(stuck), other], stuck).map(({ label }) => label), ['Codex en Torre', 'Claude en Portátil, cuando se encienda', 'Codex en Portátil, cuando se encienda']);
 });

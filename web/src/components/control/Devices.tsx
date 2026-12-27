@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { Camera, Copy, Lock, Moon, Pencil, Play, Power, SkipBack, SkipForward, Trash, Volume1, Volume2, VolumeX, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 
+import type { PerfSwitch } from '@/lib/bunker';
 import type { HelenState, PcAction, PcState } from '@/lib/contract';
 
 import DeviceCard from '../DeviceCard';
@@ -105,6 +106,34 @@ function Details({ device }: { device: PcState }) {
   );
 }
 
+const PACES: Array<{ mode: PerfSwitch; label: string }> = [
+  { mode: 'auto', label: 'Según dónde esté' },
+  { mode: 'pleno', label: 'A tope' },
+  { mode: 'equilibrado', label: 'Equilibrado' },
+  { mode: 'silencioso', label: 'Silencioso' },
+];
+/** How hard they work, and with it the noise they make. What he sets by hand stays until he goes back to the first one. */
+function Pace({ perf, devices }: { perf: NonNullable<HelenState['perf']>; devices: PcState[] }) {
+  const { act } = useData();
+  const deaf = devices.filter(({ can }) => !can.includes('power')).map(({ name }) => name);
+  return (
+    <section>
+      <h2>Ritmo y ruido</h2>
+      <div className="chips" role="radiogroup" aria-label="Ritmo de los ordenadores">
+        {PACES.map(({ mode, label }) => (
+          <button key={mode} type="button" role="radio" aria-checked={perf.manual === mode} className="chip" onClick={() => void act({ action: 'perf', mode }, (state) => ({ ...state, perf: { ...perf, manual: mode, ...(mode === 'auto' ? {} : { mode, why: 'lo has puesto tú' }) } }))}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <p className="empty">
+        Ahora, {PACES.find(({ mode }) => mode === perf.mode)!.label.toLowerCase()}: {perf.why}.
+        {deaf.length > 0 && ` ${deaf.join(' y ')} todavía no me ${deaf.length === 1 ? 'deja' : 'dejan'} cambiarlo: escribe allí helen assistant cloud control todo. Solo va en Windows.`}
+      </p>
+    </section>
+  );
+}
+
 /** The code of one that joins, and what to write there. */
 function Join() {
   const { act } = useData();
@@ -157,6 +186,7 @@ export default function Devices({ state }: { state: HelenState }) {
           <Details device={device} />
         </section>
       ))}
+      {state.perf && devices.length > 0 && <Pace perf={state.perf} devices={devices} />}
       <Join />
     </>
   );

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { GuestKeys, MuseLink, type Key } from '@/components/AgentKeys';
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
 import FailureSettings from '@/components/FailureSettings';
@@ -23,23 +24,6 @@ import { api } from '@/lib/client/api';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { LiveSession } from '@/lib/live/session';
-
-interface Key {
-  id: string;
-  name: string;
-  createdAt: string;
-  kind?: 'device' | 'agent';
-  scopes?: string[];
-  person?: string;
-  expiresAt?: string;
-  revokedAt?: string;
-  service?: { expiresAt: string; revokedAt?: string };
-  renewals?: number;
-  confirmBy?: string;
-  confirmedAt?: string;
-  replacedBy?: string;
-  graceUntil?: string;
-}
 
 const voicesChanged = (tick: () => void) => {
   if (!('speechSynthesis' in window)) return () => {};
@@ -200,133 +184,6 @@ function SiriSetup({ origin }: { origin: string }) {
   );
 }
 
-/** A scoped key for an outside agent. His to make from his own session: never waits for the channel account. */
-function AgentKeys() {
-  const [keys, setKeys] = useState<Key[]>([]);
-  const [freshAgent, setFreshAgent] = useState('');
-  const [agentHome, setAgentHome] = useState(false);
-  const [agentGallery, setAgentGallery] = useState(false);
-  const [guestName, setGuestName] = useState('');
-  const [freshGuest, setFreshGuest] = useState('');
-  const now = useNow();
-  const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices.filter((key) => key.kind === 'agent')), () => setKeys([]));
-  useEffect(() => {
-    void load();
-  }, []);
-  const createAgent = async () => {
-    try {
-      const reply = await api<{ token: string }>('/api/devices', {
-        name: 'Agente externo',
-        agent: {
-          scopes: [
-            'ask',
-            'tools:read',
-            'tasks:create',
-            'tasks:read',
-            'capabilities:read',
-            'reminders:read',
-            'reminders:write',
-            'jobs:read',
-            'jobs:write',
-            'failures:read',
-            'failures:write',
-            'home:read',
-            'local:read',
-            'local:write',
-            'keys:renew',
-            ...(agentHome ? ['home:control'] : []),
-            ...(agentGallery ? ['gallery:review'] : []),
-          ],
-          expiresDays: 90,
-          dailyBudget: 50,
-        },
-      });
-      setFreshAgent(reply.token);
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de agente.');
-    }
-  };
-  const createGuest = async () => {
-    const person = guestName.trim();
-    if (!person) return;
-    try {
-      const reply = await api<{ token: string }>('/api/devices', {
-        name: `Pedidos · ${person}`,
-        agent: { scopes: ['finance:request'], person, expiresDays: 180, dailyBudget: 1 },
-      });
-      setFreshGuest(reply.token);
-      setGuestName('');
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de pedidos.');
-    }
-  };
-  const revoke = async (id: string) => {
-    await api('/api/devices', { id }, 'DELETE').catch(() => toast.error('No se ha podido quitar.'));
-    await load();
-  };
-  return (
-    <>
-      <p>
-        Para que otro agente tuyo, como Helen/Muse, pueda consultarla y encargarle cosas sin ser tú: lee, crea tareas, trabaja la cola de recordatorios #lo_hace_helen y lo demás te lo propone para que lo apruebes aquí. Caduca en 90 días y tiene un presupuesto de 50 turnos de modelo al día. Nace con un token de servicio derivado de tu sesión, cifrado dentro de la clave, para que funcione sin pegar tu contraseña de Recordatorios en Vercel; ese token caduca con tu sesión (30 días), pero la clave lleva el permiso keys:renew: Helen/Muse se la renueva ella sola cada mes (mismos permisos o menos, nunca más; la anterior se revoca al usar la nueva), sin que tengas que hacer nada. Solo si la sesión caduca del todo sin renovar, o tras 12 renovaciones, hace falta que crees una nueva aquí una vez. Quitar la clave la revoca al momento, y también su cadena.
-      </p>
-      <label className="field">
-        <input type="checkbox" checked={agentHome} onChange={(event) => setAgentHome(event.target.checked)} /> También puede controlar la casa (luces; la estufa sigue pidiendo tu sí, con límites y apagado automático)
-      </label>
-      <label className="field">
-        <input type="checkbox" checked={agentGallery} onChange={(event) => setAgentGallery(event.target.checked)} /> También puede encargar y leer la revisión mensual de Smart Gallery (informe con conteos y propuestas; nada se borra sin tu OK)
-      </label>
-      {freshAgent ? (
-        <>
-          <p>Solo se enseña esta vez. Guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código:</p>
-          <CopyLine text={`Bearer ${freshAgent}`} />
-        </>
-      ) : (
-        <button type="button" className="button" onClick={() => void createAgent()}>
-          Crear la clave de agente
-        </button>
-      )}
-      {keys.length > 0 && (
-        <ul className="plain">
-          {keys.map((key) => (
-            <li key={key.id}>
-              <span>{key.name}</span>
-              <span className="plain__side">
-                {`${key.person ? `pedidos de ${key.person}` : 'agente'} · ${(key.scopes ?? []).join(', ')}${key.revokedAt ? ' · revocada' : key.expiresAt ? ` · caduca ${ago(key.expiresAt, now)}` : ''}${key.service ? ` · token de servicio ${key.service.revokedAt ? 'revocado' : `caduca ${ago(key.service.expiresAt, now)}`}` : ' · sin token de servicio: crea una clave nueva'}${key.renewals ? ` · renovación ${key.renewals} de 12` : ''}${key.confirmBy && !key.confirmedAt ? ` · sin confirmar: caduca ${ago(key.confirmBy, now)} si no se usa` : ''}${key.replacedBy && !key.revokedAt ? ` · sustituida: deja de valer ${ago(key.graceUntil ?? key.expiresAt ?? key.createdAt, now)}` : ''}`}
-              </span>
-              <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
-                <Trash aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3>Clave de pedidos para una persona</h3>
-      <p>
-        Para que un compañero le pida tarjetas a Helen en individual, sin grupo: con su clave solo puede pedir bajar tarjetas o avisar de un pago, y ver sus pedidos. No ve deudas ni pedidos de nadie más, y nada se apunta hasta que tú lo apruebes. Caduca en 180 días; quítala de la lista cuando quieras y deja de valer.
-      </p>
-      <label className="field">
-        Nombre de la persona
-        <input value={guestName} onChange={(event) => setGuestName(event.target.value)} placeholder="Como le apuntas en tus cuentas" maxLength={60} />
-      </label>
-      {freshGuest ? (
-        <>
-          <p>Solo se enseña esta vez. Pásasela en privado a esa persona, nunca en un grupo:</p>
-          <CopyLine text={`Bearer ${freshGuest}`} />
-          <button type="button" className="button" onClick={() => setFreshGuest('')}>
-            Crear otra
-          </button>
-        </>
-      ) : (
-        <button type="button" className="button" disabled={!guestName.trim()} onClick={() => void createGuest()}>
-          Crear su clave de pedidos
-        </button>
-      )}
-    </>
-  );
-}
-
 /** What she keeps in his Drive: her folder, and which spreadsheets are always up to date. */
 function DriveKeeps({ drive: { folder, books } }: { drive: NonNullable<HelenState['drive']> }) {
   const { act } = useData();
@@ -438,6 +295,7 @@ const Var = ({ children }: { children: string }) => <code>{children}</code>;
 
 function Connections({ features, origin, signedIn }: { features: SessionInfo['features']; origin: string; signedIn: boolean }) {
   const { state } = useData();
+  const now = useNow();
   const online = state?.devices.filter((device) => device.online) ?? [];
   return (
     <section>
@@ -452,9 +310,14 @@ function Connections({ features, origin, signedIn }: { features: SessionInfo['fe
         {features.channels ? <SiriSetup origin={origin} /> : <MissingAccount />}
       </Connection>
       {signedIn && (
-        <Connection id="agente" name="Clave para un agente externo" on state="Disponible">
-          <AgentKeys />
-        </Connection>
+        <>
+          <Connection id="agente" name="Muse" on={Boolean(state?.muse?.on)} state={state?.muse?.seen ? `Vino ${ago(state.muse.seen, now)}` : undefined}>
+            <MuseLink origin={origin} />
+          </Connection>
+          <Connection name="Pedidos de una persona" on={false} state="Opcional">
+            <GuestKeys />
+          </Connection>
+        </>
       )}
       <Connection name="Telegram" on={features.telegram && features.channels}>
         {features.channels ? (

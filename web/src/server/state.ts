@@ -44,6 +44,8 @@ import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
 import { bunkerView } from './bunker.ts';
+import { devicesView } from './monitor.ts';
+import { museLink } from './muse.ts';
 import { perfNow } from './potencia.ts';
 import { reglasView } from './reglas.ts';
 import { readSignups } from './signups.ts';
@@ -137,8 +139,10 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
     watches: publicWatches(docs),
     devices,
+    blind: devicesView(ctx).flatMap(({ id, name, observable, why = '' }) => (observable ? [] : [{ id, name, why }])),
     perf: perfNow(ctx),
     ...(bunker ? { bunker } : {}),
+    muse: museLink(ctx),
     reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),
     interventions: readInterventions(docs).slice(0, 30),

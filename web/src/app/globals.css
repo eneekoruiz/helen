@@ -16,6 +16,8 @@
   --on-pencil: #1d2230;
   --red: #c62f2f;
   --margin: #f3aaa6;
+  --mine: #2340c7;
+  --on-mine: #ffffff;
   --square: 24px;
   --nav: 68px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -36,6 +38,7 @@
     --pencil-soft: #42350d;
     --red: #ff9089;
     --margin: #7b3c40;
+    --mine: #3450cf;
   }
 }
 
@@ -192,7 +195,8 @@ svg {
   position: relative;
   display: grid;
   flex: none;
-  grid-template: 100% / 1fr 1fr 84px 1fr 1fr;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   height: calc(var(--nav) + var(--safe-b));
   padding: 0 4px var(--safe-b);
   border-top: 1px solid var(--rule);
@@ -242,29 +246,18 @@ svg {
   text-align: center;
 }
 
-.nav__link[data-page='settings'] {
-  display: none;
-}
-
-.nav__link[data-page='helen'],
-.nav__link[data-page='finanzas'],
-.nav__link[data-page='recipes'],
-.nav__link[data-page='control'] {
-  grid-row: 1;
-}
-
-.nav__link[data-page='recipes'] {
-  grid-column: 4;
-}
-
-.nav__link[data-page='control'] {
-  grid-column: 5;
-}
-
 .nav__mic {
   position: absolute;
-  bottom: calc(10px + var(--safe-b));
-  left: calc(50% - 36px);
+  right: 16px;
+  bottom: calc(100% + 16px);
+  width: 60px;
+  height: 60px;
+  box-shadow: 0 4px 16px rgb(12 18 56 / 0.22);
+}
+
+.nav__mic svg {
+  width: 26px;
+  height: 26px;
 }
 
 :root[data-keyboard] .nav {
@@ -281,7 +274,6 @@ svg {
   border-radius: 50%;
   background: var(--pencil);
   color: var(--on-pencil);
-  box-shadow: 0 0 0 5px var(--sheet);
   transition:
     background 0.2s,
     transform 0.2s var(--ease);
@@ -328,7 +320,6 @@ svg {
   transition: height 0.35s var(--ease);
 }
 
-.home[data-away] .stage,
 :root[data-keyboard] .stage {
   height: calc(132px + env(safe-area-inset-top, 0px));
 }
@@ -373,40 +364,150 @@ svg {
   transition: transform 0.35s var(--ease);
 }
 
-.home[data-away] .stage__helen,
-:root[data-keyboard] .stage__helen {
+:root[data-keyboard] .stage .stage__helen {
   transform: translateY(env(safe-area-inset-top, 0px)) scale(0.36);
   transform-origin: 50% 0;
 }
 
-/* One in each corner: the pencil in her bun needs the middle. */
-.stage__tools {
-  position: absolute;
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  right: 12px;
-  left: 12px;
+.chat {
+  position: relative;
   display: flex;
-  flex-direction: row-reverse;
-  justify-content: space-between;
-  pointer-events: none;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
-.stage__tools > * {
-  pointer-events: auto;
+/* Her face, what she is on, and a button on each side. */
+.face {
+  display: grid;
+  flex: none;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: start;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 6px;
+}
+
+.face__who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: 16px;
+}
+
+.face__photo {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  transition:
+    width 0.35s var(--ease),
+    height 0.35s var(--ease);
+}
+
+.face__photo .stage__set {
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* Closer than at the door: a head, not a bust. */
+.face__photo .stage__helen {
+  inset: -4% -18% -32%;
+  width: 136%;
+  height: 136%;
+}
+
+/* Blue and turning while she is on something; yellow and still when it is for him. */
+.face__photo::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2.5px solid transparent;
+  border-radius: 50%;
+}
+
+.face__photo[data-tone='hers']::after {
+  border-color: var(--ink) var(--ink) var(--rule) var(--rule);
+  animation: spin 1.6s linear infinite;
+}
+
+.face__photo[data-tone='his']::after {
+  border-color: var(--pencil);
+}
+
+.face__level {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.22;
+  transform: scale(calc(1 + var(--level, 0) * 0.35));
+}
+
+.face__line {
+  max-width: 100%;
+  min-height: 20px;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.face__line[data-tone='his'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Talking aloud she comes closer, like in a call. */
+.face[data-call] .face__photo {
+  width: min(52vw, 220px);
+  height: min(52vw, 220px);
+}
+
+:root[data-keyboard] .face {
+  padding-bottom: 2px;
+}
+
+:root[data-keyboard] .face__photo {
+  width: 40px;
+  height: 40px;
+}
+
+:root[data-keyboard] .face__line {
+  display: none;
 }
 
 .round {
+  position: relative;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgb(12 18 56 / 0.32);
-  color: #fff;
+  color: var(--soft);
 }
 
-.round:focus-visible {
-  outline-color: #fff;
+.round:active {
+  background: var(--wash);
+}
+
+.round__n {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
 }
 
 /* A page torn from a squared notebook: the studio shows through the holes. */
@@ -425,55 +526,110 @@ svg {
   mask: radial-gradient(circle 4.5px at 50% 10px, transparent 4.2px, #000 4.7px) 50% 0 / var(--square) 100%;
 }
 
-.talk {
+.talk__frame {
   position: relative;
+  display: flex;
   flex: 1;
   min-height: 0;
-  padding: 8px 20px 16px;
+}
+
+.talk {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 16px 12px;
   overflow: hidden auto;
   overscroll-behavior-y: contain;
-  mask: linear-gradient(transparent, #000 14px);
+  mask: linear-gradient(transparent, #000 16px);
+}
+
+/* With little to say it stays down, next to where he writes. */
+.talk::before {
+  content: '';
+  margin-top: auto;
+}
+
+.talk__down {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
 }
 
 .log {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 28px;
-  padding-bottom: 32px;
+  gap: 20px;
+  padding-bottom: 20px;
 }
 
 .now {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 16px;
-  min-height: 100%;
+  gap: 12px;
 }
 
 .log__day {
-  margin-bottom: 12px;
+  margin: 4px 0 16px;
   color: var(--soft);
-  font-size: 15px;
+  font-size: 14px;
   text-align: center;
+}
+
+.log__day::first-letter {
+  text-transform: uppercase;
 }
 
 .turn {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-width: 62ch;
+  align-items: start;
+  gap: 8px;
   overflow-wrap: anywhere;
 }
 
-.turn__from {
-  margin-top: -10px;
+.turn > .card,
+.turn > section,
+.turn > form {
+  align-self: stretch;
+}
+
+.turn__at {
+  margin: -2px 6px 0;
   color: var(--soft);
-  font-size: 15px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* His on the right, in ink. Hers on the left, on paper. */
+.said,
+.words,
+.hearing {
+  max-width: min(86%, 60ch);
+  padding: 10px 15px;
+  border-radius: 21px;
 }
 
 .said {
-  padding-left: 12px;
-  border-left: 3px solid var(--pencil);
-  color: var(--text);
+  align-self: end;
+  border-bottom-right-radius: 7px;
+  background: var(--mine);
+  color: var(--on-mine);
+}
+
+.said .link {
+  color: inherit;
 }
 
 .said p[data-short] {
@@ -487,7 +643,6 @@ svg {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--soft);
 }
 
 .said__file svg {
@@ -498,8 +653,11 @@ svg {
 .words {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  color: var(--ink);
+  gap: 10px;
+  border: 1px solid var(--rule);
+  border-bottom-left-radius: 7px;
+  background: var(--sheet);
+  text-wrap: pretty;
 }
 
 .words ul {
@@ -510,27 +668,42 @@ svg {
   list-style: disc;
 }
 
-.now > .words,
-.now .turn > .words {
-  font-size: 23px;
-  font-weight: 500;
-  line-height: 30px;
-  letter-spacing: -0.005em;
-  text-wrap: pretty;
+.words.status {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  color: var(--soft);
 }
 
-.status {
-  animation: waiting 1.4s ease-in-out infinite alternate;
+.status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: waiting 0.9s ease-in-out infinite alternate;
+}
+
+.status i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.status i:nth-child(3) {
+  margin-right: 5px;
+  animation-delay: 0.36s;
 }
 
 @keyframes waiting {
   to {
-    opacity: 0.45;
+    opacity: 0.25;
   }
 }
 
+.words--wait {
+  width: 70%;
+}
+
 .words--wait span {
-  height: 22px;
+  height: 16px;
   border-radius: 4px;
   background: var(--wash);
 }
@@ -540,11 +713,9 @@ svg {
 }
 
 .hearing {
-  padding-left: 12px;
-  border-left: 3px solid var(--pencil);
-  font-size: 23px;
-  font-weight: 500;
-  line-height: 30px;
+  align-self: end;
+  border-bottom-right-radius: 7px;
+  background: var(--wash);
 }
 
 .problem {
@@ -557,6 +728,113 @@ svg {
 
 .problem p {
   flex: 1 1 220px;
+}
+
+/* ------------------------------------------------------------------ his yes */
+
+.ok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+}
+
+.ok + .ok {
+  margin-top: 12px;
+}
+
+.ok__by {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.ok__by svg {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--pencil);
+  color: var(--on-pencil);
+}
+
+.ok__what {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+/* Word by word what would go out. */
+.ok__detail {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.ok__answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ok__answers .button {
+  align-self: auto;
+  min-width: 96px;
+}
+
+/* ------------------------------------------------------------------ what there is behind her */
+
+.behind__tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: var(--sheet);
+  scrollbar-width: none;
+}
+
+.behind__tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  color: var(--soft);
+  font-size: 16px;
+}
+
+.behind__tab svg {
+  width: 19px;
+  height: 19px;
+}
+
+.behind__tab[aria-selected='true'] {
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.behind__tab b {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--pencil);
+  color: var(--on-pencil);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
 }
 
 /* ------------------------------------------------------------------ small pieces */
@@ -645,9 +923,9 @@ svg {
 .chips--scroll {
   flex: none;
   flex-wrap: nowrap;
-  max-width: calc(100% + 40px);
-  margin: auto -20px 0;
-  padding: 2px 20px;
+  max-width: calc(100% + 32px);
+  margin: 4px -16px 0;
+  padding: 2px 16px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -660,9 +938,9 @@ svg {
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 6px 16px;
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: 22px;
   background: var(--sheet);
   color: var(--text);
   font-size: 16px;
@@ -672,6 +950,13 @@ svg {
 
 .chip:active {
   background: var(--wash);
+}
+
+.chip[aria-checked='true'] {
+  border-color: var(--ink);
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 650;
 }
 
 .chip svg {
@@ -731,7 +1016,7 @@ svg {
   flex-wrap: wrap;
   align-items: end;
   gap: 4px;
-  margin: 0 12px 14px;
+  margin: 0 12px 10px;
   padding: 4px;
   border: 1.5px solid var(--rule);
   border-radius: 28px;
@@ -784,11 +1069,8 @@ svg {
 }
 
 .composer__mic {
-  position: relative;
-  display: none;
   width: 44px;
   height: 44px;
-  box-shadow: none;
 }
 
 .composer__mic svg {
@@ -1682,6 +1964,7 @@ svg {
 
 .page > section,
 .panel > section,
+.over__body > section,
 .today > section {
   display: flex;
   flex-direction: column;
@@ -1689,6 +1972,7 @@ svg {
 }
 
 .page h2,
+.over__body h2,
 .today h2 {
   font-size: 20px;
   font-weight: 650;
@@ -1768,6 +2052,11 @@ svg {
 .job__write textarea {
   field-sizing: content;
   resize: vertical;
+}
+
+.field--short select {
+  min-height: 48px;
+  border-radius: 24px;
 }
 
 .field input[type='range'] {
@@ -2003,7 +2292,7 @@ svg {
 }
 
 /* How far what he saves for is. */
-.goal {
+.savings {
   display: block;
   max-width: 260px;
   height: 8px;
@@ -2012,7 +2301,7 @@ svg {
   background: var(--wash);
 }
 
-.goal span {
+.savings span {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -2853,21 +3142,21 @@ svg {
   text-align: right;
 }
 
-.keys {
+.gkeys {
   display: grid;
   gap: 1rem;
   justify-items: start;
 }
 
-.keys .field {
+.gkeys .field {
   width: 100%;
 }
 
-.keys code {
+.gkeys code {
   overflow-wrap: anywhere;
 }
 
-.keys__wrong {
+.gkeys__wrong {
   color: var(--red);
 }
 
@@ -3734,40 +4023,29 @@ svg {
   }
 
   .nav__link[data-page='settings'] {
-    display: flex;
     margin-top: auto;
   }
 
   .nav__mic {
-    display: none;
+    right: auto;
+    bottom: 96px;
+    left: 16px;
+    box-shadow: none;
   }
 
   .home {
     flex-direction: row;
   }
 
-  .stage,
-  .home[data-away] .stage {
+  .stage {
     width: min(42%, 640px);
     height: 100%;
     transition: none;
   }
 
-  .stage__set {
+  .stage .stage__set {
     inset: 0;
     height: 100%;
-  }
-
-  .home[data-away] .stage__helen {
-    transform: none;
-  }
-
-  .stage__tools {
-    right: 36px;
-  }
-
-  .round--phone {
-    display: none;
   }
 
   .paper {
@@ -3777,31 +4055,36 @@ svg {
     mask: radial-gradient(circle 4.5px at 10px 50%, transparent 4.2px, #000 4.7px) 0 0 / 100% var(--square);
   }
 
+  .face {
+    padding: 18px 24px 8px;
+  }
+
+  .face__photo {
+    width: 72px;
+    height: 72px;
+  }
+
+  .round:hover {
+    background: var(--wash);
+  }
+
+  /* One column in the middle: long lines are hard to read. */
   .talk {
-    padding: 40px 48px 20px;
+    padding: 20px max(24px, calc(50% - 380px)) 12px;
+  }
+
+  .composer {
+    width: calc(100% - 48px);
+    max-width: 760px;
+    margin: 0 auto 24px;
   }
 
   .chips--scroll {
     flex-wrap: wrap;
     max-width: none;
-    margin: auto 0 0;
+    margin: 4px 0 0;
     padding: 2px 0;
     overflow: visible;
-  }
-
-  .composer {
-    margin: 0 48px 28px;
-  }
-
-  .composer__mic {
-    display: grid;
-  }
-
-  .now > .words,
-  .now .turn > .words,
-  .hearing {
-    font-size: 28px;
-    line-height: 36px;
   }
 
   .login {
@@ -3809,9 +4092,8 @@ svg {
   }
 }
 
-@media (min-width: 1360px) {
-  .stage,
-  .home[data-away] .stage {
+@media (min-width: 1200px) {
+  .stage {
     width: 35%;
   }
 
@@ -3820,12 +4102,11 @@ svg {
     flex: none;
     flex-direction: column;
     gap: 28px;
-    width: 340px;
-    padding: 40px 24px;
+    width: 360px;
+    padding: 28px 24px;
     border-left: 1px solid var(--rule);
     overflow: hidden auto;
   }
-
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3923,8 +4204,8 @@ svg {
 }
 
 /* Mistakes: the button under each answer and the tab in Control. */
-.failed { font-size: 0.8rem; color: var(--pencil); margin-top: 0.25rem; }
-.failed__done { font-size: 0.8rem; color: var(--pencil); }
+.failed { font-size: 0.8rem; color: var(--soft); margin-top: 0.25rem; }
+.failed__done { font-size: 0.8rem; color: var(--soft); }
 .failed__form { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
 .failed__form input { flex: 1; min-width: 0; }
 .failures {
@@ -4170,14 +4451,14 @@ svg {
 }
 
 .signups__one small {
-  color: var(--pencil);
+  display: block;
 }
 
-.signups[data-home] {
-  max-height: 45dvh;
-  overflow-y: auto;
-  flex-shrink: 0;
-  padding: 0 1rem;
+.signups[data-home] .signups__one {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
 }
 
 /* Control: a list that already says how each thing is. On a phone, the list or the section; on a wide screen, both. */

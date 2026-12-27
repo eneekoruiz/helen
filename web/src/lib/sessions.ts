@@ -1,5 +1,5 @@
 /** How his conversations with the AIs are, said the same on the screen, in the notices and by voice. */
-import type { AgentName, AgentSession, SessionDo, SessionWhy } from './contract.ts';
+import type { AgentName, AgentSession, PcState, SessionDo, SessionWhy } from './contract.ts';
 import { hashText } from './iniciativa.ts';
 
 export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
@@ -54,3 +54,12 @@ export const canAnswer = ({ agent, state, why, sent }: AgentSession): boolean =>
 
 /** Another computer or another of his AIs can take it from here: it is not being worked on, and it does not wait for a permission there. */
 export const canMove = (session: AgentSession, online: boolean): boolean => !session.sent && !(online && (session.state === 'working' || session.why === 'permission'));
+
+/** Where else it can go on: another computer with that project, or another of his AIs. */
+export function placesFor(devices: PcState[], session: AgentSession): Array<{ device: string; agent: AgentName; label: string }> {
+  const from = devices.find(({ sessions }) => sessions.some(({ id }) => id === session.id));
+  if (!from || !session.project || !canMove(session, from.online)) return [];
+  return devices
+    .filter(({ projects }) => projects.some((name) => name.toLowerCase() === session.project.toLowerCase()))
+    .flatMap(({ id, name, online }) => (['claude', 'codex'] as const).filter((agent) => id !== from.id || agent !== session.agent).map((agent) => ({ device: id, agent, label: `${AGENTS[agent]} en ${name}${online ? '' : ', cuando se encienda'}` })));
+}

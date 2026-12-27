@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 
-import { Eye, X } from 'lucide-react';
+import { Eye, LoaderCircle, X } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
+import { doing } from '@/lib/ahora';
 import type { HelenState, Watch } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { pressing } from '@/lib/matters';
@@ -35,8 +36,10 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
     tasks: tasks.filter((task) => task.status === 'running' || task.status === 'requested' || task.status === 'waiting'),
   };
   const over = brief ? [] : state.errands.filter((errand) => errand.status === 'done' || errand.status === 'failed');
+  /** What moves without being a job of the queue: a conversation, his mail being cleaned, the washing machine, a timer. */
+  const moving = doing(state, now).filter(({ id }) => !hers.tasks.some((task) => task.id === id));
   const waiting = mine.matters.length + mine.errands.length + mine.tasks.length + mine.sessions.length > 0;
-  const working = hers.errands.length + hers.tasks.length + state.watches.length > 0;
+  const working = hers.errands.length + hers.tasks.length + moving.length + state.watches.length > 0;
 
   return (
     <>
@@ -69,6 +72,15 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
         <ul className="jobs">
           {hers.tasks.map((task) => (
             <AgentLine key={task.id} task={task} />
+          ))}
+          {moving.map(({ id, what, detail }) => (
+            <li key={id} className="job" data-status="running">
+              <LoaderCircle className="job__mark" aria-hidden="true" />
+              <div className="job__body">
+                <p className="job__goal">{what}</p>
+                {detail && <p className="job__meta">{detail}</p>}
+              </div>
+            </li>
           ))}
           {state.watches.map((watch) => (
             <li key={watch.id} className="job">

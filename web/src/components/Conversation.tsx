@@ -4,15 +4,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import Link from 'next/link';
 
-import { Paperclip, Sparkles } from 'lucide-react';
+import { ChevronDown, Paperclip, Sparkles } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
+import { toApprove } from '@/lib/ahora';
 import type { Waiting } from '@/lib/client/shelf';
 import type { Card, Channel, Turn } from '@/lib/contract';
-import { ago, dayName, daysFrom } from '@/lib/dates';
+import { clock, dayName, daysFrom } from '@/lib/dates';
 import { greet, suggestions } from '@/lib/greeting';
 
+import { ApprovalCard } from './Approvals';
 import CardView, { Ask } from './Cards';
+import Signups from './control/Signups';
 import { useData, useTalk } from './HelenProvider';
 
 const FROM: Partial<Record<Channel, string>> = { telegram: 'por Telegram', alexa: 'por el Echo', siri: 'por Siri', cli: 'desde la terminal', cron: 'aviso' };
@@ -86,28 +89,35 @@ function exchanges(turns: Turn[]): Exchange[] {
 /** A draft he is retouching stays as he has it while the rest of the conversation is updated. */
 const cardKey = (card: Card, index: number) => (card.kind === 'draft' ? `${card.draft.id} ${card.draft.status}` : index);
 
-function ExchangeView({ exchange, now }: { exchange: Exchange; now: Date }) {
-  const { said, files, text, status, cards, channel, at, answer } = exchange;
+function ExchangeView({ exchange }: { exchange: Exchange }) {
+  const { said, files, text, status, cards, channel, at } = exchange;
   const from = FROM[channel];
   return (
     <div className="turn">
       {(said || files?.length) && <Said key={said} text={said ?? ''} files={files} />}
-      {from && (
-        <p className="turn__from">
-          {from}, {ago(at, now)}
-        </p>
-      )}
       <span className="sr">Helen: </span>
       {text ? (
         <div className="words">
           <Words text={text} />
         </div>
       ) : (
-        status !== undefined && <p className="words status">{status || 'Pensando'}</p>
+        status !== undefined && (
+          <p className="words status">
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+            <i aria-hidden="true" /> {status || 'Pensando'}
+          </p>
+        )
       )}
       {cards.map((card, index) => (
         <CardView key={cardKey(card, index)} card={card} />
       ))}
+      {at && (
+        <p className="turn__at">
+          <time dateTime={at}>{clock(at)}</time>
+          {from && `, ${from}`}
+        </p>
+      )}
     </div>
   );
 }
@@ -131,10 +141,7 @@ function Waits({ waiting, onDrop }: { waiting: Waiting[]; onDrop(id: string): vo
   );
 }
 
-/** Cards to read or fill in: Helen steps back to leave them room. */
-const ROOMY = new Set<Card['kind']>(['draft', 'recipe', 'agents', 'errand', 'diet', 'secret']);
-
-export default function Conversation({ onAway }: { onAway(away: boolean): void }) {
+export default function Conversation() {
   const { session, state } = useData();
   const { live, waiting, unsend, ask, problem, phase, hearing, open, send } = useTalk();
   const now = useNow();
@@ -150,89 +157,95 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
   // What has not left yet is the last thing he said: what came before it goes up with the rest.
   const current: Exchange | undefined = live ? { id: 'live', at: '', channel: 'web', ...live } : talking && !waiting.length ? past.at(-1) : undefined;
   const history = current && !live ? past.slice(0, -1) : past;
-  const roomy = !listening && (ask !== null || Boolean(current?.cards.some((card) => ROOMY.has(card.kind))));
+  const approve = state ? toApprove(state, now) : [];
   const [scrolledUp, setScrolledUp] = useState(false);
-  useEffect(() => onAway(roomy || scrolledUp), [roomy, scrolledUp, onAway]);
 
-  /** Where the present starts, unless there is not that much to scroll. */
+  /** The last thing said is at the bottom. When it does not fit, it is read from where it starts. */
   const home = (box: HTMLElement) => Math.min(box.scrollHeight - box.clientHeight, (present.current?.offsetTop ?? 0) - parseFloat(getComputedStyle(box).paddingTop));
-  useEffect(() => {
+  const down = () => {
     const box = scroller.current;
-    if (box && !scrolledUp) box.scrollTop = home(box);
-  }, [turns.length, live, waiting.length, ask, problem, greeting, listening, roomy, scrolledUp]);
+    if (box) box.scrollTop = home(box);
+  };
+  useEffect(() => {
+    if (!scrolledUp) down();
+  }, [turns.length, live, waiting.length, ask, problem, greeting, listening, approve.length, scrolledUp]);
 
   return (
-    <div
-      ref={scroller}
-      className="talk"
-      onScroll={(event) => setScrolledUp(home(event.currentTarget) - event.currentTarget.scrollTop > 60)}
-    >
-      {history.length > 0 && (
-        <ol className="log">
-          {history.map((exchange, index) => {
-            const before = history[index - 1];
-            const newDay = !before || daysFrom(before.at, new Date(exchange.at)) !== 0;
-            return (
-              <li key={exchange.id}>
-                {newDay && <p className="log__day">{dayName(exchange.at, now)}</p>}
-                <ExchangeView exchange={exchange} now={now} />
-              </li>
-            );
-          })}
-        </ol>
-      )}
-
-      {/* Always as tall as the page of paper: what is happening now starts at the top, with the past above it. */}
-      <section ref={present} className="now" aria-live={listening ? 'off' : 'polite'} aria-busy={live !== null} aria-label="Ahora">
-        {listening ? (
-          <p className="hearing">{hearing || 'Te escucho. Habla como te salga.'}</p>
-        ) : (
-          <>
-            {waiting.length > 0 && !live && <Waits waiting={waiting} onDrop={unsend} />}
-            {greeting && (
-              <div className="turn">
-                <h1 className="words">{greeting.text}</h1>
-                {greeting.cards.map((card, index) => (
-                  <CardView key={index} card={card} />
-                ))}
-              </div>
-            )}
-            {current && <ExchangeView exchange={current} now={now} />}
-            {!state && !live && (
-              <div className="words words--wait" aria-hidden="true">
-                <span />
-                <span />
-              </div>
-            )}
-            {ask && !live && <Ask ask={ask} said={current?.text} />}
-            {problem && (
-              <div className="problem" role="alert">
-                <p>{problem.message}</p>
-                {problem.retry && (
-                  <button type="button" className="button" onClick={() => void send(problem.retry!)}>
-                    Reintentar
-                  </button>
-                )}
-              </div>
-            )}
-            {open && !live && phase !== 'thinking' && <p className="empty">Te oigo. Puedes cortarla cuando quieras.</p>}
-            {phase === 'idle' && !live && !ask && !problem && state && (
-              <div className="chips chips--scroll" role="group" aria-label="Ideas">
-                {state.recap && (
-                  <Link className="chip chip--new" href={`/repaso/${state.recap.id}`}>
-                    <Sparkles aria-hidden="true" /> {state.recap.title} ya está listo
-                  </Link>
-                )}
-                {suggestions(state, now).map((text) => (
-                  <button key={text} type="button" className="chip" onClick={() => void send({ text })}>
-                    {text}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
+    <div className="talk__frame">
+      <div ref={scroller} className="talk" onScroll={(event) => setScrolledUp(home(event.currentTarget) - event.currentTarget.scrollTop > 60)}>
+        {history.length > 0 && (
+          <ol className="log">
+            {history.map((exchange, index) => {
+              const before = history[index - 1];
+              const newDay = !before || daysFrom(before.at, new Date(exchange.at)) !== 0;
+              return (
+                <li key={exchange.id}>
+                  {newDay && <p className="log__day">{dayName(exchange.at, now)}</p>}
+                  <ExchangeView exchange={exchange} />
+                </li>
+              );
+            })}
+          </ol>
         )}
-      </section>
+
+        <section ref={present} className="now" aria-live={listening ? 'off' : 'polite'} aria-busy={live !== null} aria-label="Ahora">
+          {listening ? (
+            <p className="hearing">{hearing || 'Te escucho. Habla como te salga.'}</p>
+          ) : (
+            <>
+              {waiting.length > 0 && !live && <Waits waiting={waiting} onDrop={unsend} />}
+              {greeting && (
+                <div className="turn">
+                  <h1 className="words">{greeting.text}</h1>
+                  {greeting.cards.map((card, index) => (
+                    <CardView key={index} card={card} />
+                  ))}
+                </div>
+              )}
+              {current && <ExchangeView exchange={current} />}
+              {!state && !live && (
+                <div className="words words--wait" aria-hidden="true">
+                  <span />
+                  <span />
+                </div>
+              )}
+              {ask && !live && <Ask ask={ask} said={current?.text} />}
+              {approve[0] && !live && <ApprovalCard key={approve[0].id} approval={approve[0]} />}
+              {!live && !approve.length && <Signups home />}
+              {problem && (
+                <div className="problem" role="alert">
+                  <p>{problem.message}</p>
+                  {problem.retry && (
+                    <button type="button" className="button" onClick={() => void send(problem.retry!)}>
+                      Reintentar
+                    </button>
+                  )}
+                </div>
+              )}
+              {open && !live && phase !== 'thinking' && <p className="empty">Te oigo. Puedes cortarla cuando quieras.</p>}
+              {phase === 'idle' && !live && !ask && !problem && state && (
+                <div className="chips chips--scroll" role="group" aria-label="Ideas">
+                  {state.recap && (
+                    <Link className="chip chip--new" href={`/repaso/${state.recap.id}`}>
+                      <Sparkles aria-hidden="true" /> {state.recap.title} ya está listo
+                    </Link>
+                  )}
+                  {suggestions(state, now).slice(0, state.recap ? 2 : 3).map((text) => (
+                    <button key={text} type="button" className="chip" onClick={() => void send({ text })}>
+                      {text}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+      {scrolledUp && (
+        <button type="button" className="talk__down" aria-label="Ir a lo último" onClick={down}>
+          <ChevronDown aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
