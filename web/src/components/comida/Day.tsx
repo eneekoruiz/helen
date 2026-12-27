@@ -41,13 +41,6 @@ export default function Day({ day, only, heading: Heading = 'h3' }: { day: strin
             </p>
           </div>
           <Eaten meals={slot.eaten}>
-            {!slot.eaten.length && slot.options.length > 0 && !ahead && (
-              <li className="row">
-                <button type="button" className="link" onClick={() => void act({ action: 'mealState', day, moment: slot.moment, state: 'saltada' })}>
-                  Me la he saltado
-                </button>
-              </li>
-            )}
             {left(slot).map((option) => (
               <li key={option.id} className="row" data-off={slot.eaten.length > 0 || undefined}>
                 <button type="button" role="checkbox" aria-checked="false" aria-label={`Me lo he comido: ${option.text}`} className="plate" disabled={ahead} onClick={() => eat(option, slot.moment)}>
@@ -59,6 +52,13 @@ export default function Day({ day, only, heading: Heading = 'h3' }: { day: strin
                 </button>
               </li>
             ))}
+            {!slot.eaten.length && slot.options.length > 0 && !ahead && (
+              <li className="row row--more">
+                <button type="button" className="row__body" onClick={() => void act({ action: 'mealState', day, moment: slot.moment, state: 'saltada' })}>
+                  Me la he saltado
+                </button>
+              </li>
+            )}
           </Eaten>
         </section>
       ))}

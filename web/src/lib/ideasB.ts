@@ -5,6 +5,7 @@
  * invented. Written from scratch; no AGPL/GPL code copied.
  */
 import type { Fixed, Movement } from './contract.ts';
+import { spoken } from './dates.ts';
 import { addDaysTo, daysBetweenDays, plain } from './hogar.ts';
 import { summarizeReviews, type ReviewSource, type ReviewSummary } from './ideas.ts';
 import { euros, monthly } from './money.ts';
@@ -159,7 +160,7 @@ export function compareTravel(
     if (one === cheapest) parts.push('el total más barato');
     if (one === best && best !== cheapest) parts.push('la mejor relación calidad-precio contando cancelación y reseñas');
     if (cheapest && one !== cheapest) parts.push(`${euros(one.totalCents - cheapest.totalCents)} más que el más barato`);
-    parts.push(`${CANCELLATION_WORDS[one.cancellation]}${one.cancelUntil ? ` hasta el ${one.cancelUntil}` : ''}${one.refundNote ? ` (${clean(one.refundNote, 90)})` : ''}`);
+    parts.push(`${CANCELLATION_WORDS[one.cancellation]}${one.cancelUntil ? ` hasta el ${spoken(one.cancelUntil)}` : ''}${one.refundNote ? ` (${clean(one.refundNote, 90)})` : ''}`);
     if (one.kind === 'vuelo' && one.stops !== undefined) parts.push(one.stops === 0 ? 'directo' : `${one.stops} escala${one.stops === 1 ? '' : 's'}`);
     if (one.kind === 'vuelo' && one.durationMin) parts.push(`${Math.floor(one.durationMin / 60)} h ${String(one.durationMin % 60).padStart(2, '0')} de viaje`);
     if (one.kind === 'coche' && one.mileageKm !== undefined) parts.push(one.mileageKm === 'ilimitado' ? 'km ilimitados' : `${one.mileageKm} km incluidos`);
@@ -173,11 +174,11 @@ export function compareTravel(
 
 /** The booking proposal in words: everything he needs to say yes, and where it stops. */
 export function bookingProposalText(comparison: TravelComparison, offer: RankedTravel): string {
-  const when = comparison.checkOut ? `del ${comparison.checkIn} al ${comparison.checkOut}` : `el ${comparison.checkIn}`;
+  const when = comparison.checkOut ? `del ${spoken(comparison.checkIn)} al ${spoken(comparison.checkOut)}` : `el ${spoken(comparison.checkIn)}`;
   const route = comparison.from ? `${comparison.from} → ${comparison.to}` : comparison.to;
   return [
     `${TRAVEL_KINDS[comparison.kind]}: ${offer.name} con ${offer.provider}, ${route}, ${when}${comparison.guests ? `, ${comparison.guests} persona${comparison.guests === 1 ? '' : 's'}` : ''}.`,
-    `Total con tasas: ${euros(offer.totalCents)}${offer.perNightCents ? ` (${euros(offer.perNightCents)}/noche)` : ''}. ${CANCELLATION_WORDS[offer.cancellation]}${offer.cancelUntil ? ` hasta el ${offer.cancelUntil}` : ''}.`,
+    `Total con tasas: ${euros(offer.totalCents)}${offer.perNightCents ? ` (${euros(offer.perNightCents)}/noche)` : ''}. ${CANCELLATION_WORDS[offer.cancellation]}${offer.cancelUntil ? ` hasta el ${spoken(offer.cancelUntil)}` : ''}.`,
     ...(offer.warnings.length ? [`Ojo: ${offer.warnings.join('; ')}.`] : []),
   ].join(' ');
 }
@@ -213,20 +214,23 @@ export interface Itinerary {
 export const sortedItems = (itinerary: Itinerary): ItineraryItem[] =>
   [...itinerary.items].sort((a, b) => `${a.day} ${a.time ?? '99:99'}`.localeCompare(`${b.day} ${b.time ?? '99:99'}`));
 
+/** What is still missing in something of the trip. A plan that is only his says nothing. */
+export const ITEM_STATUS: Partial<Record<ItineraryItem['status'], string>> = { propuesto: 'sin reservar' };
+
 export function itineraryText(itinerary: Itinerary): { text: string; warnings: string[] } {
   const items = sortedItems(itinerary).filter(({ status }) => status !== 'cancelado');
   const warnings: string[] = [];
   for (const item of items) {
     if (item.day < itinerary.fromDay || item.day > itinerary.toDay)
-      warnings.push(`«${item.title}» cae el ${item.day}, fuera del viaje (${itinerary.fromDay} a ${itinerary.toDay})`);
+      warnings.push(`«${item.title}» cae el ${spoken(item.day)}, fuera del viaje`);
   }
   const lines = items.map(
     (item) =>
-      `${item.day}${item.time ? ` ${item.time}` : ''} · ${item.title}${item.place ? ` (${item.place})` : ''}${item.detail ? `: ${item.detail}` : ''}${item.status === 'propuesto' ? ' [propuesto, sin reservar]' : ''}`,
+      `${spoken(item.day)}${item.time ? `, ${item.time}` : ''}: ${item.title}${item.place ? ` (${item.place})` : ''}${item.detail ? `. ${item.detail}` : ''}${ITEM_STATUS[item.status] ? ` (${ITEM_STATUS[item.status]})` : ''}`,
   );
   const text = lines.length
-    ? [`Itinerario de ${itinerary.name}, del ${itinerary.fromDay} al ${itinerary.toDay}:`, ...lines.map((line) => `- ${line}`)].join('\n')
-    : `Itinerario de ${itinerary.name} (${itinerary.fromDay} a ${itinerary.toDay}) todavía vacío: dime vuelos, hotel, coche o planes y los ordeno.`;
+    ? [`Itinerario de ${itinerary.name}, del ${spoken(itinerary.fromDay)} al ${spoken(itinerary.toDay)}:`, ...lines.map((line) => `- ${line}`)].join('\n')
+    : `Itinerario de ${itinerary.name}, del ${spoken(itinerary.fromDay)} al ${spoken(itinerary.toDay)}, todavía sin planes. Dime vuelos, hotel, coche o planes y los ordeno.`;
   return { text, warnings };
 }
 
@@ -241,17 +245,17 @@ export function travelModeNote(
   mode: { kind: string; until?: string } | null,
   today: string,
 ): string {
-  if (!itinerary) return mode ? `Modo ${mode.kind} puesto${mode.until ? ` hasta el ${mode.until.slice(0, 10)}` : ''}.` : 'Sin itinerario guardado todavía.';
+  if (!itinerary) return mode ? `Modo ${mode.kind} puesto${mode.until ? ` hasta el ${mode.until.slice(0, 10)}` : ''}.` : 'Ponle nombre y fechas y vamos añadiendo planes.';
   const inside = today >= itinerary.fromDay && today <= itinerary.toDay;
   if (inside && (mode?.kind === 'viaje' || mode?.kind === 'vacaciones'))
-    return `Estás de viaje (${itinerary.name}) y el modo ${mode.kind} está puesto: rachas y objetivos en pausa, avisos al mínimo.`;
-  if (inside && mode) return `Estás en las fechas de ${itinerary.name} pero el modo puesto es ${mode.kind}: lo respeto, no lo cambio sola.`;
-  if (inside) return `Estás en las fechas de ${itinerary.name} sin modo viaje: si quieres, di «pon modo viaje» y pauso rachas y objetivos.`;
+    return `Estás de viaje (${itinerary.name}) y el modo ${mode.kind} está puesto: te aviso solo de lo importante.`;
+  if (inside && mode) return `Estás en las fechas de ${itinerary.name} pero tienes puesto el modo ${mode.kind}. No lo cambio.`;
+  if (inside) return `Estás en las fechas de ${itinerary.name} sin modo viaje. Dime «pon modo viaje» y paro rachas y objetivos.`;
   const days = daysBetweenDays(today, itinerary.fromDay);
   if (days >= 0 && days <= 2 && mode?.kind !== 'viaje' && mode?.kind !== 'vacaciones')
-    return `${itinerary.name} empieza ${days === 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`}: ¿pongo el modo viaje cuando salgas? No lo pongo sola.`;
-  if (days < 0) return `${itinerary.name} ya pasó (volviste el ${itinerary.toDay}); el itinerario queda guardado.`;
-  return `${itinerary.name} en ${days} días, del ${itinerary.fromDay} al ${itinerary.toDay}.`;
+    return `${itinerary.name} empieza ${days === 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} días`}. ¿Pongo el modo viaje cuando salgas?`;
+  if (days < 0) return `${itinerary.name} ya pasó. El itinerario se queda guardado.`;
+  return `${itinerary.name}, en ${days} días.`;
 }
 
 // ---------------------------------------------------------------- savings goal with suggested cuts
@@ -377,10 +381,10 @@ export function savingsPlan(
     leftCents === 0
       ? `Objetivo logrado: ya tienes los ${euros(goal.targetCents)} de «${goal.name}».`
       : !recent.length
-        ? `Te faltan ${euros(leftCents)} para «${goal.name}»: unos ${euros(neededMonthlyCents)}/mes ${goal.byDay ? `hasta el ${goal.byDay}` : 'en un año'}. Sin gasto real apuntado no propongo recortes.`
+        ? `Te faltan ${euros(leftCents)} para «${goal.name}»: unos ${euros(neededMonthlyCents)}/mes ${goal.byDay ? `hasta el ${spoken(goal.byDay)}` : 'en un año'}. Sin gasto real apuntado no propongo recortes.`
         : freeMonthlyCents >= neededMonthlyCents
-          ? `Te faltan ${euros(leftCents)} para «${goal.name}»: unos ${euros(neededMonthlyCents)}/mes ${goal.byDay ? `hasta el ${goal.byDay}` : 'en un año'}, y con tu ritmo de los últimos 90 días te sobran unos ${euros(freeMonthlyCents)}/mes. Llegas sin recortar; los recortes de abajo serían solo para ir más rápido.`
-          : `Te faltan ${euros(leftCents)} para «${goal.name}»: unos ${euros(neededMonthlyCents)}/mes ${goal.byDay ? `hasta el ${goal.byDay}` : 'en un año'}. Con tu ritmo te ${freeMonthlyCents >= 0 ? `sobran unos ${euros(freeMonthlyCents)}/mes` : `faltan unos ${euros(-freeMonthlyCents)}/mes`}; los recortes propuestos liberarían hasta ${euros(cutsMonthlyCents)}/mes si los aceptas todos. Nada se aplica solo.`;
+          ? `Te faltan ${euros(leftCents)} para «${goal.name}»: unos ${euros(neededMonthlyCents)}/mes ${goal.byDay ? `hasta el ${spoken(goal.byDay)}` : 'en un año'}, y con tu ritmo de los últimos 90 días te sobran unos ${euros(freeMonthlyCents)}/mes. Llegas sin recortar; los recortes de abajo serían solo para ir más rápido.`
+          : `Te faltan ${euros(leftCents)} para «${goal.name}»: unos ${euros(neededMonthlyCents)}/mes ${goal.byDay ? `hasta el ${spoken(goal.byDay)}` : 'en un año'}. Con tu ritmo te ${freeMonthlyCents >= 0 ? `sobran unos ${euros(freeMonthlyCents)}/mes` : `faltan unos ${euros(-freeMonthlyCents)}/mes`}; los recortes propuestos liberarían hasta ${euros(cutsMonthlyCents)}/mes si los aceptas todos. Nada se aplica solo.`;
   return { goal, leftCents, monthsLeft, neededMonthlyCents, incomeMonthlyCents, spendMonthlyCents, freeMonthlyCents, cuts: kept, cutsMonthlyCents, verdict, missing };
 }
 
@@ -511,7 +515,7 @@ export function compareTariffs(bill: InternetBill, offers: TariffOffer[], today:
       if (offer.promoMonthlyCents !== undefined && promoMonths && promoMonths < 12)
         warnings.push(`la promo dura ${promoMonths} meses; luego ${euros(offer.monthlyCents)}/mes`);
       if (bill.permanenceUntil && bill.permanenceUntil > today)
-        warnings.push(`tu permanencia actual dura hasta el ${bill.permanenceUntil}: cambiar antes puede costar penalización, míralo en tu factura`);
+        warnings.push(`tu permanencia actual dura hasta el ${spoken(bill.permanenceUntil)}: cambiar antes puede costar penalización, míralo en tu factura`);
       const savingFirstYearCents = currentYear - firstYearCents;
       const why = [
         `${euros(firstYearCents)} el primer año${offer.installCents ? ` con ${euros(offer.installCents)} de instalación` : ''}, ${euros(offer.monthlyCents * 12)} el segundo`,

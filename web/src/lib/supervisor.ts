@@ -259,9 +259,4 @@ export interface SupervisorView {
   tokenBudget: number;
   counts: { permitir: number; denegar: number; preguntar: number; ia: number };
   audit: AuditEntry[];
-  /** Where the scopes of PR #126 plug in, said plainly. */
-  scopesNote: string;
 }
-
-export const SCOPES_NOTE =
-  'Los scopes de la API de agente (PR #126) ya viajan en la clave de agente: cada llamada externa trae los suyos y el supervisor los exige aquí. Una clave antigua sin scopes no pasa como acceso total.';

@@ -21,6 +21,8 @@ const PAGES = [
 
 export default function Nav() {
   const path = usePathname();
+  // What has no place of its own down here is opened from Control.
+  const at = PAGES.some(({ href }) => href === path) ? path : '/control';
   const { state } = useData();
   const now = useNow();
   const badge: Record<string, number> = {
@@ -29,7 +31,7 @@ export default function Nav() {
   return (
     <nav className="nav" aria-label="Secciones">
       {PAGES.map(({ href, label, Icon }) => (
-        <Link key={href} href={href} className="nav__link" data-page={href.slice(1) || 'helen'} aria-current={path === href ? 'page' : undefined}>
+        <Link key={href} href={href} className="nav__link" data-page={href.slice(1) || 'helen'} aria-current={at === href ? (path === href ? 'page' : 'true') : undefined}>
           <span className="nav__icon">
             <Icon aria-hidden="true" />
             {badge[href] ? <span className="nav__badge">{badge[href]}</span> : null}

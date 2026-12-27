@@ -9,6 +9,7 @@
  * Written from scratch; no AGPL/GPL code copied.
  */
 import type { CalendarItem, Fixed, Matter, Movement, TaskItem } from './contract.ts';
+import { spoken } from './dates.ts';
 import { addDaysTo, daysBetweenDays, plain, unitPriceCents, type NewsItem } from './hogar.ts';
 import { euros } from './money.ts';
 
@@ -187,15 +188,15 @@ export function detectSubscriptions(
     .map(([id, one]): Subscription => {
       const signals: string[] = [];
       if (one.trial) signals.push('parece una prueba que pasa a cobrar');
-      if (!one.inFixed && one.sources.has('correo')) signals.push('está en el correo y no en tus gastos fijos: puede que no la tengas presente');
+      if (!one.inFixed && one.sources.has('correo')) signals.push('no está entre tus gastos fijos');
       const kind = kindOfService(one.who);
       const rivals = kind ? (kinds.get(kind) ?? []).filter((who) => who !== one.who) : [];
       if (rivals.length) signals.push(`tienes otro servicio de ${kind}: ${rivals.join(', ')}`);
-      if (one.priceRose) signals.push('el cargo ha subido respecto a cargos anteriores');
+      if (one.priceRose) signals.push('ha subido de precio');
       if (one.nextDue && daysBetweenDays(input.today, one.nextDue) >= 0 && daysBetweenDays(input.today, one.nextDue) <= 7)
-        signals.push(`se renueva o cobra ${daysBetweenDays(input.today, one.nextDue) === 0 ? 'hoy' : `en ${daysBetweenDays(input.today, one.nextDue)} días`}`);
+        signals.push(`se renueva ${daysBetweenDays(input.today, one.nextDue) === 0 ? 'hoy' : daysBetweenDays(input.today, one.nextDue) === 1 ? 'mañana' : `en ${daysBetweenDays(input.today, one.nextDue)} días`}`);
       if (one.inFixed && daysBetweenDays(one.lastSeen, input.today) > 120 && !one.sources.has('correo'))
-        signals.push('sigue en tus fijos y no hay correo reciente de ella');
+        signals.push('sigue en tus gastos fijos, pero hace tiempo que no escribe');
       const annual = one.cents !== undefined ? annualCents(one.cents, one.period) : null;
       return {
         id,
@@ -281,7 +282,7 @@ export function dayPlan(input: { today: string; matters: Matter[]; events: Calen
   const events = input.events
     .filter(({ start }) => start.slice(0, 10) === today)
     .sort((a, b) => a.start.localeCompare(b.start))
-    .map((event) => `${event.allDay ? 'Todo el día' : hourOf(event.start)} · ${event.title}${event.location ? ` (${event.location})` : ''}`);
+    .map((event) => `${event.allDay ? 'Todo el día' : hourOf(event.start)}: ${event.title}${event.location ? ` (${event.location})` : ''}`);
   const open = input.tasks.filter(({ done }) => !done);
   const overdue = open.filter(({ due }) => due && due.slice(0, 10) < today).sort((a, b) => a.due!.localeCompare(b.due!));
   const dueToday = open.filter(({ due }) => due?.slice(0, 10) === today);
@@ -294,11 +295,11 @@ export function dayPlan(input: { today: string; matters: Matter[]; events: Calen
     {
       title: 'Tareas',
       lines: [
-        ...overdue.slice(0, 8).map((task) => `Vencida · ${task.title}`),
-        ...dueToday.slice(0, 8).map((task) => `Hoy · ${task.title}`),
+        ...overdue.slice(0, 8).map((task) => `Vencida: ${task.title}`),
+        ...dueToday.slice(0, 8).map((task) => `Hoy: ${task.title}`),
       ],
     },
-    { title: 'Entregas y plazos próximos', lines: [...deliveries, ...deadlines].slice(0, 8).map((matter) => `${matter.due} · ${matter.who}: ${matter.what}${matter.amount ? `, ${euros(matter.amount)}` : ''}`) },
+    { title: 'Entregas y plazos próximos', lines: [...deliveries, ...deadlines].slice(0, 8).map((matter) => `${spoken(matter.due!)}, ${matter.who}: ${matter.what}${matter.amount ? `, ${euros(matter.amount)}` : ''}`) },
     { title: 'Puede esperar', lines: waiting.length ? [`${waiting.length} correo${waiting.length === 1 ? '' : 's'} sin prisa: ${waiting.slice(0, 4).map(({ matter }) => matter.who).join(', ')}`] : [] },
   ].filter(({ lines }) => lines.length);
   const text = blocks.length
@@ -550,7 +551,7 @@ export function dropClaim(watch: PriceWatch, today: string): DropClaim | null {
     daysLeft,
     worth,
     why,
-    draft: `Hola: compré «${watch.what}» el ${watch.boughtDay} por ${euros(watch.paidCents)} y ahora está a ${euros(watch.currentCents)}. ¿Podéis devolverme la diferencia de ${euros(dropCents)} según vuestra política de ajuste de precio? Gracias.`,
+    draft: `Hola: compré «${watch.what}» el ${spoken(watch.boughtDay)} por ${euros(watch.paidCents)} y ahora está a ${euros(watch.currentCents)}. ¿Podéis devolverme la diferencia de ${euros(dropCents)} según vuestra política de ajuste de precio? Gracias.`,
   };
 }
 
@@ -641,6 +642,9 @@ export function parseMemoryImport(text: string, source: string, existing: string
 
 // ---------------------------------------------------------------- panel and morning newspaper
 
+/** Paid for and, by the look of it, not used: what he should decide about. */
+export const forgotten = ({ forgottenScore, status }: Subscription): boolean => forgottenScore >= 2 && status === 'detectada';
+
 export interface PanelLine {
   area: string;
   text: string;
@@ -685,13 +689,13 @@ export function buildNewspaper(input: {
   for (const block of input.plan.blocks) sections.push(block);
   const renewals = (input.subscriptions ?? []).filter(({ nextDue, status }) => nextDue && status !== 'cancelada_por_el' && daysBetweenDays(input.day, nextDue) >= 0 && daysBetweenDays(input.day, nextDue) <= 7);
   if (renewals.length)
-    sections.push({ title: 'Suscripciones que se renuevan', lines: renewals.map((one) => `${one.nextDue} · ${one.who}${one.cents !== undefined ? `, ${euros(one.cents)}${one.period !== 'desconocido' ? `/${one.period}` : ''}` : ''}${one.annualCents ? ` (${euros(one.annualCents)} al año)` : ''}`) });
+    sections.push({ title: 'Suscripciones que se renuevan', lines: renewals.map((one) => `${spoken(one.nextDue!)}, ${one.who}${one.cents !== undefined ? `, ${euros(one.cents)}${one.period !== 'desconocido' ? `/${one.period}` : ''}` : ''}${one.annualCents ? ` (${euros(one.annualCents)} al año)` : ''}`) });
   const drops = (input.drops ?? []).filter(({ worth }) => worth);
   if (drops.length) sections.push({ title: 'Bajadas de precio', lines: drops.map(({ watch, why }) => `${watch.what} en ${watch.shop}: ${why}`) });
   if (input.news.length)
     sections.push({ title: 'Noticias de tu perfil', lines: input.news.slice(0, 6).map((item) => `${item.headline}${item.source ? ` (${item.source})` : ''}`) });
   else missing.push('noticias (tu cola está vacía: pídeme que busque de tus temas)');
-  const title = `Tu periódico · ${input.dayName}`;
+  const title = `Tu periódico del ${input.dayName}`;
   const text = [title, ...sections.flatMap(({ title: head, lines }) => ['', head.toUpperCase(), ...lines.map((line) => `- ${line}`)]), ...(missing.length ? ['', `Sin datos hoy: ${missing.join('; ')}.`] : [])].join('\n');
   return { day: input.day, title, sections, text, missing };
 }

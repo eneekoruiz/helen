@@ -196,7 +196,9 @@ export default function Conversation() {
               {waiting.length > 0 && !live && <Waits waiting={waiting} onDrop={unsend} />}
               {greeting && (
                 <div className="turn">
-                  <h1 className="words">{greeting.text}</h1>
+                  <h1 className="words">
+                    {greeting.hello} {greeting.text}
+                  </h1>
                   {greeting.cards.map((card, index) => (
                     <CardView key={index} card={card} />
                   ))}
@@ -211,7 +213,8 @@ export default function Conversation() {
               )}
               {ask && !live && <Ask ask={ask} said={current?.text} />}
               {approve[0] && !live && <ApprovalCard key={approve[0].id} approval={approve[0]} />}
-              {!live && !approve.length && <Signups home />}
+              {/* Always in the same place: what he is writing in one of its cards must outlive the greeting. */}
+              <Signups home />
               {problem && (
                 <div className="problem" role="alert">
                   <p>{problem.message}</p>

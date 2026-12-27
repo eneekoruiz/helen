@@ -5,18 +5,16 @@ import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useAsk } from '@/hooks/useAsk';
+import { useNow } from '@/hooks/useNow';
 import type { ActionRequest, HelenState } from '@/lib/contract';
+import { dayName } from '@/lib/dates';
 import { FURNITURE_KINDS, isoProject, LOCAL_KINDS, QUIZ_PROFILES, type Furniture, type QuizProfile, type RoomPlan } from '@/lib/ideasC';
 import { pickVoice } from '@/lib/speech';
 
 import { useData } from '../HelenProvider';
+import Topic, { Topics } from '../Topic';
 
-/**
- * Ideas C in Control (lote 9): daily crossword playable on screen, daily quiz, topic podcast read with her voice,
- * rearrangeable room in 2D and simple 3D, a web he likes as his own version, local news with sources, and the tour.
- */
-
-const big = { minHeight: 52, fontSize: '1.02rem', padding: '0.65rem 1rem' } as const;
+/** For fun and for him: the crossword and the test of the day, a podcast, his room, the web he likes and what is new nearby. */
 
 function speak(text: string) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -34,12 +32,13 @@ const stopSpeaking = () => {
 export default function IdeasC({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
   const ask = useAsk();
+  const now = useNow();
   const view = state.ideasC;
   const [guesses, setGuesses] = useState<Record<string, string>>({});
   const [quizAnswers, setQuizAnswers] = useState<Record<string, QuizProfile>>({});
   const [topic, setTopic] = useState('');
   const [cadence, setCadence] = useState('7');
-  const [roomForm, setRoomForm] = useState({ name: '', widthM: '4', depthM: '3.5' });
+  const [roomForm, setRoomForm] = useState({ name: '', widthM: '4', depthM: '3,5' });
   const [pieceKind, setPieceKind] = useState('sofa');
   const [webUrl, setWebUrl] = useState('');
   const [webGoal, setWebGoal] = useState('');
@@ -95,446 +94,430 @@ export default function IdeasC({ state }: { state: HelenState }) {
 
   return (
     <>
-      <style>{`
-        @keyframes helen-tour-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
-        @keyframes helen-tour-blink { 0%,92%,100% { transform: scaleY(1) } 95% { transform: scaleY(0.1) } }
-        @keyframes helen-tour-talk { 0%,100% { transform: scaleY(0.35) } 50% { transform: scaleY(1) } }
-      `}</style>
-
-      <h2>Crucigrama de hoy: {crossword.puzzle.themeName}</h2>
-      <p>
-        Racha de {crossword.streak} {crossword.streak === 1 ? 'día' : 'días'} · {crossword.doneDays} terminados ·{' '}
-        {crossword.progress?.solved.length ?? 0} de {crossword.puzzle.entries.length} palabras
-        {crossword.progress?.doneAt ? ' · terminado hoy' : ''}
-      </p>
-      <div
-        role="grid"
-        aria-label={`Crucigrama de ${crossword.puzzle.themeName}`}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${crossword.puzzle.cols}, minmax(18px, 34px))`,
-          gap: 2,
-          overflowX: 'auto',
-          paddingBottom: 8,
-        }}
-      >
-        {crossword.puzzle.grid.flatMap((row, r) =>
-          [...row].map((cell, c) => {
-            const start = crossword.puzzle.entries.find((entry) => entry.row === r && entry.col === c);
-            return (
-              <div
-                key={`${r}-${c}`}
-                role="gridcell"
-                aria-label={cell === '#' ? 'casilla negra' : `fila ${r + 1} columna ${c + 1}`}
-                style={{
-                  position: 'relative',
-                  aspectRatio: '1',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 700,
-                  borderRadius: 4,
-                  background: cell === '#' ? 'transparent' : 'var(--surface, rgba(127,127,127,0.14))',
-                  border: cell === '#' ? 'none' : '1px solid rgba(127,127,127,0.45)',
-                }}
-              >
-                {start ? <span style={{ position: 'absolute', top: 1, left: 3, fontSize: 9, fontWeight: 400 }}>{start.number}</span> : null}
-                {cell === '.' ? (letters.get(`${r},${c}`) ?? '') : ''}
-              </div>
-            );
-          }),
-        )}
-      </div>
-      <ul className="plain">
-        {crossword.puzzle.entries.map((entry) => (
-          <li key={entry.id}>
-            <label>
-              {entry.number} {entry.dir === 'h' ? 'horizontal' : 'vertical'} ({entry.length}): {entry.clue}{' '}
-              <input
-                aria-label={`${entry.number} ${entry.dir === 'h' ? 'horizontal' : 'vertical'}`}
-                value={guesses[entry.id] ?? crossword.progress?.guesses[entry.id] ?? ''}
-                maxLength={entry.length + 2}
-                onChange={(event) => setGuesses((before) => ({ ...before, [entry.id]: event.target.value }))}
-                style={{ textTransform: 'uppercase' }}
-              />
-            </label>{' '}
-            {crossword.progress?.solved.includes(entry.id) ? 'bien' : ''}
-            {entry.answer ? ` · ${entry.answer}` : ''}
-          </li>
-        ))}
-      </ul>
-      <p>
-        <button
-          type="button"
-          className="chip"
-          style={big}
-          onClick={() => void send({ action: 'ideasCCrossword', guesses: { ...crossword.progress?.guesses, ...guesses } }, 'Crucigrama comprobado.')}
-        >
-          Comprobar
-        </button>{' '}
-        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasCCrosswordReveal' }, 'Soluciones enseñadas.')}>
-          Ver solución
-        </button>
-      </p>
-
-      <h2>Quiz de hoy</h2>
-      {quiz.result ? (
-        <p>
-          Hoy te ha salido <strong>{QUIZ_PROFILES[quiz.result.profile].name.toLowerCase()}</strong>: {QUIZ_PROFILES[quiz.result.profile].does} Es un juego de
-          gustos, no un diagnóstico. {quiz.historyText}
-        </p>
-      ) : (
-        <>
-          {quiz.today.questions.map((question) => (
-            <fieldset key={question.id} style={{ border: 'none', padding: '0.4rem 0' }}>
-              <legend>{question.ask}</legend>
-              {question.options.map((option) => (
-                <label key={option.profile} style={{ display: 'block', padding: '0.25rem 0' }}>
-                  <input
-                    type="radio"
-                    name={question.id}
-                    checked={quizAnswers[question.id] === option.profile}
-                    onChange={() => setQuizAnswers((before) => ({ ...before, [question.id]: option.profile }))}
-                  />{' '}
-                  {option.text}
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          <p>
-            <button
-              type="button"
-              className="chip"
-              style={big}
-              disabled={Object.keys(quizAnswers).length < quiz.today.questions.length}
-              onClick={() => void send({ action: 'ideasCQuiz', answers: quizAnswers }, 'Quiz hecho.')}
-            >
-              Ver mi resultado
-            </button>
-          </p>
-        </>
-      )}
-      {quiz.history.length ? (
-        <p className="empty">Historial: {quiz.history.slice(0, 8).map(({ day, profile }) => `${day} ${QUIZ_PROFILES[profile].name.toLowerCase()}`).join(' · ')}</p>
-      ) : null}
-
-      <h2>Pódcast de un tema</h2>
-      <p>
-        <input aria-label="Tema del pódcast" placeholder="Tema, por ejemplo: robótica" value={topic} onChange={(event) => setTopic(event.target.value)} />{' '}
-        <label>
-          cada <input aria-label="Cada cuántos días" inputMode="numeric" value={cadence} onChange={(event) => setCadence(event.target.value)} style={{ width: 56 }} /> días
-        </label>{' '}
-        <button
-          type="button"
-          className="chip"
-          style={big}
-          onClick={() => topic.trim() && void send({ action: 'ideasCPodcast', topic: topic.trim(), cadenceDays: number(cadence) }, 'Pódcast creado.')}
-        >
-          Crear pódcast
-        </button>
-      </p>
-      {podcast.shows.map((show) => (
-        <div key={show.id}>
-          <p>
-            <strong>{show.title}</strong> · cada {show.cadenceDays} días · {show.status} · siguiente el {show.nextDay}{' '}
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: 'episodio' }, 'Episodio listo.')}>
-              Episodio de hoy
-            </button>{' '}
-            <button
-              type="button"
-              className="chip"
-              onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: show.status === 'activo' ? 'pausar' : 'reanudar' }, 'Pódcast actualizado.')}
-            >
-              {show.status === 'activo' ? 'Pausar' : 'Reanudar'}
-            </button>
-          </p>
-        </div>
-      ))}
-      {podcast.episodes.map((episode) => (
-        <div key={episode.id}>
-          <p>
-            <strong>{episode.title}</strong> · {episode.status} · fuentes: {episode.sources.map(({ source, day }) => `${source} (${day})`).join(', ') || 'sin fuentes'}{' '}
-            <button type="button" className="chip" onClick={() => speak(episode.script.join(' '))}>
-              Escuchar con mi voz
-            </button>{' '}
-            <button type="button" className="chip" onClick={stopSpeaking}>
-              Parar
-            </button>{' '}
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', do: 'escuchado' }, 'Apuntado como escuchado.')}>
-              Ya lo he oído
-            </button>
-          </p>
-          <details>
-            <summary>Guion</summary>
-            {episode.script.map((line, i) => (
-              <p key={i}>{line}</p>
-            ))}
-          </details>
-        </div>
-      ))}
-
-      <h2>Habitación reordenable</h2>
-      <p>
-        <input aria-label="Nombre de la habitación" placeholder="Habitación, por ejemplo: mi cuarto" value={roomForm.name} onChange={(event) => setRoomForm({ ...roomForm, name: event.target.value })} />{' '}
-        <label>
-          <input aria-label="Ancho en metros" inputMode="decimal" value={roomForm.widthM} onChange={(event) => setRoomForm({ ...roomForm, widthM: event.target.value })} style={{ width: 64 }} /> ×{' '}
-          <input aria-label="Fondo en metros" inputMode="decimal" value={roomForm.depthM} onChange={(event) => setRoomForm({ ...roomForm, depthM: event.target.value })} style={{ width: 64 }} /> m
-        </label>{' '}
-        <button
-          type="button"
-          className="chip"
-          style={big}
-          onClick={() =>
-            roomForm.name.trim() &&
-            void send(
-              { action: 'ideasCRoom', name: roomForm.name.trim(), widthM: number(roomForm.widthM) ?? 0, depthM: number(roomForm.depthM) ?? 0 },
-              'Plano creado.',
-            )
+      <Topics title="Para un rato">
+        <Topic
+          title="Crucigrama de hoy"
+          text={
+            crossword.progress?.doneAt
+              ? 'Terminado'
+              : `${crossword.puzzle.themeName}, ${crossword.progress?.solved.length ?? 0} de ${crossword.puzzle.entries.length}${crossword.streak > 1 ? `, ${crossword.streak} días seguidos` : ''}`
           }
         >
-          Crear plano
-        </button>
-      </p>
-      {rooms.map(({ plan, warnings, text }) => (
-        <div key={plan.id}>
-          <p>
-            <strong>{plan.name}</strong> · {plan.widthM}×{plan.depthM} m{warnings.length ? ` · Ojo: ${warnings.join(' ')}` : ''}{' '}
-            <select aria-label="Mueble a añadir" value={pieceKind} onChange={(event) => setPieceKind(event.target.value)}>
-              {Object.entries(FURNITURE_KINDS).map(([kind, base]) => (
-                <option key={kind} value={kind}>
-                  {base.name}
-                </option>
-              ))}
-            </select>{' '}
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomPiece', room: plan.id, kind: pieceKind }, 'Mueble añadido.')}>
-              Añadir mueble
-            </button>
-          </p>
-          <p className="empty">Arrastra los muebles en el plano. {text}</p>
-          <svg
-            viewBox={`0 0 ${plan.widthM} ${plan.depthM}`}
-            role="img"
-            aria-label={`Plano de ${plan.name}`}
-            style={{ width: '100%', maxWidth: 560, aspectRatio: `${plan.widthM} / ${plan.depthM}`, background: 'rgba(127,127,127,0.10)', borderRadius: 8, touchAction: 'none' }}
-            onPointerMove={onDragMove}
-            onPointerUp={onDragEnd}
-          >
-            {plan.furniture.map((piece) => {
-              const w = piece.rot === 90 ? piece.d : piece.w;
-              const d = piece.rot === 90 ? piece.w : piece.d;
-              const at = drag[piece.id] ?? piece;
-              return (
-                <g key={piece.id}>
-                  <rect
-                    x={at.x}
-                    y={at.y}
-                    width={w}
-                    height={d}
-                    rx={0.05}
-                    fill={piece.kind === 'alfombra' ? 'rgba(180,120,60,0.35)' : 'rgba(70,130,200,0.55)'}
-                    stroke="rgba(30,60,110,0.8)"
-                    strokeWidth={0.02}
-                    style={{ cursor: 'grab' }}
-                    onPointerDown={(event) => {
-                      const svg = (event.currentTarget as Element).closest('svg') as SVGSVGElement | null;
-                      if (!svg) return;
-                      const rect = svg.getBoundingClientRect();
-                      dragging.current = {
-                        room: plan,
-                        piece,
-                        svg,
-                        dx: ((event.clientX - rect.left) / rect.width) * plan.widthM - piece.x,
-                        dy: ((event.clientY - rect.top) / rect.height) * plan.depthM - piece.y,
-                      };
-                      (event.target as Element).setPointerCapture?.(event.pointerId);
-                    }}
-                  />
-                  <text x={at.x + w / 2} y={at.y + d / 2} textAnchor="middle" dominantBaseline="middle" fontSize={0.16} fill="currentColor" pointerEvents="none">
-                    {piece.name}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-          <svg viewBox="-4.5 -3.2 9 6.4" role="img" aria-label={`Vista 3D de ${plan.name}`} style={{ width: '100%', maxWidth: 560, background: 'rgba(127,127,127,0.06)', borderRadius: 8 }}>
-            <polygon
-              points={[isoProject(0, 0, 0), isoProject(plan.widthM, 0, 0), isoProject(plan.widthM, plan.depthM, 0), isoProject(0, plan.depthM, 0)].map(([x, y]) => `${x},${y}`).join(' ')}
-              fill="rgba(160,130,90,0.35)"
-              stroke="rgba(120,90,50,0.7)"
-              strokeWidth={0.03}
-            />
-            {[...plan.furniture]
-              .sort((a, b) => a.x + a.y - (b.x + b.y))
-              .map((piece) => {
-                const w = piece.rot === 90 ? piece.d : piece.w;
-                const d = piece.rot === 90 ? piece.w : piece.d;
-                const h = piece.kind === 'armario' || piece.kind === 'estanteria' ? 1.8 : piece.kind === 'alfombra' ? 0.03 : piece.kind === 'mesa' || piece.kind === 'escritorio' ? 0.75 : 0.55;
-                const top = [isoProject(piece.x, piece.y, h), isoProject(piece.x + w, piece.y, h), isoProject(piece.x + w, piece.y + d, h), isoProject(piece.x, piece.y + d, h)];
-                const front = [isoProject(piece.x, piece.y + d, h), isoProject(piece.x + w, piece.y + d, h), isoProject(piece.x + w, piece.y + d, 0), isoProject(piece.x, piece.y + d, 0)];
-                const side = [isoProject(piece.x + w, piece.y, h), isoProject(piece.x + w, piece.y + d, h), isoProject(piece.x + w, piece.y + d, 0), isoProject(piece.x + w, piece.y, 0)];
-                const points = (list: Array<[number, number]>) => list.map(([x, y]) => `${x},${y}`).join(' ');
+          <div role="grid" aria-label={`Crucigrama de ${crossword.puzzle.themeName}`} className="cross" style={{ gridTemplateColumns: `repeat(${crossword.puzzle.cols}, minmax(18px, 34px))` }}>
+            {crossword.puzzle.grid.flatMap((row, r) =>
+              [...row].map((cell, c) => {
+                const start = crossword.puzzle.entries.find((entry) => entry.row === r && entry.col === c);
                 return (
-                  <g key={piece.id}>
-                    <polygon points={points(front)} fill="rgba(70,130,200,0.45)" stroke="rgba(30,60,110,0.6)" strokeWidth={0.02} />
-                    <polygon points={points(side)} fill="rgba(70,130,200,0.65)" stroke="rgba(30,60,110,0.6)" strokeWidth={0.02} />
-                    <polygon points={points(top)} fill="rgba(110,170,235,0.85)" stroke="rgba(30,60,110,0.6)" strokeWidth={0.02} />
-                    <text x={top[0]![0] + (top[2]![0] - top[0]![0]) / 2} y={top[0]![1] + (top[2]![1] - top[0]![1]) / 2} textAnchor="middle" fontSize={0.22} fill="currentColor">
-                      {piece.name}
-                    </text>
-                  </g>
+                  <div key={`${r}-${c}`} role="gridcell" aria-label={cell === '#' ? 'casilla negra' : `fila ${r + 1} columna ${c + 1}`} data-black={cell === '#' || undefined}>
+                    {start ? <span>{start.number}</span> : null}
+                    {cell === '.' ? (letters.get(`${r},${c}`) ?? '') : ''}
+                  </div>
                 );
-              })}
-          </svg>
+              }),
+            )}
+          </div>
           <ul className="plain">
-            {plan.furniture.map((piece) => (
-              <li key={piece.id}>
-                {piece.name} · {piece.rot === 90 ? piece.d : piece.w}×{piece.rot === 90 ? piece.w : piece.d} m{' '}
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomMove', room: plan.id, piece: piece.id, rot: piece.rot === 90 ? 0 : 90 }, 'Mueble girado.')}>
-                  Girar
-                </button>{' '}
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomMove', room: plan.id, piece: piece.id, remove: true }, 'Mueble quitado.')}>
-                  Quitar
-                </button>
+            {crossword.puzzle.entries.map((entry) => (
+              <li key={entry.id}>
+                <label className="field">
+                  <span>
+                    {entry.clue}
+                    <small>
+                      {entry.number} {entry.dir === 'h' ? 'horizontal' : 'vertical'}, {entry.length} letras
+                      {entry.answer ? `: ${entry.answer}` : crossword.progress?.solved.includes(entry.id) ? ', bien' : ''}
+                    </small>
+                  </span>
+                  <input
+                    aria-label={`${entry.number} ${entry.dir === 'h' ? 'horizontal' : 'vertical'}`}
+                    value={guesses[entry.id] ?? crossword.progress?.guesses[entry.id] ?? ''}
+                    maxLength={entry.length + 2}
+                    onChange={(event) => setGuesses((before) => ({ ...before, [entry.id]: event.target.value }))}
+                    className="cross__word"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                  />
+                </label>
               </li>
             ))}
           </ul>
-        </div>
-      ))}
-
-      <h2>Clonar una web que te gusta</h2>
-      <p>
-        <input aria-label="Dirección de la web" placeholder="https://la-web-que-te-gusta…" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} style={{ minWidth: 280 }} />{' '}
-        <input aria-label="Para qué la quieres" placeholder="Para qué la quieres" value={webGoal} onChange={(event) => setWebGoal(event.target.value)} style={{ minWidth: 200 }} />{' '}
-        <button type="button" className="chip" style={big} onClick={() => webUrl.trim() && void send({ action: 'ideasCWeb', url: webUrl.trim(), goal: webGoal.trim() || undefined }, 'Mirada. Abajo tienes la propuesta.')}>
-          Mirarla
-        </button>
-      </p>
-      <p className="empty">Miro su estructura, sus colores y su letra, y te propongo una tuya. Ni textos, ni imágenes, ni código suyos.</p>
-      {webs.map((clone) => (
-        <div key={clone.id}>
           <p>
-            <strong>{clone.url}</strong>
-            {clone.goal ? ` · ${clone.goal}` : ''}{' '}
-            <button type="button" className="chip" onClick={() => ask(`Construye mi versión de ${clone.url}`)}>
-              Construir la mía
-            </button>
-          </p>
-          {clone.analysis ? (
-            <p className="empty">
-              Estructura: {clone.analysis.structure.join(', ') || 'sin marcas claras'} · colores: {clone.analysis.colors.join(', ') || 'sin decir'} ·
-              tipografías: {clone.analysis.fonts.join(', ') || 'sin decir'}
-            </p>
-          ) : null}
-          {clone.proposal ? (
-            <p>
-              Propuesta propia: {clone.proposal.sections.join('; ')}. Paleta: {clone.proposal.palette.join(', ')}. {clone.proposal.typography}.
-            </p>
-          ) : null}
-        </div>
-      ))}
-
-      <h2>Novedades cerca de ti</h2>
-      <p>
-        <input aria-label="Tu zona" placeholder={local.area ?? 'Tu zona, por ejemplo: tu barrio o pueblo'} value={area} onChange={(event) => setArea(event.target.value)} style={{ minWidth: 220 }} />{' '}
-        <button type="button" className="chip" style={big} onClick={() => area.trim() && void send({ action: 'ideasCLocal', area: area.trim() }, 'Hecho. Lo miro cada día.')}>
-          Guardar zona
-        </button>{' '}
-        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasCLocalDo', do: 'buscar' }, 'Mirado.')}>
-          Mirar ahora
-        </button>
-      </p>
-      <p>
-        <input aria-label="Fuente local" placeholder="Un sitio que lees: tu ayuntamiento" value={sourceName} onChange={(event) => setSourceName(event.target.value)} style={{ minWidth: 220 }} />{' '}
-        <input aria-label="Dirección de la fuente" type="url" placeholder="https://… su RSS" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} style={{ minWidth: 220 }} />{' '}
-        <button
-          type="button"
-          className="chip"
-          onClick={() => sourceName.trim() && sourceUrl.trim() && void send({ action: 'ideasCLocalSource', name: sourceName.trim(), url: sourceUrl.trim() }, 'Fuente añadida.')}
-        >
-          Añadir fuente
-        </button>
-      </p>
-      {local.sources.length ? <p className="empty">Fuentes: {local.sources.map(({ name }) => name).join(', ')}</p> : null}
-      {local.items.length ? (
-        <ul className="plain">
-          {local.items.map((item) => (
-            <li key={item.id}>
-              <strong>{LOCAL_KINDS[item.kind]}: {item.title}</strong>
-              {item.eventDay ? ` · ${item.eventDay}` : ''} · {item.detail} · Lo cuenta {item.source}, el {item.day}
-              {item.url ? (
-                <>
-                  {' '}
-                  · <a href={item.url}>fuente</a>
-                </>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">{local.area ? `Nada nuevo por ${local.area}.` : 'Dime tu zona y miro cada día cortes, avisos, planes gratis y sitios nuevos.'}</p>
-      )}
-
-      <h2>Tour de capacidades</h2>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-        <div
-          aria-hidden="true"
-          style={{
-            width: 96,
-            height: 96,
-            borderRadius: '50%',
-            background: 'radial-gradient(circle at 35% 30%, #ffe3b3, #f2b879)',
-            position: 'relative',
-            animation: 'helen-tour-bob 2.4s ease-in-out infinite',
-            flex: '0 0 auto',
-          }}
-        >
-          <span style={{ position: 'absolute', top: 34, left: 26, width: 10, height: tourStep.face === 'guino' ? 2 : 12, borderRadius: 6, background: '#333', transformOrigin: 'center', animation: 'helen-tour-blink 4s infinite' }} />
-          <span style={{ position: 'absolute', top: 34, right: 26, width: 10, height: 12, borderRadius: 6, background: '#333', transformOrigin: 'center', animation: 'helen-tour-blink 4s infinite' }} />
-          <span
-            style={{
-              position: 'absolute',
-              left: '50%',
-              bottom: 24,
-              width: tourStep.face === 'seria' ? 26 : 34,
-              height: tourStep.face === 'seria' ? 4 : 14,
-              marginLeft: tourStep.face === 'seria' ? -13 : -17,
-              borderRadius: tourStep.face === 'seria' ? 2 : '0 0 20px 20px',
-              background: '#8a4b2a',
-              transformOrigin: 'center',
-              animation: 'helen-tour-talk 0.9s ease-in-out infinite',
-            }}
-          />
-        </div>
-        <div style={{ flex: '1 1 260px' }}>
-          <p>
-            <strong>
-              Paso {(tour.progress?.step ?? 0) + 1} de {tour.steps.length}: {tourStep.title}
-            </strong>
-          </p>
-          <p>{tourStep.body}</p>
-          <p>
-            <button type="button" className="chip" style={big} onClick={() => speak(tourStep.say)}>
-              Escuchar
-            </button>{' '}
-            <button type="button" className="chip" style={big} disabled={(tour.progress?.step ?? 0) === 0} onClick={() => void send({ action: 'ideasCTour', step: (tour.progress?.step ?? 0) - 1 }, 'Paso anterior.')}>
-              Anterior
-            </button>{' '}
             <button
               type="button"
               className="chip"
-              style={big}
+              onClick={() => void send({ action: 'ideasCCrossword', guesses: { ...crossword.progress?.guesses, ...guesses } }, 'Crucigrama comprobado.')}
+            >
+              Comprobar
+            </button>
+            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCrosswordReveal' }, 'Soluciones enseñadas.')}>
+              Ver solución
+            </button>
+          </p>
+        </Topic>
+        <Topic title="El test de hoy" text={quiz.result ? QUIZ_PROFILES[quiz.result.profile].name : 'Tres preguntas'}>
+          {quiz.result ? (
+            <p>
+              Hoy te ha salido <strong>{QUIZ_PROFILES[quiz.result.profile].name.toLowerCase()}</strong>: {QUIZ_PROFILES[quiz.result.profile].does} {quiz.historyText}
+            </p>
+          ) : (
+            <>
+              {quiz.today.questions.map((question) => (
+                <fieldset key={question.id} className="choice choice--long">
+                  <legend>{question.ask}</legend>
+                  {question.options.map((option) => (
+                    <label key={option.profile}>
+                      <input
+                        type="radio"
+                        name={question.id}
+                        checked={quizAnswers[question.id] === option.profile}
+                        onChange={() => setQuizAnswers((before) => ({ ...before, [question.id]: option.profile }))}
+                      />
+                      {option.text}
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              <p>
+                <button
+                  type="button"
+                  className="chip"
+                  disabled={Object.keys(quizAnswers).length < quiz.today.questions.length}
+                  onClick={() => void send({ action: 'ideasCQuiz', answers: quizAnswers }, 'Quiz hecho.')}
+                >
+                  Ver mi resultado
+                </button>
+              </p>
+            </>
+          )}
+        </Topic>
+      </Topics>
+      <Topics title="Para ti">
+        <Topic title="Un pódcast de lo que quieras" text={podcast.shows.length ? podcast.shows.map(({ title }) => title).join(', ') : 'Con mi voz y sus fuentes'}>
+          <div className="asks">
+            <label className="field">
+              Tema
+              <input placeholder="Robótica" value={topic} onChange={(event) => setTopic(event.target.value)} />
+            </label>
+            <label className="field">
+              Cada cuántos días
+              <input inputMode="numeric" value={cadence} onChange={(event) => setCadence(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => topic.trim() && void send({ action: 'ideasCPodcast', topic: topic.trim(), cadenceDays: number(cadence) }, 'Pódcast creado.')}
+            >
+              Crear pódcast
+            </button>
+          </div>
+          {podcast.shows.map((show) => (
+            <div key={show.id}>
+              <p>
+                <span className="plain__two">
+                  {show.title}
+                  <small>{show.status === 'activo' ? `Cada ${show.cadenceDays} días, el siguiente ${dayName(`${show.nextDay}T12:00:00`, now)}` : 'En pausa'}</small>
+                </span>
+                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: 'episodio' }, 'Episodio listo.')}>
+                  Episodio de hoy
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: show.status === 'activo' ? 'pausar' : 'reanudar' }, 'Pódcast actualizado.')}
+                >
+                  {show.status === 'activo' ? 'Pausar' : 'Reanudar'}
+                </button>
+              </p>
+            </div>
+          ))}
+          {podcast.episodes.map((episode) => (
+            <div key={episode.id}>
+              <p>
+                <span className="plain__two">
+                  {episode.title}
+                  {episode.sources.length > 0 && <small>De {[...new Set(episode.sources.map(({ source }) => source))].join(', ')}</small>}
+                </span>
+                <button type="button" className="chip" onClick={() => speak(episode.script.join(' '))}>
+                  Escuchar
+                </button>
+                <button type="button" className="chip" onClick={stopSpeaking}>
+                  Parar
+                </button>
+                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', do: 'escuchado' }, 'Apuntado como escuchado.')}>
+                  Ya lo he oído
+                </button>
+              </p>
+              <details>
+                <summary>Guion</summary>
+                {episode.script.map((line, i) => (
+                  <p key={i}>{line}</p>
+                ))}
+              </details>
+            </div>
+          ))}
+        </Topic>
+        <Topic title="Novedades cerca de ti" text={local.area ?? 'Dime tu zona'}>
+          <p>
+            <input aria-label="Tu zona" placeholder={local.area ?? 'Tu barrio o pueblo'} value={area} onChange={(event) => setArea(event.target.value)} />
+            <button type="button" className="chip" onClick={() => area.trim() && void send({ action: 'ideasCLocal', area: area.trim() }, 'Hecho. Lo miro cada día.')}>
+              Guardar zona
+            </button>
+            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCLocalDo', do: 'buscar' }, 'Mirado.')}>
+              Mirar ahora
+            </button>
+          </p>
+          <div className="asks">
+            <label className="field">
+              Fuente que miras
+              <input placeholder="Ayuntamiento" value={sourceName} onChange={(event) => setSourceName(event.target.value)} />
+            </label>
+            <label className="field">
+              Su dirección
+              <input type="url" placeholder="https://… su RSS" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => sourceName.trim() && sourceUrl.trim() && void send({ action: 'ideasCLocalSource', name: sourceName.trim(), url: sourceUrl.trim() }, 'Fuente guardada.')}
+            >
+              Añadir fuente
+            </button>
+          </div>
+          {local.sources.length ? <p className="empty">Fuentes: {local.sources.map(({ name }) => name).join(', ')}</p> : null}
+          {local.items.length ? (
+            <ul className="plain">
+              {local.items.map((item) => (
+                <li key={item.id}>
+                  <strong>{item.title}</strong>
+                  {item.eventDay ? `, ${dayName(`${item.eventDay}T12:00:00`, now)}` : ''}. {item.detail}
+                  <small>
+                    {LOCAL_KINDS[item.kind]}. Lo cuenta {item.source}, {dayName(`${item.day}T12:00:00`, now)}
+                  </small>
+                  {item.url ? (
+                    <>
+                      · <a href={item.url}>fuente</a>
+                    </>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">{local.area ? `Nada nuevo por ${local.area}.` : 'Dime tu zona y miro cada día cortes, avisos, planes gratis y sitios nuevos.'}</p>
+          )}
+        </Topic>
+        <Topic title="Mover los muebles de una habitación" text={rooms.length ? rooms.map(({ plan }) => plan.name).join(', ') : 'En plano y en 3D'}>
+          <div className="asks">
+            <label className="field">
+              Habitación
+              <input placeholder="Mi cuarto" value={roomForm.name} onChange={(event) => setRoomForm({ ...roomForm, name: event.target.value })} />
+            </label>
+            <label className="field">
+              Ancho en metros
+              <input inputMode="decimal" value={roomForm.widthM} onChange={(event) => setRoomForm({ ...roomForm, widthM: event.target.value })} />
+            </label>
+            <label className="field">
+              Fondo en metros
+              <input inputMode="decimal" value={roomForm.depthM} onChange={(event) => setRoomForm({ ...roomForm, depthM: event.target.value })} />
+            </label>
+            <button
+              type="button"
+              className="chip"
+              onClick={() =>
+                roomForm.name.trim() &&
+                void send(
+                  {
+                    action: 'ideasCRoom',
+                    name: roomForm.name.trim(),
+                    widthM: number(roomForm.widthM) ?? 0,
+                    depthM: number(roomForm.depthM) ?? 0,
+                  },
+                  'Plano creado.',
+                )
+              }
+            >
+              Crear plano
+            </button>
+          </div>
+          {rooms.map(({ plan, warnings, text }) => (
+            <div key={plan.id}>
+              <p>
+                <strong>{plan.name}</strong> · {plan.widthM}×{plan.depthM} m{warnings.length ? ` · Ojo: ${warnings.join(' ')}` : ''}
+                <select aria-label="Mueble a añadir" value={pieceKind} onChange={(event) => setPieceKind(event.target.value)}>
+                  {Object.entries(FURNITURE_KINDS).map(([kind, base]) => (
+                    <option key={kind} value={kind}>
+                      {base.name}
+                    </option>
+                  ))}
+                </select>
+                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomPiece', room: plan.id, kind: pieceKind }, 'Mueble añadido.')}>
+                  Añadir mueble
+                </button>
+              </p>
+              <p className="empty">Arrastra los muebles en el plano. {text}</p>
+              <svg
+                viewBox={`0 0 ${plan.widthM} ${plan.depthM}`}
+                role="img"
+                aria-label={`Plano de ${plan.name}`}
+                className="floor"
+                style={{ aspectRatio: `${plan.widthM} / ${plan.depthM}` }}
+                onPointerMove={onDragMove}
+                onPointerUp={onDragEnd}
+              >
+                {plan.furniture.map((piece) => {
+                  const w = piece.rot === 90 ? piece.d : piece.w;
+                  const d = piece.rot === 90 ? piece.w : piece.d;
+                  const at = drag[piece.id] ?? piece;
+                  return (
+                    <g key={piece.id}>
+                      <rect
+                        x={at.x}
+                        y={at.y}
+                        width={w}
+                        height={d}
+                        rx={0.05}
+                        fill={piece.kind === 'alfombra' ? 'rgba(180,120,60,0.35)' : 'rgba(70,130,200,0.55)'}
+                        stroke="rgba(30,60,110,0.8)"
+                        strokeWidth={0.02}
+                        style={{ cursor: 'grab' }}
+                        onPointerDown={(event) => {
+                          const svg = (event.currentTarget as Element).closest('svg') as SVGSVGElement | null;
+                          if (!svg) return;
+                          const rect = svg.getBoundingClientRect();
+                          dragging.current = {
+                            room: plan,
+                            piece,
+                            svg,
+                            dx: ((event.clientX - rect.left) / rect.width) * plan.widthM - piece.x,
+                            dy: ((event.clientY - rect.top) / rect.height) * plan.depthM - piece.y,
+                          };
+                          (event.target as Element).setPointerCapture?.(event.pointerId);
+                        }}
+                      />
+                      <text x={at.x + w / 2} y={at.y + d / 2} textAnchor="middle" dominantBaseline="middle" fontSize={0.16} fill="currentColor" pointerEvents="none">
+                        {piece.name}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+              <svg viewBox="-4.5 -3.2 9 6.4" role="img" aria-label={`Vista 3D de ${plan.name}`} className="floor">
+                <polygon
+                  points={[isoProject(0, 0, 0), isoProject(plan.widthM, 0, 0), isoProject(plan.widthM, plan.depthM, 0), isoProject(0, plan.depthM, 0)].map(([x, y]) => `${x},${y}`).join(' ')}
+                  fill="rgba(160,130,90,0.35)"
+                  stroke="rgba(120,90,50,0.7)"
+                  strokeWidth={0.03}
+                />
+                {[...plan.furniture]
+                  .sort((a, b) => a.x + a.y - (b.x + b.y))
+                  .map((piece) => {
+                    const w = piece.rot === 90 ? piece.d : piece.w;
+                    const d = piece.rot === 90 ? piece.w : piece.d;
+                    const h = piece.kind === 'armario' || piece.kind === 'estanteria' ? 1.8 : piece.kind === 'alfombra' ? 0.03 : piece.kind === 'mesa' || piece.kind === 'escritorio' ? 0.75 : 0.55;
+                    const top = [isoProject(piece.x, piece.y, h), isoProject(piece.x + w, piece.y, h), isoProject(piece.x + w, piece.y + d, h), isoProject(piece.x, piece.y + d, h)];
+                    const front = [isoProject(piece.x, piece.y + d, h), isoProject(piece.x + w, piece.y + d, h), isoProject(piece.x + w, piece.y + d, 0), isoProject(piece.x, piece.y + d, 0)];
+                    const side = [isoProject(piece.x + w, piece.y, h), isoProject(piece.x + w, piece.y + d, h), isoProject(piece.x + w, piece.y + d, 0), isoProject(piece.x + w, piece.y, 0)];
+                    const points = (list: Array<[number, number]>) => list.map(([x, y]) => `${x},${y}`).join(' ');
+                    return (
+                      <g key={piece.id}>
+                        <polygon points={points(front)} fill="rgba(70,130,200,0.45)" stroke="rgba(30,60,110,0.6)" strokeWidth={0.02} />
+                        <polygon points={points(side)} fill="rgba(70,130,200,0.65)" stroke="rgba(30,60,110,0.6)" strokeWidth={0.02} />
+                        <polygon points={points(top)} fill="rgba(110,170,235,0.85)" stroke="rgba(30,60,110,0.6)" strokeWidth={0.02} />
+                        <text x={top[0]![0] + (top[2]![0] - top[0]![0]) / 2} y={top[0]![1] + (top[2]![1] - top[0]![1]) / 2} textAnchor="middle" fontSize={0.22} fill="currentColor">
+                          {piece.name}
+                        </text>
+                      </g>
+                    );
+                  })}
+              </svg>
+              <ul className="plain">
+                {plan.furniture.map((piece) => (
+                  <li key={piece.id}>
+                    <span className="plain__two">
+                      {piece.name}
+                      <small>
+                        {piece.rot === 90 ? piece.d : piece.w} × {piece.rot === 90 ? piece.w : piece.d} m
+                      </small>
+                    </span>
+                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomMove', room: plan.id, piece: piece.id, rot: piece.rot === 90 ? 0 : 90 }, 'Mueble girado.')}>
+                      Girar
+                    </button>
+                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomMove', room: plan.id, piece: piece.id, remove: true }, 'Mueble quitado.')}>
+                      Quitar
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </Topic>
+        <Topic title="Una web como esa que te gusta" text={webs.length ? `${webs.length === 1 ? 'Una guardada' : `${webs.length} guardadas`}` : 'Pásame la dirección'}>
+          <div className="asks">
+            <label className="field">
+              Su dirección
+              <input placeholder="https://la-web-que-te-gusta…" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} />
+            </label>
+            <label className="field">
+              Para qué la quieres
+              <input value={webGoal} onChange={(event) => setWebGoal(event.target.value)} />
+            </label>
+            <button type="button" className="chip" onClick={() => webUrl.trim() && void send({ action: 'ideasCWeb', url: webUrl.trim(), goal: webGoal.trim() || undefined }, 'Mirada. Abajo tienes la propuesta.')}>
+              Mirarla
+            </button>
+          </div>
+          <p className="empty">Miro su estructura, sus colores y su letra, y te propongo una tuya. Ni textos, ni imágenes, ni código suyos.</p>
+          {webs.map((clone) => (
+            <div key={clone.id}>
+              <p>
+                <strong>{clone.url}</strong>
+                {clone.goal && <small>{clone.goal}</small>}
+                <button type="button" className="chip" onClick={() => ask(`Construye mi versión de ${clone.url}`)}>
+                  Construir la mía
+                </button>
+              </p>
+              {clone.analysis ? (
+                <p className="empty">
+                  Estructura: {clone.analysis.structure.join(', ') || 'sin marcas claras'} · colores: {clone.analysis.colors.join(', ') || 'sin decir'} · tipografías:{' '}
+                  {clone.analysis.fonts.join(', ') || 'sin decir'}
+                </p>
+              ) : null}
+              {clone.proposal ? (
+                <p>
+                  Propuesta propia: {clone.proposal.sections.join('; ')}. Paleta: {clone.proposal.palette.join(', ')}. {clone.proposal.typography}.
+                </p>
+              ) : null}
+            </div>
+          ))}
+        </Topic>
+        <Topic title="Qué sé hacer" text={`${(tour.progress?.step ?? 0) + 1} de ${tour.steps.length}`}>
+          <p>
+            <strong>{tourStep.title}</strong>
+          </p>
+          <p>{tourStep.body}</p>
+          <p>
+            <button type="button" className="chip" onClick={() => speak(tourStep.say)}>
+              Escuchar
+            </button>
+            <button
+              type="button"
+              className="chip"
+              disabled={(tour.progress?.step ?? 0) === 0}
+              onClick={() => void send({ action: 'ideasCTour', step: (tour.progress?.step ?? 0) - 1 }, 'Paso anterior.')}
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              className="chip"
               disabled={(tour.progress?.step ?? 0) >= tour.steps.length - 1}
               onClick={() => void send({ action: 'ideasCTour', step: (tour.progress?.step ?? 0) + 1 }, 'Siguiente paso.')}
             >
               Siguiente
-            </button>{' '}
-            <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasCTour', step: 0 }, 'Tour desde el principio.')}>
+            </button>
+            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCTour', step: 0 }, 'Tour desde el principio.')}>
               Reiniciar
             </button>
           </p>
-          {tour.progress?.doneAt ? <p className="empty">Tour terminado. Puedes repetirlo cuando quieras.</p> : null}
-        </div>
-      </div>
+        </Topic>
+      </Topics>
     </>
   );
 }

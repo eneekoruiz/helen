@@ -54,7 +54,14 @@ function Controls({ device, canWake }: { device: PcState; canWake: boolean }) {
     <>
       <div className="keys" role="group" aria-label={`Controles de ${device.name}`}>
         {allowed.map(({ action, arg, label, Icon, sure: question }) => (
-          <button key={label} type="button" className="key" aria-label={sure === action && question ? question : label} data-sure={sure === action || undefined} onClick={() => (question && sure !== action ? setSure(action) : void run(action, label, arg))}>
+          <button
+            key={label}
+            type="button"
+            className="key"
+            aria-label={sure === action && question ? question : label}
+            data-sure={sure === action || undefined}
+            onClick={() => (question && sure !== action ? setSure(action) : void run(action, label, arg))}
+          >
             <Icon aria-hidden="true" />
             {sure === action && question ? <span>{question}</span> : null}
           </button>
@@ -150,14 +157,23 @@ function Join() {
   return (
     <section>
       <h2>Añadir un ordenador</h2>
-      <p>Con Helen instalada en él, pide un código y escribe allí la línea que sale. No hace falta tu contraseña.</p>
+      <p className="empty">Instala Helen en él, pide un código y escribe allí la línea que sale.</p>
       {code ? (
         <>
           <p className="join">
             <code>{command}</code>
           </p>
           <div className="chips">
-            <button type="button" className="chip" onClick={() => void navigator.clipboard.writeText(command).then(() => toast('Copiado'), () => toast.error('El navegador no deja copiar aquí.'))}>
+            <button
+              type="button"
+              className="chip"
+              onClick={() =>
+                void navigator.clipboard.writeText(command).then(
+                  () => toast('Copiado'),
+                  () => toast.error('El navegador no deja copiar aquí.'),
+                )
+              }
+            >
               <Copy aria-hidden="true" /> Copiar
             </button>
             <button type="button" className="chip" onClick={ask} disabled={busy}>
@@ -180,11 +196,10 @@ export default function Devices({ state }: { state: HelenState }) {
   return (
     <>
       {devices.map((device) => (
-        <section key={device.id}>
-          <DeviceCard device={device} brief />
+        <DeviceCard key={device.id} device={device} brief>
           <Controls device={device} canWake={devices.some((other) => other.online && other.id !== device.id && other.can.includes('wake'))} />
           <Details device={device} />
-        </section>
+        </DeviceCard>
       ))}
       {state.perf && devices.length > 0 && <Pace perf={state.perf} devices={devices} />}
       <Join />

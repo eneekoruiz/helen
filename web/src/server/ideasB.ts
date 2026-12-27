@@ -4,6 +4,7 @@
  * and it only counts as done when he says so. Savings cuts are proposals over his real accounts. Habit warnings go out
  * before the trigger, a relapse is noted without punishment, and dependence or symptoms are sent to a professional.
  */
+import { spoken } from '../lib/dates.ts';
 import { daysBetweenDays, plain } from '../lib/hogar.ts';
 import {
   bookingProposalText,
@@ -108,8 +109,8 @@ export function ideasBView(ctx: Context): IdeasBView {
   const itineraries = [...(doc.itineraries ?? [])].sort((a, b) => a.fromDay.localeCompare(b.fromDay));
   const nearest = itineraries.find(({ toDay }) => toDay >= today) ?? itineraries.at(-1);
   const missing: string[] = [];
-  if (!doc.internetBill) missing.push('Internet: sin tu factura o tus datos actuales no comparo tarifas a ciegas.');
-  if (!doc.carPolicy) missing.push('Seguro de coche: sin tu póliza actual (coberturas campo a campo) no digo «misma cobertura por menos».');
+  if (!doc.internetBill) missing.push('Tu factura de internet, para buscarte una tarifa mejor.');
+  if (!doc.carPolicy) missing.push('Tu póliza del coche, para buscarte lo mismo por menos.');
   return {
     comparisons: [...(doc.comparisons ?? [])].slice(-10).reverse(),
     itineraries: itineraries.map((itinerary) => ({ itinerary, ...itineraryText(itinerary) })),
@@ -765,7 +766,7 @@ export async function tickIdeasB(ctx: Context): Promise<boolean> {
       notices.push({
         key: `internet|${doc.internetBill.permanenceUntil}`,
         title: 'Tu permanencia de internet termina',
-        text: `La permanencia con ${doc.internetBill.provider} termina el ${doc.internetBill.permanenceUntil}. Si quieres, te comparo tarifas con tu factura (${euros(doc.internetBill.monthlyCents)}/mes) antes de que renueve sola.`,
+        text: `La permanencia con ${doc.internetBill.provider} termina el ${spoken(doc.internetBill.permanenceUntil)}. Si quieres, te comparo tarifas con tu factura (${euros(doc.internetBill.monthlyCents)}/mes) antes de que renueve sola.`,
       });
   }
   if (!isOff(ctx, 'seguro_coche') && doc.carPolicy?.renewalDay) {
@@ -774,7 +775,7 @@ export async function tickIdeasB(ctx: Context): Promise<boolean> {
       notices.push({
         key: `seguro|${doc.carPolicy.renewalDay}`,
         title: 'Tu seguro de coche renueva',
-        text: `El seguro con ${doc.carPolicy.insurer} (${euros(doc.carPolicy.annualCents)}/año) renueva el ${doc.carPolicy.renewalDay}. Si quieres, busco la misma cobertura por menos antes de que renueve solo; avisar a la aseguradora suele tener plazo, míralo en la póliza.`,
+        text: `El seguro con ${doc.carPolicy.insurer} (${euros(doc.carPolicy.annualCents)}/año) se renueva el ${spoken(doc.carPolicy.renewalDay)}. Si quieres, busco la misma cobertura por menos antes de que renueve solo; avisar a la aseguradora suele tener plazo, míralo en la póliza.`,
       });
   }
   if (!isOff(ctx, 'ahorro')) {

@@ -75,6 +75,8 @@ export function since(iso: string, now: Date): string {
 
 /** "3 de noviembre" and "nov". */
 export const dayMonth = (iso: string) => longDayFormat.format(new Date(iso));
+/** A calendar day ("2026-12-29") the way it is said: "29 de diciembre". */
+export const spoken = (day: string) => dayMonth(`${day}T12:00:00`);
 export const monthShort = (iso: string) => monthShortFormat.format(new Date(iso)).slice(0, 3);
 /** Months since year zero, to compare them and count them. `% 12` is the month of the year. */
 export const monthOf = (at: string | Date): number => new Date(at).getFullYear() * 12 + new Date(at).getMonth();

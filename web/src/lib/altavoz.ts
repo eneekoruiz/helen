@@ -360,7 +360,7 @@ export interface AltavozView {
 }
 
 export const ALTA_LIMITS = [
-  'Escuchar «Helen» sin tocar solo va con la tablet o la web abierta y enchufada; con el móvil bloqueado no puede.',
-  'Una alarma que no puede fallar va en el reloj del móvil; las de Helen suenan por avisos y ordenadores.',
-  'El intercomunicador llega a los dispositivos registrados; sin un aparato en la habitación no hay altavoz que suene.',
+  'Oírte con el móvil bloqueado. Hace falta la web abierta, mejor en una tablet enchufada.',
+  'Asegurarte una alarma. La que no pueda fallar, ponla en el reloj del móvil.',
+  'Hablar en una habitación donde no haya una tablet o un ordenador encendido.',
 ];

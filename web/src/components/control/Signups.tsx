@@ -11,7 +11,7 @@ import SecretCard from '../SecretCard';
 
 type Item = SignupsView['items'][number];
 
-const ABOUT: Record<Item['kind'], string> = { new: 'Cuenta nueva', password: 'Has cambiado la contraseña', deleted: 'Cuenta borrada: quítala de tu gestor' };
+const ABOUT: Record<Item['kind'], string> = { new: 'Cuenta nueva', password: 'Has cambiado la contraseña', deleted: 'La has borrado, quítala de tu gestor' };
 
 /** Accounts his mail says he has and his manager may not. `home`: only what has just arrived, over the conversation. */
 export default function Signups({ home }: { home?: boolean }) {
@@ -80,8 +80,12 @@ export default function Signups({ home }: { home?: boolean }) {
           const open = opened.some((one) => one.key === key);
           return (
             <li key={key} className="signups__one" aria-label={site}>
+              <KeyRound aria-hidden="true" />
               <p>
-                <strong>{site}</strong> <small>{ABOUT[kind]} · {user}</small>
+                <strong>{site}</strong>
+                <small>
+                  {ABOUT[kind]}, {user}
+                </small>
               </p>
               <div className="chips chips--wrap">
                 {kind === 'deleted' ? (
@@ -90,8 +94,8 @@ export default function Signups({ home }: { home?: boolean }) {
                   </a>
                 ) : (
                   !open && (
-                    <button type="button" className="chip" onClick={() => setOpened((all) => [...all, { key, site, user, kind }])}>
-                      <KeyRound aria-hidden="true" /> Guardar
+                    <button type="button" className="button button--main" onClick={() => setOpened((all) => [...all, { key, site, user, kind }])}>
+                      Guardar
                     </button>
                   )
                 )}

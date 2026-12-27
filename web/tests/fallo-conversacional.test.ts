@@ -87,7 +87,7 @@ test('no per-message failure button in the conversation; manual entry lives in C
   const conversation = readFileSync(new URL('../src/components/Conversation.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(conversation, /Ha fallado/);
   const panel = readFileSync(new URL('../src/components/control/Failures.tsx', import.meta.url), 'utf8');
-  assert.match(panel, /Apuntar un fallo a mano/);
+  assert.match(panel, /¿Qué he hecho mal\?/);
 });
 
 test('failures API lists and registers, deduplicated', async () => {

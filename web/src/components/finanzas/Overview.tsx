@@ -14,6 +14,7 @@ import { buyers, DECK, euros, goalWords, monthly, people, pots, rhythm, sameCard
 
 import { useData } from '../HelenProvider';
 import QuickAdd from '../QuickAdd';
+import Tally from '../Tally';
 import LineForm, { CountForm, settling, type Start } from './LineForm';
 import Lines from './Lines';
 
@@ -210,23 +211,22 @@ export default function Overview({ money, onHistory, onSetup }: { money: Money; 
   return (
     <>
       <section>
-        <p className="tally">
-          {!mine.length && !theirs.length ? (money.movements.length ? 'Nadie te debe nada, y tú tampoco.' : 'Aquí llevo tus cuentas.') : mine.length ? `Te deben ${total(mine)}` : 'Nadie te debe nada'}
-          {theirs.length ? ` y debes ${total(theirs)}.` : mine.length ? '.' : ''}
-        </p>
-        {left && <p>{allowanceWords(left)}</p>}
+        <Tally
+          text={`${!mine.length && !theirs.length ? (money.movements.length ? 'Nadie te debe nada, y tú tampoco.' : 'Aquí llevo tus cuentas.') : mine.length ? `Te deben ${total(mine)}` : 'Nadie te debe nada'}${theirs.length ? ` y debes ${total(theirs)}.` : mine.length ? '.' : ''}`}
+        />
+        {left && <p className="empty">{allowanceWords(left)}</p>}
         <QuickAdd label="Apuntar en las cuentas" placeholder="Javi se lleva dos de 20 y me debe 10" say={(text) => `Apunta en mis cuentas: ${text}`} />
-        <div className="chips chips--scroll">
-          <button type="button" className="chip" onClick={() => start('cobro')}>
+        <div className="tiles">
+          <button type="button" className="tile" onClick={() => start('cobro')}>
             <HandCoins aria-hidden="true" /> Me han pagado
           </button>
-          <button type="button" className="chip" onClick={() => start('compra')}>
+          <button type="button" className="tile" onClick={() => start('compra')}>
             <ShoppingBasket aria-hidden="true" /> He comprado
           </button>
-          <button type="button" className="chip" onClick={() => start('gasto')}>
+          <button type="button" className="tile" onClick={() => start('gasto')}>
             <Wallet aria-hidden="true" /> He gastado
           </button>
-          <button type="button" className="chip" onClick={() => start('me_deben')}>
+          <button type="button" className="tile" onClick={() => start('me_deben')}>
             <Plus aria-hidden="true" /> Otra cosa
           </button>
         </div>

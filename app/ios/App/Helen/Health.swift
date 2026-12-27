@@ -23,7 +23,10 @@ enum Health {
     /// brings no data, and the summary says nothing about it.
     static func allowed() async -> String {
         guard can else { return "no" }
-        let status = try? await store.getRequestStatusForAuthorization(toShare: [], read: read)
+        // Its `async` twin is called something else and depends on the SDK: this one is always there.
+        let status: HKAuthorizationRequestStatus = await withCheckedContinuation { done in
+            store.getRequestStatusForAuthorization(toShare: [], read: read) { status, _ in done.resume(returning: status) }
+        }
         return status == .unnecessary ? "yes" : "ask"
     }
 

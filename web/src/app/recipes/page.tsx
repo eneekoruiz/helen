@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
-import { ShoppingBasket } from 'lucide-react';
+import { ChevronLeft, ShoppingBasket } from 'lucide-react';
 
 import { RecipeCard } from '@/components/Cards';
 import { zone } from '@/components/comida/MealForm';
@@ -51,11 +52,16 @@ export default function FoodPage() {
 
   return (
     <div className="page">
+      <Link className="control__back" href="/control">
+        <ChevronLeft aria-hidden="true" /> <span className="sr">Volver a </span>Control
+      </Link>
       <h1>Comida</h1>
-      <p className="empty">Esto es solo para mirarlo y tocarlo a mano: la comida se gestiona hablando con Helen en la conversación, foto incluida.</p>
       <div className="tabs tabs--snug" role="tablist" aria-label="Apartados de Comida">
         {TABS.map((name) => (
-          <button key={name} type="button" role="tab" id={`tab-${name}`} aria-selected={name === tab} aria-controls="panel" onClick={() => setTab(name)}>
+          <button key={name} type="button" role="tab" id={`tab-${name}`} aria-selected={name === tab} aria-controls="panel" onClick={(event) => {
+              setTab(name);
+              event.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+            }}>
             {name}
           </button>
         ))}

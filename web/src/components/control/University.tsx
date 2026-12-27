@@ -2,13 +2,15 @@
 
 import { useState, type FormEvent } from 'react';
 
-import { ChevronDown, Plus, Trash } from 'lucide-react';
+import { Plus, Trash } from 'lucide-react';
 import { toast } from 'sonner';
 
 import type { GradePart, HelenState, MailExam, Subject, Uni } from '@/lib/contract';
 import { average, num, verdict } from '@/lib/grades';
 
 import { useData } from '../HelenProvider';
+import Tally from '../Tally';
+import Topic, { Topics } from '../Topic';
 import Profesora from './Profesora';
 
 const NONE: Uni = { max: 10, pass: 5, subjects: [], exams: [], domains: [], classAsk: true };
@@ -16,7 +18,11 @@ const TYPES: Record<MailExam['type'], string> = { examen: 'Examen', entrega: 'En
 
 type Row = Record<'name' | 'weight' | 'min' | 'score', string>;
 const EMPTY: Row = { name: '', weight: '', min: '', score: '' };
-const COLUMNS: Array<[Exclude<keyof Row, 'name'>, string]> = [['weight', 'Peso %'], ['min', 'Mínimo'], ['score', 'Nota']];
+const COLUMNS: Array<[Exclude<keyof Row, 'name'>, string]> = [
+  ['weight', 'Peso %'],
+  ['min', 'Mínimo'],
+  ['score', 'Nota'],
+];
 const row = ({ name, weight, min, score }: GradePart): Row => ({ name, weight: num(weight), min: min === undefined ? '' : num(min), score: score === undefined ? '' : num(score) });
 const value = (text: string): number => Number(text.trim().replace(',', '.'));
 
@@ -86,48 +92,53 @@ function Prefs({ uni }: { uni: Uni }) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const travel = String(form.get('travel')).trim();
-    const domains = String(form.get('domains')).split(/[\s,]+/).filter(Boolean);
-    void act({ action: 'uniPrefs', prefs: { max: value(String(form.get('max'))), pass: value(String(form.get('pass'))), domains, ...(travel ? { travel: Number(travel) } : {}) } }).then((ok) => ok && toast('Guardado'));
+    const domains = String(form.get('domains'))
+      .split(/[\s,]+/)
+      .filter(Boolean);
+    void act({ action: 'uniPrefs', prefs: { max: value(String(form.get('max'))), pass: value(String(form.get('pass'))), domains, ...(travel ? { travel: Number(travel) } : {}) } }).then(
+      (ok) => ok && toast('Guardado'),
+    );
   };
   return (
-    <section>
-      <h2>Ajustes</h2>
-      <label className="switch">
-        <span className="auto__name">
-          Preguntarme al salir de clase
-          <small>Una vez al día, si te han mandado algo</small>
-        </span>
-        <input type="checkbox" role="switch" checked={uni.classAsk} onChange={({ target }) => void act({ action: 'uniPrefs', prefs: { classAsk: target.checked } })} />
-      </label>
-      {/* It is drawn again when what is saved changes, from here or by voice. */}
-      <form className="auto__form" onSubmit={save} key={JSON.stringify([uni.max, uni.pass, uni.domains, uni.travel])}>
-        <label className="field">
-          Correos de tu universidad
-          <input name="domains" defaultValue={uni.domains.join(', ')} placeholder="universidad.es" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+    <Topics title="Tus clases">
+      <Topic title="Correo, notas y horarios" text={uni.domains.length ? `Me fío de ${uni.domains.join(', ')}` : 'De qué correos fiarme y con cuánto se aprueba'}>
+        <label className="switch">
+          <span className="auto__name">
+            Preguntarme al salir de clase
+            <small>Una vez al día, si te han mandado algo</small>
+          </span>
+          <input type="checkbox" role="switch" checked={uni.classAsk} onChange={({ target }) => void act({ action: 'uniPrefs', prefs: { classAsk: target.checked } })} />
         </label>
-        <label className="field">
-          Nota máxima
-          <input name="max" type="number" min={1} max={100} step="any" defaultValue={uni.max} required />
-        </label>
-        <label className="field">
-          Se aprueba con
-          <input name="pass" type="number" min={0} max={100} step="any" defaultValue={uni.pass} required />
-        </label>
-        <label className="field">
-          Minutos hasta clase
-          <input name="travel" type="number" min={0} max={600} defaultValue={uni.travel ?? ''} />
-        </label>
-        <button type="submit" className="button">
-          Guardar
-        </button>
-      </form>
-      {uni.suggested && (
-        <button type="button" className="chip" onClick={() => void act({ action: 'uniPrefs', prefs: { domains: [...uni.domains, uni.suggested!] } })}>
-          <Plus aria-hidden="true" /> Fiarte de {uni.suggested}
-        </button>
-      )}
-      <p className="empty">De esos correos, y de tus asignaturas, apunto sola los exámenes y las entregas. De los demás te pregunto.</p>
-    </section>
+        {/* It is drawn again when what is saved changes, from here or by voice. */}
+        <form className="auto__form" onSubmit={save} key={JSON.stringify([uni.max, uni.pass, uni.domains, uni.travel])}>
+          <label className="field">
+            Correos de tu universidad
+            <input name="domains" defaultValue={uni.domains.join(', ')} placeholder="universidad.es" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          </label>
+          <label className="field">
+            Nota máxima
+            <input name="max" type="number" min={1} max={100} step="any" defaultValue={uni.max} required />
+          </label>
+          <label className="field">
+            Se aprueba con
+            <input name="pass" type="number" min={0} max={100} step="any" defaultValue={uni.pass} required />
+          </label>
+          <label className="field">
+            Minutos hasta clase
+            <input name="travel" type="number" min={0} max={600} defaultValue={uni.travel ?? ''} />
+          </label>
+          <button type="submit" className="button">
+            Guardar
+          </button>
+        </form>
+        {uni.suggested && (
+          <button type="button" className="chip" onClick={() => void act({ action: 'uniPrefs', prefs: { domains: [...uni.domains, uni.suggested!] } })}>
+            <Plus aria-hidden="true" /> Fiarte de {uni.suggested}
+          </button>
+        )}
+        <p className="empty">Los exámenes y las entregas que lleguen de esos correos los apunto sola. De los demás te pregunto.</p>
+      </Topic>
+    </Topics>
   );
 }
 
@@ -140,26 +151,18 @@ export default function University({ state }: { state: HelenState }) {
     <>
       <section>
         <h2>Notas</h2>
-        {marks.length > 0 && <p>Media: {num(marks.reduce((sum, mark) => sum + mark, 0) / marks.length)}</p>}
+        {marks.length > 0 && <Tally text={`Llevas un ${num(marks.reduce((sum, mark) => sum + mark, 0) / marks.length)} de media.`} />}
         {uni.subjects.length === 0 && <p className="empty">Añade una asignatura aquí o dime: «en Redes el parcial vale 40 y el final 60».</p>}
-        {uni.subjects.map((subject) => (
-          <details key={subject.id} className="fold subject">
-            <summary>
-              <span className="auto__name">
-                {subject.name}
-                <small>{verdict(subject, uni)}</small>
-              </span>
-              <ChevronDown aria-hidden="true" />
-            </summary>
-            <Sheet key={JSON.stringify(subject)} subject={subject} max={uni.max} />
-          </details>
-        ))}
-        <details className="fold">
-          <summary>
-            Añadir asignatura <ChevronDown aria-hidden="true" />
-          </summary>
-          <Sheet max={uni.max} />
-        </details>
+        <div className="topics">
+          {uni.subjects.map((subject) => (
+            <Topic key={subject.id} title={subject.name} text={verdict(subject, uni)}>
+              <Sheet key={JSON.stringify(subject)} subject={subject} max={uni.max} />
+            </Topic>
+          ))}
+          <Topic title="Añadir asignatura">
+            <Sheet max={uni.max} />
+          </Topic>
+        </div>
       </section>
       {uni.exams.length > 0 && (
         <section>
@@ -177,7 +180,9 @@ export default function University({ state }: { state: HelenState }) {
                 <li key={exam.id}>
                   <span className="plain__two">
                     {name}
-                    <small>{[new Date(`${day}T12:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }), time, room && `aula ${room}`, exam.ask && 'sin apuntar'].filter(Boolean).join(', ')}</small>
+                    <small>
+                      {[new Date(`${day}T12:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }), time, room && `aula ${room}`, exam.ask && 'sin apuntar'].filter(Boolean).join(', ')}
+                    </small>
                   </span>
                   {exam.ask ? (
                     <>
@@ -193,8 +198,8 @@ export default function University({ state }: { state: HelenState }) {
           </ul>
         </section>
       )}
-      <Prefs uni={uni} />
       <Profesora state={state} />
+      <Prefs uni={uni} />
     </>
   );
 }

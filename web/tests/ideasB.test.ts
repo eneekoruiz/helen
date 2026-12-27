@@ -116,7 +116,7 @@ test('ideasB: hotels compared on the total with taxes, cancellation and reviews;
   assert.equal(byId.get('b')?.perNightCents, 11000);
   assert.equal(ranked[0]?.id, 'b', 'free cancellation and real reviews beat a slightly cheaper no-refund room');
   assert.match(byId.get('a')!.why, /el total más barato/);
-  assert.match(byId.get('b')!.why, /cancelación gratis hasta el 2027-04-01/);
+  assert.match(byId.get('b')!.why, /cancelación gratis hasta el 1 de abril/);
   assert.ok(byId.get('c')!.warnings.some((warning) => warning.includes('no dice la cancelación')));
   assert.ok(byId.get('c')!.warnings.some((warning) => warning.includes('presupuesto')));
   assert.ok(byId.get('a')!.warnings.some((warning) => warning.includes('desayuno')));
@@ -178,7 +178,7 @@ test('ideasB: itinerary saved and ordered, travel mode integrated, outside items
   const view = ideasBView(await open());
   const [entry] = view.itineraries;
   assert.deepEqual(entry!.itinerary.items.map(({ title }) => title).slice(0, 1), ['Tranvía 28'], 'stored as given');
-  assert.match(entry!.text, /2026-12-21 07:30 · Vuelo a Lisboa/);
+  assert.match(entry!.text, /21 de diciembre, 07:30: Vuelo a Lisboa/);
   assert.ok(entry!.text.indexOf('Vuelo a Lisboa') < entry!.text.indexOf('Tranvía 28'), 'read in day and hour order');
   assert.ok(entry!.warnings.some((warning) => warning.includes('fuera del viaje')));
   assert.match(view.modeNote, /sin modo viaje/);

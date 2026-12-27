@@ -130,8 +130,8 @@ final class Moves: NSObject, CLLocationManagerDelegate {
     private func tell(_ what: String) {
         defaults.set(Date.now, forKey: "movesAt")
         Task {
-            let rings = still.rings && (await center.notificationSettings()).authorizationStatus == .authorized
-            Reports.shared.send(["que": what, "avisa": rings], at: last)
+            let may = await center.notificationSettings().authorizationStatus == .authorized
+            Reports.shared.send(["que": what, "avisa": may && still.rings], at: last)
         }
     }
 

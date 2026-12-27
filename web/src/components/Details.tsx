@@ -6,8 +6,8 @@ import { Trash } from 'lucide-react';
 
 import type { DetailsView } from '@/lib/contract';
 import { DETAIL_NAMES, DETAILS } from '@/lib/details';
+import { capital } from '@/lib/diet';
 
-import { Connection } from './Connection';
 import { useData } from './HelenProvider';
 
 /** What she tells him without being asked, one switch each, and what she keeps of his home. */
@@ -24,30 +24,36 @@ export default function Details({ details }: { details: DetailsView }) {
   };
   const line = (id: string, text: string) => (
     <li key={id}>
-      <span>{text}</span>
+      <span>{capital(text)}</span>
       <button type="button" className="icon" aria-label={`Borrar ${text}`} onClick={() => forget(id)}>
         <Trash aria-hidden="true" />
       </button>
     </li>
   );
   return (
-    <section>
-      <Connection name="Detalles" on={off.length < DETAILS.length} state={`${DETAILS.length - off.length} de ${DETAILS.length} encendidos`}>
-        <p>Cosas cortas que te dice sin que se las pidas, cada una una sola vez.</p>
-        {DETAILS.map((id) => (
-          <label key={id} className="switch">
-            {DETAIL_NAMES[id]}
-            <input
-              type="checkbox"
-              role="switch"
-              checked={!off.includes(id)}
-              onChange={(event) => change({ off: event.target.checked ? off.filter((one) => one !== id) : [...off, id] }, { action: 'setDetails', toggle: { id, on: event.target.checked } })}
-            />
-          </label>
-        ))}
+    <>
+      <section>
+        <p className="empty">Cosas cortas que te digo sin que me las pidas, y solo una vez.</p>
+        <div className="plain">
+          {DETAILS.map((id) => (
+            <label key={id} className="switch">
+              {DETAIL_NAMES[id]}
+              <input
+                type="checkbox"
+                role="switch"
+                checked={!off.includes(id)}
+                onChange={(event) => change({ off: event.target.checked ? off.filter((one) => one !== id) : [...off, id] }, { action: 'setDetails', toggle: { id, on: event.target.checked } })}
+              />
+            </label>
+          ))}
+        </div>
         <label className="field">
           Hora del aviso de la basura
-          <input type="time" defaultValue={trashAt} onBlur={(event) => event.target.value && event.target.value !== trashAt && change({ trashAt: event.target.value }, { action: 'setDetails', trashAt: event.target.value })} />
+          <input
+            type="time"
+            defaultValue={trashAt}
+            onBlur={(event) => event.target.value && event.target.value !== trashAt && change({ trashAt: event.target.value }, { action: 'setDetails', trashAt: event.target.value })}
+          />
         </label>
         <label className="field">
           Horas de sueño
@@ -59,8 +65,10 @@ export default function Details({ details }: { details: DetailsView }) {
             ))}
           </select>
         </label>
-        <h3>Tus festivos</h3>
-        <p>Los nacionales ya los sé. Añade los de tu ciudad y tu comunidad; se repiten cada año.</p>
+      </section>
+      <section>
+        <h2>Tus festivos</h2>
+        <p className="empty">Los nacionales ya los sé. Añade los de tu ciudad y tu comunidad, que se repiten cada año.</p>
         {holidays.length > 0 && <ul className="plain">{holidays.map(({ id, day, what }) => line(id, `${day.split('-').reverse().join('/')}, ${what}`))}</ul>}
         <form className="details__add" onSubmit={add}>
           <label className="field">
@@ -75,9 +83,15 @@ export default function Details({ details }: { details: DetailsView }) {
             Añadir festivo
           </button>
         </form>
-        <h3>Lo que tiene apuntado de tu casa</h3>
-        {house.length > 0 ? <ul className="plain">{house.map(({ id, text }) => line(id, text))}</ul> : <p>Nada todavía. Dile «he regado las plantas», «orgánico los lunes» o «le he dejado el taladro a Mikel».</p>}
-      </Connection>
-    </section>
+      </section>
+      <section>
+        <h2>Lo que tengo apuntado de tu casa</h2>
+        {house.length > 0 ? (
+          <ul className="plain">{house.map(({ id, text }) => line(id, text))}</ul>
+        ) : (
+          <p className="empty">Nada todavía. Dime «he regado las plantas», «orgánico los lunes» o «le he dejado el taladro a Mikel».</p>
+        )}
+      </section>
+    </>
   );
 }

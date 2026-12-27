@@ -155,7 +155,7 @@ test('ideasC: an episode has only news with a source, tells nothing twice, and w
   web(() => feed({ title: 'Robots en el hospital', about: 'Reparten medicinas.', source: 'Otro Diario' }, { title: 'Una noticia vieja', source: 'Otro Diario', at: 'Mon, 02 Nov 2026 08:00:00 GMT' }));
   const made = await makeEpisode(await open(), show.id);
   assert.deepEqual(made.sources.map(({ headline }) => headline), ['Un robot aprende a doblar ropa', 'Robots en el hospital'], 'only the topic, only recent');
-  assert.match(made.script.join('\n'), /Lo cuenta Diario Ejemplo, el 2026-12-21/);
+  assert.match(made.script.join('\n'), /Lo cuenta Diario Ejemplo, el 21 de diciembre/);
   assert.equal(ideasCView(await open()).podcast.shows[0]!.nextDay, '2026-12-29', 'cadence moves on');
   await assert.rejects(async () => makeEpisode(await open(), show.id), /nada nuevo/);
   assert.match((await runTool('podcast_tema', { hacer: 'leer' }, await open())).done!, /^Hola, soy Helen\. Esto es Tu pódcast de robótica/);

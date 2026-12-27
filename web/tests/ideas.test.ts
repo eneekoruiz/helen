@@ -144,7 +144,7 @@ test('ideas: triage keeps only what matters, with reasons, and the day plan join
   });
   assert.match(plan.text, /Clase de redes/);
   assert.match(plan.text, /Correo importante/);
-  assert.match(plan.text, /Vencida · Repasar apuntes/);
+  assert.match(plan.text, /Vencida: Repasar apuntes/);
   assert.match(plan.text, /Entregas y plazos/);
 });
 

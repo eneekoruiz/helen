@@ -37,37 +37,37 @@ export default function Suggestions() {
   const shown = list.filter(({ status }) => !only || status === only).toSorted((a, b) => b.last.localeCompare(a.last));
   return (
     <section>
-      <p>
-        {pending === 1 ? '1 sugerencia pendiente' : `${pending} sugerencias pendientes`} de {list.length}. Aquí quedan las ideas de mejora, tuyas y mías, hasta que se hacen o se descartan.
-      </p>
+      <p className="empty">Ideas para mejorarme, tuyas y mías.{pending ? ` ${pending === 1 ? 'Queda una' : `Quedan ${pending}`} por decidir.` : ''}</p>
       <form
-        className="failed__form"
+        className="form"
         onSubmit={(event) => {
           event.preventDefault();
           if (!text.trim()) return;
           void send({ action: 'suggestion', do: 'apuntar', text: text.trim() }).then((done) => done && setText(''));
         }}
       >
-        <input value={text} onChange={(event) => setText(event.target.value)} maxLength={400} placeholder="Una idea para mejorar…" aria-label="Nueva sugerencia" />
+        <input value={text} onChange={(event) => setText(event.target.value)} maxLength={400} placeholder="Que me avises antes" aria-label="Nueva sugerencia" />
         <button type="submit" className="chip" disabled={!text.trim()}>
           Apuntar
         </button>
       </form>
-      <div className="failures__tools">
-        <label>
-          <span className="sr">Ver por estado</span>
-          <select value={only} onChange={(event) => setOnly(event.target.value as SuggestionStatus | '')}>
-            <option value="">Todas</option>
-            {STATUSES.map((status) => (
-              <option key={status} value={status}>
-                {STATUS[status]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      {list.length > 0 && (
+        <div className="failures__tools">
+          <label>
+            <span className="sr">Ver por estado</span>
+            <select value={only} onChange={(event) => setOnly(event.target.value as SuggestionStatus | '')}>
+              <option value="">Todas</option>
+              {STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {STATUS[status]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       {shown.length === 0 ? (
-        <p className="empty">{list.length ? 'Ninguna con ese estado.' : 'Todavía ninguna. Apunta una idea aquí o dímela hablando.'}</p>
+        <p className="empty">{list.length ? 'Ninguna con ese estado.' : 'Todavía ninguna. Escríbela aquí o dímela hablando.'}</p>
       ) : (
         <ul className="failures">
           {shown.map((one) => (
@@ -75,8 +75,8 @@ export default function Suggestions() {
               <div>{one.text}</div>
               <div>
                 <small>
-                  {code(one)} · de {one.from === 'eneko' ? 'Eneko' : 'Helen'} · <strong data-status={one.status}>{STATUS[one.status]}</strong> · {ago(one.last, now)}
-                  {one.count > 1 ? ` · ${one.count} veces` : ''}
+                  <strong data-status={one.status}>{STATUS[one.status]}</strong>, {one.from === 'eneko' ? 'tuya' : 'mía'}, {ago(one.last, now)}
+                  {one.count > 1 ? `, ${one.count} veces` : ''}
                 </small>
               </div>
               <div className="failures__tools">

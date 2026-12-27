@@ -85,13 +85,26 @@ function Import() {
       )}
       {reading && (
         <div className="ask" role="group" aria-label="Lo que he entendido">
-          <p className="ask__question">{lines.length > 1 ? `${lines.length} movimientos, del ${dayMonth(lines[0]!.at)} al ${dayMonth(lines.at(-1)!.at)}` : lines.length ? `Un movimiento, del ${dayMonth(lines[0]!.at)}` : 'Todavía no he entendido ninguno'}</p>
+          <p className="ask__question">
+            {lines.length > 1
+              ? `${lines.length} movimientos, del ${dayMonth(lines[0]!.at)} al ${dayMonth(lines.at(-1)!.at)}`
+              : lines.length
+                ? `Un movimiento, del ${dayMonth(lines[0]!.at)}`
+                : 'Todavía no he entendido ninguno'}
+          </p>
           {lines.length > 0 && (
             <p className="ask__detail">
               Con ellos te deben {amount(all.filter(({ cents }) => cents > 0))} y debes {amount(all.filter(({ cents }) => cents < 0))}.
             </p>
           )}
-          {reading.bad.length > 0 && <p className="ask__detail">{reading.bad.length === 1 ? `La fila ${reading.bad[0]} se queda fuera: le falta` : `Se quedan fuera las filas ${reading.bad.slice(0, 8).join(', ')}${reading.bad.length > 8 ? '…' : ''}: les falta`} la fecha o el importe.</p>}
+          {reading.bad.length > 0 && (
+            <p className="ask__detail">
+              {reading.bad.length === 1
+                ? `La fila ${reading.bad[0]} se queda fuera: le falta`
+                : `Se quedan fuera las filas ${reading.bad.slice(0, 8).join(', ')}${reading.bad.length > 8 ? '…' : ''}: les falta`}{' '}
+              la fecha o el importe.
+            </p>
+          )}
           {[...reading.unknown, ...Object.keys(meaning).map((name): [string, number] => [name, 0])].map(([operation, count]) => (
             <label key={operation} className="field">
               ¿Qué es «{operation || 'sin nombre'}»?{count ? ` Sale ${count === 1 ? 'una vez' : `${count} veces`}.` : ''}
@@ -148,12 +161,21 @@ export default function Setup({ money }: { money: Money }) {
         // Only what he has changed: the average of what he has paid keeps counting by itself.
         const same = written(cost) === written(costOf(kind));
         const kept = same ? money.prices.find((item) => sameCard(item, kind))?.cost : cost;
-        return kept === undefined && (price === undefined || price === kind.value) ? [] : [{ ...kind, ...(kept === undefined ? {} : { cost: kept }), ...(price === undefined || price === kind.value ? {} : { price }) }];
+        return kept === undefined && (price === undefined || price === kind.value)
+          ? []
+          : [{ ...kind, ...(kept === undefined ? {} : { cost: kept }), ...(price === undefined || price === kind.value ? {} : { price }) }];
       });
       const more = text('account');
       const cap = cents('cap');
       const supplier = text('supplier') || money.supplier;
-      const settings = { usual: text('usual'), accounts: more ? [...accounts, more] : accounts, supplier: money.supplier, prices, ...(cap ? { cap } : {}), ...(form.has('aloud') ? { aloud: true } : {}) };
+      const settings = {
+        usual: text('usual'),
+        accounts: more ? [...accounts, more] : accounts,
+        supplier: money.supplier,
+        prices,
+        ...(cap ? { cap } : {}),
+        ...(form.has('aloud') ? { aloud: true } : {}),
+      };
       setProblem('');
       if (!(await act({ action: 'setMoney', settings }, undefined, setProblem))) return;
       if (supplier !== money.supplier && !(await act({ action: 'renamePerson', from: money.supplier, to: supplier }, undefined, setProblem))) return;
@@ -170,22 +192,31 @@ export default function Setup({ money }: { money: Money }) {
         <section className="prices">
           <h2>Precios</h2>
           <p className="empty">Con lo que te cuesta cada tarjeta sé lo que ganas. Si apuntas las compras, sale solo.</p>
-          {kinds.map((kind, i) => {
-            const name = `${euros(kind.value)} ${kind.brand ?? ''}`.trim();
-            return (
-              <fieldset key={name}>
-                <legend>{name}</legend>
-                <label className="field">
-                  Te cuesta
-                  <input name={`cost-${i}`} inputMode="decimal" placeholder="No lo sé" defaultValue={written(costOf(kind))} />
-                </label>
-                <label className="field">
-                  La vendes a
-                  <input name={`price-${i}`} inputMode="decimal" defaultValue={written(priceOf(kind, money.prices))} />
-                </label>
-              </fieldset>
-            );
-          })}
+          <table className="sheet">
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">Te cuesta</th>
+                <th scope="col">La vendes a</th>
+              </tr>
+            </thead>
+            <tbody>
+              {kinds.map((kind, i) => {
+                const name = `${euros(kind.value)} ${kind.brand ?? ''}`.trim();
+                return (
+                  <tr key={name}>
+                    <th scope="row">{name}</th>
+                    <td>
+                      <input name={`cost-${i}`} aria-label={`Lo que te cuesta la de ${name}`} inputMode="decimal" placeholder="No sé" defaultValue={written(costOf(kind))} />
+                    </td>
+                    <td>
+                      <input name={`price-${i}`} aria-label={`A cuánto vendes la de ${name}`} inputMode="decimal" defaultValue={written(priceOf(kind, money.prices))} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </section>
         <label className="field">
           Quién te vende las tarjetas
@@ -206,7 +237,13 @@ export default function Setup({ money }: { money: Money }) {
         {idle.length > 0 && accounts.length > 1 && (
           <div className="chips">
             {idle.map((name) => (
-              <button key={name} type="button" className="chip" aria-label={`Quitar la cuenta ${name}`} onClick={() => void act({ action: 'setMoney', settings: { ...now, accounts: money.accounts.filter((other) => other !== name) } }, undefined, setProblem)}>
+              <button
+                key={name}
+                type="button"
+                className="chip"
+                aria-label={`Quitar la cuenta ${name}`}
+                onClick={() => void act({ action: 'setMoney', settings: { ...now, accounts: money.accounts.filter((other) => other !== name) } }, undefined, setProblem)}
+              >
                 {name} <X aria-hidden="true" />
               </button>
             ))}

@@ -1,24 +1,31 @@
-/* Helen: squared paper, blue ink, a yellow pencil and the red of a corrected margin. */
+/* Helen: a quiet studio. White sheets on a cool paper, cobalt for what can be touched
+   and the yellow of her pencil for the one thing to do on each screen. */
 
 :root {
   color-scheme: light dark;
-  --paper: #f7f9fc;
+  --paper: #f3f4f8;
   --sheet: #ffffff;
-  --text: #1d2230;
-  --soft: #566078;
-  --rule: #d6e0f2;
-  --grid: #e7edf8;
+  --text: #14161f;
+  --soft: #5a6175;
+  /* Between the lines of a sheet, and around what can be written in. */
+  --rule: #e7e9f1;
+  --line: #cfd4e2;
+  /* A button that is not the main one, resting and pressed. It works over any of the two. */
+  --fill: rgb(24 30 60 / 0.06);
+  --press: rgb(24 30 60 / 0.12);
   --ink: #2340c7;
   --on-ink: #ffffff;
-  --wash: #e6ecfb;
+  --wash: #e8ecfb;
   --pencil: #ffc83d;
-  --pencil-soft: #fff0c2;
-  --on-pencil: #1d2230;
-  --red: #c62f2f;
-  --margin: #f3aaa6;
+  --pencil-soft: #fff1c9;
+  --on-pencil: #1d1a10;
+  --red: #c3272b;
+  --red-soft: #fcebea;
+  --lifted: #ffffff;
+  --round: 20px;
+  --round-in: 14px;
   --mine: #2340c7;
   --on-mine: #ffffff;
-  --square: 24px;
   --nav: 68px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -26,18 +33,21 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #10131c;
-    --sheet: #171b27;
-    --text: #e8ecf6;
-    --soft: #a3acc2;
-    --rule: #2a3145;
-    --grid: #181d2a;
-    --ink: #9bb0ff;
-    --on-ink: #10131c;
-    --wash: #1d2540;
-    --pencil-soft: #42350d;
-    --red: #ff9089;
-    --margin: #7b3c40;
+    --paper: #0c0e15;
+    --sheet: #161924;
+    --text: #eef0f7;
+    --soft: #a0a8bc;
+    --rule: #262b3a;
+    --line: #3a4157;
+    --fill: rgb(214 222 255 / 0.09);
+    --press: rgb(214 222 255 / 0.16);
+    --ink: #a5b6ff;
+    --on-ink: #0c0e15;
+    --wash: #1f2744;
+    --pencil-soft: #33290c;
+    --red: #ff938c;
+    --red-soft: #3a1e20;
+    --lifted: #2b3146;
     --mine: #3450cf;
   }
 }
@@ -70,6 +80,7 @@ body {
 h1,
 h2,
 h3,
+h4,
 p,
 ul,
 ol {
@@ -113,9 +124,9 @@ small {
 }
 
 code {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--wash);
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--fill);
   font: 15px/22px ui-monospace, 'Cascadia Mono', Menlo, monospace;
   overflow-wrap: anywhere;
 }
@@ -124,6 +135,12 @@ svg {
   flex: none;
   width: 22px;
   height: 22px;
+}
+
+audio {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
 }
 
 :focus-visible {
@@ -164,6 +181,7 @@ svg {
 }
 
 .view {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -180,9 +198,9 @@ svg {
 
 .notice {
   flex: none;
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 16px 6px;
-  background: var(--pencil);
-  color: var(--on-pencil);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 20px 8px;
+  background: var(--wash);
+  color: var(--ink);
   font-size: 15px;
   line-height: 20px;
 }
@@ -191,6 +209,22 @@ svg {
   color: inherit;
 }
 
+/* In her studio it hangs in the corner, over the backdrop. */
+.view[data-page='helen'] > .notice {
+  position: absolute;
+  z-index: 1;
+  top: calc(10px + env(safe-area-inset-top, 0px));
+  left: 12px;
+  max-width: min(150px, 38%);
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: rgb(12 18 56 / 0.42);
+  color: #fff;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+/* Where he is, down where the thumb is. */
 .nav {
   position: relative;
   display: grid;
@@ -198,9 +232,9 @@ svg {
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   height: calc(var(--nav) + var(--safe-b));
-  padding: 0 4px var(--safe-b);
-  border-top: 1px solid var(--rule);
+  padding: 0 6px var(--safe-b);
   background: var(--sheet);
+  box-shadow: 0 -1px 0 var(--rule);
 }
 
 .nav__link {
@@ -208,8 +242,9 @@ svg {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
+  height: 100%;
   color: var(--soft);
   font-size: 13px;
   line-height: 16px;
@@ -224,6 +259,9 @@ svg {
 .nav__icon {
   position: relative;
   display: grid;
+  padding: 4px 16px;
+  border-radius: 16px;
+  transition: background 0.2s;
 }
 
 .nav__icon svg {
@@ -231,14 +269,19 @@ svg {
   height: 24px;
 }
 
+.nav__link[aria-current] .nav__icon {
+  background: var(--wash);
+}
+
 .nav__badge {
   position: absolute;
-  top: -6px;
-  left: 14px;
+  top: -2px;
+  left: 30px;
   min-width: 18px;
   padding: 0 5px;
   border-radius: 9px;
   background: var(--red);
+  box-shadow: 0 0 0 2px var(--sheet);
   color: var(--sheet);
   font-size: 12px;
   font-weight: 700;
@@ -246,7 +289,7 @@ svg {
   text-align: center;
 }
 
-.nav__mic {
+.nav .nav__mic {
   position: absolute;
   right: 16px;
   bottom: calc(100% + 16px);
@@ -255,7 +298,7 @@ svg {
   box-shadow: 0 4px 16px rgb(12 18 56 / 0.22);
 }
 
-.nav__mic svg {
+.nav .nav__mic svg {
   width: 26px;
   height: 26px;
 }
@@ -267,10 +310,11 @@ svg {
 /* ------------------------------------------------------------------ the pencil-yellow button */
 
 .mic {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 72px;
+  width: 54px;
+  height: 54px;
   border-radius: 50%;
   background: var(--pencil);
   color: var(--on-pencil);
@@ -285,8 +329,8 @@ svg {
 
 .mic svg {
   position: relative;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
 }
 
 .mic[data-phase='listening'] {
@@ -315,13 +359,13 @@ svg {
 .stage {
   position: relative;
   flex: none;
-  height: min(44%, 420px);
+  height: min(42%, 400px);
   overflow: hidden;
   transition: height 0.35s var(--ease);
 }
 
 :root[data-keyboard] .stage {
-  height: calc(132px + env(safe-area-inset-top, 0px));
+  height: calc(140px + env(safe-area-inset-top, 0px));
 }
 
 .stage__set {
@@ -510,20 +554,16 @@ svg {
   line-height: 18px;
 }
 
-/* A page torn from a squared notebook: the studio shows through the holes. */
+/* What they say slides over her studio. */
 .paper {
   position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  margin-top: -20px;
-  padding-top: 20px;
-  background:
-    linear-gradient(var(--grid) 1px, transparent 1px) 50% 0 / var(--square) var(--square),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 50% 0 / var(--square) var(--square),
-    var(--paper);
-  mask: radial-gradient(circle 4.5px at 50% 10px, transparent 4.2px, #000 4.7px) 50% 0 / var(--square) 100%;
+  margin-top: -26px;
+  border-radius: 26px 26px 0 0;
+  background: var(--paper);
 }
 
 .talk__frame {
@@ -621,6 +661,11 @@ svg {
   border-radius: 21px;
 }
 
+.turn__from::first-letter {
+  text-transform: uppercase;
+}
+
+/* His, on the right and in a bubble. Hers, straight on the paper. */
 .said {
   align-self: end;
   border-bottom-right-radius: 7px;
@@ -663,9 +708,13 @@ svg {
 .words ul {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   padding-left: 20px;
   list-style: disc;
+}
+
+.words li::marker {
+  color: var(--ink);
 }
 
 .words.status {
@@ -704,8 +753,8 @@ svg {
 
 .words--wait span {
   height: 16px;
-  border-radius: 4px;
-  background: var(--wash);
+  border-radius: 8px;
+  background: var(--fill);
 }
 
 .words--wait span:last-child {
@@ -723,6 +772,9 @@ svg {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--round);
+  background: var(--red-soft);
   color: var(--red);
 }
 
@@ -847,25 +899,24 @@ svg {
   align-self: start;
   min-height: 48px;
   padding: 8px 20px;
-  border: 1.5px solid var(--rule);
   border-radius: 24px;
-  background: var(--sheet);
+  background: var(--fill);
   color: var(--text);
   font-weight: 600;
   text-decoration: none;
+  transition: background 0.15s;
 }
 
 .button:active {
-  background: var(--wash);
+  background: var(--press);
 }
 
 .button:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
 
 .button--main {
-  border-color: var(--pencil);
   background: var(--pencil);
   color: var(--on-pencil);
 }
@@ -875,12 +926,16 @@ svg {
 }
 
 .button--ink {
-  border-color: var(--on-pencil);
-  background: var(--on-pencil);
-  color: #fff;
+  background: var(--text);
+  color: var(--paper);
+}
+
+.button--ink:active {
+  background: var(--soft);
 }
 
 .button--danger {
+  background: var(--red-soft);
   color: var(--red);
 }
 
@@ -895,7 +950,7 @@ svg {
 }
 
 .icon:active {
-  background: var(--wash);
+  background: var(--press);
 }
 
 .icon--send {
@@ -910,8 +965,26 @@ svg {
 .link {
   min-height: 24px;
   color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.link:active {
+  opacity: 0.6;
+}
+
+/* Inside a sentence the colour is not enough. */
+p .link,
+p a:not(.chip, .button) {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.link--quiet {
+  align-self: start;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
 }
 
 .chips {
@@ -936,20 +1009,28 @@ svg {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 7px;
   min-height: 44px;
+  max-width: 100%;
   padding: 6px 16px;
-  border: 1px solid var(--rule);
   border-radius: 22px;
-  background: var(--sheet);
+  background: var(--fill);
   color: var(--text);
   font-size: 16px;
+  font-weight: 500;
   text-decoration: none;
   white-space: nowrap;
+  transition: background 0.15s;
 }
 
 .chip:active {
-  background: var(--wash);
+  background: var(--press);
+}
+
+.chip:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 
 .chip[aria-checked='true'] {
@@ -962,6 +1043,12 @@ svg {
 .chip svg {
   width: 18px;
   height: 18px;
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
 }
 
 .chip--danger {
@@ -982,30 +1069,130 @@ svg {
   outline-offset: 2px;
 }
 
+/* One of a few: they share a track and the chosen one stands out. */
+.seg {
+  display: inline-flex;
+  max-width: 100%;
+  padding: 3px;
+  border-radius: 14px;
+  background: var(--fill);
+}
+
+.seg button {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 11px;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.seg button[aria-pressed='true'] {
+  background: var(--lifted);
+  box-shadow: 0 1px 4px rgb(12 18 56 / 0.14);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.seg button::first-letter {
+  text-transform: uppercase;
+}
+
+.seg--wide {
+  display: flex;
+}
+
+/* More and less of something, with how much there is in the middle. */
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.step .icon {
+  background: var(--fill);
+  color: var(--text);
+}
+
+.step .icon:active {
+  background: var(--press);
+}
+
+.step .icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.step > :not(.icon) {
+  flex: 1;
+}
+
 .waits {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 
 .waits li:has(.said) {
   display: flex;
-  align-items: start;
-  justify-content: space-between;
+  flex-direction: row-reverse;
+  align-items: center;
   gap: 12px;
 }
 
 .waits .said {
   min-width: 0;
-  opacity: 0.75;
+  opacity: 0.7;
 }
 
 .empty {
   color: var(--soft);
+  text-wrap: pretty;
 }
 
 .error {
   color: var(--red);
+}
+
+/* A field with no frame of its own, wherever it is: one look for all of them. */
+:where(p, fieldset, form, .form) > :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [hidden]), select, textarea) {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-in);
+  background: var(--sheet);
+  color: var(--text);
+}
+
+:where(p, form, .form) > textarea {
+  flex-basis: 100%;
+  width: 100%;
+  resize: vertical;
+}
+
+input[type='checkbox']:not([role='switch']),
+input[type='radio'] {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+p:has(> input, > select, > .chip, > .seg),
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+select {
+  text-overflow: ellipsis;
 }
 
 /* ------------------------------------------------------------------ writing to her */
@@ -1018,7 +1205,7 @@ svg {
   gap: 4px;
   margin: 0 12px 10px;
   padding: 4px;
-  border: 1.5px solid var(--rule);
+  border: 1.5px solid var(--line);
   border-radius: 28px;
   background: var(--sheet);
 }
@@ -1040,10 +1227,7 @@ svg {
   field-sizing: content;
 }
 
-.composer__text::placeholder,
-.quick input::placeholder,
-.field ::placeholder,
-.search::placeholder {
+::placeholder {
   color: var(--soft);
   opacity: 1;
 }
@@ -1098,46 +1282,74 @@ svg {
   clip-path: ellipse(50% calc(14% + var(--level, 0) * 40%) at 50% 50%);
 }
 
-/* ------------------------------------------------------------------ a page of the notebook */
+/* ------------------------------------------------------------------ sheets */
+
+/* The lines that go together share one. */
+:is(.sheet, .plain, .failures, .books, .debts, .shares, .autos, .quotas, .jobs, .device, .recipe, .sky, .bars, .errand, .letter, .line) {
+  border-radius: var(--round);
+  background: var(--sheet);
+}
+
+:is(.plain, .failures, .books, .debts, .shares, .autos, .jobs) {
+  padding: 2px 16px;
+}
+
+:is(.plain, .failures, .jobs):empty {
+  display: none;
+}
+
+/* Within another one they are only lines. */
+:is(.device, .debt, .connection, .auto, .errand, .cleanup__all, .plain li, .failures li) :is(.sheet, .plain, .failures, .jobs) {
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
 
 .card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 .card__title {
   color: var(--soft);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
+  line-height: 20px;
 }
 
 .card__more {
   align-self: start;
-  padding: 6px 0;
+  padding: 4px 0;
   font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 .sheet {
-  border: 1px solid var(--rule);
-  border-radius: 4px;
-  background: linear-gradient(90deg, transparent 51px, var(--margin) 51px 52px, transparent 52px), var(--sheet);
+  overflow: hidden;
 }
 
 .row {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: start;
 }
 
-.row + .row {
+.row + .row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 52px;
   border-top: 1px solid var(--rule);
 }
 
 .row--more .row__body {
-  margin-left: 52px;
   color: var(--ink);
   font-weight: 600;
+  text-align: center;
 }
 
 .tick {
@@ -1151,21 +1363,26 @@ svg {
 .tick svg {
   width: 26px;
   height: 26px;
-  border: 2px solid var(--soft);
-  border-radius: 6px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
   fill: none;
-  stroke: var(--ink);
+  stroke: var(--on-ink);
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 3.4;
-  transition: stroke-dashoffset 0.25s ease-out;
+  transition: stroke-dashoffset 0.25s ease-out, border-color 0.2s, background 0.2s;
 }
 
 .tick[aria-checked='true'] svg {
   border-color: var(--ink);
+  background: var(--ink);
   stroke-dashoffset: 0;
+}
+
+.sheet :focus-visible {
+  outline-offset: -3px;
 }
 
 .row__mark {
@@ -1179,8 +1396,17 @@ svg {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  padding: 14px 14px 12px;
+  padding: 14px 16px 13px 0;
   text-align: left;
+}
+
+/* With nothing before it, it keeps the margin. */
+.row__body:first-child {
+  padding-left: 16px;
+}
+
+.row:has(> .row__body:first-child, > .plate)::before {
+  left: 16px;
 }
 
 .row__title {
@@ -1190,7 +1416,7 @@ svg {
 .row[data-done] .row__title {
   color: var(--soft);
   text-decoration: line-through;
-  text-decoration-color: var(--ink);
+  text-decoration-color: var(--line);
   text-decoration-thickness: 2px;
 }
 
@@ -1220,7 +1446,7 @@ svg {
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-  padding: 0 14px 14px 66px;
+  padding: 0 16px 16px 52px;
 }
 
 .row__more p {
@@ -1229,13 +1455,13 @@ svg {
   white-space: pre-line;
 }
 
-/* The emergency plan is a sticky note, not another card. */
+/* The emergency plan is a sticky note, not another sheet. */
 .note {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 18px;
-  border-radius: 2px 2px 22px 2px;
+  border-radius: var(--round);
   background: var(--pencil-soft);
 }
 
@@ -1245,12 +1471,12 @@ svg {
   line-height: 26px;
 }
 
-@media (prefers-color-scheme: dark) {
-  .button--ink {
-    border-color: var(--pencil);
-    background: var(--pencil);
-    color: var(--on-pencil);
-  }
+.note .sheet {
+  border-radius: var(--round-in);
+}
+
+.note .button:not(.button--ink) {
+  background: var(--press);
 }
 
 .ask {
@@ -1258,15 +1484,14 @@ svg {
   flex-direction: column;
   gap: 10px;
   max-width: 62ch;
-  padding: 16px 18px 18px;
-  border: 2px solid var(--ink);
-  border-radius: 4px;
-  background: var(--sheet);
+  padding: 18px;
+  border-radius: var(--round);
+  background: var(--wash);
 }
 
 .ask__question {
   font-size: 19px;
-  font-weight: 600;
+  font-weight: 650;
   line-height: 26px;
 }
 
@@ -1286,10 +1511,7 @@ svg {
 .letter {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--rule);
-  border-top: 4px solid var(--ink);
-  border-radius: 2px 2px 8px 8px;
-  background: var(--sheet);
+  overflow: hidden;
 }
 
 .letter__to {
@@ -1368,7 +1590,7 @@ svg {
 }
 
 .letter__people button:hover {
-  background: var(--wash, color-mix(in srgb, var(--ink) 8%, transparent));
+  background: var(--fill);
 }
 
 .letter__people small,
@@ -1439,6 +1661,7 @@ svg {
 .letter__subject,
 .letter__body {
   width: 100%;
+  min-height: 48px;
   padding: 12px 16px;
   border: 0;
   border-bottom: 1px solid var(--rule);
@@ -1462,103 +1685,15 @@ svg {
   padding: 12px 16px;
 }
 
-.talk__lines {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: min(52dvh, 420px);
-  padding: 14px 16px;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
-}
-
-.talk__lines:focus-visible {
-  outline-offset: -3px;
-}
-
-.talk__day,
-.talk__none {
-  color: var(--soft);
-  font-size: 15px;
-}
-
-.talk__day {
-  margin: 6px 0;
-  text-align: center;
-}
-
-.talk__none {
-  padding: 14px 16px;
-}
-
-.talk__said {
-  width: fit-content;
-  max-width: 86%;
-  padding: 8px 12px;
-  border-radius: 4px 14px 14px;
-  background: color-mix(in srgb, var(--soft) 14%, transparent);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
-.talk__lines [data-mine] .talk__said {
-  margin-left: auto;
-  border-radius: 14px 4px 14px 14px;
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
-}
-
-.talk__said small {
-  display: block;
-  color: var(--soft);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.talk__said small[data-state='failed'] {
-  color: var(--red);
-}
-
-.talk__write {
-  display: flex;
-  align-items: end;
-  gap: 4px;
-  padding: 4px 6px 4px 0;
-  border-top: 1px solid var(--rule);
-}
-
-.talk__write textarea {
-  flex: 1;
-  min-width: 0;
-  min-height: 48px;
-  max-height: 30dvh;
-  padding: 12px 16px;
-  border: 0;
-  outline-offset: -3px;
-  background: none;
-  field-sizing: content;
-  resize: none;
-}
-
-.talk__write .icon:not(:disabled) {
-  color: var(--ink);
-}
-
-.talk__open {
-  min-height: 44px;
-  border: 0;
-  background: none;
-  color: var(--text);
-  text-align: start;
-}
-
 .count {
-  min-width: 26px;
-  padding: 2px 8px;
-  border-radius: 13px;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
   background: var(--red);
-  color: var(--on-ink);
-  font-size: 15px;
+  color: var(--sheet);
+  font-size: 14px;
   font-weight: 650;
+  line-height: 24px;
   text-align: center;
 }
 
@@ -1567,6 +1702,15 @@ svg {
   color: var(--soft);
   font-size: 15px;
   line-height: 20px;
+}
+
+.plain > .switch,
+.plain > .switch + .switch {
+  padding: 12px 0;
+}
+
+.plain > .switch + .switch {
+  border-top: 1px solid var(--rule);
 }
 
 .letter--sent {
@@ -1585,18 +1729,21 @@ svg {
 .errand {
   display: flex;
   gap: 14px;
-  padding: 14px 0;
-  border-top: 2px solid var(--ink);
-}
-
-.errand[data-status='needs_you'] {
-  border-top-color: var(--red);
+  padding: 16px;
 }
 
 .errand__mark {
-  width: 26px;
-  height: 26px;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--wash);
   color: var(--ink);
+}
+
+.errand[data-status='needs_you'] .errand__mark {
+  background: var(--red-soft);
+  color: var(--red);
 }
 
 .errand__body {
@@ -1638,11 +1785,7 @@ svg {
 }
 
 .recipe {
-  border-top: 1px solid var(--rule);
-}
-
-.recipe:last-of-type {
-  border-bottom: 1px solid var(--rule);
+  padding: 0 16px;
 }
 
 .recipe[open] {
@@ -1662,7 +1805,7 @@ svg {
 }
 
 .recipe__name {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 600;
 }
 
@@ -1675,8 +1818,8 @@ svg {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  padding: 6px 0;
-  border-bottom: 1px dotted var(--rule);
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
 }
 
 .recipe__steps {
@@ -1691,10 +1834,53 @@ svg {
 .plain li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 48px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--rule);
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+}
+
+.plain li > .switch {
+  flex: none;
+}
+
+.plain li > label.switch {
+  flex: 1;
+}
+
+.plain a:not([class]) {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.failures > li > .chip {
+  justify-self: start;
+}
+
+.plain li + li,
+.books li + li,
+.debts li + li,
+.autos li + li,
+.failures > li + li,
+.job + .job {
+  border-top: 1px solid var(--rule);
+}
+
+/* A line that is a sentence: its words flow instead of sharing the width. */
+.plain li:not(:has(> *)),
+.plain li:has(> strong:first-child) {
+  display: block;
+  padding: 13px 0;
+}
+
+.plain li:has(> strong:first-child) .seg {
+  display: flex;
+  margin-top: 10px;
+}
+
+.plain li > label:has(> input[type='checkbox']:first-child) {
+  display: flex;
+  gap: 12px;
 }
 
 .plain li > :first-child:not(svg),
@@ -1713,6 +1899,15 @@ svg {
   color: var(--soft);
   font-size: 15px;
   text-align: right;
+}
+
+.plain__side[data-status='mal'] {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.plain__side[data-status='bien'] {
+  color: var(--text);
 }
 
 .plain .plain__two,
@@ -1736,13 +1931,18 @@ svg {
 .line {
   display: flex;
   gap: 10px;
-  color: var(--soft);
+  padding: 13px 16px;
+}
+
+.line svg {
+  color: var(--ink);
 }
 
 .sky {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  gap: 12px;
+  gap: 16px;
+  padding: 16px;
 }
 
 .sky li {
@@ -1761,23 +1961,33 @@ svg {
 /* ------------------------------------------------------------------ computers and AIs */
 
 .device {
-  padding: 14px 0 6px;
-  border-top: 2px solid var(--text);
-}
-
-.device[data-online='false'] {
-  border-top-color: var(--rule);
+  padding: 16px;
 }
 
 .device__head {
   display: grid;
-  grid-template-columns: 26px 1fr;
+  grid-template-columns: 42px 1fr;
   gap: 0 12px;
   align-items: center;
 }
 
+.device__head svg {
+  grid-row: 1 / 3;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border-radius: 13px;
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.device[data-online='false'] .device__head svg {
+  background: var(--fill);
+  color: var(--soft);
+}
+
 .device__head h3 {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 650;
 }
 
@@ -1788,19 +1998,18 @@ svg {
 }
 
 .device__idle {
-  padding: 8px 0 8px 38px;
+  padding-top: 12px;
   color: var(--soft);
 }
 
 .job {
   display: flex;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 14px 0;
 }
 
-.jobs .job:last-child {
-  border-bottom: 0;
+.device .job:last-child {
+  padding-bottom: 0;
 }
 
 .job__mark {
@@ -1851,10 +2060,10 @@ svg {
 /* What it wants to run, as it is written. */
 .job__asks {
   max-height: 180px;
-  margin-top: 6px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: var(--wash);
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: var(--round-in);
+  background: var(--fill);
   font-family: ui-monospace, Menlo, Consolas, monospace;
   font-size: 15px;
   line-height: 21px;
@@ -1876,7 +2085,8 @@ svg {
 .quotas {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 18px;
+  padding: 16px;
 }
 
 .quotas li {
@@ -1892,9 +2102,9 @@ svg {
   width: 100%;
   height: 10px;
   border: 0;
-  border-radius: 2px;
+  border-radius: 5px;
   appearance: none;
-  background: var(--wash);
+  background: var(--fill);
 }
 
 .quotas meter::-webkit-meter-inner-element {
@@ -1904,19 +2114,19 @@ svg {
 .quotas meter::-webkit-meter-bar {
   height: 10px;
   border: 0;
-  border-radius: 2px;
-  background: var(--wash);
+  border-radius: 5px;
+  background: var(--fill);
 }
 
 .quotas meter::-webkit-meter-optimum-value,
 .quotas meter::-webkit-meter-suboptimum-value,
 .quotas meter::-webkit-meter-even-less-good-value {
-  border-radius: 2px;
+  border-radius: 5px;
   background: var(--ink);
 }
 
 .quotas meter::-moz-meter-bar {
-  border-radius: 2px;
+  border-radius: 5px;
   background: var(--ink);
 }
 
@@ -1951,15 +2161,15 @@ svg {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: calc(24px + env(safe-area-inset-top, 0px)) 20px 48px;
+  padding: calc(28px + env(safe-area-inset-top, 0px)) 20px 48px;
 }
 
 .page > h1,
 .page > .headed h1 {
   font-size: 34px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 40px;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .page > section,
@@ -1975,14 +2185,24 @@ svg {
 .over__body h2,
 .today h2 {
   font-size: 20px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 26px;
+  letter-spacing: -0.01em;
+}
+
+.page h3 {
+  font-weight: 650;
+}
+
+/* A part that comes after another one of the same section. */
+.panel > section > h2:not(:first-child) {
+  margin-top: 24px;
 }
 
 .page--wait::before {
   height: 40px;
-  border-radius: 4px;
-  background: var(--wash);
+  border-radius: 12px;
+  background: var(--fill);
   content: '';
 }
 
@@ -1990,9 +2210,9 @@ svg {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 4px 4px 4px 16px;
-  border: 1.5px solid var(--rule);
-  border-radius: 28px;
+  padding: 4px 4px 4px 18px;
+  border: 1.5px solid var(--line);
+  border-radius: 27px;
   background: var(--sheet);
 }
 
@@ -2004,7 +2224,10 @@ svg {
   flex: 1;
   min-width: 0;
   height: 44px;
+  min-height: 0;
+  padding: 0;
   border: 0;
+  border-radius: 0;
   outline: 0;
   background: none;
 }
@@ -2015,7 +2238,18 @@ svg {
   gap: 10px;
   min-height: 48px;
   color: var(--soft);
+  font-weight: 600;
   cursor: pointer;
+  list-style: none;
+}
+
+.fold summary::-webkit-details-marker {
+  display: none;
+}
+
+.fold > .plain,
+.fold > .errand + .errand {
+  margin-top: 8px;
 }
 
 .fold summary h2 {
@@ -2034,7 +2268,7 @@ svg {
   font-weight: 600;
 }
 
-.field input:not([type='range']),
+.field input:not([type='range'], [type='checkbox']),
 .field textarea,
 .field select,
 .job__write textarea,
@@ -2042,8 +2276,8 @@ svg {
   width: 100%;
   min-height: 50px;
   padding: 11px 14px;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-in);
   background: var(--sheet);
   font-weight: 400;
 }
@@ -2064,6 +2298,13 @@ svg {
   accent-color: var(--ink);
 }
 
+/* A box to tick with its sentence. */
+.field:has(> input[type='checkbox']) {
+  flex-direction: row;
+  gap: 12px;
+  font-weight: 400;
+}
+
 /* A password he writes for his manager. */
 .secret {
   display: grid;
@@ -2079,8 +2320,8 @@ svg {
 .secret__key {
   display: flex;
   align-items: center;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-in);
   background: var(--sheet);
 }
 
@@ -2112,12 +2353,17 @@ svg {
 
 /* She says how he stands, in her own voice. */
 .tally {
-  color: var(--ink);
-  font-size: 28px;
-  font-weight: 600;
+  color: var(--soft);
+  font-size: 26px;
+  font-weight: 500;
   line-height: 34px;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   text-wrap: balance;
+}
+
+.tally strong {
+  color: var(--text);
+  font-weight: 700;
 }
 
 .link--start {
@@ -2155,8 +2401,8 @@ svg {
   width: 100%;
   aspect-ratio: 1.36;
   padding-top: 12px;
-  border-radius: 9px;
-  background: #2340c7;
+  border-radius: 13px;
+  background: linear-gradient(150deg, #3f5ee6, #1d36b0);
   color: #fff;
   transition: transform 0.18s var(--ease);
 }
@@ -2190,8 +2436,8 @@ svg {
 }
 
 .gift[data-left='0'] {
-  background: var(--wash);
-  color: var(--ink);
+  background: var(--fill);
+  color: var(--soft);
 }
 
 .gift__value {
@@ -2210,14 +2456,6 @@ svg {
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.debts {
-  border-top: 2px solid var(--text);
-}
-
-.debt {
-  border-bottom: 1px solid var(--rule);
 }
 
 .debt summary {
@@ -2240,7 +2478,7 @@ svg {
 .debt__more {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   padding: 2px 0 18px;
 }
 
@@ -2250,7 +2488,7 @@ svg {
   flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: 0 16px;
+  gap: 8px 16px;
 }
 
 .headed p {
@@ -2262,7 +2500,7 @@ svg {
 .ledger__day {
   flex: none;
   width: 52px;
-  padding: 13px 6px 8px 0;
+  padding: 14px 0 8px;
   color: var(--soft);
   font-weight: 600;
   text-align: center;
@@ -2298,7 +2536,7 @@ svg {
   height: 8px;
   margin: 6px 0 4px;
   border-radius: 4px;
-  background: var(--wash);
+  background: var(--fill);
 }
 
 .savings span {
@@ -2322,7 +2560,11 @@ svg {
 
 .months {
   width: 100%;
-  border-collapse: collapse;
+  padding: 14px 16px 4px;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--round);
+  background: var(--sheet);
 }
 
 .months th,
@@ -2340,6 +2582,10 @@ svg {
   font-size: 15px;
 }
 
+.months tr:last-child > * {
+  border-bottom: 0;
+}
+
 .months th:first-child {
   padding-left: 0;
   text-align: left;
@@ -2353,7 +2599,7 @@ svg {
   display: block;
   height: 6px;
   margin-top: 4px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 3px;
   background: var(--ink);
 }
 
@@ -2383,7 +2629,7 @@ svg {
 }
 
 .over::backdrop {
-  background: rgb(12 18 56 / 0.5);
+  background: rgb(8 11 28 / 0.55);
 }
 
 .over__head {
@@ -2391,14 +2637,13 @@ svg {
   flex: none;
   align-items: center;
   justify-content: space-between;
-  padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 8px 20px;
-  border-bottom: 1px solid var(--rule);
-  background: var(--sheet);
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 10px 6px 20px;
 }
 
 .over__head h2 {
-  font-size: 20px;
-  font-weight: 650;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 /* His own app, as large as the screen: only the way out is hers. */
@@ -2456,8 +2701,8 @@ svg {
   flex: none;
   gap: 10px;
   padding: 12px 20px calc(12px + var(--safe-b));
-  border-top: 1px solid var(--rule);
   background: var(--sheet);
+  box-shadow: 0 -1px 0 var(--rule);
 }
 
 .over__foot .button--main {
@@ -2469,8 +2714,7 @@ svg {
 }
 
 .picker,
-.choice,
-.prices fieldset {
+.choice {
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -2495,9 +2739,9 @@ svg {
   align-items: center;
   justify-content: space-between;
   min-width: 0;
-  min-height: 48px;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
+  min-height: 50px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-in);
   background: var(--sheet);
 }
 
@@ -2527,6 +2771,7 @@ svg {
   flex: 1;
   min-width: 0;
   height: 44px;
+  min-height: 0;
   padding: 0 0 0 14px;
   border: 0;
   outline: 0;
@@ -2554,15 +2799,14 @@ svg {
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 6px 12px;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
-  background: var(--sheet);
+  padding: 6px 14px;
+  border-radius: 24px;
+  background: var(--fill);
   cursor: pointer;
+  transition: background 0.15s;
 }
 
 .choice label:has(:checked) {
-  border-color: var(--ink);
   background: var(--ink);
   color: var(--on-ink);
   font-weight: 600;
@@ -2581,18 +2825,18 @@ svg {
   cursor: pointer;
 }
 
-.chip[aria-pressed='true'] {
-  border-color: var(--ink);
-  color: var(--ink);
-  font-weight: 600;
+/* Whole sentences to choose from, one under another. */
+.choice--long {
+  flex-direction: column;
+}
+
+.choice--long label {
+  justify-content: flex-start;
+  padding: 10px 16px;
+  border-radius: 16px;
 }
 
 .counts,
-.prices fieldset {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
 
 .prices {
   display: flex;
@@ -2600,16 +2844,43 @@ svg {
   gap: 14px;
 }
 
-.prices legend {
-  margin-bottom: 4px;
-  padding: 0;
-  color: var(--ink);
-  font-size: 19px;
-  font-weight: 650;
+/* Under a heading said once, what he writes goes over the lines of the sheet. */
+.prices table {
+  width: 100%;
+  border-collapse: collapse;
 }
 
-.prices .field {
+.prices thead th {
+  padding: 12px 0 2px;
+  color: var(--soft);
+  font-size: 15px;
   font-weight: 400;
+  text-align: left;
+}
+
+.prices tbody :is(th, td) {
+  height: 52px;
+  padding: 0;
+}
+
+.prices tbody th {
+  width: 30%;
+  padding-left: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.prices tbody tr {
+  border-top: 1px solid var(--rule);
+}
+
+.prices td input {
+  width: 100%;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .file {
@@ -2631,15 +2902,10 @@ svg {
 
 /* ------------------------------------------------------------------ what he eats */
 
-/* Five of them, on a phone. */
-.tabs.tabs--snug button {
-  margin-right: 16px;
-}
-
 .tally--text {
-  font-size: 21px;
-  line-height: 29px;
-  letter-spacing: 0;
+  font-size: 20px;
+  line-height: 28px;
+  letter-spacing: -0.005em;
   text-wrap: pretty;
 }
 
@@ -2651,16 +2917,16 @@ svg {
 
 .fill__track {
   position: relative;
-  height: 14px;
-  border-radius: 4px;
-  background: var(--wash);
+  height: 12px;
+  border-radius: 6px;
+  background: var(--fill);
   overflow: hidden;
 }
 
 .fill__bar {
   display: block;
   height: 100%;
-  border-radius: 0 4px 4px 0;
+  border-radius: 6px;
   background: var(--ink);
   transition: width 0.35s var(--ease);
 }
@@ -2706,15 +2972,11 @@ svg {
 }
 
 .plate:not(:disabled):active {
-  background: var(--wash);
+  background: var(--fill);
 }
 
 .row[data-off] .row__title {
   color: var(--soft);
-}
-
-.sheet--plain {
-  background: var(--sheet);
 }
 
 .when {
@@ -2745,6 +3007,7 @@ svg {
   flex-direction: column;
   gap: 8px;
   margin: 0;
+  padding: 16px;
 }
 
 .bars__key {
@@ -2770,7 +3033,7 @@ svg {
 }
 
 .bars__key [data-key='part']::before {
-  background: color-mix(in srgb, var(--ink) 50%, var(--paper));
+  background: color-mix(in srgb, var(--ink) 45%, var(--sheet));
 }
 
 .bars__key [data-key='plan']::before {
@@ -2833,7 +3096,7 @@ svg {
 }
 
 .bars__day[data-on] {
-  background: var(--wash);
+  background: var(--fill);
 }
 
 .bars__bar {
@@ -2844,7 +3107,7 @@ svg {
 }
 
 .bars__bar[data-part] {
-  background: color-mix(in srgb, var(--ink) 50%, var(--paper));
+  background: color-mix(in srgb, var(--ink) 45%, var(--sheet));
 }
 
 .bars[data-month] .bars__bar {
@@ -2862,7 +3125,7 @@ svg {
 }
 
 .bars__plan path:first-child {
-  stroke: var(--paper);
+  stroke: var(--sheet);
   stroke-width: 5px;
 }
 
@@ -2929,28 +3192,55 @@ svg {
 
 .tabs {
   display: flex;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--fill);
+}
+
+.tabs button {
+  flex: 1;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--soft);
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
+}
+
+.tabs button[aria-selected='true'] {
+  background: var(--lifted);
+  box-shadow: 0 1px 4px rgb(12 18 56 / 0.14);
+  color: var(--text);
+  font-weight: 650;
+}
+
+/* More than fit on a phone: they slide. */
+.tabs--snug {
+  gap: 8px;
   max-width: calc(100% + 40px);
   margin: 0 -20px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--rule);
+  padding: 2px 20px;
+  border-radius: 0;
+  background: none;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
 }
 
-.tabs button {
+.tabs.tabs--snug button {
   flex: none;
-  min-height: 48px;
-  margin-right: 22px;
-  border-bottom: 3px solid transparent;
-  color: var(--soft);
-  white-space: nowrap;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--fill);
+  color: var(--text);
 }
 
-.tabs button[aria-selected='true'] {
-  border-bottom-color: var(--ink);
-  color: var(--ink);
-  font-weight: 650;
+.tabs.tabs--snug button[aria-selected='true'] {
+  background: var(--text);
+  box-shadow: none;
+  color: var(--paper);
 }
 
 .panel {
@@ -2965,38 +3255,36 @@ svg {
   gap: 8px;
 }
 
+.device > :is(.jobs, .keys, .quick, .button) {
+  margin-top: 14px;
+}
+
+.device > .fold {
+  margin: 14px 0 -10px;
+  border-top: 1px solid var(--rule);
+}
+
 .key {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   min-width: 56px;
-  height: 52px;
-  padding: 0 14px;
-  border: 1.5px solid var(--rule);
-  border-bottom-width: 4px;
-  border-radius: 8px;
-  background: var(--sheet);
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--fill);
+  font-weight: 500;
 }
 
 .key:active {
-  height: 50px;
-  margin-top: 2px;
-  border-bottom-width: 2px;
+  background: var(--press);
 }
 
 .key[data-sure] {
-  border-color: var(--red);
+  background: var(--red-soft);
   color: var(--red);
   font-weight: 600;
-}
-
-.auto {
-  border-bottom: 1px solid var(--rule);
-}
-
-.auto:first-child {
-  border-top: 1px solid var(--rule);
 }
 
 .auto .switch {
@@ -3042,13 +3330,12 @@ svg {
 .days button {
   flex: 0 1 44px;
   height: 44px;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
-  background: var(--sheet);
+  border-radius: 50%;
+  background: var(--fill);
+  font-weight: 550;
 }
 
 .days button[aria-pressed='true'] {
-  border-color: var(--ink);
   background: var(--ink);
   color: var(--on-ink);
   font-weight: 650;
@@ -3071,24 +3358,24 @@ svg {
 .switch input {
   position: relative;
   flex: none;
-  width: 56px;
+  width: 52px;
   height: 32px;
   margin: 0;
   border-radius: 16px;
   appearance: none;
-  background: var(--soft);
+  background: #8b92a6;
   cursor: pointer;
   transition: background 0.2s;
 }
 
 .switch input::before {
   position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 24px;
-  height: 24px;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: var(--sheet);
+  background: #fff;
   content: '';
   transition: transform 0.2s var(--ease);
 }
@@ -3098,11 +3385,28 @@ svg {
 }
 
 .switch input:checked::before {
-  transform: translateX(24px);
+  transform: translateX(20px);
 }
 
 .connection {
-  border-bottom: 1px solid var(--rule);
+  padding: 0 16px;
+  background: var(--sheet);
+}
+
+/* One after another they are the lines of the same sheet, whatever the gap of what they are in. */
+.connection + .connection {
+  margin-top: -12px;
+  border-top: 1px solid var(--rule);
+}
+
+.connection:not(.connection + .connection) {
+  border-top-left-radius: var(--round);
+  border-top-right-radius: var(--round);
+}
+
+.connection:not(:has(+ .connection)) {
+  border-bottom-left-radius: var(--round);
+  border-bottom-right-radius: var(--round);
 }
 
 .connection summary {
@@ -3120,15 +3424,14 @@ svg {
 }
 
 .connection__dot {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--soft);
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
+  background: var(--line);
 }
 
 .connection[data-on='true'] .connection__dot {
-  border-color: var(--ink);
-  background: var(--ink);
+  background: #2fa36b;
 }
 
 .connection__name {
@@ -3161,7 +3464,8 @@ svg {
 }
 
 .connection--plain > summary {
-  display: block;
+  display: flex;
+  align-items: center;
 }
 
 .connection__how {
@@ -3194,10 +3498,9 @@ svg {
   align-items: center;
   gap: 4px;
   min-width: 0;
-  padding: 4px 4px 4px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  background: var(--sheet);
+  padding: 4px 4px 4px 14px;
+  border-radius: var(--round-in);
+  background: var(--fill);
 }
 
 .copyline code {
@@ -3219,10 +3522,10 @@ svg {
 }
 
 .login h1 {
-  font-size: 30px;
-  font-weight: 650;
-  line-height: 36px;
-  letter-spacing: -0.015em;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 38px;
+  letter-spacing: -0.02em;
 }
 
 .toast {
@@ -3234,14 +3537,6 @@ svg {
 }
 
 /* ------------------------------------------------------------------ notebooks */
-
-.books {
-  border-top: 2px solid var(--text);
-}
-
-.books li {
-  border-bottom: 1px solid var(--rule);
-}
 
 .book {
   display: flex;
@@ -3268,7 +3563,6 @@ svg {
   color: var(--on-ink);
   font-size: 21px;
   font-weight: 650;
-  box-shadow: 3px 3px 0 var(--wash);
 }
 
 .book__about {
@@ -3316,11 +3610,15 @@ svg {
   color: var(--ink);
 }
 
+a.back {
+  text-decoration: none;
+}
+
 .page .book__name {
   min-width: 0;
   outline: 0;
-  font-size: 24px;
-  line-height: 32px;
+  font-size: 28px;
+  line-height: 34px;
   overflow-wrap: anywhere;
 }
 
@@ -3344,7 +3642,7 @@ svg {
   height: 10px;
   overflow: hidden;
   border-radius: 5px;
-  background: var(--wash);
+  background: var(--fill);
 }
 
 .goal__bar span {
@@ -3363,8 +3661,8 @@ svg {
   min-height: 44px;
   max-width: 180px;
   padding: 6px 12px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  border-radius: var(--round-in);
   background: var(--sheet);
 }
 
@@ -3516,16 +3814,15 @@ svg {
 .shares li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--rule);
+  gap: 6px 12px;
+  padding: 12px 0;
   overflow-wrap: anywhere;
 }
 
 .shares__bar {
   grid-column: 1 / -1;
   height: 8px;
-  border-radius: 0 4px 4px 0;
+  border-radius: 4px;
   background: var(--ink);
 }
 
@@ -3583,43 +3880,35 @@ svg {
   line-height: 20px;
 }
 
-/* A line goes down from her face to each one of them. */
 .mates {
-  position: relative;
-}
-
-.mates::before {
-  position: absolute;
-  top: 0;
-  bottom: 56px;
-  left: 31px;
-  width: 2px;
-  background: var(--rule);
-  content: '';
+  border-radius: var(--round);
+  background: var(--sheet);
+  padding: 2px 16px;
 }
 
 .mate {
-  position: relative;
   display: grid;
-  grid-template-columns: 64px 1fr;
+  grid-template-columns: 42px 1fr;
   gap: 0 14px;
-  padding-top: 16px;
+  padding: 12px 0;
+}
+
+.mate + .mate {
+  border-top: 1px solid var(--rule);
 }
 
 .mate > svg {
-  box-sizing: content-box;
-  justify-self: center;
-  padding: 9px;
-  border: 1.5px solid var(--rule);
-  border-radius: 50%;
-  background: var(--sheet);
+  width: 42px;
+  height: 42px;
+  margin-top: 3px;
+  padding: 10px;
+  border-radius: 13px;
+  background: var(--wash);
   color: var(--ink);
 }
 
 .mate > div {
   min-width: 0;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--rule);
   overflow-wrap: anywhere;
 }
 
@@ -3631,11 +3920,12 @@ svg {
 }
 
 .mate[data-how='off'] > svg {
+  background: var(--fill);
   color: var(--soft);
 }
 
 .mate[data-how='rest'] > svg {
-  border-color: var(--red);
+  background: var(--red-soft);
   color: var(--red);
 }
 
@@ -3717,15 +4007,13 @@ svg {
 }
 
 .story__page {
-  --lines: color-mix(in srgb, var(--on) 6%, transparent);
   display: flex;
   flex: 0 0 100%;
   flex-direction: column;
   justify-content: safe center;
   gap: 20px;
   padding: calc(80px + env(safe-area-inset-top, 0px)) max(28px, calc(50% - 320px)) calc(64px + var(--safe-b));
-  background: repeating-linear-gradient(var(--lines) 0 1px, transparent 1px var(--square)), repeating-linear-gradient(90deg, var(--lines) 0 1px, transparent 1px var(--square));
-  background-color: var(--look);
+  background: var(--look);
   color: var(--on);
   overflow: hidden auto;
   scroll-snap-align: start;
@@ -3954,11 +4242,9 @@ svg {
 }
 
 .chip--new {
-  border-color: var(--pencil);
   background: var(--pencil);
   color: var(--on-pencil);
   font-weight: 600;
-  text-decoration: none;
 }
 
 .card--recap {
@@ -3967,8 +4253,8 @@ svg {
   align-items: center;
   gap: 0 12px;
   padding: 18px 20px;
-  border-radius: 8px;
-  background: #2340c7;
+  border-radius: var(--round);
+  background: linear-gradient(150deg, #3f5ee6, #1d36b0);
   color: #ffffff;
   text-decoration: none;
 }
@@ -3993,7 +4279,7 @@ svg {
     height: auto;
     max-height: calc(100dvh - 64px);
     margin: auto;
-    border-radius: 12px;
+    border-radius: 28px;
   }
 }
 
@@ -4005,28 +4291,34 @@ svg {
   .nav {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     width: 92px;
     height: 100%;
-    padding: 20px 8px;
-    border-top: 0;
-    border-right: 1px solid var(--rule);
+    padding: 24px 8px;
+    background: none;
+    box-shadow: none;
   }
 
   .nav__link {
-    height: 68px;
-    border-radius: 12px;
+    flex: none;
+    width: 100%;
+    height: 64px;
+    border-radius: 18px;
   }
 
-  .nav__link:hover {
-    background: var(--wash);
+  .nav__link:hover:not([aria-current]) .nav__icon {
+    background: var(--fill);
   }
 
   .nav__link[data-page='settings'] {
     margin-top: auto;
   }
 
-  .nav__mic {
+  .nav__badge {
+    box-shadow: 0 0 0 2px var(--paper);
+  }
+
+  .nav .nav__mic {
     right: auto;
     bottom: 96px;
     left: 16px;
@@ -4037,9 +4329,12 @@ svg {
     flex-direction: row;
   }
 
+  /* Her studio is a window on one side, and the conversation breathes on the other. */
   .stage {
-    width: min(42%, 640px);
-    height: 100%;
+    width: min(36%, 480px);
+    height: auto;
+    margin: 16px 0;
+    border-radius: 32px;
     transition: none;
   }
 
@@ -4049,10 +4344,11 @@ svg {
   }
 
   .paper {
+    align-items: center;
     min-width: 0;
-    margin: 0 0 0 -20px;
-    padding: 0 0 0 20px;
-    mask: radial-gradient(circle 4.5px at 10px 50%, transparent 4.2px, #000 4.7px) 0 0 / 100% var(--square);
+    margin: 0;
+    border-radius: 0;
+    background: none;
   }
 
   .face {
@@ -4089,6 +4385,29 @@ svg {
 
   .login {
     margin: auto;
+  }
+}
+
+/* A mouse does not need them as tall as a finger. */
+@media (min-width: 900px) and (pointer: fine) {
+  .chip {
+    min-height: 38px;
+    padding: 4px 14px;
+    font-size: 15px;
+  }
+
+  .chip:hover,
+  .button:hover:not(.button--main, .button--ink, .button--danger) {
+    background: var(--press);
+  }
+
+  .chip[aria-pressed='true']:hover {
+    background: var(--ink);
+  }
+
+  .link:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 }
 
@@ -4130,9 +4449,8 @@ svg {
   align-items: end;
   gap: 8px;
   margin: 0;
-  padding: 0 0 8px;
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--rule);
 }
 
 .part__name {
@@ -4186,6 +4504,197 @@ svg {
   min-height: 44px;
 }
 
+/* What he chooses once: the question, and its answer under it. */
+.options label {
+  display: block;
+  padding: 12px 0 4px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.options label + label {
+  border-top: 1px solid var(--rule);
+}
+
+.options select {
+  display: block;
+  width: 100%;
+  height: 40px;
+  padding-left: 0;
+  border: 0;
+  background-color: transparent;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.wide {
+  overflow-x: auto;
+}
+
+/* The few things he does here most, within reach of the thumb. */
+.tiles {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 4px 12px;
+  border-radius: 18px;
+  background: var(--sheet);
+  color: var(--text);
+  font-size: clamp(13px, 3.6vw, 15px);
+  font-weight: 600;
+  line-height: 17px;
+  text-align: center;
+  text-wrap: balance;
+  cursor: pointer;
+}
+
+.tile svg {
+  width: 24px;
+  height: 24px;
+  color: var(--ink);
+}
+
+.tile:active {
+  background: var(--fill);
+}
+
+/* Many things of one kind, a line each: how it is, and inside, what can be done with it. */
+.topics {
+  overflow: hidden;
+  border-radius: var(--round);
+  background: var(--sheet);
+}
+
+.topic + .topic {
+  border-top: 1px solid var(--rule);
+}
+
+.topic summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 9px 16px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.topic summary::-webkit-details-marker {
+  display: none;
+}
+
+.topic summary > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.topic summary small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--soft);
+  font-weight: 400;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.topic summary > svg {
+  color: var(--soft);
+  transition: rotate 0.2s var(--ease);
+}
+
+.topic[open] summary > svg {
+  rotate: 180deg;
+}
+
+.topic__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 2px 16px 18px;
+}
+
+.topic__body > * {
+  margin: 0;
+}
+
+.topic__body :is(.plain, .failures) {
+  padding: 0;
+  border-radius: 0;
+}
+
+.topic__body h3 {
+  color: var(--text);
+}
+
+:is(.topic__body, .failures) p > small {
+  display: block;
+  flex-basis: 100%;
+  color: var(--soft);
+}
+
+/* The crossword of the day. */
+.cross {
+  display: grid;
+  gap: 2px;
+  justify-content: center;
+}
+
+.cross > * {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: 4px;
+  background: var(--fill);
+  font-weight: 700;
+}
+
+.cross > [data-black] {
+  background: none;
+}
+
+.cross span {
+  position: absolute;
+  top: 1px;
+  left: 3px;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 11px;
+}
+
+.cross__word {
+  text-transform: uppercase;
+}
+
+/* A room from above and in relief: its furniture is dragged with the finger. */
+.floor {
+  width: 100%;
+  max-width: 560px;
+  border-radius: var(--round-in);
+  background: var(--fill);
+  touch-action: none;
+}
+
+/* The step he is cooking, to be read from the other side of the kitchen. */
+.step-now {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 34px;
+  text-wrap: pretty;
+}
+
 .spots ol {
   padding-left: 20px;
 }
@@ -4203,20 +4712,17 @@ svg {
   min-width: 0;
 }
 
-/* Mistakes: the button under each answer and the tab in Control. */
-.failed { font-size: 0.8rem; color: var(--soft); margin-top: 0.25rem; }
-.failed__done { font-size: 0.8rem; color: var(--soft); }
-.failed__form { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
-.failed__form input { flex: 1; min-width: 0; }
+/* Mistakes, and any other list of things with something to do about each one. */
+
 .failures {
   margin: 0;
-  padding: 0;
   list-style: none;
 }
 
 .failures > li {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--rule);
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
 }
 
 .failures summary {
@@ -4240,10 +4746,12 @@ svg {
 
 .failures pre {
   max-height: 20rem;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--wash);
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--round-in);
+  background: var(--fill);
   font-size: 13px;
+  line-height: 19px;
   white-space: pre-wrap;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -4259,8 +4767,8 @@ svg {
 .failures__tools select {
   min-height: 44px;
   padding: 0 12px;
-  border: 1.5px solid var(--rule);
-  border-radius: 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 22px;
   background: var(--sheet);
   color: var(--text);
 }
@@ -4286,7 +4794,9 @@ svg {
 
 .cleanup__head strong {
   font-size: 2.6rem;
+  font-weight: 700;
   line-height: 1.1;
+  letter-spacing: -0.02em;
 }
 
 .cleanup__head small {
@@ -4297,9 +4807,8 @@ svg {
 .cleanup__all {
   display: grid;
   gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
+  padding: 16px;
+  border-radius: var(--round);
   background: var(--sheet);
 }
 
@@ -4323,8 +4832,7 @@ svg {
   justify-items: start;
   gap: 8px;
   grid-template-columns: minmax(0, 1fr);
-  padding: 14px 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 16px 0;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -4421,9 +4929,9 @@ svg {
 
 .pile__bar {
   width: 100%;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--rule);
+  height: 8px;
+  border-radius: 4px;
+  background: var(--fill);
   overflow: hidden;
 }
 
@@ -4433,20 +4941,40 @@ svg {
   background: var(--ink);
 }
 
-/* Accounts not saved */
+/* Accounts he has and his manager does not. */
+.signups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .signups ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+  border-radius: var(--round);
+  background: var(--sheet);
 }
 
 .signups__one {
-  padding: 0.75rem 0;
-  border-bottom: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  padding: 16px;
+}
+
+.signups__one + .signups__one {
+  border-top: 1px solid var(--rule);
+}
+
+.signups__one > svg {
+  width: 42px;
+  height: 42px;
+  padding: 10px;
+  border-radius: 13px;
+  background: var(--wash);
+  color: var(--ink);
 }
 
 .signups__one p {
-  margin: 0 0 0.5rem;
   overflow-wrap: anywhere;
 }
 
@@ -4459,6 +4987,10 @@ svg {
   border: 1px solid var(--rule);
   border-radius: 14px;
   background: var(--sheet);
+}
+
+.signups__one > :not(svg, p) {
+  grid-column: 1 / -1;
 }
 
 /* Control: a list that already says how each thing is. On a phone, the list or the section; on a wide screen, both. */
@@ -4479,31 +5011,36 @@ svg {
 .control__index h1,
 .page .control__title {
   font-size: 34px;
-  font-weight: 650;
+  font-weight: 700;
   line-height: 40px;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .control__index h2 {
-  margin: 0 0 8px;
+  margin: 0 0 8px 16px;
   color: var(--soft);
   font-size: 15px;
   font-weight: 600;
   line-height: 20px;
+  letter-spacing: 0;
 }
 
 .control__index ul {
   margin: 0;
   padding: 0;
-  border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--round);
   background: var(--sheet);
   list-style: none;
   overflow: hidden;
 }
 
 .control__index li + li {
-  border-top: 1px solid var(--rule);
+  margin-left: 62px;
+  box-shadow: 0 -1px 0 var(--rule);
+}
+
+.control__index li + li a {
+  margin-left: -62px;
 }
 
 .control__index li a {
@@ -4538,7 +5075,17 @@ svg {
 
 .control__index svg {
   flex: none;
-  color: var(--ink);
+  color: var(--soft);
+}
+
+/* Each part has its colour, always the same. */
+.control__index a > svg:first-child {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--tint, var(--ink));
+  color: #fff;
 }
 
 .control__index a > svg:last-child {
@@ -4652,13 +5199,30 @@ svg {
 
 /* Morning newspaper (lote 7): printing gives the paper, not the whole app. */
 .newspaper {
-  border: 1px solid var(--line, #ccc);
-  border-radius: 12px;
-  padding: 16px 20px;
-  margin: 12px 0;
+  padding: 20px;
+  border-radius: var(--round);
+  background: var(--sheet);
 }
 .newspaper h3 {
-  margin-top: 0;
+  margin-bottom: 12px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 28px;
+  letter-spacing: -0.01em;
+}
+
+.newspaper h4 {
+  margin: 14px 0 4px;
+  font-weight: 650;
+}
+
+.newspaper li,
+.newspaper small {
+  color: var(--soft);
+}
+
+.newspaper li + li {
+  margin-top: 4px;
 }
 @media print {
   body * {
@@ -4675,4 +5239,121 @@ svg {
     color: #000;
     background: #fff;
   }
+}
+
+/* ------------------------------------------------------------------ the tablet that stays at home */
+
+.wall {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  overflow-y: auto;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px calc(24px + var(--safe-b));
+  text-align: center;
+}
+
+.wall > .back {
+  margin: 0;
+}
+
+.wall__time {
+  margin-top: auto;
+  font-size: clamp(104px, 26vmin, 280px);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+}
+
+.wall__day {
+  color: var(--soft);
+  font-size: clamp(20px, 4vmin, 34px);
+  line-height: 1.3;
+}
+
+.wall__card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(100%, 560px);
+  margin-top: 8px;
+  padding: 20px;
+  border-radius: var(--round);
+  background: var(--sheet);
+  font-size: 22px;
+  line-height: 30px;
+}
+
+.wall__card h2 {
+  color: var(--soft);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.wall__card audio {
+  width: 100%;
+}
+
+.wall__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
+/* To be hit from a step away, with wet hands. */
+.wall .button {
+  min-height: 64px;
+  padding: 0 28px;
+  border-radius: 32px;
+  font-size: 20px;
+}
+
+.wall > .wall__keys {
+  margin-top: 12px;
+}
+
+.wall > .empty {
+  margin-bottom: auto;
+}
+
+/* Several things to ask at once: each with its name over it, and the button last. */
+.asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+  align-items: flex-end;
+}
+
+.asks > .field {
+  flex: 1 1 210px;
+}
+
+.asks > .field:has(input:is([type='date'], [type='time'], [inputmode])) {
+  flex-basis: 128px;
+}
+
+/* Three answers beside a sentence only where there is room for both. */
+.topic__body .plain li:has(> .seg) {
+  flex-wrap: wrap;
+}
+
+.topic__body .plain li:has(> .seg) > .plain__two {
+  flex: 1 1 13em;
+}
+
+.field > span > small {
+  display: block;
+  font-weight: 400;
+}
+
+.topic__body .newspaper {
+  padding: 0;
+  border-radius: 0;
+}
+
+.asks > .chip {
+  margin-bottom: 3px;
 }

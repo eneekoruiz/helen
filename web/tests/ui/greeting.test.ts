@@ -36,23 +36,26 @@ test('dates are said the way he says them', () => {
 
 test('a normal day: what there is, without asking', () => {
   const greeting = greet({ ...empty, today: [task('Repasar Redes', at(0, 17)), task('Pagar el alquiler')], overdue: [task('Llamar a la aseguradora', at(-1))] }, 'Eneko', now);
-  assert.equal(greeting.text, 'Buenas tardes, Eneko. Tienes 2 cosas para hoy y una atrasada.');
+  assert.equal(greeting.hello, 'Buenas tardes, Eneko.');
+  assert.equal(greeting.text, 'Tienes 2 cosas para hoy y una atrasada.');
   assert.deepEqual(greeting.cards.map((card) => card.kind), ['tasks']);
 });
 
 test('only one thing: she says which one', () => {
-  assert.equal(greet({ ...empty, today: [task('Repasar el tema 4', at(0, 17))] }, 'Eneko', now).text, 'Buenas tardes, Eneko. Tienes una cosa para hoy: repasar el tema 4 a las 17:00.');
+  assert.equal(greet({ ...empty, today: [task('Repasar el tema 4', at(0, 17))] }, 'Eneko', now).text, 'Tienes una cosa para hoy: repasar el tema 4 a las 17:00.');
 });
 
 test('nothing today: she says what comes next', () => {
-  assert.equal(greet({ ...empty, upcoming: [task('Dentista', at(1, 10))] }, '', now).text, 'Buenas tardes. Hoy no tienes nada apuntado. Lo siguiente es Dentista, mañana.');
-  assert.equal(greet(empty, 'Eneko', new Date(2026, 11, 22, 2)).text, 'Buenas noches, Eneko. Hoy no tienes nada apuntado.');
+  assert.equal(greet({ ...empty, upcoming: [task('Dentista', at(1, 10))] }, '', now).text, 'Hoy no tienes nada apuntado. Lo siguiente es Dentista, mañana.');
+  assert.equal(greet(empty, '', now).hello, 'Buenas tardes.');
+  assert.equal(greet(empty, 'Eneko', new Date(2026, 11, 22, 2)).hello, 'Buenas noches, Eneko.');
+  assert.equal(greet(empty, 'Eneko', now).text, 'Hoy no tienes nada apuntado.');
 });
 
 test('she insists with the cleaning, and stops once the plan is on', () => {
   const plan = { listId: 'casa', list: 'Limpieza', active: false, stage: 2 as const, daysLeft: 9, daysSinceLast: 12, essentials: [task('Barrer')], pending: 5 };
   const pressing = greet({ ...empty, today: [task('Estudiar'), task('Correr')], emergency: plan }, 'Eneko', now);
-  assert.equal(pressing.text, 'Buenas tardes, Eneko. Tienes 2 cosas para hoy, y llevas 12 días sin limpiar. ¿Hacemos aunque sea el plan de emergencia?');
+  assert.equal(pressing.text, 'Tienes 2 cosas para hoy, y llevas 12 días sin limpiar. ¿Hacemos aunque sea el plan de emergencia?');
   assert.deepEqual(pressing.cards.map((card) => card.kind), ['tasks', 'emergency']);
   assert.match(greet({ ...empty, emergency: { ...plan, active: true, stage: 4 } }, 'Eneko', now).text, /sigue en marcha\.$/);
   assert.doesNotMatch(greet({ ...empty, emergency: { ...plan, stage: 1 } }, 'Eneko', now).text, /emergencia/);
@@ -61,7 +64,7 @@ test('she insists with the cleaning, and stops once the plan is on', () => {
 test('an errand that needs him goes first', () => {
   const errand = { id: 'e', kind: 'cita' as const, title: 'Peluquería', via: 'whatsapp' as const, status: 'needs_you' as const, detail: 'Javi solo puede el sábado a las diez.', createdAt: at(0), updatedAt: at(0) };
   const greeting = greet({ ...empty, errands: [errand] }, 'Eneko', now);
-  assert.match(greeting.text, /^Buenas tardes, Eneko\. Javi solo puede/);
+  assert.match(greeting.text, /^Javi solo puede/);
   assert.equal(greeting.cards[0]?.kind, 'errand');
 });
 

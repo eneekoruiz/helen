@@ -5,6 +5,7 @@
  * do. Pure sums shared by server and screens: no network, no clock of its own, nothing invented. Written from scratch; no
  * AGPL/GPL code copied, and no third-party code, text, images or brands are cloned.
  */
+import { spoken } from './dates.ts';
 import { addDaysTo, daysBetweenDays, plain } from './hogar.ts';
 
 export { addDaysTo, daysBetweenDays };
@@ -485,11 +486,11 @@ export function podcastScript(show: Pick<PodcastShow, 'topic' | 'title'>, pieces
     ...usable.flatMap((piece, index) => [
       `${index + 1}. ${clean(piece.headline, 200).replace(/[.!?…]+$/, '')}.`,
       clean(piece.summary, 600),
-      `Lo cuenta ${clean(piece.source, 80)}, el ${piece.day}.`,
+      `Lo cuenta ${clean(piece.source, 80)}, el ${spoken(piece.day)}.`,
     ]),
     'Y hasta aquí el episodio de hoy. Si quieres saber más de alguna, dime cuál.',
   ].filter(Boolean);
-  return { title: `${show.title} · ${day}`, script, sources: usable };
+  return { title: `${show.title}, ${spoken(day)}`, script, sources: usable };
 }
 
 /** How long it takes to read aloud, at some 150 words a minute. */
@@ -730,7 +731,7 @@ export function localFeed(items: readonly LocalItem[], today: string): LocalItem
 }
 
 export const localItemText = (item: LocalItem): string =>
-  `${LOCAL_KINDS[item.kind]}: ${item.title}${item.eventDay ? ` (${item.eventDay})` : ''}. ${item.detail} Lo cuenta ${item.source}, el ${item.day}.`;
+  `${LOCAL_KINDS[item.kind]}: ${item.title}${item.eventDay ? ` (${spoken(item.eventDay)})` : ''}. ${item.detail} Lo cuenta ${item.source}, el ${spoken(item.day)}.`;
 
 // ---------------------------------------------------------------- animated tour of her capacities
 
