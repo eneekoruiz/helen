@@ -238,10 +238,11 @@ test('his agents: how they are, and work for them only with his yes', async () =
 test('letting her act alone on his repositories takes a yes of its own', async () => {
   const world = new World();
   computer(world);
-  assert.equal((await run('preferencias_ia', { mantenimiento: 'antigravity' })).queda.maintenance, 'antigravity');
-  const { ask } = await run('preferencias_ia', { repos: 'solo' });
+  const says = async (args: object, said: string) => runTool('preferencias_ia', args, await open(NOW, said));
+  assert.equal(((await says({ mantenimiento: 'antigravity' }, 'del mantenimiento que se encargue antigravity')).result as any).queda.maintenance, 'antigravity');
+  const { ask } = await says({ repos: 'solo' }, 'arregla tú los repositorios sin preguntarme');
   assert.equal(world.doc('settings').policy.repos, 'preguntar');
-  await runApproved(ask.run, await open());
+  await runApproved(ask!.run, await open());
   assert.deepEqual(world.doc('settings').policy, { maintenance: 'antigravity', reserve: 20, repos: 'solo' });
 });
 

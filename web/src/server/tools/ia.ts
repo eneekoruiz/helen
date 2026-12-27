@@ -4,6 +4,7 @@ import { canMove, how, inTurn, progress, turnOf, yours } from '../../lib/session
 import { own, type Context } from '../context.ts';
 import { intervened } from '../interventions.ts';
 import { AGENTS, chooseAgent, quotaOf, type Purpose } from '../devices.ts';
+import { mentions } from '../extras/shared.ts';
 import { answerSession, placeFor } from '../sessions.ts';
 import { readSettings, setPolicy } from '../settings.ts';
 import { likeness } from '../tasks.ts';
@@ -234,7 +235,7 @@ export const iaTools: HelenTool[] = [
     name: 'preferencias_ia',
     description: 'Cómo repartes el trabajo entre sus IA: quién lleva el mantenimiento de los repositorios, con cuánta cuota libre se pregunta antes y si los arreglos se proponen o se mandan solos.',
     status: 'Guardándolo',
-    when: hasDevices,
+    when: (ctx) => hasDevices(ctx) && mentions(ctx, /mantenimiento|cuota|repart|reserva|arregl|pregunt|repositorio|\brepos?\b|claude|codex|antigravity|\bia\b|\bias\b/),
     parameters: { type: 'object', properties: { mantenimiento: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserva: { type: 'integer', minimum: 0, maximum: 90, description: '% de cuota libre' }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] } } },
     async run({ mantenimiento, reserva, repos }: { mantenimiento?: AgentPolicy['maintenance']; reserva?: number; repos?: AgentPolicy['repos'] }, ctx) {
       const { policy } = readSettings(ctx.docs, ctx.now, ctx.timeZone);
