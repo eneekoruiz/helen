@@ -108,7 +108,6 @@ const SECRET_LIKE = [
 export const clipHasSecret = (text: string): boolean => SECRET_LIKE.some((pattern) => pattern.test(text));
 
 export function addClip(items: ClipItem[], item: Omit<ClipItem, 'until'>, ttlMinutes = CLIP_TTL_MINUTES): ClipItem[] {
-  if (clipHasSecret(item.text)) throw new Error('Eso parece una contraseña o un token: no viaja por el portapapeles compartido.');
   const until = new Date(new Date(item.at).getTime() + ttlMinutes * 60_000).toISOString();
   return [...items.filter((one) => one.until > item.at && one.id !== item.id), { ...item, text: clip(item.text, 20_000), until }].slice(-CLIP_MAX);
 }

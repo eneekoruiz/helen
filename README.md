@@ -13,8 +13,9 @@ Mi asistente personal. Le hablo como me sale, desde el móvil, el Echo, Telegram
 ## Qué hace
 
 - **Entiende lo que quieres decir, no lo que pone.** «Apúntame llamar al dentista mañana, bueno no, mejor el jueves, y leche» son dos cosas, y hace las dos.
-- **Hace gestiones por ti.** Busca un hueco en tu agenda y te deja la cita preparada por WhatsApp para que la mande Helen de Muse (o llama ella por teléfono), redacta correos que retocas y envías con un toque, llena el carro de la compra y vigila webs.
+- **Hace gestiones por ti.** Busca un hueco en tu agenda y te deja escrito el WhatsApp de la cita, redacta correos que retocas y envías con un toque, compara precios y vigila webs.
 - **Reparte el trabajo.** Conoce tus ordenadores y tus IA (Claude, Codex y Antigravity), cuánta cuota le queda a cada una y qué repositorios necesitan arreglos, y manda cada encargo a quien mejor le viene.
+- **Trabaja con Muse.** Muse lleva lo de fuera (WhatsApp, compras, reservas) y le pregunta a Helen por lo tuyo: cómo van tus IA en cada ordenador, si estás en casa, qué has comido. [Cómo se conectan](docs/MUSE.md).
 - **Lleva tus cuentas.** Lo que vendes, quién te debe, a quién debes, en qué gastas y cuánto pones de tus ahorros, con [un historial con fechas](docs/FINANZAS.md) que también entra y sale de Excel.
 - **Está encima.** Te cuenta el día por la mañana, te avisa a la hora y, si llevas semanas sin limpiar, te propone al menos el plan de emergencia.
 - **Tiene un equipo detrás.** Correo, casa, dinero, estudio… cada uno con lo suyo: si uno se rompe, se aparta solo y el resto sigue. [Quién es quién](docs/EQUIPO.md).

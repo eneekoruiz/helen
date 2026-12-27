@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addCheckpoint, addClip, clipHasSecret, handover, heartbeat, latestCheckpoint, liveClips, NO_BUNKER, perfRules, restoreBrief, type BunkerCheckpoint, type BunkerSession } from '../src/lib/bunker.ts';
+import { act, actionSchema } from '../src/server/actions.ts';
+import { createContext } from '../src/server/context.ts';
+import { RemoteStore } from '../src/server/recordatorios.ts';
+import { buildState } from '../src/server/state.ts';
+import { NOW, token, World } from './fakes.ts';
 
 const session: BunkerSession = { id: 's1', agent: 'claude', device: 'Torre', project: 'helen', goal: 'Arregla la portada', last: 'He visto dos caminos.', state: 'waiting', why: 'question', ask: '¿A o B?', left: { done: 1, total: 3, next: 'Probarlo' }, updatedAt: '2026-12-26T10:00:00Z' };
 const kept = (hour: number, extra: Partial<BunkerCheckpoint> = {}): BunkerCheckpoint => ({ id: `h${hour}`, at: `2026-12-26T${hour}:00:00Z`, sessions: [session], ...extra });
@@ -38,5 +43,23 @@ test('the shared clipboard forgets, and takes no secrets', () => {
   assert.equal(liveClips(items, new Date('2026-12-26T15:10:00Z')).length, 1);
   assert.equal(liveClips(items, new Date('2026-12-26T16:00:00Z')).length, 0);
   assert.equal(clipHasSecret('password: hunter2'), true);
-  assert.throws(() => addClip([], { id: '2', text: 'token=abc123456789', from: 'PC', at }));
+  assert.equal(clipHasSecret('token=abc123456789'), true);
+});
+
+test('what he leaves on one device is there on another for half an hour, and never a password', async () => {
+  new World();
+  const at = async (minutes: number) => {
+    const store = new RemoteStore(token());
+    await store.load();
+    return createContext(store, { now: new Date(NOW.getTime() + minutes * 60_000), timeZone: 'Europe/Madrid' });
+  };
+  const seen = async (minutes: number) => ((await buildState(await at(minutes))).clips ?? []).map(({ text }) => text);
+  await act(actionSchema.parse({ action: 'clip', text: 'https://ejemplo.es/entrada' }), await at(0));
+  await assert.rejects(act(actionSchema.parse({ action: 'clip', text: 'clave: hunter2' }), await at(1)), /no viaja por el portapapeles/);
+  await act(actionSchema.parse({ action: 'clip', text: 'Calle Mayor 3' }), await at(20));
+  assert.deepEqual(await seen(29), ['https://ejemplo.es/entrada', 'Calle Mayor 3']);
+  assert.deepEqual(await seen(31), ['Calle Mayor 3']);
+  const [left] = (await buildState(await at(31))).clips!;
+  await act(actionSchema.parse({ action: 'dropClip', id: left!.id }), await at(32));
+  assert.deepEqual(await seen(33), []);
 });

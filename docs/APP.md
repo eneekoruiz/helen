@@ -8,10 +8,21 @@ La primera vez te pregunta la dirección de tu Helen. Lo demás se enciende en A
 |---|---|---|
 | Abrirla con tu cara, tu huella o el código (Ajustes, «Seguridad») | Sí | Desde Android 11 |
 | Saber cuándo llegas a tus sitios y cuándo te vas, con la app cerrada | Sí, los 20 más cercanos | Sí |
+| Avisarte de que te levantes tras una hora sin moverte, estés donde estés | Sí, «Si me muevo». Suena aunque no haya cobertura | No |
+| Los sitios donde pasas un rato una y otra vez, para proponerte guardarlos | Sí, con «Mis sitios» encendido | No |
+| Recordatorios de Apple, en los dos sentidos | Sí, al abrirla | No |
+| Salud: pasos, sueño, pulso y peso | Sí, si la firma lo deja | No |
+| Casa de Apple: luces, enchufes | Sí, en la red de casa y si la firma lo deja | No |
 | Los pasos de cada día | Al abrirla y, con «Mis sitios» encendido, cuando te mueves | Al abrirla, desde Android 14 |
 | Dónde dejas el coche | Con un atajo, abajo | Sola, al apagarse su Bluetooth |
 | «Oye Siri, pregúntale a Helen» | Sí | No |
 | Temporizadores que suenan sin conexión y con la app cerrada | Sí | No: te llegan por Telegram |
+
+**En qué punto está lo nuevo del iPhone.** Levantarse, los sitios que repites, Recordatorios, Salud y Casa están escritos, se compilan en GitHub y su lógica tiene pruebas, pero **nadie los ha probado todavía en un iPhone de verdad**. Si algo no va, díselo a Helen.
+
+- **Si me muevo.** Mira los sensores de movimiento, no la cámara ni el micrófono, y cuenta cualquier paseo, aunque sea de un minuto. Pide «Movimiento y forma física» y la ubicación «siempre», que es lo que mantiene la app despierta. Gasta algo más de batería: usa la ubicación de baja precisión.
+- **Recordatorios.** Solo toca tu lista por defecto y una que se llama «Helen»; las demás, que pueden ser compartidas, ni las cambia. Lo que tachas en un lado se tacha en el otro. Si cambias lo mismo en los dos, gana Helen. La primera vez no se trae nada: solo empareja.
+- **Salud.** Solo lee. Apple no dice qué has permitido: lo que falte, falta, y no sale un cero.
 
 Los sitios son los que tienes en Ajustes, «Tus sitios», con ubicación. Lo que pasa sin cobertura se queda en el móvil y sale después, con la hora a la que pasó.
 
@@ -79,14 +90,14 @@ Debajo de cada interruptor pone si tiene permiso. Si dijiste que no sin querer, 
 Se hace con la app Atajos, y con la de Helen instalada no hay que copiar direcciones ni claves:
 
 - **El coche.** En Atajos, pestaña «Automatización», toca el «+» y elige «Bluetooth». Elige el de tu coche, «Se desconecta» y «Ejecutar inmediatamente». En la lista de acciones busca «Helen» y toca «He aparcado». Necesita «Mis sitios» encendido y con permiso siempre.
-- **Minutos de ejercicio y entrenos.** Están en Salud, y con la firma gratuita no es seguro que se pueda leer desde la app. Van con el atajo de Ajustes, «Tus sitios», «Atajos del iPhone».
+- **Minutos de ejercicio y entrenos.** No los lee la app. Van con el atajo de Ajustes, «Tus sitios», «Atajos del iPhone».
 - **Compartir con ella** una foto o un enlace desde otra app. Con el atajo de Ajustes, «Siri en el iPhone».
 
 ## Lo que no hace
 
 - **Avisos de Helen con la app cerrada.** En el iPhone hace falta la cuenta de pago de Apple y, en Android, un servicio de Google. Te siguen llegando por Telegram o por Recordatorios.
 - **Conectar Google.** No deja entrar desde dentro de una app: abre tu Helen en el navegador y conéctalo ahí. Luego funciona en todas partes.
-- **Recordatorios de Apple, calendario y contactos del móvil.** No los lee. El calendario entra conectando Google, y los contactos, desde un archivo (Ajustes, «Contactos»).
+- **Calendario y contactos del móvil.** No los lee. El calendario entra conectando Google, y los contactos, desde un archivo (Ajustes, «Contactos»).
 - **Compartir en Android** y bajar el Excel de finanzas en Android. Para eso, la web en el navegador.
 - **Abrirse sin conexión en el iPhone** si la habías cerrado del todo. Espera y se abre sola cuando vuelve.
 

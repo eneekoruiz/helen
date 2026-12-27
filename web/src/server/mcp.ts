@@ -127,7 +127,7 @@ const TOOLS: Record<string, Tool> = {
   },
   avisos: {
     title: 'Avisos que compartís',
-    description: 'La lavadora, levantarse si lleva mucho quieto y el horario de su gimnasio. ver: cómo van y quién da cada uno: si pone «helen», tú no avises. cambiar: uno de ellos pasa a ser de otra manera. contar: otra cosa tuya que ahora haces distinta, para que Helen la copie. hecho o no_aplica: contestas a un cambio de Helen que sigue «pendiente».',
+    description: 'La lavadora, levantarse si lleva mucho quieto, qué ha hecho al salir del gimnasio y los días que abre otras horas. ver: cómo van, quién da cada uno (si pone «helen», tú no avises) y en «face» la cara que toca ahora, para que las dos pongáis la misma. cambiar: uno de ellos pasa a ser de otra manera. contar: otra cosa tuya que ahora haces distinta, para que Helen la copie. hecho o no_aplica: contestas a un cambio de Helen que sigue «pendiente».',
     scope: 'local:read',
     input: object({ hacer: one('', ['ver', 'cambiar', 'contar', 'hecho', 'no_aplica']), aviso: one('Con cambiar', [...RULE_IDS]), encendido: { type: 'boolean' }, quien: one('Quién lo da', ['helen', 'muse']), numeros: { type: 'object', description: 'Los de ese aviso, con los nombres que da «ver»', additionalProperties: { type: 'number' } }, que: text('Con contar: qué haces ahora y cómo', 500), por_que: text('Por qué ha cambiado', 300), cambio: text('Con hecho o no_aplica: el id del cambio', 80) }, 'hacer'),
     run({ hacer, aviso, encendido, quien, numeros, que, por_que, cambio }, req) {

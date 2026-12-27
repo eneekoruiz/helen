@@ -1466,6 +1466,8 @@ export interface HelenState {
   perf?: { manual: import('./bunker.ts').PerfSwitch; mode: import('./bunker.ts').PerfMode; why: string };
   /** How his AI conversations were the last time something changed, ready to paste wherever he goes on. */
   bunker?: { at: string; sessions: number; brief: string };
+  /** What he, or Muse, has just left to take from another device. */
+  clips?: import('./bunker.ts').ClipItem[];
   /** Whether Muse comes with her key, and when she last did. */
   muse?: { on: boolean; seen?: string };
   /** The notices that depend on where he is, shared with Muse. */
@@ -1582,6 +1584,9 @@ export type ActionRequest =
   | { action: 'apple'; seen?: import('./appleMirror.ts').AppleSeen[]; results?: Array<{ opId: string; appleId?: string; error?: string }> }
   /** How hard his computers may work: `auto` leaves it to where he is and the hour. */
   | { action: 'perf'; mode: import('./bunker.ts').PerfSwitch }
+  /** The clipboard that all his devices share: what to leave in it, or which one to take out. */
+  | { action: 'clip'; text: string }
+  | { action: 'dropClip'; id: string }
   /** The washing machine: in, and how long it takes, or already hung. */
   | { action: 'laundry'; do: 'puesta' | 'tendida'; minutes?: number }
   /** The notices that depend on where he is: whether they are on, who gives them and their numbers. */

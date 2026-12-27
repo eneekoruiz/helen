@@ -44,7 +44,7 @@ import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
-import { bunkerView } from './bunker.ts';
+import { bunkerView, pullClips } from './bunker.ts';
 import { devicesView } from './monitor.ts';
 import { museLink } from './muse.ts';
 import { perfNow } from './potencia.ts';
@@ -70,6 +70,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const emergency = emergencyPlan(store, tasks, now, timeZone);
   const devices = ctx.pc.state();
   const bunker = bunkerView(docs);
+  const clips = pullClips(docs, now);
 
   const open = tasks.all().filter((task) => !task.done);
   const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
@@ -143,6 +144,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     blind: devicesView(ctx).flatMap(({ id, name, observable, why = '' }) => (observable ? [] : [{ id, name, why }])),
     perf: perfNow(ctx),
     ...(bunker ? { bunker } : {}),
+    ...(clips.length ? { clips } : {}),
     muse: museLink(ctx),
     reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),

@@ -1,10 +1,12 @@
 # API para un agente externo
 
-Para que otro agente tuyo, como Helen/Muse, pueda consultar a esta Helen y encargarle cosas sin ser tú. Es una puerta aparte de `/api/ask`: la clave de agente no vale allí, y la clave del iPhone no vale aquí.
+Para que otro agente tuyo pueda consultar a Helen y encargarle cosas sin ser tú. Es una puerta aparte de `/api/ask`: la clave de agente no vale allí, y la clave del iPhone no vale aquí.
+
+**Para Muse hay algo mejor: [`MUSE.md`](MUSE.md)**, con un conector MCP que ya trae todas las herramientas. Lo de aquí es la versión 1, para un programa que solo tenga que preguntar o encargar algo; la 2 está en [`API-CAPACIDADES-V2.md`](API-CAPACIDADES-V2.md).
 
 ## La clave
 
-En Ajustes, «Siri en el iPhone», «Crear la clave de agente». Se enseña una sola vez; guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código. Por defecto: permisos `ask`, `tools:read`, `tasks:create` y `tasks:read`, caduca en 90 días y puede gastar 50 turnos de modelo al día. Se quita en la misma lista de claves, y «bloquéalo todo» también las mata.
+La de Muse se crea en Ajustes, Conexiones, «Muse». Se enseña una sola vez; guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código. Caduca en 90 días y puede gastar 50 turnos de modelo al día. Se quita en la misma lista, y «bloquéalo todo» también las mata.
 
 Con sesión iniciada también se puede crear por API, eligiendo permisos, caducidad (1-365 días) y presupuesto diario (1-1000):
 

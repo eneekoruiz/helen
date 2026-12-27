@@ -5,7 +5,7 @@ Helen apunta lo que hace mal y no lo da por arreglado hasta comprobarlo. Se ve e
 ## Cómo se apunta
 
 - **Sola:** una herramienta o un latido revienta (un `ToolError` no cuenta), el modelo no contesta o contesta vacío, da por hecho algo que no ha hecho, él la corrige en el mensaje siguiente o deshace en menos de 2 minutos, tarda más de 30 s, falla la voz en directo o falla la pantalla.
-- **Porque él lo dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «apunta este fallo», o el botón «Ha fallado» de cada respuesta.
+- **Porque él lo dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «apunta este fallo», o en Control, «Fallos». También lo deduce ella de una corrección clara; una broma, un «no» suelto o un error de él no cuentan.
 - **Repaso diario:** Google sin permiso, el webhook de Telegram, un ordenador «siempre encendido» que lleva días sin aparecer y el latido parado. Avisa una vez y se cierra solo cuando vuelve a ir.
 
 «¿Qué has entendido?» y «¿por qué has hecho eso?» explican la última respuesta sin preguntar al modelo.

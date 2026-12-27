@@ -9,7 +9,7 @@ Se piden hablando, en cualquier canal.
 | Cumpleaños | «El cumple de Ane es el 3 de marzo» | Avisa la víspera y el día, con la felicitación lista. |
 | El tiempo | «¿Cojo paraguas?» | Open-Meteo, sin clave. La primera vez pregunta tu ciudad y la recuerda. |
 | Al llegar | «Cuando llegue a casa, recuérdame la lavadora» | Necesita la automatización de abajo. |
-| Cuando pase algo | «La próxima vez que hablemos del TFG…», «cuando termine Claude…» | Coincide por palabras, caduca a los 90 días, como mucho 3 veces. «Cuando conteste alguien» no se vigila aquí: WhatsApp lo lleva Helen de Muse. |
+| Cuando pase algo | «La próxima vez que hablemos del TFG…», «cuando termine Claude…» | Coincide por palabras, caduca a los 90 días, como mucho 3 veces. «Cuando conteste alguien» no se vigila aquí: el WhatsApp lo lleva Muse. |
 
 ## Automatización del iPhone para «al llegar»
 

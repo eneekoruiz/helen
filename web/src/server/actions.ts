@@ -2,6 +2,7 @@
 import { ANIMALS, FACES, MOMENT_IDS } from '../lib/cara.ts';
 import { NUDGES, type Nudge } from '../lib/nudges.ts';
 import { RULE_IDS } from '../lib/reglas.ts';
+import { dropClip, pushClip } from './bunker.ts';
 import { moveLives, NO_LIVES } from './extras/lives.ts';
 import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
@@ -197,6 +198,8 @@ export const actionSchema = z.discriminatedUnion('action', [
     seen: z.array(appleSeen).max(SEEN_MAX).optional(),
     results: z.array(appleResult).max(100).optional(),
   }),
+  z.object({ action: z.literal('clip'), text: z.string().trim().min(1).max(4000) }),
+  z.object({ action: z.literal('dropClip'), id: z.string().max(80) }),
   z.object({ action: z.literal('perf'), mode: z.enum(['auto', 'pleno', 'equilibrado', 'silencioso']) }),
   z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
   z.object({ action: z.literal('laundry'), do: z.enum(['puesta', 'tendida']), minutes: z.int().min(5).max(360).optional() }),
@@ -717,6 +720,10 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await answerSession(ctx, request.id, request.do, request.text, request.turn, request.to));
     case 'apple':
       return { ops: await appleRound(ctx, request) };
+    case 'clip':
+      return void (await pushClip(docs, { id: newId(), text: request.text, from: 'Tú', at: now.toISOString() }));
+    case 'dropClip':
+      return dropClip(docs, request.id);
     case 'perf':
       return void (await setPerf(ctx, request.mode));
     case 'laundry':

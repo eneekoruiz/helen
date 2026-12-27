@@ -1,19 +1,69 @@
 # API de capacidades v2 (`/api/agent/v2`)
 
-La GUI sigue siendo el panel de control. Esta API es la superficie para que un
-agente externo (Helen/Muse) lea y ejecute lo local sin pasar por el navegador.
+La pantalla sigue siendo el panel de control. Esta API es la superficie para que un
+agente externo (Muse) lea y ejecute lo local sin pasar por el navegador. Muse no
+la usa a pelo: entra por MCP (`POST /api/mcp`), que acaba en estas mismas rutas con
+los mismos permisos. Cómo se conecta y qué gana, en [`MUSE.md`](MUSE.md).
+
+## Todas las puertas
+
+| Puerta | Qué hace | Permiso | Riesgo |
+|---|---|---|---|
+| `POST /keys/renew` | Autorrenovar la propia clave de agente: mismos scopes o menos, sin ampliar presupuesto ni caducidad; la anterior se revoca al confirmar la nueva | `keys:renew` | lo hace |
+| `GET /capabilities` | Ver capacidades y niveles de riesgo | `capabilities:read` | mira |
+| `GET /health` | Salud de la API, adaptadores y cola | `capabilities:read` | mira |
+| `GET /reminders` | Leer recordatorios con listas, secciones, ciclos y etiquetas | `reminders:read` | mira |
+| `POST /reminders` | Crear un recordatorio (con etiqueta #lo_hace_helen si es para la IA) | `reminders:write` | lo hace |
+| `PATCH /reminders/{id}` | Cambiar un recordatorio sin perder campos de la app | `reminders:write` | lo hace |
+| `POST /reminders/{id}/complete` | Completar o reabrir un recordatorio | `reminders:write` | lo hace |
+| `DELETE /reminders/{id}` | Borrar un recordatorio: solo se propone, lo aprueba Eneko | `reminders:write` | espera su sí |
+| `GET /jobs` | Cola de trabajos #lo_hace_helen que vencen | `jobs:read` | mira |
+| `POST /jobs/{id}/claim` | Reclamar un trabajo con lease e idempotencia | `jobs:write` | lo hace |
+| `POST /jobs/{id}/complete` | Cerrar un trabajo escribiendo el resultado en el recordatorio | `jobs:write` | lo hace |
+| `POST /jobs/{id}/fail` | Marcar un trabajo fallido sin fingir éxito | `jobs:write` | lo hace |
+| `GET /failures` | Consultar el registro de fallos propios | `failures:read` | mira |
+| `POST /failures` | Registrar un fallo propio sin botón, deduplicado | `failures:write` | lo hace |
+| `GET /home/devices` | Dispositivos de casa por adaptador (Home Assistant / Alexa) | `home:read` | mira |
+| `POST /home/actions` | Encender/apagar luces con verificación de estado | `home:control` | lo hace |
+| `POST /home/actions` | Estufa/calefacción: aprobación, límites y apagado automático | `home:control` | espera su sí |
+| `POST /home/timers/run` | Ejecutar apagados automáticos vencidos de estufa/calefacción | `home:control` | lo hace |
+| `POST /finance/requests` | Pedir tarjetas o avisar de un pago (clave individual de una persona; queda como propuesta para Eneko) | `finance:request` | propone |
+| `GET /finance/requests` | Ver los pedidos propios (Eneko ve todos; cada persona solo los suyos) | `finance:request` | mira |
+| `POST /gallery/reviews` | Encargar la pasada mensual de Smart Gallery al agente local (idempotente por mes; Drive desactivado por defecto) | `gallery:review` | propone |
+| `GET /gallery/reviews` | Listar encargos de Smart Gallery y su estado | `gallery:review` | mira |
+| `GET /gallery/reviews/{id}` | Ver un encargo y su informe (conteos, correcciones, dudosas y propuestas; nunca fotos ni rutas completas) | `gallery:review` | mira |
+| `POST /gallery/reviews/{id}/claim` | El agente local reclama el encargo con lease para cribar las fotos nuevas | `gallery:review` | lo hace |
+| `POST /gallery/reviews/{id}/report` | El agente local devuelve el informe JSON; las limpiezas solo se proponen, ningún endpoint borra | `gallery:review` | lo hace |
+| `POST /gallery/reviews/{id}/fail` | Marcar el encargo en error sin fingir éxito (se puede reclamar de nuevo) | `gallery:review` | lo hace |
+| `POST /gallery/reviews/{id}/reconcile` | La Helen local confirma la reconciliación en el PC de un cribado hecho por Drive | `gallery:review` | lo hace |
+| `POST /home/actions` | Controlar luces/estufa vía Alexa | `home:control` | espera su sí |
+| `GET /sessions` | Sus conversaciones con las IA en cada aparato: estado, última actividad y la pregunta exacta. Un aparato sin el programa consta como no observable | `sessions:monitor` | mira |
+| `POST /sessions/{id}/respond` | Proponer una respuesta, que siga o un permiso para una de sus IA: sale solo si Eneko dice que sí, y queda registrado | `sessions:respond` | espera su sí |
+| `POST /sessions` | Proponer una conversación nueva con una de sus IA en uno de sus ordenadores: empieza solo si Eneko dice que sí | `sessions:respond` | espera su sí |
+| `POST /local/apple` | Espejo con los Recordatorios de Apple: contar lo que hay en el iPhone y recibir qué crear, cambiar, completar o borrar allí | `local:write` | lo hace |
+| `GET /rules` | Avisos según dónde está (lavadora, levantarse, horario del gimnasio): quién los da, cómo van y qué ha cambiado cada asistente | `local:read` | mira |
+| `POST /rules` | Decir que un aviso cambia, para que las dos hagan lo mismo | `local:write` | lo hace |
+| `POST /rules/{id}` | Confirmar que un cambio de Helen ya se hace también en Muse, o que no le toca | `local:write` | lo hace |
+| `POST /signals` | Contar que llega, que sale o que se mueve | `local:write` | lo hace |
+| `GET /approvals` | Lo que este agente ha pedido a Eneko y cómo ha acabado cada cosa | `capabilities:read` | mira |
+| `GET /approvals/{id}` | Cómo va una petición: pending, running, done, failed, denied o expired | `capabilities:read` | mira |
+| `DELETE /approvals/{id}` | Retirar una petición propia que aún espera | `capabilities:read` | lo hace |
+| `GET /local/state` | Estado local: equipo, dieta, búnker, heartbeat y espejo Apple | `local:read` | mira |
+| `POST /local/clipboard` | Portapapeles compartido PC-móvil (caducidad 30 min, sin secretos) | `local:write` | lo hace |
+| `POST /local/queue/answer` | Cerrar los encargos de la lista de Muse con su resultado o una pregunta | `jobs:write` | lo hace |
+| `GET /local/clipboard` | Recoger el portapapeles compartido | `local:read` | mira |
+
+Lo que espera su sí contesta `202 needs_approval` con el id de la petición; se
+mira en `GET /approvals/{id}`. Aprobar solo se puede en Helen, con su toque.
 
 ## Autenticación y scopes
 
 - Sesión del propietario: todos los scopes, puede aprobar.
-- La clave de agente del PR #126, firmada para la puerta de agente, con
-  scopes v1 (`ask`, `tools:read`, `tasks:create/read`) y v2
-  (`capabilities:read`, `reminders:read/write`, `jobs:read/write`,
-  `home:read/control`, `failures:read/write`) en la misma clave, caducidad,
-  revocación y presupuesto diario de turnos de modelo para v1. `caller()` de
-  `web/src/server/agentV2.ts` la comprueba con `readAgentKey` +
-  `agentKeyProblem`; el presupuesto cuenta turnos de modelo, no llamadas v2
-  (v2 tiene su límite de 120 peticiones/minuto y clave).
+- La clave de agente, con caducidad, revocación y presupuesto diario de turnos
+  de modelo (el presupuesto cuenta turnos de `ask`, no llamadas v2; v2 tiene su
+  límite de 120 peticiones por minuto y clave). Los permisos son los de la
+  columna «Permiso». `caller()` (`web/src/server/agentDoor.ts`) la comprueba en
+  cada petición.
 - Una clave antigua de dispositivo sin scopes se rechaza con
   `403 scope_required`. Nunca se trata como acceso total, y la clave de
   agente sigue sin valer en `/api/ask`.
@@ -42,16 +92,16 @@ fecha; si no verifica, el trabajo vuelve a la cola y la respuesta es error.
 Frontera de adaptador Home Assistant / Alexa. Home Assistant reutiliza el
 adaptador existente (token solo en `HELEN_HOME_ASSISTANT_TOKEN`); encender y
 apagar leen el estado después y `unknown`/`unavailable` nunca es éxito.
-`set_temperature` por Home Assistant aún devuelve `501 adapter_unavailable`.
+Con un termostato, `set_temperature` pone los grados y los lee después.
 Alexa devuelve siempre `501 adapter_unavailable`: la skill actual es de entrada
 (hablar con Helen desde el Echo), no una Smart Home skill con account linking,
 así que no controla luces ni estufa de la cuenta Amazon.
 
 Estufa/clima: aprobación del propietario para agente externo, máximo 120
 minutos (45 por defecto), temperatura 5-26 °C, temporizador de apagado y
-auditoría. Los apagados vencidos se ejecutan al llamar a
-`POST /api/agent/v2/home/timers/run`; hace falta un disparador periódico (cron/daemon) que
-lo invoque, la API sola no garantiza el apagado si nadie la llama.
+auditoría. Los apagados vencidos los ejecuta el latido de Helen (cada minuto con un
+ordenador encendido; si no, cada 15 minutos), y también
+`POST /home/timers/run`. Si un aparato no obedece, se reintenta y se avisa.
 
 ## Fallos sin botón
 
@@ -84,7 +134,7 @@ ningún otro scope y sin nombre no se crea.
   completas para Helen/Muse: crear el recordatorio urgente en Apple
   Reminders con ubicación «al salir de casa» y apuntar el movimiento en la
   Sheet «Dinero» (MOVIMIENTOS), cerrando el trabajo con el resultado
-  verificado. Esta Helen no accede a Apple Reminders. Al denegar, el
+  verificado. Al denegar, el
   recordatorio se cierra y no queda nada en la cola.
 
 ## Smart Gallery (`gallery:review`)
