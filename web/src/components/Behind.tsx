@@ -5,8 +5,8 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CalendarClock, History as Clock, Monitor, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
-import { toApprove } from '@/lib/ahora';
 import type { HelenState } from '@/lib/contract';
+import { needsHim } from '@/lib/greeting';
 import { yours } from '@/lib/sessions';
 
 import Approvals from './Approvals';
@@ -21,13 +21,13 @@ type Tab = { id: string; label: string; Icon: LucideIcon; n?: number; view: Reac
 /** Everything there is behind her: what she is on, what waits for his yes, his AIs, what is to come and what has been done. */
 export default function Behind({ state, onClose }: { state: HelenState; onClose(): void }) {
   const now = useNow();
-  const approve = toApprove(state, now).length;
+  const waiting = needsHim(state, now);
   const asks = state.devices.reduce((sum, { sessions }) => sum + sessions.filter(yours).length, 0);
-  const [chosen, setChosen] = useState(approve ? 'aprobar' : asks ? 'ia' : 'ahora');
+  const [chosen, setChosen] = useState(waiting ? 'aprobar' : 'ahora');
   const bar = useRef<HTMLDivElement>(null);
   const tabs: Tab[] = [
     { id: 'ahora', label: 'Ahora', Icon: Sparkles, view: <Errands state={state} brief /> },
-    { id: 'aprobar', label: 'Por aprobar', Icon: ShieldCheck, n: approve, view: <Approvals state={state} /> },
+    { id: 'aprobar', label: 'Por decidir', Icon: ShieldCheck, n: waiting, view: <Approvals state={state} /> },
     { id: 'ia', label: 'Tus IA', Icon: Monitor, n: asks, view: <Agents state={state} onSent={onClose} /> },
     { id: 'viene', label: 'Programado', Icon: CalendarClock, view: <Automations state={state} /> },
     { id: 'hecho', label: 'Hecho', Icon: Clock, view: <History state={state} /> },

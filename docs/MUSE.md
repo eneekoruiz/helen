@@ -27,7 +27,7 @@ Son hasta 34 herramientas directas y, con `herramientas` y `usar`, todas las dem
 ## Qué sale solo y qué espera tu toque
 
 - **Sale solo**: mirar, y apuntar lo tuyo si le diste ese permiso. Queda en el historial y se deshace.
-- **Espera tu toque en Helen** (chat o Control → «Por aprobar»): contestar o empezar una conversación con una IA, borrar, gastar, mandar algo a otra persona, apagar un ordenador, encender lo que calienta. Que le digas «sí» a Muse no lo aprueba.
+- **Espera tu toque en Helen** (chat o Control → «Por decidir»): contestar o empezar una conversación con una IA, borrar, gastar, mandar algo a otra persona, apagar un ordenador, encender lo que calienta. Que le digas «sí» a Muse no lo aprueba.
 - **No pasa nunca**: contraseñas, claves y códigos.
 
 Cada intervención en tus IA queda escrita con fecha, aparato, conversación, quién la pidió y el texto enviado: Control → «IA».

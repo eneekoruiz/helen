@@ -7,6 +7,8 @@ los mismos permisos. Cómo se conecta y qué gana, en [`MUSE.md`](MUSE.md).
 
 ## Todas las puertas
 
+Todas cuelgan de `/api/agent/v2`.
+
 | Puerta | Qué hace | Permiso | Riesgo |
 |---|---|---|---|
 | `POST /keys/renew` | Autorrenovar la propia clave de agente: mismos scopes o menos, sin ampliar presupuesto ni caducidad; la anterior se revoca al confirmar la nueva | `keys:renew` | lo hace |
@@ -23,10 +25,10 @@ los mismos permisos. Cómo se conecta y qué gana, en [`MUSE.md`](MUSE.md).
 | `POST /jobs/{id}/fail` | Marcar un trabajo fallido sin fingir éxito | `jobs:write` | lo hace |
 | `GET /failures` | Consultar el registro de fallos propios | `failures:read` | mira |
 | `POST /failures` | Registrar un fallo propio sin botón, deduplicado | `failures:write` | lo hace |
-| `GET /home/devices` | Dispositivos de casa por adaptador (Home Assistant / Alexa) | `home:read` | mira |
-| `POST /home/actions` | Encender/apagar luces con verificación de estado | `home:control` | lo hace |
-| `POST /home/actions` | Estufa/calefacción: aprobación, límites y apagado automático | `home:control` | espera su sí |
-| `POST /home/timers/run` | Ejecutar apagados automáticos vencidos de estufa/calefacción | `home:control` | lo hace |
+| `GET home/devices` | Dispositivos de casa por adaptador (Home Assistant / Alexa) | `home:read` | mira |
+| `POST home/actions` | Encender/apagar luces con verificación de estado | `home:control` | lo hace |
+| `POST home/actions` | Estufa/calefacción: aprobación, límites y apagado automático | `home:control` | espera su sí |
+| `POST home/timers/run` | Ejecutar apagados automáticos vencidos de estufa/calefacción | `home:control` | lo hace |
 | `POST /finance/requests` | Pedir tarjetas o avisar de un pago (clave individual de una persona; queda como propuesta para Eneko) | `finance:request` | propone |
 | `GET /finance/requests` | Ver los pedidos propios (Eneko ve todos; cada persona solo los suyos) | `finance:request` | mira |
 | `POST /gallery/reviews` | Encargar la pasada mensual de Smart Gallery al agente local (idempotente por mes; Drive desactivado por defecto) | `gallery:review` | propone |
@@ -36,7 +38,7 @@ los mismos permisos. Cómo se conecta y qué gana, en [`MUSE.md`](MUSE.md).
 | `POST /gallery/reviews/{id}/report` | El agente local devuelve el informe JSON; las limpiezas solo se proponen, ningún endpoint borra | `gallery:review` | lo hace |
 | `POST /gallery/reviews/{id}/fail` | Marcar el encargo en error sin fingir éxito (se puede reclamar de nuevo) | `gallery:review` | lo hace |
 | `POST /gallery/reviews/{id}/reconcile` | La Helen local confirma la reconciliación en el PC de un cribado hecho por Drive | `gallery:review` | lo hace |
-| `POST /home/actions` | Controlar luces/estufa vía Alexa | `home:control` | espera su sí |
+| `POST home/actions` | Controlar luces/estufa vía Alexa | `home:control` | espera su sí |
 | `GET /sessions` | Sus conversaciones con las IA en cada aparato: estado, última actividad y la pregunta exacta. Un aparato sin el programa consta como no observable | `sessions:monitor` | mira |
 | `POST /sessions/{id}/respond` | Proponer una respuesta, que siga o un permiso para una de sus IA: sale solo si Eneko dice que sí, y queda registrado | `sessions:respond` | espera su sí |
 | `POST /sessions` | Proponer una conversación nueva con una de sus IA en uno de sus ordenadores: empieza solo si Eneko dice que sí | `sessions:respond` | espera su sí |
@@ -101,7 +103,7 @@ Estufa/clima: aprobación del propietario para agente externo, máximo 120
 minutos (45 por defecto), temperatura 5-26 °C, temporizador de apagado y
 auditoría. Los apagados vencidos los ejecuta el latido de Helen (cada minuto con un
 ordenador encendido; si no, cada 15 minutos), y también
-`POST /home/timers/run`. Si un aparato no obedece, se reintenta y se avisa.
+`POST home/timers/run`. Si un aparato no obedece, se reintenta y se avisa.
 
 ## Fallos sin botón
 

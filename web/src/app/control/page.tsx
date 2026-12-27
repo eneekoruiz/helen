@@ -78,7 +78,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Pendiente de ti',
     items: [
-      { id: 'aprobar', label: 'Por aprobar', Icon: ShieldQuestion, tint: '#c2410c', View: Approvals },
+      { id: 'aprobar', label: 'Por decidir', Icon: ShieldQuestion, tint: '#c2410c', View: Approvals },
       { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, tint: '#d9650a', View: Chores },
       { id: 'correo', label: 'Correo', Icon: Envelope, tint: '#2f6fed', View: Mail },
       { id: 'ideas', label: 'Ideas', Icon: Lightbulb, tint: '#a87000', View: Ideas },

@@ -8,29 +8,19 @@ import { useNow } from '@/hooks/useNow';
 import { doing } from '@/lib/ahora';
 import type { HelenState, Watch } from '@/lib/contract';
 import { ago } from '@/lib/dates';
-import { pressing } from '@/lib/matters';
-import { yours } from '@/lib/sessions';
 
+import { Waiting } from './Approvals';
 import { ErrandCard } from './Cards';
 import { AgentLine } from './DeviceCard';
 import { useData } from './HelenProvider';
 import { WatchForm } from './mano/forms';
-import MatterCard from './MatterCard';
-import SessionLine from './SessionLine';
 
-/** What waits for him, what she is on and what she has just finished: errands, mails that cannot wait, watched pages and the AIs, together. */
+/** What she is on and what she has just finished: errands, watched pages and the AIs, together. What waits for him has its own place. */
 export default function Errands({ state, brief = false }: { state: HelenState; brief?: boolean }) {
   const { act } = useData();
   const now = useNow();
   const [watch, setWatch] = useState<Watch | null>(null);
   const tasks = state.devices.flatMap((device) => device.tasks);
-  const sessions = state.devices.flatMap((device) => device.sessions);
-  const mine = {
-    matters: (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)),
-    errands: state.errands.filter((errand) => errand.status === 'needs_you'),
-    tasks: tasks.filter((task) => task.status === 'blocked'),
-    sessions: sessions.filter(yours),
-  };
   const hers = {
     errands: state.errands.filter((errand) => errand.status === 'active' || errand.status === 'waiting'),
     tasks: tasks.filter((task) => task.status === 'running' || task.status === 'requested' || task.status === 'waiting'),
@@ -38,30 +28,11 @@ export default function Errands({ state, brief = false }: { state: HelenState; b
   const over = brief ? [] : state.errands.filter((errand) => errand.status === 'done' || errand.status === 'failed');
   /** What moves without being a job of the queue: a conversation, his mail being cleaned, the washing machine, a timer. */
   const moving = doing(state, now).filter(({ id }) => !hers.tasks.some((task) => task.id === id));
-  const waiting = mine.matters.length + mine.errands.length + mine.tasks.length + mine.sessions.length > 0;
   const working = hers.errands.length + hers.tasks.length + moving.length + state.watches.length > 0;
 
   return (
     <>
-      {waiting && (
-        <section>
-          <h2>Te toca a ti</h2>
-          {mine.matters.map((matter) => (
-            <MatterCard key={matter.id} matter={matter} />
-          ))}
-          {mine.errands.map((errand) => (
-            <ErrandCard key={errand.id} errand={errand} />
-          ))}
-          <ul className="jobs">
-            {mine.tasks.map((task) => (
-              <AgentLine key={task.id} task={task} />
-            ))}
-            {mine.sessions.map((session) => (
-              <SessionLine key={session.id} session={session} />
-            ))}
-          </ul>
-        </section>
-      )}
+      {!brief && <Waiting state={state} />}
       {watch && <WatchForm watch={watch} onClose={() => setWatch(null)} />}
       <section>
         <h2>En marcha</h2>

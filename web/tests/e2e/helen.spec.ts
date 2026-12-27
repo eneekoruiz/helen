@@ -1067,12 +1067,12 @@ test('what Muse asks for waits for his tap: in the conversation, and behind her 
 
   await page.getByRole('button', { name: /^Helen\. / }).click();
   const behind = page.getByRole('dialog', { name: 'Helen' });
-  await expect(behind.getByRole('tab', { name: /Por aprobar/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(behind.getByRole('tab', { name: /Por decidir/ })).toHaveAttribute('aria-selected', 'true');
   await expect(behind.getByText('Borrada.')).toBeVisible();
   await expect(behind.getByRole('button', { name: 'Demasiado tarde' })).toHaveCount(0);
   await behind.getByRole('region', { name: '¿Le contesto esto a Claude?' }).getByRole('button', { name: 'No' }).click();
   expect(server.actions.at(-1)).toEqual({ action: 'approval', id: 'b', ok: false });
-  await behind.getByRole('tab', { name: /Por aprobar/ }).press('ArrowRight');
+  await behind.getByRole('tab', { name: /Por decidir/ }).press('ArrowRight');
   await expect(behind.getByRole('tab', { name: 'Tus IA' })).toBeFocused();
   await behind.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(behind).toBeHidden();

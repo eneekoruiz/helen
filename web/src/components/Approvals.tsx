@@ -1,13 +1,22 @@
 'use client';
 
+import { useState } from 'react';
+
 import { ShieldCheck } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import { toApprove } from '@/lib/ahora';
 import type { Approval, HelenState } from '@/lib/contract';
 import { ago, clock } from '@/lib/dates';
+import { needsHim } from '@/lib/greeting';
+import { pressing } from '@/lib/matters';
+import { yours } from '@/lib/sessions';
 
+import { ErrandCard } from './Cards';
+import { AgentLine } from './DeviceCard';
 import { useData } from './HelenProvider';
+import MatterCard from './MatterCard';
+import SessionLine from './SessionLine';
 
 const ENDED: Record<Exclude<Approval['status'], 'pending'>, string> = { running: 'En ello', done: 'Hecho', failed: 'No ha salido', denied: 'Dijiste que no', expired: 'Se pasó la hora' };
 
@@ -38,16 +47,47 @@ export function ApprovalCard({ approval: { id, by, question, detail, confirm, ca
   );
 }
 
-/** Everything that waits for his yes, and how what he decided before has ended. */
+/** With all of them in front at once he would decide none. */
+const MOST = 5;
+
+/** Everything that waits for a decision of his, wherever it comes from: what expires first, and a few at a time. */
+export function Waiting({ state }: { state: HelenState }) {
+  const now = useNow();
+  const [all, setAll] = useState(false);
+  const cards = [
+    ...toApprove(state, now).map((approval) => <ApprovalCard key={approval.id} approval={approval} />),
+    ...(state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).map((matter) => <MatterCard key={matter.id} matter={matter} />),
+    ...state.errands.filter(({ status }) => status === 'needs_you').map((errand) => <ErrandCard key={errand.id} errand={errand} />),
+  ];
+  const lines = state.devices.flatMap(({ tasks, sessions }) => [
+    ...sessions.filter(yours).map((session) => <SessionLine key={session.id} session={session} />),
+    ...tasks.filter(({ status }) => status === 'blocked').map((task) => <AgentLine key={task.id} task={task} />),
+  ]);
+  const shown = all ? Infinity : MOST;
+  const left = cards.length + lines.length - shown;
+  if (!cards.length && !lines.length) return null;
+  return (
+    <section>
+      <h2>Te toca a ti</h2>
+      {cards.slice(0, shown)}
+      {lines.length > 0 && shown > cards.length && <ul className="jobs">{lines.slice(0, shown - cards.length)}</ul>}
+      {left > 0 && (
+        <button type="button" className="link" onClick={() => setAll(true)}>
+          {left === 1 ? 'Queda otra' : `Quedan ${left} más`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Everything that waits for him, and how what he decided before has ended. */
 export default function Approvals({ state }: { state: HelenState }) {
   const now = useNow();
   const waiting = toApprove(state, now);
   const before = (state.approvals ?? []).filter((one) => !waiting.includes(one)).slice(0, 12);
   return (
     <>
-      <section>
-        {waiting.length ? waiting.map((approval) => <ApprovalCard key={approval.id} approval={approval} />) : <p className="empty">Nada espera tu sí. Cuando Muse u otro agente tuyo quiera hacer algo delicado, sale aquí con sus palabras exactas.</p>}
-      </section>
+      {needsHim(state, now) ? <Waiting state={state} /> : <p className="empty">Nada espera por ti. Lo que Muse quiera hacer y sea delicado, lo que te pregunten tus IA, las gestiones y los correos que no pueden esperar salen aquí, de cinco en cinco.</p>}
       {before.length > 0 && (
         <section>
           <h2>Lo que has decidido</h2>

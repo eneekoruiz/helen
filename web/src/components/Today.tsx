@@ -1,11 +1,10 @@
 'use client';
 
 import { useNow } from '@/hooks/useNow';
-import { toApprove } from '@/lib/ahora';
 import type { HelenState } from '@/lib/contract';
 import { daysFrom } from '@/lib/dates';
 
-import { ApprovalCard } from './Approvals';
+import { Waiting } from './Approvals';
 import Errands from './Errands';
 import { useData } from './HelenProvider';
 import QuickAdd from './QuickAdd';
@@ -37,13 +36,10 @@ export function DayList({ state }: { state: HelenState }) {
 /** On a wide screen, his day and what she has in hand stay in sight next to the conversation. */
 export default function Today() {
   const { state } = useData();
-  const now = useNow();
   if (!state) return <aside className="today" />;
   return (
     <aside className="today" aria-label="Tu día">
-      {toApprove(state, now).map((approval) => (
-        <ApprovalCard key={approval.id} approval={approval} />
-      ))}
+      <Waiting state={state} />
       <DayList state={state} />
       <Errands state={state} brief />
     </aside>

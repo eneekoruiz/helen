@@ -1,7 +1,7 @@
 /** What each part of Control says about itself in one line, so that he knows how everything is without opening it. */
-import { toApprove } from './ahora.ts';
 import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
+import { needsHim } from './greeting.ts';
 import { forgotten } from './ideas.ts';
 import { listed } from './money.ts';
 import { yours } from './sessions.ts';
@@ -35,7 +35,7 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const sessions = devices.flatMap((device) => device.sessions);
   const working = devices.flatMap((device) => device.tasks).filter(({ status }) => status === 'running').length + sessions.filter(({ state: how }) => how === 'working').length;
   const asks = sessions.filter(yours).length;
-  const approve = toApprove(state, now).length;
+  const waiting = needsHim(state, now);
   const { laundry, him, changes = [] } = state.reglas ?? {};
   const unheard = changes.filter(({ from, status }) => from === 'muse' && status === 'pendiente').length;
   const repos = new Map(devices.flatMap((device) => device.repos.map((repo) => [repo.url, repo] as const)));
@@ -44,11 +44,11 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const doing = iniciativa?.activity.length ?? 0;
   const proposals = iniciativa?.proposals.length ?? 0;
   return {
-    aprobar: { text: approve ? few(approve, 'cosa espera tu sí', 'cosas esperan tu sí') : 'Nada espera tu sí', n: approve },
+    aprobar: { text: waiting ? few(waiting, 'cosa espera por ti', 'cosas esperan por ti') : 'Nada espera por ti', n: waiting },
     lugar: {
       text: all(
         [laundry && { lavando: 'lavadora en marcha', por_tender: 'lavadora sin tender', otra_vez: 'lavadora para repetir' }[laundry.state], him && { casa: 'estás en casa', fuera: 'estás fuera', desconocida: '' }[him.where], unheard > 0 && few(unheard, 'cambio de Muse', 'cambios de Muse')],
-        'Lavadora, levantarte y horarios',
+        'Lavadora, levantarte, gimnasio y horarios',
       ),
       n: unheard + (laundry && laundry.state !== 'lavando' ? 1 : 0),
     },

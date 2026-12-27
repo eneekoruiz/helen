@@ -33,7 +33,7 @@ Reparto (`web/src/lib/routing.ts`): Muse, lo conectado a internet; Helen, tu vid
 | Casa por Alexa | no | Nadie | Haría falta otra skill. El Echo sirve para hablarle |
 | Alarmas | con requisito | Helen, por avisos y ordenadores | La que no puede fallar, en el reloj del móvil |
 | «Oye Helen» | con requisito | Tablet o web abierta, o Windows | Con el móvil bloqueado, no |
-| Decidir de una vez lo que espera | en parte | Helen: «Por aprobar» junta todo con sí o no | No hay tarjeta diaria de cinco ni «luego» |
+| Decidir de una vez lo que espera | de verdad | Helen: «Por decidir» junta permisos, preguntas de tus IA, gestiones y correos | De cinco en cinco, lo que caduca primero |
 | Modos por contexto (examen, casa, calle, noche, rescate) | en parte | Helen: exámenes, viaje, enfermo, silencio de noche, avisos por lugar, pasar una IA parada a otra | Al entrar en casa solo se junta la lavadora |
 | Ritmo del ordenador según estés o no | con requisito | Helen | El programa actualizado en ese ordenador |
 
