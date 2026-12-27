@@ -202,7 +202,8 @@ export const usualDishes = (usual: UsualDish[]): UsualDish[] => usual.filter(({ 
 
 export interface SessionLike {
   day: string;
-  sets: Array<{ kilos: number; reps?: number }>;
+  /** `rir`: how many more he could have done. */
+  sets: Array<{ kilos: number; reps?: number; rir?: number }>;
 }
 export interface Progression {
   exercise: string;
@@ -211,20 +212,54 @@ export interface Progression {
   why: string;
 }
 
+export interface Target {
+  kilos: number;
+  /** At least these, in every set with that weight. */
+  reps: number;
+  why: string;
+  /** The weight changes. */
+  goes?: 'sube' | 'baja';
+}
+/** He works between these repetitions. */
+const [BOTTOM, TOP] = [8, 12];
+/** What the plates and the machines let him add: little with little weight. */
+const stepOf = (kilos: number): number => (kilos >= 80 ? 5 : kilos >= 10 ? 2.5 : 1);
+const kg = (kilos: number): string => `${kilos.toLocaleString('es-ES', { maximumFractionDigits: 2 })} kg`;
+
 /**
- * Small, earned steps: when the last two sessions fill every set at the top of the range, propose a
- * little more weight (2.5 kg, 5 on the big lifts). Bodyweight work proposes a repetition instead.
- * It only proposes: he confirms, and a bad day or an injury stops it.
+ * What to aim for next time, by double progression: first more repetitions with the same weight and, when every set gets
+ * to the top without being at his limit, a little more weight. Two days below the bottom, a little less. It only advises.
  */
-export function progression(exercise: string, sessions: SessionLike[], topReps = 12): Progression | null {
-  const [last, before] = sessions;
-  if (!last?.sets.length) return null;
-  const kilos = Math.max(...last.sets.map((set) => set.kilos));
-  const filled = (session?: SessionLike) => Boolean(session?.sets.length && session.sets.every((set) => (set.reps ?? 0) >= topReps));
-  if (!filled(last) || (before && !filled(before))) return null;
-  if (!kilos) return { exercise, from: 0, to: 0, why: `Dos veces seguidas has llenado las series de ${exercise} a ${topReps}: la próxima, una repetición más por serie, si te ves bien.` };
-  const step = kilos >= 80 ? 5 : 2.5;
-  return { exercise, from: kilos, to: kilos + step, why: `Dos veces seguidas has llenado las series de ${exercise} con ${kilos} kg a ${topReps}: te propongo ${kilos + step} kg la próxima. Solo si tú me dices que sí.` };
+export function nextTarget([last, before]: SessionLike[]): Target | null {
+  const heaviest = (session?: SessionLike) => {
+    const sets = session?.sets.filter(({ reps }) => reps) ?? [];
+    const kilos = Math.max(0, ...sets.map((set) => set.kilos));
+    // The lighter ones before were to warm up.
+    const work = sets.filter((set) => set.kilos === kilos);
+    const spare = work.flatMap(({ rir }) => (rir === undefined ? [] : [rir]));
+    return work.length ? { kilos, reps: Math.min(...work.map(({ reps }) => reps!)), spare: spare.length ? Math.min(...spare) : undefined } : null;
+  };
+  const [now, then] = [heaviest(last), heaviest(before)];
+  if (!now) return null;
+  const { kilos, reps, spare } = now;
+  if (!kilos) return { kilos: 0, reps: reps + 1, why: `La última vez hiciste ${reps}: una más por serie.` };
+  if (reps >= TOP) {
+    if (spare === 0) return { kilos, reps: TOP, why: `Llegaste a ${reps} con ${kg(kilos)}, pero al límite. Repítelo y, si te sobra alguna, subes.` };
+    return { kilos: kilos + stepOf(kilos), reps: BOTTOM, goes: 'sube', why: `Llegaste a ${reps} en todas con ${kg(kilos)}: toca subir a ${kg(kilos + stepOf(kilos))}, con ${BOTTOM} como mínimo.` };
+  }
+  if (reps < BOTTOM && then && then.kilos === kilos && then.reps < BOTTOM && reps <= then.reps) {
+    const less = Math.max(stepOf(kilos), kilos - stepOf(kilos));
+    return { kilos: less, reps: BOTTOM, goes: 'baja', why: `Dos días sin llegar a ${BOTTOM} con ${kg(kilos)}: baja a ${kg(less)} y vuelve a subir desde ahí.` };
+  }
+  return { kilos, reps: reps + 1, why: `La última vez hiciste ${reps} con ${kg(kilos)}: el mismo peso y una más.` };
+}
+/** «60 kg por 11 o más». */
+export const sayTarget = ({ kilos, reps }: Pick<Target, 'kilos' | 'reps'>): string => `${kilos ? `${kg(kilos)} por ${reps}` : `${reps} repeticiones`} o más`;
+
+/** When the next time is with more weight. He confirms it, and a bad day or an injury stops it. */
+export function progression(exercise: string, sessions: SessionLike[]): Progression | null {
+  const next = nextTarget(sessions);
+  return next?.goes === 'sube' ? { exercise, from: Math.max(...sessions[0]!.sets.map(({ kilos }) => kilos)), to: next.kilos, why: `${exercise}. ${next.why}` } : null;
 }
 
 /** Our own exercise catalogue: muscle, equipment and what to do when the machine is busy (57, 58). */

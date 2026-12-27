@@ -16,6 +16,8 @@ export interface GymSet {
   /** Zero: with his own body, or he did not say. */
   kilos: number;
   reps?: number;
+  /** How many more he could have done: 0 is to the limit. */
+  rir?: number;
 }
 /** What he did of an exercise in one day. */
 export interface Session {
@@ -36,15 +38,15 @@ export const everDone = (ctx: Context): Raw[] => [...exercises(ctx), ...alive(ct
 /** What he has noted, the latest day first. The same exercise may be in two days of the routine. */
 export function sessions(raws: Raw[], timeZone: string): Session[] {
   const days = new Map<string, Array<{ at: number; set: number } & GymSet>>();
-  for (const { date, set = 0, weightKg = 0, reps } of raws.flatMap(({ weightLogs }) => (Array.isArray(weightLogs) ? weightLogs : []))) {
+  for (const { date, set = 0, weightKg = 0, reps, rir } of raws.flatMap(({ weightLogs }) => (Array.isArray(weightLogs) ? weightLogs : []))) {
     const at = Date.parse(date ?? '');
     if (!at || !(weightKg > 0 || reps > 0)) continue;
     const day = dayOf(at, timeZone);
-    days.set(day, [...(days.get(day) ?? []), { at, set, kilos: weightKg, ...(reps > 0 ? { reps } : {}) }]);
+    days.set(day, [...(days.get(day) ?? []), { at, set, kilos: weightKg, ...(reps > 0 ? { reps } : {}), ...(rir >= 0 ? { rir } : {}) }]);
   }
   return [...days]
     .sort(([a], [b]) => b.localeCompare(a))
-    .map(([day, sets]) => ({ day, sets: sets.sort((a, b) => a.at - b.at || a.set - b.set).map(({ kilos, reps }) => ({ kilos, ...(reps ? { reps } : {}) })) }));
+    .map(([day, sets]) => ({ day, sets: sets.sort((a, b) => a.at - b.at || a.set - b.set).map(({ kilos, reps, rir }) => ({ kilos, ...(reps ? { reps } : {}), ...(rir === undefined ? {} : { rir }) })) }));
 }
 
 /** The heaviest one and, with the same weight, the one with more repetitions. */

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { nextTarget, sayTarget } from '../src/lib/cuerpo.ts';
 import type { Channel } from '../src/lib/contract.ts';
 import { talk } from '../src/server/chat.ts';
 import { createContext, type Context } from '../src/server/context.ts';
@@ -90,8 +91,8 @@ test('which day comes next, with what he lifted last time', async () => {
   did(world, 'Sentadilla Jaca', 9, [80, 8], [85, 6]);
   assert.equal(await next(), 'Te toca el día 2: Tren Inferior A.');
   const { cards } = await runTool('entreno', { hacer: 'que_toca' }, await open());
-  assert.deepEqual(cards, [{ kind: 'lines', title: 'Día 2: Tren Inferior A', place: 'gimnasio', lines: [{ name: 'Sentadilla Jaca', note: '4 series; la última vez 80 kg por 8 y 85 por 6' }, { name: 'Cardio final (Remo / Andar / Bici)', note: '' }] }]);
-  assert.equal(await next({ channel: 'telegram' }), 'Te toca el día 2: Tren Inferior A. Sentadilla Jaca, la última vez 80 kg por 8 y 85 por 6. Cardio final.', 'without a screen she says it all');
+  assert.deepEqual(cards, [{ kind: 'lines', title: 'Día 2: Tren Inferior A', place: 'gimnasio', lines: [{ name: 'Sentadilla Jaca', note: '4 series; la última vez 80 kg por 8 y 85 por 6; ahora, 85 kg por 7 o más' }, { name: 'Cardio final (Remo / Andar / Bici)', note: '' }] }]);
+  assert.equal(await next({ channel: 'telegram' }), 'Te toca el día 2: Tren Inferior A. Sentadilla Jaca, la última vez 80 kg por 8 y 85 por 6; ahora, 85 kg por 7 o más. Cardio final.', 'without a screen she says it all');
 
   await tell('jaca 4 de 8 con 80', { nombre: 'jaca', series: [{ cuantas: 4, repeticiones: 8, kilos: 80 }] });
   assert.equal(await next(), 'Estás con el día 2: Tren Inferior A. Te queda cardio final.');
@@ -115,10 +116,10 @@ test('how an exercise is going, and his best mark', async () => {
   const world = gym();
   assert.match(await run({ hacer: 'progreso', ejercicio: 'press banca' }), /^De press de banca en máquina no tienes nada apuntado\.$/);
   did(world, 'Press de banca en máquina', 40, [50, 10], [50, 10]);
-  assert.equal(await run({ hacer: 'progreso', ejercicio: 'press banca' }), 'De press de banca en máquina solo tienes apuntado un día, el 12 de noviembre: 2 de 10 con 50 kg.');
+  assert.equal(await run({ hacer: 'progreso', ejercicio: 'press banca' }), 'De press de banca en máquina solo tienes apuntado un día, el 12 de noviembre: 2 de 10 con 50 kg. La próxima, 50 kg por 11 o más.');
   did(world, 'Press de banca en máquina', 19, [62.5, 6], [60, 8]);
   did(world, 'Press de banca en máquina', 5, [60, 10], [60, 10], [60, 9]);
-  assert.equal(await run({ hacer: 'progreso', ejercicio: 'press banca' }), 'En press de banca en máquina, el 12 de noviembre hacías 50 kg por 10 y la última vez, el 17 de diciembre, 60 kg por 10. Tu mejor marca es 62,5 kg por 6, el 3 de diciembre.');
+  assert.equal(await run({ hacer: 'progreso', ejercicio: 'press banca' }), 'En press de banca en máquina, el 12 de noviembre hacías 50 kg por 10 y la última vez, el 17 de diciembre, 60 kg por 10. Tu mejor marca es 62,5 kg por 6, el 3 de diciembre. La próxima, 60 kg por 10 o más.');
   assert.equal(await run({ hacer: 'progreso', ejercicio: 'press banca', cuando: 'este mes' }), 'En press de banca en máquina, el 3 de diciembre hacías 62,5 kg por 6 y la última vez, el 17 de diciembre, 60 kg por 10. Tu mejor marca es 62,5 kg por 6, el 3 de diciembre.');
   const { cards } = await runTool('entreno', { hacer: 'progreso', ejercicio: 'press banca' }, await open());
   assert.deepEqual((cards![0] as any).lines[0], { name: 'El 17 de diciembre', note: '10, 10 y 9 con 60 kg' });
@@ -127,7 +128,7 @@ test('how an exercise is going, and his best mark', async () => {
   did(world, 'Jalón al pecho', 8, [40, 12]);
   const other = [...world.tasks.values()].filter(({ title }) => title === 'Jalón al pecho')[1]!;
   world.tasks.set(other.id, { ...other, version: 2, weightLogs: [{ set: 1, weightKg: 45, reps: 10, date: ago(3) }] });
-  assert.equal(await run({ hacer: 'progreso', ejercicio: 'el jalón' }), 'En jalón al pecho, el 14 de diciembre hacías 40 kg por 12 y la última vez, el 19 de diciembre, 45 kg por 10. Es tu mejor marca.');
+  assert.equal(await run({ hacer: 'progreso', ejercicio: 'el jalón' }), 'En jalón al pecho, el 14 de diciembre hacías 40 kg por 12 y la última vez, el 19 de diciembre, 45 kg por 10. Es tu mejor marca. La próxima, 45 kg por 11 o más.');
   assert.match(await run({ hacer: 'progreso' }), /¿De qué ejercicio\? Con series apuntadas tiene: Press de banca en máquina, Jalón al pecho\./);
   assert.match(await run({ hacer: 'progreso', ejercicio: 'natación' }), /No hay ningún ejercicio que se parezca/);
 
@@ -193,4 +194,28 @@ test('it is there when he talks about it, and what he asks every day needs no mo
     assert.equal(text, 'Te toca el día 1: Tren Superior A.');
   }
   assert.equal(world.asked.length, 0);
+});
+
+test('what to aim for next: one more repetition, then more weight, and less when he does not get there', () => {
+  const day = (...sets: Array<[number, number, number?]>) => ({ day: '2026-12-20', sets: sets.map(([kilos, reps, rir]) => ({ kilos, reps, ...(rir === undefined ? {} : { rir }) })) });
+  const aim = (...days: ReturnType<typeof day>[]) => { const next = nextTarget(days); return next && [next.kilos, next.reps, next.goes]; };
+  assert.deepEqual(aim(day([15, 15], [25, 15], [35, 8])), [35, 9, undefined], 'what was to warm up does not count');
+  assert.deepEqual(aim(day([60, 10], [60, 9])), [60, 10, undefined], 'the set that fell short is the one to better');
+  assert.deepEqual(aim(day([40, 12], [40, 12])), [42.5, 8, 'sube']);
+  assert.deepEqual(aim(day([90, 12])), [95, 8, 'sube']);
+  assert.deepEqual(aim(day([6, 12])), [7, 8, 'sube']);
+  assert.deepEqual(aim(day([40, 12, 0])), [40, 12, undefined], 'at his limit he repeats it first');
+  assert.deepEqual(aim(day([40, 6]), day([40, 6])), [37.5, 8, 'baja']);
+  assert.deepEqual(aim(day([40, 7]), day([40, 6])), [40, 8, undefined], 'he is getting there');
+  assert.deepEqual(aim(day([0, 15])), [0, 16, undefined]);
+  assert.equal(aim(), null);
+  assert.equal(sayTarget({ kilos: 42.5, reps: 8 }), '42,5 kg por 8 o más');
+});
+
+test('how hard it was is kept next to each set and said in its note', async () => {
+  const world = gym();
+  assert.equal(await tell('press banca 2 de 12 con 60, al fallo', { nombre: 'press banca', series: [{ cuantas: 2, repeticiones: 12, kilos: 60, reserva: 0 }] }), 'Apuntado: press de banca en máquina, 2 de 12 con 60 kg, al límite.');
+  const press = [...world.tasks.values()].find(({ title }) => title === 'Press de banca en máquina')!;
+  assert.deepEqual(press.weightLogs.map(({ weightKg, reps, rir }: any) => [weightKg, reps, rir]), [[60, 12, 0], [60, 12, 0]]);
+  assert.match(await run({ hacer: 'progreso', ejercicio: 'press banca' }), /La próxima, 60 kg por 12 o más\.$/);
 });
