@@ -1,10 +1,10 @@
 /** His AI agents: how they are doing on each computer, and new work for them. */
 import type { AgentName, AgentPolicy, AgentSession, PcState, SessionDo } from '../../lib/contract.ts';
-import { how, inTurn, progress, turnOf, yours } from '../../lib/sessions.ts';
+import { canMove, how, inTurn, progress, turnOf, yours } from '../../lib/sessions.ts';
 import { own, type Context } from '../context.ts';
 import { intervened } from '../interventions.ts';
 import { AGENTS, chooseAgent, quotaOf, type Purpose } from '../devices.ts';
-import { answerSession } from '../sessions.ts';
+import { answerSession, placeFor } from '../sessions.ts';
 import { readSettings, setPolicy } from '../settings.ts';
 import { likeness } from '../tasks.ts';
 import { sayWhen } from '../time.ts';
@@ -55,31 +55,36 @@ const DOES: Record<SessionDo, (name: string) => string> = {
   permitir: (name) => `${name} ya tiene tu permiso.`,
   denegar: (name) => `Le digo a ${name} que no lo haga.`,
   cerrar: (name) => `Cerrada la conversación con ${name}.`,
+  mover: (name) => `Se lo paso a ${name} con lo que se sabe. Empieza en un minuto.`,
 };
 
 export const iaTools: HelenTool[] = [
   {
     name: 'sesion_ia',
-    description: 'Una conversación que ya tiene con una de sus IA: que siga, contestarle, darle o negarle el permiso que pide, o cerrarla. Para algo nuevo, encargar_ia.',
+    description: 'Una conversación que ya tiene con una de sus IA: que siga, contestarle, darle o negarle el permiso que pide, cerrarla, o mover: que siga en otro ordenador o con otra IA. Lo nuevo, en encargar_ia.',
     status: 'Hablando con tu IA',
     when: (ctx) => ctx.pc.state().some(({ sessions }) => sessions.length > 0),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir', 'denegar', 'cerrar'] },
+        hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir', 'denegar', 'cerrar', 'mover'] },
+        equipo: { type: 'string', maxLength: 80, description: 'Con mover: dónde sigue' },
+        ia: { ...AGENTE, description: 'Con mover: con cuál, si es otra' },
         cual: { type: 'string', description: 'De qué iba, la IA o el proyecto, si lo dice' },
         texto: { type: 'string', maxLength: 1800, description: 'Con contestar: lo que ha dicho él, tal cual, sin añadir nada' },
       },
       required: ['hacer'],
     },
-    async run({ hacer, cual, texto }: { hacer: SessionDo; cual?: string; texto?: string }, context) {
+    async run({ hacer, cual, texto, equipo, ia }: { hacer: SessionDo; cual?: string; texto?: string; equipo?: string; ia?: AgentName }, context) {
       const ctx = own(context);
+      const homeOf = (id: string) => ctx.pc.state().find(({ sessions }) => sessions.some((one) => one.id === id))!;
       const can: Record<SessionDo, (session: AgentSession) => boolean> = {
         permitir: ({ permission, sent }) => Boolean(permission) && !sent,
         denegar: ({ permission, sent }) => Boolean(permission) && !sent,
         contestar: (session) => session.state !== 'working' && session.why !== 'permission' && !session.sent,
         seguir: ({ state, why, sent }) => state !== 'working' && why !== 'permission' && !sent,
         cerrar: ({ state }) => state !== 'working',
+        mover: (session) => canMove(session, homeOf(session.id).online),
       };
       // "Dile que sí": the one that asks, before the ones that have finished.
       const waiting = all(ctx).filter((session) => can[hacer](session) && yours(session));
@@ -90,6 +95,21 @@ export const iaTools: HelenTool[] = [
         return { result: { ok: true }, done: DOES[hacer](name) };
       }
       if (hacer === 'contestar' && !texto?.trim()) throw new ToolError('Falta qué le digo. Pregúntaselo.');
+      if (hacer === 'mover') {
+        const from = homeOf(session.id);
+        const { target, agent } = placeFor(ctx.pc.state(), from, session, { device: equipo ? ctx.pc.named(equipo).id : undefined, agent: ia });
+        return {
+          result: { pendiente: 'Se lo he preguntado.' },
+          ask: {
+            question: `¿Sigue ${AGENTS[agent]} en ${target.name}?`,
+            detail: `${session.goal}\nSolo tendrá allí lo que esté subido al repositorio.${texto ? `\n«${texto.trim()}»` : ''}`,
+            confirm: 'Sí, pásalo',
+            cancel: 'No',
+            run: { tool: 'sesion_ia_ok', args: { id: session.id, hacer, turno: turnOf(session), equipo: target.id, ia: agent, ...(texto ? { texto } : {}) } },
+            minutes: 30,
+          },
+        };
+      }
       // It runs on his computer: he sees exactly what goes out, or what is going to be done, before it is.
       return {
         result: { pendiente: 'Se lo he preguntado.' },
@@ -108,9 +128,9 @@ export const iaTools: HelenTool[] = [
     name: 'sesion_ia_ok',
     description: 'Lo que ha aprobado decirle a una de sus IA.',
     approvedOnly: true,
-    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir', 'denegar'] }, texto: { type: 'string' }, turno: { type: 'string' } }, required: ['id', 'hacer', 'turno'] },
-    async run({ id, hacer, texto, turno }: { id: string; hacer: SessionDo; texto?: string; turno: string }, context) {
-      const session = await answerSession(own(context), id, hacer, texto, turno);
+    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir', 'denegar', 'mover'] }, texto: { type: 'string' }, turno: { type: 'string' }, equipo: { type: 'string' }, ia: AGENTE }, required: ['id', 'hacer', 'turno'] },
+    async run({ id, hacer, texto, turno, equipo, ia }: { id: string; hacer: SessionDo; texto?: string; turno: string; equipo?: string; ia?: AgentName }, context) {
+      const session = await answerSession(own(context), id, hacer, texto, turno, { device: equipo, agent: ia });
       return { result: { ok: true }, done: DOES[hacer](AGENTS[session.agent]) };
     },
   },

@@ -23,7 +23,6 @@ import {
   findPantry,
   forgetDocument,
   guestView,
-  haService,
   haState,
   haStates,
   hogarView,
@@ -50,6 +49,7 @@ import {
   startKitchen,
   tapPantry,
 } from '../hogar.ts';
+import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeDone, policyFor, runHome } from '../homeDevices.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
@@ -390,24 +390,23 @@ export const especialistaCompraTool: HelenTool = {
 
 // ---------------------------------------------------------------- 31: Home Assistant
 
+const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' } as const;
+
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Casa conectada con Home Assistant (31), si Eneko lo ha configurado con su instancia y su token en el entorno. estado: si está configurado y qué falta. entidades: lo que hay (luces, enchufes, sensores). entidad: cómo está una. encender/apagar: pide su sí antes de tocar nada. direccion: guarda la dirección de su instancia (el token nunca se guarda aquí ni se pide por chat). Sin instancia configurada lo dice claro y no toca nada.',
-  status: 'Mirando la casa conectada',
-  when: (ctx) => mentions(ctx, /home assistant|domotica|luces|enchufe|persiana|termostato|casa conectada/),
-  asks: (args: Record<string, any>) =>
-    ['encender', 'apagar', 'servicio'].includes(String(args.hacer))
-      ? `${args.hacer === 'apagar' ? 'Apagar' : 'Encender'} ${args.entidad ?? 'eso'} en tu Home Assistant`
-      : args.hacer === 'direccion'
-        ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant`
-        : null,
+    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay. estado: si está configurado y qué falta. direccion: guarda la dirección de su instancia; el token nunca se pide por chat.',
+  status: 'Con la casa',
+  when: (ctx) => mentions(ctx, /home assistant|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
+  asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
     properties: {
-      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'direccion'] },
+      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'temperatura', 'direccion'] },
       dominio: text(40),
       entidad: text(120),
+      minutos: { type: 'integer', minimum: 1, maximum: HEATER_MAX_MINUTES, description: 'En cuánto se apaga, si lo dice' },
+      grados: { type: 'number', minimum: HEATER_MIN_TEMPERATURE, maximum: HEATER_MAX_TEMPERATURE },
       direccion: text(300),
     },
     required: ['hacer'],
@@ -431,14 +430,32 @@ export const casaConectadaTool: HelenTool = {
         done: entities.length ? `En tu casa hay ${entities.length} cosas${args.dominio ? ` de ${args.dominio}` : ''}: ${entities.slice(0, 8).map((entity) => `${entity.attributes?.friendly_name ?? entity.entity_id} (${entity.state})`).join(', ')}.` : 'Home Assistant no me enseña ninguna entidad.',
       };
     }
-    if (!args.entidad) throw new ToolError('¿Qué entidad? Como «light.salon».');
-    if (hacer === 'entidad') {
-      const entity = await haState(ctx, String(args.entidad));
+    if (!args.entidad) throw new ToolError('¿Qué aparato?');
+    if (hacer === 'entidad' && /^[a-z_]+\.[a-z0-9_]+$/.test(args.entidad)) {
+      const entity = await haState(ctx, args.entidad);
       return { result: { entidad: entity }, done: `${entity.attributes?.friendly_name ?? entity.entity_id} está ${entity.state}.` };
     }
-    const domain = String(args.entidad).split('.')[0]!;
-    const changed = await haService(ctx, domain, hacer === 'apagar' ? 'turn_off' : 'turn_on', String(args.entidad));
-    return { result: { cambiado: changed.map((entity) => ({ id: entity.entity_id, estado: entity.state })) }, done: `Hecho: ${args.entidad}, ${hacer === 'apagar' ? 'apagado' : 'encendido'}.` };
+    const ready = homeAssistantReady(ctx);
+    if (!ready.ready) throw new ToolError(ready.missing ?? 'Tu Home Assistant no está configurado.');
+    const device = await findDevice(ctx, String(args.entidad));
+    if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
+    const action = ORDERS[hacer as keyof typeof ORDERS];
+    if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
+    const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });
+    const order = { entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
+    if (risk === 'approval' && !ctx.behalf)
+      return {
+        result: { pendiente: 'Se lo he preguntado.' },
+        ask: {
+          question: action === 'set_temperature' ? `¿Pongo ${device.name} a ${temperature} °C?` : `¿Enciendo ${device.name}?`,
+          detail: minutes ? `Se apaga a los ${minutes} minutos.` : 'No se apaga por su cuenta.',
+          confirm: 'Sí',
+          cancel: 'No',
+          run: { tool: 'casa_ok', args: order },
+        },
+      };
+    const done = await runHome(ctx, ctx.behalf ?? 'eneko', order);
+    return { result: { aparato: done.device, ...(done.timer ? { se_apaga: done.timer.offAt } : {}) }, done: homeDone(done, order, ctx.timeZone) };
   },
 };
 

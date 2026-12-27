@@ -63,6 +63,27 @@ it("never splices what it was told into a command", async () => {
   expect(bad.ok).toBe(false);
 });
 
+it("caps the processor in the three ways he has, and says so when Windows does not let it", async () => {
+  const calls: string[] = [];
+  const deps = {
+    config: config(["power"]),
+    platform: "win32" as const,
+    exec: async (file: string, args: string[]) => {
+      calls.push([file, ...args].join(" "));
+      return { code: calls.length > 3 ? 1 : 0, stdout: "" };
+    },
+  };
+  expect((await runPcAction("power", "rugir", deps)).ok).toBe(false);
+  expect(calls).toHaveLength(0);
+  expect(await runPcAction("power", "equilibrado", deps)).toEqual({ ok: true });
+  expect(calls).toEqual([
+    "powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 99",
+    "powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 99",
+    "powercfg.exe /setactive SCHEME_CURRENT",
+  ]);
+  expect((await runPcAction("power", "silencioso", deps)).ok).toBe(false);
+});
+
 it("picks the Start menu entry he means", () => {
   const apps = ["Spotify", "Visual Studio Code", "Visual Studio 2022"].map(
     (Name) => ({ Name, AppID: Name }),

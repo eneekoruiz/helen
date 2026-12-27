@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import {
+  claudeSettings,
   hasPermissionHook,
   permissionCommand,
   setPermissionHook,
@@ -353,12 +354,7 @@ Stop-ScheduledTask -TaskName '${TASK}'; Start-Sleep 1; Start-ScheduledTask -Task
 
 // ------------------------------------------------------------------------------ the permissions of Claude
 
-const claudeSettings = (deps: SetupDeps): string =>
-  deps.claude ??
-  path.join(
-    process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"),
-    "settings.json",
-  );
+const settingsOf = (deps: SetupDeps): string => deps.claude ?? claudeSettings();
 
 /** What Claude Code asks on this computer reaches his phone, and he answers from there. The dialog stays here too. */
 async function askFromPhone(
@@ -366,7 +362,7 @@ async function askFromPhone(
   flags: SetupFlags,
   allowed: boolean,
 ): Promise<void> {
-  const settings = claudeSettings(deps);
+  const settings = settingsOf(deps);
   const has = hasPermissionHook(settings);
   const there = fs.existsSync(path.dirname(settings));
   const wanted =
@@ -491,7 +487,7 @@ export async function setupComputer(
     missing.push("gh con sesión (winget install GitHub.cli; gh auth login)");
   if (!automation) missing.push("ai-ecosystem (la cola de tareas de IA)");
 
-  if (permissions.runAgentTasks || hasPermissionHook(claudeSettings(deps)))
+  if (permissions.runAgentTasks || hasPermissionHook(settingsOf(deps)))
     try {
       await askFromPhone(deps, flags, permissions.runAgentTasks);
     } catch {

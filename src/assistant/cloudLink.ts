@@ -5,6 +5,8 @@ import { z } from "zod";
 import { helenVersion } from "../core/version.js";
 import {
   answerPermission,
+  claudeSettings,
+  hasPermissionHook,
   pendingPermissions,
   permissionStamp,
   type PermissionAsk,
@@ -111,6 +113,8 @@ export interface PcReport {
   quotas: AgentQuota[];
   projects: string[];
   can: PcAction[];
+  /** When Claude Code asks for permission here, the question gets to him. */
+  asks: boolean;
   results?: Array<JobResult & { job: string }>;
 }
 
@@ -303,6 +307,7 @@ export function buildReport(
           .map((project) => project.name)
       : [],
     can: config.cloud?.control ?? [],
+    asks: hasPermissionHook(claudeSettings()),
   };
 }
 

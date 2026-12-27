@@ -51,3 +51,6 @@ export function moves(session: AgentSession): Array<{ do: SessionDo; label: stri
 }
 export const canAnswer = ({ agent, state, why, sent }: AgentSession): boolean =>
   !sent && agent !== 'antigravity' && state !== 'working' && why !== 'permission' && why !== 'unclear' && why !== 'disconnected';
+
+/** Another computer or another of his AIs can take it from here: it is not being worked on, and it does not wait for a permission there. */
+export const canMove = (session: AgentSession, online: boolean): boolean => !session.sent && !(online && (session.state === 'working' || session.why === 'permission'));

@@ -1,6 +1,7 @@
 /** His computers, as things he can use from wherever he is: turn one on, put something on it, or bring a file from it. */
 import type { PcAction, PcState } from '../../lib/contract.ts';
 import { own } from '../context.ts';
+import { setPerf } from '../potencia.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 
 const DOES: Record<string, { action: PcAction; needs?: string; done: (name: string, value: string) => string }> = {
@@ -16,7 +17,7 @@ const DOES: Record<string, { action: PcAction; needs?: string; done: (name: stri
 };
 
 interface Args {
-  hacer: keyof typeof DOES | 'archivo';
+  hacer: keyof typeof DOES | 'archivo' | 'ritmo';
   equipo?: string;
   valor?: string;
 }
@@ -32,7 +33,7 @@ export const ordenadorTools: HelenTool[] = [
   {
     name: 'ordenador',
     description:
-      'Sus ordenadores: encender, abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (le llega a su Telegram), avisar (un texto en la pantalla), suspender y apagar. archivo: busca un fichero por como lo llama y se lo manda a su Telegram.',
+      'Sus ordenadores: encender, abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender y apagar. ritmo, y con él el ruido: pleno, equilibrado, silencioso o auto, según esté en casa y la hora. archivo: lo busca por como lo llama y se lo manda a Telegram.',
     status: 'Con tu ordenador',
     when: (ctx) => ctx.pc.state().length > 0,
     asks(args: Args, ctx) {
@@ -45,7 +46,7 @@ export const ordenadorTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: [...Object.keys(DOES), 'archivo'] },
+        hacer: { type: 'string', enum: [...Object.keys(DOES), 'ritmo', 'archivo'] },
         equipo: { type: 'string', maxLength: 80, description: 'Cuál, si lo dice' },
         valor: { type: 'string', maxLength: 250, description: 'Qué abrir, el volumen, el texto del aviso o cómo llama al archivo' },
       },
@@ -54,6 +55,13 @@ export const ordenadorTools: HelenTool[] = [
     async run(args: Args, context) {
       const ctx = own(context);
       const value = args.valor?.trim() ?? '';
+      if (args.hacer === 'ritmo') {
+        const manual = (['auto', 'pleno', 'equilibrado', 'silencioso'] as const).find((one) => one === value.toLowerCase());
+        if (!manual) throw new ToolError('¿Pleno, equilibrado, silencioso o auto?');
+        const { mode, why } = await setPerf(ctx, manual);
+        const deaf = ctx.pc.state().filter(({ can }) => !can.includes('power')).map(({ name }) => name);
+        return { result: { ritmo: mode, porque: why, ...(deaf.length ? { no_me_dejan: deaf } : {}) }, done: `Ritmo ${mode}${manual === 'auto' ? `, porque ${why}` : ''}.${deaf.length ? ` ${deaf.join(' y ')} no me ${deaf.length === 1 ? 'deja' : 'dejan'} cambiarlo.` : ''}` };
+      }
       const target = targetOf(ctx, args);
       if (args.hacer === 'archivo') {
         if (value.length < 2) throw new ToolError('¿Qué archivo? Dime cómo lo llamas.');

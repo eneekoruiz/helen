@@ -1,31 +1,34 @@
-/**
- * Búnker en la nube: checkpoint de conversación y sesiones para seguir en otro
- * dispositivo si un ordenador se apaga. Vive en el documento oculto `bunker`,
- * cifrado como el resto de documentos de Helen; no viaja texto en claro fuera.
- */
-import { addCheckpoint, addClip, latestCheckpoint, liveClips, NO_BUNKER, restoreBrief, type BunkerCheckpoint, type BunkerDoc, type ClipItem } from '../lib/bunker.ts';
-import type { PcState } from '../lib/contract.ts';
-import { heartbeat } from '../lib/bunker.ts';
+/** What it takes to go on from another device: how his AI conversations were, and the shared clipboard. Sealed like the rest of his data. */
+import { addCheckpoint, addClip, heartbeat, latestCheckpoint, liveClips, NO_BUNKER, restoreBrief, type BunkerDoc, type ClipItem } from '../lib/bunker.ts';
+import type { AgentSession, PcState } from '../lib/contract.ts';
+import { inTurn } from '../lib/sessions.ts';
+import type { Context } from './context.ts';
+import { HOUR } from './time.ts';
 import type { Docs } from './tool.ts';
 
 export const readBunker = (docs: Docs): BunkerDoc => docs.read('bunker', NO_BUNKER);
 
-export async function saveCheckpoint(docs: Docs, checkpoint: BunkerCheckpoint): Promise<BunkerDoc> {
-  return docs.update('bunker', NO_BUNKER, (doc) => addCheckpoint(doc, checkpoint), true);
+/** Something has changed in one of them: this is how they all are now. The ones that ended long ago are not worth going on with. */
+export async function keepCheckpoint(ctx: Context): Promise<void> {
+  const devices = ctx.pc.state();
+  const home = new Map(devices.flatMap(({ name, sessions }) => sessions.map(({ id }) => [id, name] as const)));
+  const alive = devices.flatMap(({ sessions }) => sessions).filter(({ why, updatedAt }) => why !== 'done' || ctx.now.getTime() - Date.parse(updatedAt) < 12 * HOUR);
+  const sessions = inTurn(alive).map(({ id, agent, project, goal, last, state, why, ask, left, updatedAt }) => ({ id, agent, project, goal, last, state, updatedAt, device: home.get(id)!, ...(why ? { why } : {}), ...(ask ? { ask } : {}), ...(left ? { left } : {}) }));
+  const at = ctx.now.toISOString();
+  await ctx.docs.update('bunker', NO_BUNKER, (doc) => addCheckpoint(doc, { id: at.slice(0, 13), at, sessions }), true);
 }
 
-/** Brief de relevo del último checkpoint, o null si aún no hay búnker. */
-export function bunkerBrief(docs: Docs): string | null {
+/** What says that something has changed in them, and not only their last words. */
+export const howAll = (sessions: AgentSession[] = []): string => JSON.stringify(sessions.map(({ id, state, why, permission }) => [id, state, why, permission]).toSorted());
+
+export function bunkerView(docs: Docs): { at: string; sessions: number; brief: string } | null {
   const latest = latestCheckpoint(readBunker(docs));
-  return latest ? restoreBrief(latest) : null;
+  return latest?.sessions.length ? { at: latest.at, sessions: latest.sessions.length, brief: restoreBrief(latest) } : null;
 }
 
-/** Estado de cada PC para la orquestadora: quién está, quién dudoso y quién cayó. */
-export function deviceHeartbeats(devices: PcState[], now: Date): Array<{ id: string; name: string; heartbeat: ReturnType<typeof heartbeat>; at: string | null }> {
-  return devices.map((device) => ({ id: device.id, name: device.name, heartbeat: heartbeat(device.at, now), at: device.at }));
-}
+export const deviceHeartbeats = (devices: PcState[], now: Date): Array<{ id: string; name: string; heartbeat: ReturnType<typeof heartbeat>; at: string | null }> =>
+  devices.map(({ id, name, at }) => ({ id, name, heartbeat: heartbeat(at, now), at }));
 
-/** Portapapeles compartido: vive en el mismo documento cifrado, con caducidad de 30 min. */
 export async function pushClip(docs: Docs, item: Omit<ClipItem, 'until'>): Promise<ClipItem[]> {
   const doc = await docs.update('bunker', NO_BUNKER, (current) => ({ ...current, clips: addClip(current.clips ?? [], item) }), true);
   return doc.clips ?? [];

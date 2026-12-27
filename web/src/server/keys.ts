@@ -8,6 +8,8 @@
 import type { CapabilityScope } from './capabilities.ts';
 import type { Context } from './context.ts';
 import { newId, same, seal, sign, unseal } from './crypto.ts';
+import { env } from './env.ts';
+import { sayWhen } from './time.ts';
 import { ToolError, type Docs } from './tool.ts';
 
 /** v1 scopes (ask/tools/tasks) plus the v2 capability scopes, on the same agent key. */
@@ -214,6 +216,22 @@ export async function confirmRenewal(docs: Docs, key: Key, now: Date): Promise<s
     };
   });
   return confirmed;
+}
+
+const WARN = 7 * 86_400_000;
+/** Part of the heartbeat: he hears once, a week before, that an agent is going to be left out. */
+export async function tickKeys(ctx: Context): Promise<void> {
+  for (const { id, name, kind, scopes = [], expiresAt, service, revokedAt, replacedBy } of listKeys(ctx.docs)) {
+    if (kind !== 'agent' || revokedAt || replacedBy || !expiresAt) continue;
+    const ends = env.channels || !service ? expiresAt : [expiresAt, service.expiresAt].sort()[0]!;
+    const left = Date.parse(ends) - ctx.now.getTime();
+    if (left <= 0 || left > WARN) continue;
+    await ctx.notify({
+      id: `key-${id}-${ends.slice(0, 10)}`,
+      title: `La clave de ${name} va a caducar`,
+      text: `Deja de valer ${sayWhen(ends, false, ctx.now, ctx.timeZone)}. ${scopes.includes('keys:renew') ? 'Puede renovarla sola; si no lo hace, crea' : 'Crea'} otra en Ajustes y pónsela en su casilla segura, nunca en un chat.`,
+    });
+  }
 }
 
 /** When a Recordatorios session token stops working, from its own claims. Null when it does not say. */

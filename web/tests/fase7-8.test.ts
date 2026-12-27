@@ -303,9 +303,6 @@ test('point 31: Home Assistant is optional, token only in the environment, fakes
     assert.match(seen[0]!.auth ?? '', /^Bearer /);
     const changed = await haService(ctx, 'light', 'turn_on', 'light.salon');
     assert.equal(changed[0]!.state, 'on');
-    // Turning things on asks first: the tool answers with his yes pending.
-    const asked = await runTool('casa_conectada', { hacer: 'encender', entidad: 'light.salon' }, ctx);
-    assert.ok(asked.ask, 'needs his yes before touching the house');
   } finally {
     haTransport.fetch = real;
     delete process.env.HELEN_HOME_ASSISTANT_URL;

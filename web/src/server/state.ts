@@ -43,6 +43,8 @@ import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
+import { bunkerView } from './bunker.ts';
+import { perfNow } from './potencia.ts';
 import { reglasView } from './reglas.ts';
 import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
@@ -64,6 +66,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const tomorrow = startOfDay(addDays(today, 1), timeZone);
   const emergency = emergencyPlan(store, tasks, now, timeZone);
   const devices = ctx.pc.state();
+  const bunker = bunkerView(docs);
 
   const open = tasks.all().filter((task) => !task.done);
   const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
@@ -134,6 +137,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
     watches: publicWatches(docs),
     devices,
+    perf: perfNow(ctx),
+    ...(bunker ? { bunker } : {}),
     reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),
     interventions: readInterventions(docs).slice(0, 30),

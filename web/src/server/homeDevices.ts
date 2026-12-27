@@ -13,7 +13,7 @@ import { capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
 import { haService, haState, haStates, homeAssistantReady, type HaEntity } from './hogar.ts';
 import { likeness } from './tasks.ts';
-import { DAY, MINUTE } from './time.ts';
+import { clock, DAY, MINUTE } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export type AdapterId = 'home_assistant' | 'alexa';
@@ -230,6 +230,10 @@ export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder)
   if (action === 'turn_off') await editHome(ctx, (doc) => ({ ...doc, timers: (doc.timers ?? []).map((one) => (one.entityId === entityId && one.status === 'pending' ? { ...one, status: 'done' as const } : one)) }));
   return { device, ...(timer ? { timer } : {}) };
 }
+
+/** «Encendida, y se apaga sola a las 21:40». */
+export const homeDone = ({ device, timer }: Awaited<ReturnType<typeof runHome>>, { action, temperature }: Pick<HomeOrder, 'action' | 'temperature'>, timeZone: string): string =>
+  `${device.name}: ${action === 'turn_off' ? 'apagado' : action === 'turn_on' ? 'encendido' : `a ${temperature} °C`}${timer ? `, y se apaga solo a las ${clock(new Date(timer.offAt), timeZone)}` : ''}.`;
 
 /** When he hears that something that heats does not go off, counted from its hour. */
 const INSIST = [0, 15 * MINUTE, 60 * MINUTE, 180 * MINUTE, 480 * MINUTE];

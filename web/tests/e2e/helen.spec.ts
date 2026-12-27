@@ -459,15 +459,15 @@ test('answers his AIs from the phone: a permission, a question with his words, a
   await expect(line('c')).toContainText('Claude en helen te pide permiso');
   await expect(line('c')).toContainText('Ejecutar: npm install');
   await line('c').getByRole('button', { name: 'Permitir' }).click();
-  expect(server.actions.at(-1)).toEqual({ action: 'session', id: 'c', do: 'permitir' });
+  expect(server.actions.at(-1)).toEqual({ action: 'session', id: 'c', do: 'permitir', turn: 'p' });
 
   await line('b').getByRole('button', { name: 'Contestar' }).click();
   await line('b').getByRole('textbox', { name: 'Qué le digo a Claude' }).fill('Postgres, pero en otra rama');
   await line('b').getByRole('button', { name: 'Enviar' }).click();
-  expect(server.actions.at(-1)).toEqual({ action: 'session', id: 'b', do: 'contestar', text: 'Postgres, pero en otra rama' });
+  expect(server.actions.at(-1)).toMatchObject({ action: 'session', id: 'b', do: 'contestar', text: 'Postgres, pero en otra rama' });
 
   await page.getByRole('button', { name: 'Cerrar: Encargo a' }).click();
-  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'session', id: 'a', do: 'cerrar' });
+  await expect.poll(() => server.actions.at(-1)).toMatchObject({ action: 'session', id: 'a', do: 'cerrar' });
 });
 
 test('adds and changes by hand, takes back what was done, and gives a code to a computer', async ({ page }) => {

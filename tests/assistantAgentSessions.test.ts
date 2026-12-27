@@ -166,6 +166,13 @@ it("knows when it stopped with things to do", () => {
   expect(how(claude([build], 3600))).toEqual({ state: "stopped", why: "half" });
 });
 
+it("says what it has been on for a while, which may be a permission nobody has told about", () => {
+  const build = uses("Bash", { command: "npm run build" });
+  expect(claude([build], 60).doing).toBeUndefined();
+  expect(claude([build], 200).doing).toBe("Ejecutar: npm run build");
+  expect(claude([build, result()], 200).doing).toBeUndefined();
+});
+
 it("says why it was cut: his limit, an error or himself", () => {
   const back = Date.parse("2026-12-23T20:00:00Z");
   expect(

@@ -55,7 +55,6 @@ const id = (value: unknown) => ({ params: Promise.resolve({ id: String(value ?? 
 const given = (args: Record<string, unknown>) => Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
 const v1 = agentRoutes(() => undefined);
 
-const DO = { contestar: 'contestar', seguir: 'seguir', permitir: 'permitir', denegar: 'denegar' } as const;
 
 const TOOLS: Record<string, Tool> = {
   estado: {
@@ -76,10 +75,10 @@ const TOOLS: Record<string, Tool> = {
   },
   contestar_ia: {
     title: 'Contestar a una de sus IA',
-    description: 'Propone contestar a una conversación, que siga, o darle o negarle el permiso que pide. No sale nada hasta que él lo apruebe en Helen. Usa el «turn» que te dio conversaciones_ia: si ha cambiado, míralo otra vez.',
+    description: 'Propone contestar a una conversación, que siga, darle o negarle el permiso que pide, o mover: que siga en otro ordenador o con otra IA. No sale nada hasta que él lo apruebe en Helen. Usa el «turn» que te dio conversaciones_ia: si ha cambiado, míralo otra vez.',
     scope: 'sessions:respond',
-    input: object({ id: text('El id de la conversación', 80), hacer: one('Solo lo que aparezca en su «can»', Object.keys(DO)), texto: text('Con contestar: lo que diría él, tal cual', 1800), turn: text('El turn de esa conversación') }, 'id', 'hacer', 'turn'),
-    run: ({ id: which, hacer, texto, turn }, req) => v2.respondSession(to(req, '/x', given({ do: hacer, text: texto, turn })), id(which)),
+    input: object({ id: text('El id de la conversación', 80), hacer: one('Solo lo que aparezca en su «can»', ['contestar', 'seguir', 'permitir', 'denegar', 'mover']), texto: text('Con contestar: lo que diría él, tal cual', 1800), turn: text('El turn de esa conversación'), ordenador: text('Con mover: dónde sigue', 80), ia: one('Con mover: con cuál sigue, si no es la misma', ['claude', 'codex']) }, 'id', 'hacer', 'turn'),
+    run: ({ id: which, hacer, texto, turn, ordenador, ia }, req) => v2.respondSession(to(req, '/x', given({ do: hacer, text: texto, turn, device: ordenador, agent: ia })), id(which)),
   },
   empezar_ia: {
     title: 'Empezar una conversación con una IA en su ordenador',

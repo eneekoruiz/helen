@@ -9,6 +9,7 @@ import { receive } from '../src/server/pcRoute.ts';
 import { RemoteStore, resetCopies } from '../src/server/recordatorios.ts';
 import { answerSession, nextSession, tickSessions } from '../src/server/sessions.ts';
 import { buildState } from '../src/server/state.ts';
+import { tick } from '../src/server/tick.ts';
 import { runApproved, runTool } from '../src/server/tools/index.ts';
 import { answer as telegram } from '../src/server/telegram.ts';
 import { EMAIL, NOW, token, World } from './fakes.ts';
@@ -29,7 +30,7 @@ async function tells(minutes: number, ...sessions: AgentSession[]) {
   await tickSessions(c);
   return reply;
 }
-const shown = async (minutes: number) => (await ctx(minutes)).pc.state()[0]!.sessions;
+const shown = async (minutes: number) => (await ctx(minutes)).pc.state().flatMap(({ sessions }) => sessions);
 /** He answers what he has in front of him now. */
 const does = async (minutes: number, request: object) => {
   const now = (await shown(minutes)).find(({ id }) => id === 's1');
@@ -189,4 +190,55 @@ test('from two devices at the same time only one answer goes out', async () => {
   assert.deepEqual(both.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
   resetCopies();
   assert.equal((await ctx(1)).docs.read('pc', { jobs: [] }).jobs.length, 1);
+});
+
+test('it goes on with another computer or another AI, with what is known of it, and never in two places at once', async () => {
+  const world = new World();
+  const both = async (minutes: number, one: AgentSession, extra: Partial<PcReport> = {}) => {
+    await receive(report(one), await ctx(minutes));
+    return receive({ device: { id: 'portatil', name: 'Portátil', kind: 'portatil' }, version: '1', projects: ['Helen'], sessions: [], ...extra }, await ctx(minutes));
+  };
+  await both(1, session({ state: 'working', last: 'Voy por la mitad.' }));
+  await assert.rejects(does(1, { do: 'mover', to: { device: 'portatil' } }), /Está en marcha en Torre/);
+  // Half an hour later the tower has gone: how it was is still known, and it goes on in the other one.
+  await receive({ device: { id: 'portatil', name: 'Portátil', kind: 'portatil' }, version: '1', projects: ['Helen'], sessions: [] }, await ctx(40));
+  const state = await buildState(await ctx(40));
+  assert.match(state.bunker!.brief, /Claude, Torre, helen/);
+  await does(40, { do: 'mover', to: { device: 'Portátil' }, text: 'Hazlo con la A' });
+  const { jobs, sessions } = world.doc('pc');
+  assert.deepEqual([jobs.length, jobs[0].device, jobs[0].agent, jobs[0].project, jobs[0].resume], [1, 'portatil', 'claude', 'Helen', undefined]);
+  assert.match(jobs[0].goal, /empezó Claude en Torre.*«Arregla la portada».*«Voy por la mitad\.».*La respuesta es: «Hazlo con la A»/);
+  assert.ok(sessions.find(({ id }: any) => id === 's1').closed, 'the one it came from is put away');
+  assert.equal(world.doc('interventions').list.at(-1).do, 'mover');
+});
+
+test('without quota there, another of his AIs takes it on the same computer', async () => {
+  const world = new World();
+  await tells(1, session({ state: 'stopped', why: 'quota' }));
+  await assert.rejects(does(1, { do: 'mover' }), /Ningún otro ordenador encendido/);
+  await assert.rejects(does(1, { do: 'mover', to: { agent: 'antigravity' } }), /Antigravity/);
+  const asked = await runTool('sesion_ia', { hacer: 'mover', ia: 'codex' }, await ctx(1, 'que siga codex con eso'));
+  assert.equal(asked.ask!.question, '¿Sigue Codex en Torre?');
+  assert.equal((await runApproved(asked.ask!.run, await ctx(1))).done, 'Se lo paso a Codex con lo que se sabe. Empieza en un minuto.');
+  assert.deepEqual([world.doc('pc').jobs[0].agent, world.doc('pc').jobs[0].device], ['codex', 'torre']);
+});
+
+test('his computers roar when he is out and are quiet while he sleeps, and each one is told once', async () => {
+  const world = new World();
+  const paces: string[] = [];
+  const watch = async (minutes: number) => {
+    await receive({ ...report(), can: ['power'] }, await ctx(minutes));
+    await tick(await ctx(minutes));
+    paces.push(world.doc('pc').power?.torre);
+  };
+  await watch(0);
+  await watch(10 * 60);
+  assert.deepEqual(paces, ['equilibrado', 'silencioso']);
+  await act(actionSchema.parse({ action: 'perf', mode: 'pleno' }), await ctx(10 * 60));
+  assert.equal(world.doc('pc').power.torre, 'pleno');
+  const { perf } = await buildState(await ctx(10 * 60));
+  assert.deepEqual(perf, { manual: 'pleno', mode: 'pleno', why: 'lo has puesto tú' });
+  const sent = world.doc('pc').jobs.length;
+  await watch(10 * 60 + 1);
+  assert.equal(world.doc('pc').jobs.filter(({ action }: any) => action === 'power').length, sent, 'nothing new to say');
 });

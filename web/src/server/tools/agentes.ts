@@ -3,9 +3,8 @@ import type { Approval } from '../../lib/contract.ts';
 import { decide, readApprovals } from '../approvals.ts';
 import { own, type Context } from '../context.ts';
 import { decideRequest, requestTitle } from '../financeRequests.ts';
-import { runHome, type HomeOrder } from '../homeDevices.ts';
+import { homeDone, runHome, type HomeOrder } from '../homeDevices.ts';
 import { likeness } from '../tasks.ts';
-import { clock } from '../time.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
 
 const waiting = (ctx: Context): Approval[] => readApprovals(ctx).filter(({ status }) => status === 'pending');
@@ -18,10 +17,6 @@ function meant(ctx: Context, words = ''): Approval {
   if (!one) throw new ToolError(`¿Cuál? Hay: ${all.slice(0, 5).map(({ by, question }) => `${by}: ${question}`).join('; ')}.`);
   return one;
 }
-
-/** «Encendida, y se apaga sola a las 21:40». */
-export const homeDone = ({ device, timer }: Awaited<ReturnType<typeof runHome>>, { action, temperature }: Pick<HomeOrder, 'action' | 'temperature'>, timeZone: string): string =>
-  `${device.name}: ${action === 'turn_off' ? 'apagado' : action === 'turn_on' ? 'encendido' : `a ${temperature} °C`}${timer ? `, y se apaga solo a las ${clock(new Date(timer.offAt), timeZone)}` : ''}.`;
 
 const text = (maxLength: number) => ({ type: 'string', maxLength });
 

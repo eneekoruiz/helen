@@ -2,8 +2,9 @@
  * His conversations with the AIs on his computers: what each one waits for, what he answers from here and when he
  * hears about it. The computer only tells how they are; what he has closed or answered is kept here.
  */
-import type { AgentSession, AgentTask, PcState, SessionDo, SessionWhy } from '../lib/contract.ts';
-import { moves, progress, turnOf, WHY } from '../lib/sessions.ts';
+import type { AgentName, AgentSession, AgentTask, PcState, SessionDo, SessionWhy } from '../lib/contract.ts';
+import { handover } from '../lib/bunker.ts';
+import { canMove, moves, progress, turnOf, WHY } from '../lib/sessions.ts';
 import { classifySession } from '../lib/permisos.ts';
 import type { Context } from './context.ts';
 import { AGENTS } from './devices.ts';
@@ -52,13 +53,34 @@ export function followed(notes: Notes | undefined, before: AgentSession[] = [], 
 export const ofTask = ({ agent, goal }: AgentSession, task: Pick<AgentTask, 'agent' | 'goal'>): boolean => agent === task.agent && goal.slice(0, 80) === task.goal.slice(0, 80);
 
 const GO_ON = 'Sigue por donde lo dejaste hasta terminarlo. Si algo te impide seguir, dímelo al final.';
+const LATE = 'Eso era de antes: ahora está en otra cosa. No le he dicho nada; míralo y contéstale otra vez.';
+
+export interface MoveTo {
+  /** Id or name. Without it, the same computer with another AI, or the first one that has the project. */
+  device?: string;
+  agent?: AgentName;
+}
+
+/** Where it can go on: a computer with that project, and not the same AI where it already is. */
+export function placeFor(devices: PcState[], from: PcState, session: AgentSession, { device, agent = session.agent }: MoveTo): { target: PcState; project: string; agent: AgentName } {
+  if (agent === 'antigravity') throw new ToolError('A Antigravity no se le puede pasar nada desde aquí: solo en el ordenador.');
+  const has = ({ projects }: PcState) => projects.find((name) => name.toLowerCase() === session.project.toLowerCase());
+  const other = agent !== session.agent;
+  const target = device ? devices.find(({ id, name }) => id === device || name.toLowerCase() === device.toLowerCase()) : other && from.online ? from : devices.find((one) => one.id !== from.id && one.online && has(one));
+  if (!target) throw new ToolError(device ? `No hay ningún ordenador «${device}» con el programa de Helen.` : `Ningún otro ordenador encendido tiene «${session.project}».`);
+  if (target.id === from.id && !other) throw new ToolError(`Ya está en ${from.name} con esa misma IA: dile que siga.`);
+  const project = has(target);
+  if (!project) throw new ToolError(`${target.name} no tiene «${session.project || 'ese proyecto'}». Clónalo allí o elige otro ordenador.`);
+  return { target, project, agent };
+}
 
 /**
  * What he says to one of them from a button, or with his words. `turn` is what he had in front of him (`turnOf`): a
  * button pressed late never approves or answers what it asks for now.
  */
-export async function answerSession(ctx: Context, id: string, what: SessionDo, text = '', turn?: string): Promise<AgentSession> {
-  const device = ctx.pc.state().find(({ sessions }) => sessions.some((session) => session.id === id));
+export async function answerSession(ctx: Context, id: string, what: SessionDo, text = '', turn?: string, to: MoveTo = {}): Promise<AgentSession> {
+  const devices = ctx.pc.state();
+  const device = devices.find(({ sessions }) => sessions.some((session) => session.id === id));
   const session = device?.sessions.find((one) => one.id === id);
   if (!device || !session) throw new ToolError('Esa conversación ya no está.');
   const at = ctx.now.toISOString();
@@ -78,9 +100,24 @@ export async function answerSession(ctx: Context, id: string, what: SessionDo, t
   }
   const already = 'Ya le has contestado: sale en un minuto.';
   if (session.sent) throw new ToolError(already);
+  if (what === 'mover') {
+    if (turn !== turnOf(session)) throw new ToolError(LATE);
+    if (!canMove(session, device.online)) throw new ToolError(`Está en marcha en ${device.name}: párala allí antes de seguir en otro sitio, o irían las dos a la vez.`);
+    const { target, project, agent } = placeFor(devices, device, session, to);
+    const goal = handover({ ...session, device: device.name }, text.trim());
+    if (!(await note({ sent: at, closed: at }))) throw new ToolError(already);
+    try {
+      await ctx.pc.enqueue({ kind: 'queue', agent, goal, project, runAt: at }, { device: target.id, tell: true });
+    } catch (error) {
+      await note({ sent: undefined, closed: undefined });
+      throw error;
+    }
+    await intervened(ctx, { device: target.name, agent, project, session: id, do: what, text: goal });
+    return { ...session, agent, sent: at };
+  }
   if (session.why === 'disconnected') throw new ToolError(`${device.name} está desconectado: no sé cómo está esa conversación y no lo adivino. Cuando vuelva el ordenador, lo miro otra vez.`);
   if (session.why === 'unclear') throw new ToolError('No está claro cómo está esa conversación, así que no adivino un permiso ni una respuesta. Mírala en el ordenador o ciérrala aquí.');
-  if (turn !== turnOf(session)) throw new ToolError('Eso era de antes: ahora está en otra cosa. No le he dicho nada; míralo y contéstale otra vez.');
+  if (turn !== turnOf(session)) throw new ToolError(LATE);
   let job: NewPcJob;
   if (what === 'permitir' || what === 'denegar') {
     if (!session.permission) throw new ToolError(`Ese permiso solo se puede dar en ${device.name}.`);

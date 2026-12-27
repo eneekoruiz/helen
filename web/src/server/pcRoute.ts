@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import type { AgentTask, PcJob, PcReply, PcReport } from '../lib/contract.ts';
 import { isShut } from './access.ts';
+import { howAll, keepCheckpoint } from './bunker.ts';
 import { listen, shortcut } from './calm.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical } from './crypto.ts';
@@ -39,10 +40,11 @@ const reportSchema = z.object({
     z.object({ id: z.string().max(120), agent, goal: text(400), project: text(260), status: z.enum(['waiting', 'blocked', 'running', 'done', 'failed']), runAt: iso.nullable(), reason: text(300).optional(), answer: text(1200).optional(), finishedAt: iso.optional() }),
     60,
   ),
-  sessions: list(z.object({ id: z.string().max(80), agent, project: text(260), goal: text(400), state: z.enum(['working', 'waiting', 'stopped']), why: z.enum(['permission', 'question', 'done', 'half', 'quota', 'failed', 'stopped']).optional().catch(undefined), ask: text(600).optional(), options: list(text(100), 6), left: z.object({ done: z.int().min(0), total: z.int().min(0), next: text(200).optional() }).optional().catch(undefined), resetsAt: iso.optional(), permission: z.string().max(80).optional(), last: text(600), updatedAt: iso }), 20),
+  sessions: list(z.object({ id: z.string().max(80), agent, project: text(260), goal: text(400), state: z.enum(['working', 'waiting', 'stopped']), why: z.enum(['permission', 'question', 'done', 'half', 'quota', 'failed', 'stopped']).optional().catch(undefined), ask: text(600).optional(), options: list(text(100), 6), left: z.object({ done: z.int().min(0), total: z.int().min(0), next: text(200).optional() }).optional().catch(undefined), resetsAt: iso.optional(), permission: z.string().max(80).optional(), doing: text(400).optional(), last: text(600), updatedAt: iso }), 20),
   quotas: list(z.object({ agent, window: text(30), usedPercent: percent.nullable(), resetsAt: iso.nullable() }), 12),
   projects: list(z.string().max(260), 100),
-  can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']), 12),
+  can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power']), 12),
+  asks: z.boolean().optional().catch(undefined),
   results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional() }), 50),
 });
 
@@ -92,6 +94,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
   let finished: AgentTask[] = [];
   let over: Array<Pick<AgentTask, 'agent' | 'project' | 'goal'>> = [];
   let send: StoredJob[] = [];
+  let moved = false;
   const legacy: StoredJob[] = [];
 
   await ctx.docs.update('pc', NO_PC, (doc) => {
@@ -117,6 +120,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
 
     // What has ended since the last report, whoever asked for it: he may be waiting for that.
     const ended = <T extends { id: string }>(now: T[] = [], then: T[] = [], over: (item: T) => boolean) => now.filter((item) => over(item) && then.some((old) => old.id === item.id && !over(old)));
+    moved = howAll(before?.report.sessions) !== howAll(report.sessions);
     over = [...ended(report.tasks, before?.report.tasks, ({ status }) => FINAL.has(status)), ...ended(report.sessions, before?.report.sessions, ({ state }) => state !== 'working')];
 
     const devices: PcDoc['devices'] = { ...doc.devices, [id]: { ...before, report, at } };
@@ -132,6 +136,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     return quiet && sessions === doc.sessions && JSON.stringify(doc.jobs) === JSON.stringify(jobs) ? doc : next;
   });
 
+  if (moved) await keepCheckpoint(ctx);
   for (const job of legacy)
     await ctx.notify({
       id: `job-${job.id}`,
@@ -149,8 +154,8 @@ const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell
 /** The load moves all the time and says nothing new. */
 const same = ({ load: _, ...a }: PcReport, { load: __, ...b }: PcReport): boolean => canonical(a) === canonical(b);
 /** What may call for doing something. The rest (quotas, repositories, the last words of a conversation) is only to look at. */
-const matters = ({ device, version, share, lan, projects, can, tasks = [], sessions = [] }: PcReport): string =>
-  canonical({ device, version, share, lan, projects, can, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
+const matters = ({ device, version, share, lan, projects, can, asks, tasks = [], sessions = [] }: PcReport): string =>
+  canonical({ device, version, share, lan, projects, can, asks, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
 const alike = (a: PcReport, b: PcReport): boolean => matters(a) === matters(b);
 
 function peers(ctx: Context, id: string): PcReply['peers'] {

@@ -39,6 +39,7 @@ import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { decide } from './approvals.ts';
 import { answerChange, dropHours, endLaundry, refreshHours, setRule, startLaundry } from './reglas.ts';
+import { setPerf } from './potencia.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
@@ -122,7 +123,7 @@ import {
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
-const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']);
+const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power']);
 /** "600 11 22 33" is a Spanish number; anything else needs its prefix. */
 const phone = z
   .string()
@@ -186,7 +187,8 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
   z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
-  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional() }),
+  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar', 'mover']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional(), to: z.object({ device: z.string().max(80).optional(), agent: z.enum(['claude', 'codex', 'antigravity']).optional() }).optional() }),
+  z.object({ action: z.literal('perf'), mode: z.enum(['auto', 'pleno', 'equilibrado', 'silencioso']) }),
   z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
   z.object({ action: z.literal('laundry'), do: z.enum(['puesta', 'tendida']), minutes: z.int().min(5).max(360).optional() }),
   z.object({ action: z.literal('rule'), id: z.enum(['lavadora', 'quieto', 'horarios']), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional() }),
@@ -697,7 +699,9 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
     case 'session':
-      return void (await answerSession(ctx, request.id, request.do, request.text, request.turn));
+      return void (await answerSession(ctx, request.id, request.do, request.text, request.turn, request.to));
+    case 'perf':
+      return void (await setPerf(ctx, request.mode));
     case 'laundry':
       return void (request.do === 'puesta' ? await startLaundry(ctx, request.minutes) : await endLaundry(ctx));
     case 'rule':

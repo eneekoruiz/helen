@@ -35,6 +35,8 @@ export interface AgentSession {
   resetsAt?: string;
   /** With `permission`: the question he can answer from the web. */
   permission?: string;
+  /** Working, and what it has been on for a while: a long command, or a permission nobody has told about. */
+  doing?: string;
   /** Beginning of the last answer. */
   last: string;
   updatedAt: string;
@@ -66,6 +68,8 @@ const ALIVE_MS = 15 * 60_000;
 /** Changing a file takes no time: if it has not happened yet, it is waiting for his permission. */
 const INSTANT = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const INSTANT_MS = 30_000;
+/** From here on it is worth saying what it is on. */
+const LONG_MS = 90_000;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 export function sessionSources(
@@ -102,7 +106,7 @@ function entries(dir: string): fs.Dirent[] {
 
 type Ending = Pick<
   AgentSession,
-  "state" | "why" | "ask" | "options" | "left" | "resetsAt"
+  "state" | "why" | "ask" | "options" | "left" | "resetsAt" | "doing"
 >;
 
 /** What it asks him in its last words, if it ends asking: the question may have its options below or a line after it. */
@@ -412,7 +416,13 @@ function claudeSession(
                 ask: describeTool(change.tool, change.input),
               }
             : quiet < ALIVE_MS
-              ? { state: "working", ...(left ? { left } : {}) }
+              ? {
+                  state: "working",
+                  ...(left ? { left } : {}),
+                  ...(waiting.length && quiet > LONG_MS
+                    ? { doing: describeTool(waiting[0]!.tool, waiting[0]!.input) }
+                    : {}),
+                }
               : { state: "stopped", why: "half", ...(left ? { left } : {}) };
   const field = (name: string): string =>
     text([...tail].reverse().find((line) => text(line[name]))?.[name]) ||
@@ -431,9 +441,9 @@ function claudeSession(
       agent: "claude",
       project: projectName(cwd ?? path.basename(path.dirname(file))),
       cwd,
-      goal: clip(goal, 200),
+      goal: clip(goal, 400),
       ...how,
-      last: clip(last, 400),
+      last: clip(last, 600),
       updatedAt: new Date(updated).toISOString(),
     },
     ...(limit && limit > now ? { limit } : {}),
@@ -461,6 +471,9 @@ function codexTranscripts(root: string, since: number): Transcript[] {
       }
   return found;
 }
+
+const commandOf = (input: Json): string =>
+  `Ejecutar: ${[input.cmd ?? input.command].flat().map(String).join(" ")}`;
 
 const windowLabel = (minutes: number): string =>
   minutes === 10_080
@@ -587,6 +600,7 @@ function codexSession(
       input.sandbox_permissions === "require_escalated" ||
       input.with_escalated_permissions === true,
   );
+  const command = waiting.find(({ input }) => input.cmd ?? input.command);
   const quiet = now.getTime() - updated;
   const left = plan.left();
   const full = quotas.find(
@@ -614,13 +628,18 @@ function codexSession(
               state: "waiting",
               why: "permission",
               ask: clip(
-                text(wants.input.justification) ||
-                  `Ejecutar: ${[wants.input.cmd ?? wants.input.command].flat().map(String).join(" ")}`,
+                text(wants.input.justification) || commandOf(wants.input),
                 400,
               ),
             }
           : quiet < ALIVE_MS
-            ? { state: "working", ...(left ? { left } : {}) }
+            ? {
+                state: "working",
+                ...(left ? { left } : {}),
+                ...(command && quiet > LONG_MS
+                  ? { doing: clip(commandOf(command.input), 400) }
+                  : {}),
+              }
             : { state: "stopped", why: "half", ...(left ? { left } : {}) };
   return {
     quotas,
@@ -632,9 +651,9 @@ function codexSession(
             agent: "codex" as const,
             project: projectName(cwd ?? ""),
             cwd,
-            goal: clip(goal, 200),
+            goal: clip(goal, 400),
             ...how,
-            last: clip(last, 400),
+            last: clip(last, 600),
             updatedAt: new Date(updated).toISOString(),
           },
         }

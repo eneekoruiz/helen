@@ -93,6 +93,8 @@ export interface PcDoc {
   left?: string[];
   /** What is known here of their conversations. `closed` and `sent`: when he did it. `since`: when it began to work. */
   sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string }>;
+  /** The pace each one was told last. */
+  power?: Record<string, import('../lib/bunker.ts').PerfMode>;
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 
@@ -112,6 +114,8 @@ export interface SettingsDoc {
   timers: Timer[];
   policy: AgentPolicy;
   quiet?: Quiet;
+  /** How hard his computers may work, when he has set it by hand. */
+  perf?: import('../lib/bunker.ts').PerfMode;
   /** The recaps he has already looked at, the last ones. */
   recaps?: string[];
   /** ID de la carpeta privada de Drive para el relevo entre ordenadores. Sin él, el relevo está apagado. */

@@ -16,7 +16,7 @@ import { asker, caller, supervised, written, type Caller } from './agentDoor.ts'
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
 import { appleMirrorView } from './appleMirror.ts';
-import { bunkerBrief, deviceHeartbeats, pullClips, pushClip, readBunker } from './bunker.ts';
+import { bunkerView, deviceHeartbeats, pullClips, pushClip } from './bunker.ts';
 import { CAPABILITIES, capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
 import { readFood } from './diet.ts';
@@ -52,6 +52,7 @@ import { AGENT_SCOPES, type AgentScope, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW
 import { INBOX } from './lists.ts';
 import { askToAnswer, askToStart, devicesView, sessionsView } from './monitor.ts';
 import type { Raw } from './recordatorios.ts';
+import { perfNow } from './potencia.ts';
 import { answerChange, reglasView, setRule, tellChange } from './reglas.ts';
 import { presence } from './spots.ts';
 import { dietOn } from '../lib/diet.ts';
@@ -125,13 +126,14 @@ export const agentV2Routes = {
     const mine = await caller(req, 'local:read');
     const food = readFood(mine.ctx.docs);
     const active = dietOn(food.diets, dayOf(mine.ctx.now, mine.ctx.timeZone));
-    const bunker = readBunker(mine.ctx.docs);
     return json({
       ok: true,
       equipo: equipoView(mine.ctx),
       dieta: active ? { nombre: active.name, autor: active.author, desde: active.from } : null,
       comidas: food.meals.length,
-      bunker: { brief: bunkerBrief(mine.ctx.docs), checkpoints: bunker.checkpoints?.length ?? 0 },
+      // How his conversations are is not for a key that may not look at them.
+      ...(mine.scopes.includes('sessions:monitor') ? { bunker: bunkerView(mine.ctx.docs) } : {}),
+      rendimiento: perfNow(mine.ctx),
       portapapeles: pullClips(mine.ctx.docs, mine.ctx.now).length,
       espejoApple: appleMirrorView(mine.ctx),
       heartbeat: deviceHeartbeats(mine.ctx.pc.state(), mine.ctx.now),
@@ -789,7 +791,7 @@ export const agentV2Routes = {
   respondSession: route(async (req: Request, context: WithId) => {
     const mine = await agentOnly(req, 'sessions:respond');
     const { id } = await context.params;
-    const input = await readJson(req, z.object({ do: z.enum(['contestar', 'seguir', 'permitir', 'denegar']), text: z.string().trim().min(1).max(1800).optional(), turn: z.string().min(1).max(200) }).strict(), 8192);
+    const input = await readJson(req, z.object({ do: z.enum(['contestar', 'seguir', 'permitir', 'denegar', 'mover']), text: z.string().trim().min(1).max(1800).optional(), turn: z.string().min(1).max(200), device: z.string().trim().min(1).max(80).optional(), agent: z.enum(['claude', 'codex']).optional() }).strict(), 8192);
     await supervised(mine, 'api_v2_sessions_respond', 'sessions:respond', input);
     return waits(await askToAnswer(mine.ctx, asker(mine), id, input), 'A sus IA solo se les contesta con el sí de Eneko.');
   }),

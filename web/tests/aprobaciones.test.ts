@@ -17,6 +17,7 @@ import { RemoteStore, resetCopies, resetService } from '../src/server/recordator
 import { AGENT_DAILY_WRITES } from '../src/server/supervisor.ts';
 import { setFeature } from '../src/server/switches.ts';
 import { tick } from '../src/server/tick.ts';
+import { runApproved, runTool } from '../src/server/tools/index.ts';
 import { call, EMAIL, NOW, say, token, World } from './fakes.ts';
 
 const ORIGIN = 'https://helen.example';
@@ -67,7 +68,7 @@ test('Muse sees each conversation and its exact question; a device without the p
   assert.deepEqual(body.sessions.map((one: any) => [one.id, one.state]), [['s1', 'esperando'], ['s2', 'pensando'], ['s4', 'error'], ['s3', 'terminada']]);
   assert.equal(body.sessions[0].question, '¿Postgres o SQLite?');
   assert.deepEqual(body.sessions[0].options, ['Postgres', 'SQLite']);
-  assert.deepEqual(body.sessions[0].can, ['contestar']);
+  assert.deepEqual(body.sessions[0].can, ['contestar', 'mover']);
   assert.equal(body.waiting, 1);
   assert.equal(body.canPropose, false);
   assert.equal(body.him.where, 'desconocida', 'nobody has said where he is: it is not guessed');
@@ -255,6 +256,42 @@ test('a heater asks him with its minutes, goes off by itself even with everythin
   }
 });
 
+test('at home by voice: a light goes on at once, what heats or feeds anything asks first and says when it goes off', async () => {
+  Object.assign(process.env, { HELEN_HOME_ASSISTANT_URL: 'http://casa.local:8123', HELEN_HOME_ASSISTANT_TOKEN: 'token-de-prueba' });
+  const real = haTransport.fetch;
+  const names: Record<string, string> = { 'light.salon': 'Luz del salón', 'switch.estufa': 'Estufa', 'climate.pasillo': 'Termostato' };
+  const state: Record<string, string> = Object.fromEntries(Object.keys(names).map((id) => [id, 'off']));
+  let degrees = 18;
+  haTransport.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    const entity = (id: string) => ({ entity_id: id, state: state[id], attributes: { friendly_name: names[id], ...(id.startsWith('climate') ? { temperature: degrees } : {}) } });
+    if (path === '/api/states') return Response.json(Object.keys(names).map(entity));
+    if (path.startsWith('/api/states/')) return Response.json(entity(path.split('/').at(-1)!));
+    const { entity_id: id, temperature } = JSON.parse(String(init.body));
+    if (path.endsWith('set_temperature')) degrees = temperature;
+    else state[id] = path.endsWith('turn_on') ? 'on' : 'off';
+    return Response.json([entity(id)]);
+  };
+  const says = async (args: object, said: string) => runTool('casa_conectada', args, await his(0, said));
+  try {
+    assert.equal((await says({ hacer: 'encender', entidad: 'la luz del salón' }, 'enciende la luz del salón')).done, 'Luz del salón: encendido.');
+    const heater = await says({ hacer: 'encender', entidad: 'la estufa' }, 'pon la estufa');
+    assert.deepEqual([heater.ask!.question, heater.ask!.detail, state['switch.estufa']], ['¿Enciendo Estufa?', 'Se apaga a los 45 minutos.', 'off']);
+    assert.match((await runApproved(heater.ask!.run, await his())).done!, /^Estufa: encendido, y se apaga solo a las 15:05\.$/);
+    assert.equal((await says({ hacer: 'apagar', entidad: 'la estufa' }, 'apaga la estufa')).done, 'Estufa: apagado.');
+    assert.equal(waitingToGoOff((await his()).docs).length, 0);
+    const warm = await says({ hacer: 'temperatura', entidad: 'el termostato', grados: 21, minutos: 60 }, 'pon el termostato a 21');
+    assert.equal(warm.ask!.question, '¿Pongo Termostato a 21 °C?');
+    await runApproved(warm.ask!.run, await his());
+    assert.equal(degrees, 21);
+    assert.match(JSON.stringify((await says({ hacer: 'encender', entidad: 'la tostadora' }, 'enciende el enchufe de la tostadora')).result), /¿Cuál\?/);
+  } finally {
+    haTransport.fetch = real;
+    delete process.env.HELEN_HOME_ASSISTANT_URL;
+    delete process.env.HELEN_HOME_ASSISTANT_TOKEN;
+  }
+});
+
 test('a job is of the key that claimed it, whatever name another one gives itself', async () => {
   world.list('personal', 'Personal');
   world.add('Resumen del correo', { categoryId: 'personal', tags: ['#lo_hace_helen'] });
@@ -265,4 +302,23 @@ test('a job is of the key that claimed it, whatever name another one gives itsel
   for (const [route, body] of [[agentV2Routes.completeJob, { worker: 'muse', result: 'Hecho' }], [agentV2Routes.failJob, { worker: 'muse', error: 'No' }], [agentV2Routes.claimJob, { worker: 'muse' }]] as const)
     assert.equal((await json(await route(request('/x', body, other), params(id)))).status, 409);
   assert.equal((await json(await agentV2Routes.completeJob(request('/x', { worker: 'muse', result: 'Hecho' }, muse), params(id)))).status, 200);
+});
+
+test('a key about to expire is told once, a week before', async () => {
+  await key(['capabilities:read']);
+  const all = () => world.messages.filter(({ text }: any) => /clave de Muse/.test(text)).length;
+  const day = 24 * 60;
+  await tick(await his(80 * day));
+  assert.equal(all(), 0);
+  await tick(await his(84 * day));
+  await tick(await his(85 * day));
+  assert.equal(all(), 1);
+});
+
+test('what it has been on for a while is said, and that it may be a permission when its computer does not tell', async () => {
+  const c = await his();
+  await receive({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', projects: ['helen'], asks: false, sessions: [session({ state: 'working', doing: 'Ejecutar: npm test' })] }, c);
+  const muse = await key(['sessions:monitor']);
+  const { body } = await json(await agentV2Routes.listSessions(request('/x', undefined, muse), undefined));
+  assert.deepEqual([body.sessions[0].doing, body.sessions[0].mayAsk], ['Ejecutar: npm test', true]);
 });

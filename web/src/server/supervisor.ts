@@ -73,7 +73,8 @@ export function kindOf(tool: string, args: Record<string, unknown>, readOnly = f
   // Safety tools are in no function and no pause: closing, pausing, resuming and undoing always work.
   if (['cerrar_todo', 'parar_todo', 'reanudar_todo', 'deshacer'].includes(tool)) return 'leer';
   if (tool === 'supervisor') return args.hacer === 'ver' ? 'leer' : 'supervisor';
-  if (tool === 'permisos') return args.hacer === 'nivel' || args.hacer === 'tope' ? 'permisos' : 'leer';
+  // Something new in it that nobody has thought of here counts as a change.
+  if (tool === 'permisos') return /^(ver|hoy|pendientes|prueba|coach)$/.test(String(args.hacer)) ? 'leer' : 'permisos';
   if (tool === 'contrasena') return 'leer'; // the card he fills in himself; she never sees the value
   // Tools that both look and change things say which with `hacer`: looking is reading.
   if (typeof args.hacer === 'string' && /^(ver|buscar|leer|comparar|que_toca|progreso|hoy|pendientes|coach|prueba)$/.test(args.hacer)) return 'leer';

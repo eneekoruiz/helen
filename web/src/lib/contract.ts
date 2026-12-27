@@ -287,7 +287,7 @@ export interface AgentTask {
  */
 export type SessionWhy = 'permission' | 'question' | 'done' | 'half' | 'quota' | 'failed' | 'stopped' | 'disconnected' | 'unclear';
 
-export type SessionDo = 'seguir' | 'contestar' | 'permitir' | 'denegar' | 'cerrar';
+export type SessionDo = 'seguir' | 'contestar' | 'permitir' | 'denegar' | 'cerrar' | 'mover';
 
 export interface AgentSession {
   id: string;
@@ -310,6 +310,8 @@ export interface AgentSession {
   permission?: string;
   /** When he answered from here, until the conversation goes on. */
   sent?: string;
+  /** Working, and what it has been on for a while: a long command, or a permission its computer does not tell about. */
+  doing?: string;
   /** Beginning of the last answer. */
   last: string;
   updatedAt: string;
@@ -404,10 +406,12 @@ export interface PcState extends Device {
   projects: string[];
   /** What this PC lets Helen do on it. */
   can: PcAction[];
+  /** The permissions Claude Code asks for there reach him. Missing in an older program. */
+  asks?: boolean;
 }
 
 /** Closed list: free text never becomes a command. sleep and shutdown always ask first. wake turns on another device of the same network. */
-export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake';
+export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake' | 'power';
 
 /** PC -> cloud, POST /api/pc (Authorization: Bearer <Recordatorios session token>). */
 export interface PcReport {
@@ -426,6 +430,7 @@ export interface PcReport {
   quotas?: AgentQuota[];
   projects?: string[];
   can?: PcAction[];
+  asks?: boolean;
   results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
 }
 
@@ -434,7 +439,7 @@ export type PcJob =
   | { id: string; kind: 'cancel'; taskId: string }
   /** His answer to an agent that asks for permission on that computer. */
   | { id: string; kind: 'permission'; request: string; allow: boolean }
-  /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
+  /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. power: "pleno", "equilibrado", "silencioso". */
   | { id: string; kind: 'do'; action: PcAction; arg?: string }
   /** Finds a file by what he calls it and sends it to his phone (Telegram) or leaves it in the shared folder. */
   | { id: string; kind: 'file'; query: string; to: 'telegram' | 'shared' };
@@ -1430,6 +1435,10 @@ export interface HelenState {
   policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
+  /** How hard they may work now and why. */
+  perf?: { manual: import('./bunker.ts').PerfSwitch; mode: import('./bunker.ts').PerfMode; why: string };
+  /** How his AI conversations were the last time something changed, ready to paste wherever he goes on. */
+  bunker?: { at: string; sessions: number; brief: string };
   /** The notices that depend on where he is, shared with Muse. */
   reglas?: import('./reglas.ts').ReglasView;
   /** What outside agents have asked of him, the newest first. */
@@ -1536,7 +1545,9 @@ export type ActionRequest =
   | { action: 'cancelAgent'; id: string }
   /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */
   /** `turn`: what he was looking at (`turnOf`). Without it, or with another one, nothing is answered. */
-  | { action: 'session'; id: string; do: SessionDo; text?: string; turn?: string }
+  | { action: 'session'; id: string; do: SessionDo; text?: string; turn?: string; /** With `mover`: where it goes on, and with which one. */ to?: { device?: string; agent?: AgentName } }
+  /** How hard his computers may work: `auto` leaves it to where he is and the hour. */
+  | { action: 'perf'; mode: import('./bunker.ts').PerfSwitch }
   /** The washing machine: in, and how long it takes, or already hung. */
   | { action: 'laundry'; do: 'puesta' | 'tendida'; minutes?: number }
   /** The notices that depend on where he is: whether they are on, who gives them and their numbers. */

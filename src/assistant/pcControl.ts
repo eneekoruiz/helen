@@ -78,6 +78,13 @@ $n = New-Object Windows.Forms.NotifyIcon;
 $n.Icon = [Drawing.SystemIcons]::Information; $n.Visible = $true;
 $n.ShowBalloonTip(10000, 'Helen', $env:HELEN_ARG, 'Info'); Start-Sleep 11; $n.Dispose()`;
 
+/** The most of the processor Windows may use. Without the last point there is no turbo, which is what makes it roar. */
+const POWER: Record<string, string> = {
+  pleno: "100",
+  equilibrado: "99",
+  silencioso: "50",
+};
+
 const fail = (message: string): ControlResult => ({ ok: false, message });
 const done = (message?: string): ControlResult => ({
   ok: true,
@@ -230,6 +237,19 @@ export async function runPcAction(
         ),
       );
       return done("Se suspende en unos segundos.");
+    case "power": {
+      const most = POWER[fold(value)];
+      if (!most) return fail("Solo sé pleno, equilibrado y silencioso.");
+      const set = ["SCHEME_CURRENT", "SUB_PROCESSOR", "PROCTHROTTLEMAX", most];
+      for (const args of [
+        ["/setacvalueindex", ...set],
+        ["/setdcvalueindex", ...set],
+        ["/setactive", "SCHEME_CURRENT"],
+      ])
+        if ((await exec("powercfg.exe", args)).code !== 0)
+          return fail("Windows no deja cambiar cuánto usa del procesador.");
+      return done();
+    }
     case "shutdown":
       return (await exec("shutdown.exe", ["/s", "/t", "60"])).code === 0
         ? done("Se apaga en un minuto; para pararlo: shutdown /a.")
