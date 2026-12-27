@@ -217,6 +217,12 @@ export interface GuidedSession {
   updatedAt: string;
 }
 
+/** One exercise of the gym through the days: the best of each one, the oldest first. */
+export interface Lift {
+  name: string;
+  days: Array<{ day: string; kilos: number; reps?: number }>;
+}
+
 /** One day of what his watch or phone counted (38). */
 export interface HealthDay {
   day: string;
@@ -253,6 +259,8 @@ export interface CuerpoView {
   water: Array<{ day: string; ml: number }>;
   guided?: GuidedSession;
   health: HealthDay[];
+  /** How each exercise of the gym goes. */
+  lifts?: Lift[];
   prefs: BodyPrefs;
   /** Latest body measures from his journal, for the diet screen (99). */
   measures?: Array<{ name: string; value: number; unit: string; day: string }>;
@@ -847,6 +855,8 @@ export interface AgentPolicy {
   repos: 'preguntar' | 'solo' | 'no';
   /** What he hears of their conversations. todo: also when one finishes. preguntas: only when it needs him. */
   tell?: 'todo' | 'preguntas' | 'nada';
+  /** When one runs out of quota. sola: it goes on when it comes back, without asking him each time. */
+  quota?: 'preguntar' | 'sola';
 }
 
 // ---------------------------------------------------------------- his Google Drive

@@ -223,6 +223,29 @@ test('without quota there, another of his AIs takes it on the same computer', as
   assert.deepEqual([world.doc('pc').jobs[0].agent, world.doc('pc').jobs[0].device], ['codex', 'torre']);
 });
 
+test('if he has said so, the one without quota goes on by itself when it comes back: twice, and then it is told', async () => {
+  const world = new World();
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OWNER_ID: '7' });
+  const out = (minutes: number) => session({ state: 'stopped', why: 'quota', updatedAt: at(minutes).toISOString() });
+  const jobs = () => (world.doc('pc').jobs ?? []).filter(({ resume }: any) => resume === 's1');
+  await tells(1, out(1));
+  assert.equal(jobs().length, 0, 'without his yes it asks');
+  assert.match(world.messages.at(-1)!.text, /se quedó sin cupo/);
+  await runTool('preferencias_ia', { sin_cupo: 'sola' }, await ctx(1, 'si una IA se queda sin cuota, que siga sola'));
+  await tells(2, out(1));
+  assert.deepEqual([jobs().length, jobs()[0].runAt], [1, 'quota']);
+  assert.match(world.messages.at(-1)!.text, /seguirá sola/);
+  assert.equal(world.doc('interventions').list.at(-1).by, 'Helen, por tu ajuste', 'and it is written down');
+  await tells(3, out(1));
+  assert.equal(jobs().length, 1, 'once for each time');
+  // It did not get in, and neither the second time.
+  await tells(120, out(120));
+  assert.equal(jobs().length, 2);
+  await tells(240, out(240));
+  assert.equal(jobs().length, 2);
+  assert.match(world.messages.at(-1)!.text, /se quedó sin cupo/);
+});
+
 test('his computers roar when he is out and are quiet while he sleeps, and each one is told once', async () => {
   const world = new World();
   const paces: string[] = [];

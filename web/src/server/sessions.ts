@@ -13,7 +13,7 @@ import { env } from './env.ts';
 import { intervened } from './interventions.ts';
 import { NO_NUDGES } from './notices.ts';
 import { FACTORY } from './settings.ts';
-import { DAY, MINUTE, sayWhen } from './time.ts';
+import { DAY, HOUR, MINUTE, sayWhen } from './time.ts';
 import { ToolError, type NewPcJob, type Notice } from './tool.ts';
 
 type Notes = NonNullable<PcDoc['sessions']>;
@@ -210,7 +210,31 @@ function notice(ctx: Context, { device, session }: News): Notice {
   };
 }
 
+/** The computer sends it a couple of minutes after the quota is back. If it does not get in, once more; and then it is told. */
+const TRIES = 2;
+/** He has said once that the ones without quota go on by themselves. */
+async function goOn(ctx: Context): Promise<void> {
+  if (ctx.docs.read('settings', FACTORY).policy.quota !== 'sola') return;
+  const { sessions: notes = [] } = ctx.docs.read('pc', NO_PC);
+  for (const { online, sessions } of ctx.pc.state())
+    for (const session of sessions) {
+      const { id, agent, project, why, sent, updatedAt, resetsAt } = session;
+      const tried = (notes.find((one) => one.id === id)?.tried ?? []).filter((at) => ctx.now.getTime() - Date.parse(at) < 12 * HOUR);
+      if (why !== 'quota' || sent || !online || agent === 'antigravity' || tried.length >= TRIES || ctx.now.getTime() - Date.parse(updatedAt) > DAY) continue;
+      try {
+        await answerSession({ ...ctx, behalf: 'Helen, por tu ajuste' }, id, 'seguir', '', turnOf(session));
+      } catch {
+        // He has answered it meanwhile, or its computer has gone.
+        continue;
+      }
+      const at = ctx.now.toISOString();
+      await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, sessions: doc.sessions?.map((one) => (one.id === id ? { ...one, tried: [...tried, at] } : one)) }), true);
+      await ctx.notify({ id: `${idOf(session)}-sigue`, title: `${AGENTS[agent]} seguirá sola`, text: `${project ? `${project}: s` : 'S'}e ha quedado sin cupo${resetsAt ? ` y vuelve ${sayWhen(resetsAt, false, ctx.now, ctx.timeZone)}` : ''}. ${tried.length ? 'Es el segundo intento: si no entra, te lo digo.' : 'Le digo que siga en cuanto vuelva.'}`, sensitive: true });
+    }
+}
+
 /** Part of the heartbeat. `notify` remembers what has been told. */
 export async function tickSessions(ctx: Context): Promise<void> {
+  await goOn(ctx);
   for (const one of news(ctx)) if (one.at <= ctx.now.getTime()) await ctx.notify(notice(ctx, one));
 }

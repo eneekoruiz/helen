@@ -235,11 +235,11 @@ export const iaTools: HelenTool[] = [
     name: 'preferencias_ia',
     description: 'Cómo repartes el trabajo entre sus IA: quién lleva el mantenimiento de los repositorios, con cuánta cuota libre se pregunta antes y si los arreglos se proponen o se mandan solos.',
     status: 'Guardándolo',
-    when: (ctx) => hasDevices(ctx) && mentions(ctx, /mantenimiento|cuota|repart|reserva|arregl|pregunt|repositorio|\brepos?\b|claude|codex|antigravity|\bia\b|\bias\b/),
-    parameters: { type: 'object', properties: { mantenimiento: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserva: { type: 'integer', minimum: 0, maximum: 90, description: '% de cuota libre' }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] } } },
-    async run({ mantenimiento, reserva, repos }: { mantenimiento?: AgentPolicy['maintenance']; reserva?: number; repos?: AgentPolicy['repos'] }, ctx) {
+    when: (ctx) => hasDevices(ctx) && mentions(ctx, /mantenimiento|cuota|cupo|repart|reserva|arregl|pregunt|repositorio|\brepos?\b|claude|codex|antigravity|\bia\b|\bias\b/),
+    parameters: { type: 'object', properties: { mantenimiento: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserva: { type: 'integer', minimum: 0, maximum: 90, description: '% de cuota libre' }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] }, sin_cupo: { type: 'string', enum: ['preguntar', 'sola'], description: 'sola: la que se quede sin cupo sigue cuando vuelva' } } },
+    async run({ mantenimiento, reserva, repos, sin_cupo }: { mantenimiento?: AgentPolicy['maintenance']; reserva?: number; repos?: AgentPolicy['repos']; sin_cupo?: AgentPolicy['quota'] }, ctx) {
       const { policy } = readSettings(ctx.docs, ctx.now, ctx.timeZone);
-      const next: AgentPolicy = { maintenance: mantenimiento ?? policy.maintenance, reserve: reserva ?? policy.reserve, repos: repos ?? policy.repos };
+      const next: AgentPolicy = { ...policy, ...(mantenimiento ? { maintenance: mantenimiento } : {}), ...(reserva === undefined ? {} : { reserve: reserva }), ...(repos ? { repos } : {}), ...(sin_cupo ? { quota: sin_cupo } : {}) };
       // From then on she would run things on his computers without asking: that takes a yes of its own.
       if (next.repos === 'solo' && policy.repos !== 'solo')
         return {
@@ -254,7 +254,7 @@ export const iaTools: HelenTool[] = [
     name: 'preferencias_ia_ok',
     description: 'Guarda el reparto que él ha confirmado.',
     approvedOnly: true,
-    parameters: { type: 'object', properties: { maintenance: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserve: { type: 'integer', minimum: 0, maximum: 90 }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] } }, required: ['maintenance', 'reserve', 'repos'] },
+    parameters: { type: 'object', properties: { maintenance: { type: 'string', enum: ['auto', ...Object.keys(AGENTS)] }, reserve: { type: 'integer', minimum: 0, maximum: 90 }, repos: { type: 'string', enum: ['preguntar', 'solo', 'no'] }, tell: { type: 'string' }, quota: { type: 'string' } }, required: ['maintenance', 'reserve', 'repos'] },
     async run(policy: AgentPolicy, ctx) {
       await setPolicy(ctx.docs, policy);
       return { result: { queda: policy } };

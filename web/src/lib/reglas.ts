@@ -1,10 +1,12 @@
 /**
- * The notices that depend on where he is: the washing machine, sitting too long and the days his gym opens other hours.
+ * The notices that depend on where he is: the washing machine, sitting too long, his gym when he leaves it and the days
+ * it opens other hours.
  * He shares them with Muse, so each one says who gives it, and what one of the two changes the other gets to know. Pure:
  * what has to be said now, with what is known now. What is not known is never taken for granted.
  */
 
-export type RuleId = 'lavadora' | 'quieto' | 'horarios';
+export const RULE_IDS = ['lavadora', 'quieto', 'cierre', 'horarios'] as const;
+export type RuleId = (typeof RULE_IDS)[number];
 export type Who = 'helen' | 'muse';
 
 interface Param {
@@ -41,6 +43,12 @@ export const RULES: readonly Rule[] = [
       { id: 'desde', name: 'No molesta desde las', unit: 'h', value: 0, min: 0, max: 23 },
       { id: 'hasta', name: 'hasta las', unit: 'h', value: 8, min: 0, max: 23 },
     ],
+  },
+  {
+    id: 'cierre',
+    name: 'Al salir del gimnasio',
+    does: 'Te dice cuánto has estado, qué has hecho, qué parte de la rutina llevas y en qué has subido. Lo que no hayas apuntado te lo pregunta: no lo da por no hecho.',
+    params: [{ id: 'minimo', name: 'Si has estado al menos', unit: 'min', value: 20, min: 5, max: 120 }],
   },
   {
     id: 'horarios',

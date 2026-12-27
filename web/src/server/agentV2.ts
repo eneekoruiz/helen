@@ -57,6 +57,7 @@ import { perfNow } from './potencia.ts';
 import { answerChange, reglasView, setRule, tellChange } from './reglas.ts';
 import { presence } from './spots.ts';
 import { dietOn } from '../lib/diet.ts';
+import { RULE_IDS } from '../lib/reglas.ts';
 import { dayOf } from './time.ts';
 
 type WithId = { params: Promise<{ id: string }> };
@@ -754,7 +755,7 @@ export const agentV2Routes = {
     const mine = await caller(req, 'local:write');
     const input = await readJson(
       req,
-      z.object({ id: z.enum(['lavadora', 'quieto', 'horarios']).optional(), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional(), what: z.string().trim().min(3).max(500).optional(), why: z.string().trim().max(300).optional() }).strict().refine(({ id, what }) => Boolean(id) !== Boolean(what)),
+      z.object({ id: z.enum(RULE_IDS).optional(), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional(), what: z.string().trim().min(3).max(500).optional(), why: z.string().trim().max(300).optional() }).strict().refine(({ id, what }) => Boolean(id) !== Boolean(what)),
       4096,
     );
     await supervised(mine, 'api_v2_rules_change', 'local:write', input);

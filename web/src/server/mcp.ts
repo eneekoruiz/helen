@@ -8,6 +8,7 @@
  */
 import { z } from 'zod';
 import { SEEN_MAX } from '../lib/appleMirror.ts';
+import { RULE_IDS } from '../lib/reglas.ts';
 import { agentRoutes } from './agentApi.ts';
 import { asker, caller, written, type Caller } from './agentDoor.ts';
 import { agentV2Routes as v2 } from './agentV2.ts';
@@ -128,7 +129,7 @@ const TOOLS: Record<string, Tool> = {
     title: 'Avisos que compartís',
     description: 'La lavadora, levantarse si lleva mucho quieto y el horario de su gimnasio. ver: cómo van y quién da cada uno: si pone «helen», tú no avises. cambiar: uno de ellos pasa a ser de otra manera. contar: otra cosa tuya que ahora haces distinta, para que Helen la copie. hecho o no_aplica: contestas a un cambio de Helen que sigue «pendiente».',
     scope: 'local:read',
-    input: object({ hacer: one('', ['ver', 'cambiar', 'contar', 'hecho', 'no_aplica']), aviso: one('Con cambiar', ['lavadora', 'quieto', 'horarios']), encendido: { type: 'boolean' }, quien: one('Quién lo da', ['helen', 'muse']), numeros: { type: 'object', description: 'Los de ese aviso, con los nombres que da «ver»', additionalProperties: { type: 'number' } }, que: text('Con contar: qué haces ahora y cómo', 500), por_que: text('Por qué ha cambiado', 300), cambio: text('Con hecho o no_aplica: el id del cambio', 80) }, 'hacer'),
+    input: object({ hacer: one('', ['ver', 'cambiar', 'contar', 'hecho', 'no_aplica']), aviso: one('Con cambiar', [...RULE_IDS]), encendido: { type: 'boolean' }, quien: one('Quién lo da', ['helen', 'muse']), numeros: { type: 'object', description: 'Los de ese aviso, con los nombres que da «ver»', additionalProperties: { type: 'number' } }, que: text('Con contar: qué haces ahora y cómo', 500), por_que: text('Por qué ha cambiado', 300), cambio: text('Con hecho o no_aplica: el id del cambio', 80) }, 'hacer'),
     run({ hacer, aviso, encendido, quien, numeros, que, por_que, cambio }, req) {
       if (hacer === 'ver') return v2.listRules(to(req, '/x'), undefined);
       if (hacer === 'cambiar') return v2.changeRule(to(req, '/x', given({ id: aviso ?? '', on: encendido, by: quien, params: numeros, why: por_que })), undefined);

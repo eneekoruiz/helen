@@ -4,9 +4,11 @@
  * hours of his gym, from its own web page.
  */
 import { createHash } from 'node:crypto';
+import { capital } from '../lib/diet.ts';
 import {
   fitting,
   hoursOn,
+  lasting,
   laundryNext,
   laundrySays,
   RULES,
@@ -28,10 +30,12 @@ import {
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { readPage, readPdf } from './extras/page.ts';
+import { env } from './env.ts';
 import { ask, type Part } from './gemini.ts';
+import { sayWorkout } from './gym.ts';
 import { asleep } from './notices.ts';
 import { recordSpend } from './permisos.ts';
-import { presence } from './spots.ts';
+import { presence, readSpots, type Visit } from './spots.ts';
 import { likeness } from './tasks.ts';
 import { addDays, DAY, dayOf, HOUR, instant, MINUTE, sayDay, wall } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -39,6 +43,8 @@ import { ToolError, type Docs, type ToolContext } from './tool.ts';
 export interface ReglasDoc {
   rules?: Partial<Record<RuleId, RuleState>>;
   laundry?: Laundry;
+  /** The last visit to the gym that has been closed: when he got there. */
+  closed?: string;
   /** What it takes, to not ask him each time. */
   minutes?: number;
   move?: Move;
@@ -159,6 +165,46 @@ async function tickStill(ctx: Context): Promise<void> {
   if (!says) return;
   await edit(ctx, (now) => (now.move?.last === doc.move!.last ? { ...now, move: { ...now.move, told: says.next.told } } : now));
   await ctx.notify({ id: `quieto-${doc.move.last}-${says.next.told!.times}`, title: 'Levántate un rato', text: says.text, fleeting: true });
+}
+
+// ---------------------------------------------------------------- as he leaves the gym
+
+/** What he notes there with no signal gets here a little later. */
+const LATER = 5 * MINUTE;
+/** The one he has just come out of, if it has not been told. */
+function justLeft(ctx: Around): (Visit & { name: string; out: string }) | undefined {
+  const doc = readReglas(ctx.docs);
+  const { spots, visits } = readSpots(ctx);
+  const { minimo } = valuesOf('cierre', doc.rules?.cierre);
+  return visits
+    .flatMap((visit) => {
+      const { spot, in: since, out } = visit;
+      const place = spots.find(({ id, type }) => id === spot && type === 'deporte');
+      const fits = place && out && since > (doc.closed ?? '') && ctx.now.getTime() - Date.parse(out) < 3 * HOUR && Date.parse(out) - Date.parse(since) >= minimo! * MINUTE;
+      return fits ? [{ ...visit, out, name: place.name }] : [];
+    })
+    .sort((a, b) => a.in.localeCompare(b.in))
+    .at(-1);
+}
+
+/** Nobody has to close anything. What is not noted is asked: it is never said that he has not done it. */
+async function tickClosing(ctx: Context): Promise<void> {
+  const visit = justLeft(ctx);
+  if (!visit) return;
+  const said = sayWorkout(ctx, dayOf(visit.in, ctx.timeZone));
+  if (!said && ctx.now.getTime() - Date.parse(visit.out) < LATER) return;
+  let first = false;
+  const doc = await edit(ctx, (now) => {
+    first = !(now.closed && now.closed >= visit.in);
+    return first ? { ...now, closed: visit.in } : now;
+  });
+  if (!first || !mine(doc, 'cierre')) return;
+  await ctx.notify({
+    id: `cierre-${visit.in}`,
+    title: `${capital(visit.name)}: ${lasting(Date.parse(visit.out) - Date.parse(visit.in))}`,
+    text: said ?? 'No tengo nada apuntado de hoy. ¿Qué has hecho? Dime ejercicios, series y kilos y los apunto en Recordatorios.',
+    ...(env.address ? { buttons: [{ label: 'Ver cómo voy', url: `${env.address}/recipes#entreno` }] } : {}),
+  });
 }
 
 // ---------------------------------------------------------------- opening hours
@@ -284,6 +330,7 @@ export async function tickHours(ctx: Context): Promise<void | false> {
 export async function tickReglas(ctx: Context): Promise<void> {
   await tickLaundry(ctx);
   await tickStill(ctx);
+  await tickClosing(ctx);
 }
 
 /** When something of this may be due. */
@@ -292,7 +339,9 @@ export function reglasNext(ctx: Context): number[] {
   const now = ctx.now.getTime();
   const { hora } = valuesOf('horarios', doc.rules?.horarios);
   const today = dayOf(ctx.now, ctx.timeZone);
+  const left = justLeft(ctx);
   return [
+    ...(left ? [Date.parse(left.out) + LATER] : []),
     ...(doc.laundry ? [laundryNext(doc.laundry, presence(ctx).where, valuesOf('lavadora', doc.rules?.lavadora))] : []),
     ...(doc.move && !doc.move.local && mine(doc, 'quieto') && stillFor(doc.move, ctx.now) !== null ? [now + 5 * MINUTE] : []),
     ...(doc.hours?.length ? [today, addDays(today, 1)].map((day) => instant(day, hora!, 0, ctx.timeZone).getTime()) : []),

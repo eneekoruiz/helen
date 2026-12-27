@@ -180,6 +180,13 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
         </select>
       </label>
       <label>
+        Si una se queda sin cupo
+        <select value={policy.quota ?? 'preguntar'} onChange={(event) => change({ quota: event.target.value as AgentPolicy['quota'] })}>
+          <option value="preguntar">Preguntarme si sigue</option>
+          <option value="sola">Que siga sola cuando vuelva</option>
+        </select>
+      </label>
+      <label>
         Preguntarme antes si a una IA le queda menos del
         <select value={policy.reserve} onChange={(event) => change({ reserve: Number(event.target.value) })}>
           {[10, 20, 30, 50].map((percent) => (

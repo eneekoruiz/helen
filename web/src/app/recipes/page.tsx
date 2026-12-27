@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -44,6 +44,11 @@ export default function FoodPage() {
   const { send } = useTalk();
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Hoy');
+  // A notice opens the one it is about: «/recipes#entreno».
+  useEffect(() => {
+    const asked = TABS.find((name) => `#${name.toLowerCase().replaceAll(' ', '-')}` === decodeURIComponent(window.location.hash));
+    if (asked) setTab(asked);
+  }, []);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
   const download = async () => {
     const now = new Date();

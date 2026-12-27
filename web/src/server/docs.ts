@@ -91,8 +91,8 @@ export interface PcDoc {
   asked?: string[];
   /** The ones he has removed: what they report is not looked at until he connects them again. */
   left?: string[];
-  /** What is known here of their conversations. `closed` and `sent`: when he did it. `since`: when it began to work. */
-  sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string }>;
+  /** What is known here of their conversations. `closed` and `sent`: when he did it. `since`: when it began to work. `tried`: when it was told to go on by itself. */
+  sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string; tried?: string[] }>;
   /** The pace each one was told last. */
   power?: Record<string, import('../lib/bunker.ts').PerfMode>;
 }

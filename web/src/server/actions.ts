@@ -1,5 +1,6 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
 import { NUDGES, type Nudge } from '../lib/nudges.ts';
+import { RULE_IDS } from '../lib/reglas.ts';
 import { moveLives, NO_LIVES } from './extras/lives.ts';
 import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
@@ -197,7 +198,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('perf'), mode: z.enum(['auto', 'pleno', 'equilibrado', 'silencioso']) }),
   z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
   z.object({ action: z.literal('laundry'), do: z.enum(['puesta', 'tendida']), minutes: z.int().min(5).max(360).optional() }),
-  z.object({ action: z.literal('rule'), id: z.enum(['lavadora', 'quieto', 'horarios']), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional() }),
+  z.object({ action: z.literal('rule'), id: z.enum(RULE_IDS), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional() }),
   z.object({ action: z.literal('ruleChange'), id, status: z.enum(['aplicado', 'no_aplica']) }),
   z.object({ action: z.literal('placeHours'), do: z.enum(['quitar', 'mirar']), id }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
@@ -224,7 +225,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
-    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional() }),
+    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional(), quota: z.enum(['preguntar', 'sola']).optional() }),
   }),
   z.object({
     action: z.literal('saveContact'),

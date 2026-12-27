@@ -3,6 +3,7 @@
  * and the days of his routine are sections of that list. Which one comes next is worked out as in trainingDays.ts of the
  * app, so that both say the same.
  */
+import type { Lift } from '../lib/contract.ts';
 import { capital } from '../lib/diet.ts';
 import { listed } from '../lib/money.ts';
 import type { Context } from './context.ts';
@@ -74,6 +75,52 @@ export function saySets(all: GymSet[]): string {
   // One by one, the unit is said once.
   if (runs.length === sets.length) return listed(sets.map((set, i) => (i ? sayOne(set).replace(' kg', '') : sayOne(set))));
   return listed(runs.map(({ set, times }) => (times === 1 ? sayOne(set) : `${times} ${set.reps ? `de ${set.reps}` : 'series'}${weight(set)}`)));
+}
+
+// ---------------------------------------------------------------- one day of it, and how each one goes
+
+/** Each exercise once, with everything he has noted of it. The same one may be in two days of the routine. */
+function byExercise(ctx: Context): Array<{ name: string; days: Session[] }> {
+  const all = new Map<string, Raw[]>();
+  for (const raw of everDone(ctx)) all.set(fold(nameOf(raw)), [...(all.get(fold(nameOf(raw))) ?? []), raw]);
+  return [...all.values()].map((raws) => ({ name: nameOf(raws[0]!), days: sessions(raws, ctx.timeZone) }));
+}
+
+/** What he did that day. `was`: the best of the time before, when he has gone past it. */
+export function workout(ctx: Context, day: string): Array<{ name: string; sets: GymSet[]; was?: GymSet }> {
+  return byExercise(ctx).flatMap(({ name, days }) => {
+    const at = days.findIndex((one) => one.day === day);
+    if (at < 0) return [];
+    const [now, was] = [best(days[at]!.sets), days[at + 1] && best(days[at + 1]!.sets)];
+    return [{ name, sets: days[at]!.sets, ...(was && now !== was && best([was, now]) === now && (now.kilos !== was.kilos || now.reps !== was.reps) ? { was } : {}) }];
+  });
+}
+
+/** The best of each day he did it, the oldest first: what the screen draws. Only the ones that he has done more than once. */
+export function lifts(ctx: Context): Lift[] {
+  return byExercise(ctx)
+    .filter(({ days }) => days.length > 1)
+    .sort((a, b) => b.days[0]!.day.localeCompare(a.days[0]!.day))
+    .slice(0, 20)
+    .map(({ name, days }) => ({ name, days: days.slice(0, 12).toReversed().map(({ day, sets }) => ({ day, ...best(sets) })) }));
+}
+
+/** As he leaves: what he has done, how much of today's routine it is and what went up. Null when there is nothing noted of that day. */
+export function sayWorkout(ctx: Context, day: string): string | null {
+  const did = workout(ctx, day);
+  const plan = day === dayOf(ctx.now, ctx.timeZone) ? routine(ctx)?.now : undefined;
+  const touched = plan ? plan.exercises.length - plan.left.length : 0;
+  if (!did.length && !touched) return null;
+  const up = did.flatMap(({ name, sets, was }) => (was ? [`${name.toLowerCase()}, de ${sayOne(was)} a ${sayOne(best(sets))}`] : []));
+  const left = touched ? plan!.left.map(nameOf) : [];
+  return [
+    touched ? `Llevas ${touched} de ${plan!.exercises.length} ejercicios del ${plan!.name} (${Math.round((100 * touched) / plan!.exercises.length)} %).` : '',
+    ...did.slice(0, 10).map(({ name, sets }) => [name, saySets(sets)].filter(Boolean).join(': ')),
+    up.length ? `Has subido en ${listed(up)}.` : '',
+    left.length ? `Sin apuntar: ${listed(left.map((one) => one.toLowerCase()))}. ¿${left.length > 1 ? 'Los hiciste' : 'Lo hiciste'}? Dímelo y lo apunto.` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 // ---------------------------------------------------------------- his routine

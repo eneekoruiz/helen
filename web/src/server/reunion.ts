@@ -2,7 +2,7 @@
  * The weekly team meeting and the debate between personas (points 16 and 79). One shared context underneath:
  * each persona reads the same data and says her line; Helen gives him one summary, not nine messages.
  */
-import { lookAt, tell } from '../lib/diet.ts';
+import { dietOn, lookAt, tell } from '../lib/diet.ts';
 import { MODE_NAMES, type Debate, type Meeting, type MeetingLine, type PersonaId } from '../lib/equipo.ts';
 import { euros, listed, people } from '../lib/money.ts';
 import type { Context } from './context.ts';
@@ -12,7 +12,8 @@ import { env } from './env.ts';
 import { openOnes, readFailures } from './failures.ts';
 import { ask } from './gemini.ts';
 import { NO_MEMORY } from './docs.ts';
-import { everDone, sessions } from './gym.ts';
+import { emergencyPlan } from './emergency.ts';
+import { everDone, exercises, sessions } from './gym.ts';
 import { readMoney } from './money.ts';
 import { figure, readSpots } from './spots.ts';
 import { readUni } from './uni.ts';
@@ -29,7 +30,10 @@ const mondayOf = (day: string): string => addDays(day, -(weekdayOf(day) || 7) + 
 
 const some = (count: number, one: string, many: string): string => (count === 1 ? one : `${count} ${many}`);
 
-/** What each specialist has to tell of these seven days, out of his own data. Who has nothing to tell is not in the meeting. */
+/**
+ * What each specialist has to tell of these seven days, out of his own data. Who has nothing to tell is not in the
+ * meeting. What he keeps and is empty may only be not noted: it is asked, never told as not done.
+ */
 function linesOf(ctx: Context): MeetingLine[] {
   const { docs, now, timeZone, tasks } = ctx;
   const today = dayOf(now, timeZone);
@@ -37,9 +41,16 @@ function linesOf(ctx: Context): MeetingLine[] {
   const open = tasks.all().filter((task) => !task.done);
   const late = open.filter(({ due }) => due && dayOf(due, timeZone) < today).length;
   const shopping = open.filter((task) => tasks.kind(task.listId) === 'shopping').length;
-  const days = lookAt(from, today, readFood(docs), timeZone);
+  const food = readFood(docs);
+  const days = lookAt(from, today, food, timeZone);
   const trained = new Set(sessions(everDone(ctx), timeZone).filter(({ day }) => day >= from).map(({ day }) => day)).size;
-  const steps = readSpots(ctx).health.flatMap((one) => (one.day >= from && one.steps ? [one.steps] : []));
+  const { spots, visits, health } = readSpots(ctx);
+  const gyms = new Set(spots.filter(({ type }) => type === 'deporte').map(({ id }) => id));
+  const went = new Set(visits.filter(({ spot }) => gyms.has(spot)).map((visit) => dayOf(visit.in, timeZone)).filter((day) => day >= from)).size;
+  // On holiday, ill or in exams nobody asks for what is missing.
+  const asks = !lifeMode(ctx);
+  const cleaning = emergencyPlan(ctx.store, tasks, now, timeZone);
+  const steps = health.flatMap((one) => (one.day >= from && one.steps ? [one.steps] : []));
   const exam = readUni(ctx)
     .exams.filter(({ no, day }) => !no && day >= today)
     .sort((a, b) => a.day.localeCompare(b.day))[0];
@@ -52,13 +63,13 @@ function linesOf(ctx: Context): MeetingLine[] {
     .filter(({ to }) => to >= today)
     .sort((a, b) => a.from.localeCompare(b.from))[0];
   const failures = openOnes(readFailures(docs).list).length;
-  const by: Record<PersonaId, Array<string | false | undefined>> = {
-    nutricionista: [days.some(({ noted }) => noted) && tell(days, 'Estos siete días', now, timeZone)],
-    coach: [trained > 0 && `Has entrenado ${some(trained, 'un día', 'días')}.`, steps.length > 0 && `Haces ${figure(Math.round(steps.reduce((a, b) => a + b, 0) / steps.length))} pasos de media.`],
+  const by: Record<PersonaId, Array<string | false | null | undefined>> = {
+    nutricionista: [days.some(({ noted }) => noted) ? tell(days, 'Estos siete días', now, timeZone) : asks && dietOn(food.diets, today) && 'No hay ninguna comida apuntada. ¿Seguiste el plan y se quedó sin apuntar?'],
+    coach: [trained > 0 ? `Has entrenado ${some(trained, 'un día', 'días')}.` : asks && exercises(ctx).length > 0 && `${went ? `Has ido ${some(went, 'un día', 'días')} al gimnasio y no` : 'No'} hay ningún entreno apuntado. ¿Hiciste algo, aunque fuera poco, y se quedó sin apuntar?`, steps.length > 0 && `Haces ${figure(Math.round(steps.reduce((a, b) => a + b, 0) / steps.length))} pasos de media.`],
     profesor: [exam && `Lo próximo es ${exam.subject}, ${sayDay(exam.day, today)}.`, late > 0 && `Tienes ${some(late, 'una cosa atrasada', 'cosas atrasadas')}: empieza por la más corta.`],
     correo: [mail > 0 && `${some(mail, 'Un correo espera', 'correos esperan')} tu decisión.`],
     gente: [errands.length > 0 && `${some(errands.length, 'Una gestión', 'gestiones')} en marcha${mine ? `; ${some(mine, 'una espera', 'esperan')} tu decisión` : ''}.`],
-    casa: [shopping > 0 && `Hay ${some(shopping, 'una cosa', 'cosas')} en la lista de la compra.`],
+    casa: [shopping > 0 && `Hay ${some(shopping, 'una cosa', 'cosas')} en la lista de la compra.`, asks && cleaning && cleaning.pending > 0 && (cleaning.daysSinceLast ?? 7) >= 7 && `No hay nada apuntado de ${cleaning.list} en siete días. ¿Hiciste algo, aunque fuera el plan de emergencia?`],
     dinero: [sum(1) > 0 && `Te deben ${euros(sum(1))}.`, sum(-1) > 0 && `Debes ${euros(sum(-1))}.`],
     calle: [trip && `Tu viaje: ${trip.name}, ${trip.from <= today ? `hasta ${sayDay(trip.to, today)}` : sayDay(trip.from, today)}.`],
     ordenadores: [failures > 0 && `Me quedan ${some(failures, 'un fallo mío', 'fallos míos')} por arreglar.`],
@@ -77,6 +88,7 @@ export async function runMeeting(ctx: Context): Promise<Meeting> {
   const mode = lifeMode(ctx);
   const summary = [
     lines.length ? 'Así ha ido la semana.' : 'Esta semana no tengo nada apuntado que contarte.',
+    lines.some(({ text }) => text.includes('¿')) ? 'Lo que falta por apuntar, dímelo y lo dejo al día.' : '',
     goals.length ? `Este trimestre vas a por ${listed(goals.map(({ text }) => text.charAt(0).toLowerCase() + text.slice(1).replace(/[.\s]+$/, '')))}.` : '',
     mode ? `Sigues en modo ${MODE_NAMES[mode.kind].toLowerCase()}, así que rachas y objetivos esperan.` : '',
   ]
