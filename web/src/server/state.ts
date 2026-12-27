@@ -1,5 +1,6 @@
 /** Everything the screens show, in one go. */
 import type { Card, HelenState, LogBook, TaskItem } from '../lib/contract.ts';
+import { readApprovals } from './approvals.ts';
 import { bookStates } from './books.ts';
 import type { Context } from './context.ts';
 import { alive, view } from './chat.ts';
@@ -27,6 +28,7 @@ import { readWhens } from './byHand.ts';
 import { openOnes, readFailures } from './failures.ts';
 import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
+import { readInterventions } from './interventions.ts';
 import { readCleanup } from './cleanup.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -131,6 +133,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
     watches: publicWatches(docs),
     devices,
+    approvals: readApprovals(ctx).slice(0, 30),
+    interventions: readInterventions(docs).slice(0, 30),
     automations,
     timers,
     policy,

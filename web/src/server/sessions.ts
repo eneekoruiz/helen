@@ -9,6 +9,7 @@ import type { Context } from './context.ts';
 import { AGENTS } from './devices.ts';
 import { NO_PC, type PcDoc } from './docs.ts';
 import { env } from './env.ts';
+import { intervened } from './interventions.ts';
 import { NO_NUDGES } from './notices.ts';
 import { FACTORY } from './settings.ts';
 import { DAY, MINUTE, sayWhen } from './time.ts';
@@ -101,6 +102,7 @@ export async function answerSession(ctx: Context, id: string, what: SessionDo, t
     await note({ sent: undefined });
     throw error;
   }
+  await intervened(ctx, { device: device.name, agent: session.agent, project: session.project, session: id, do: what, ...(job.kind === 'queue' ? { text: job.goal } : {}) });
   return { ...session, sent: at };
 }
 

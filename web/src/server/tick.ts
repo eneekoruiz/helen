@@ -36,6 +36,7 @@ import { syncAppleMirror } from './appleMirror.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
 import { tickPantry } from './hogar.ts';
+import { tickHome, waitingToGoOff } from './homeDevices.ts';
 import { nextAlarm, tickAlarms, tickRain } from './altavoz.ts';
 import { isPaused, tickCap } from './permisos.ts';
 import { tickIdeas } from './ideas.ts';
@@ -66,6 +67,7 @@ const books: Beat = async (ctx) => (await syncBooks(ctx), false);
 
 /** What happens by itself, in order, and whose it is: `null` is hers. `false` says nothing about how its owner is: it was not its time. */
 export const BEATS: Array<[Specialist | null, Beat]> = [
+  [null, tickHome],
   [null, timers],
   [null, tickAlarms],
   ['calle', tickRain],
@@ -110,14 +112,16 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, review],
 ];
 
+/** With everything stopped (71): what heats goes off, timers and alarms ring, and his data is still locked and copied. */
+const ALWAYS: ReadonlySet<Beat> = new Set<Beat>([tickHome, timers, tickAlarms, locks, copies]);
+
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo || isShut(ctx.store)) return;
   const jobs: Array<Promise<unknown>> = [];
   const well = new Map<Specialist, boolean>();
-  // Gentle stop (71): timers and alarms still ring, the rest waits for «reanuda todo».
   const paused = isPaused(ctx);
   for (const [who, beat] of BEATS) {
-    if (paused && beat !== timers && beat !== tickAlarms) continue;
+    if (paused && !ALWAYS.has(beat)) continue;
     if (who && away(ctx, who)) continue;
     try {
       const job = beat(ctx);
@@ -151,6 +155,8 @@ export function nextBeat(ctx: Context): number {
   const coming = [
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
+    // One that does not go off is tried again every minute.
+    ...waitingToGoOff(docs).map(({ offAt }) => Math.max(Date.parse(offAt), now.getTime() + MINUTE)),
     // Half way through his mail it goes on soon.
     pending(ctx) || sweeping(ctx) ? now.getTime() + MINUTE : Infinity,
     nextAway(ctx),

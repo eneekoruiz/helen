@@ -37,6 +37,7 @@ import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, 
 import { pairCode } from './pair.ts';
 import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
+import { decide } from './approvals.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
@@ -185,6 +186,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
   z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional() }),
+  z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
   z.object({
@@ -691,6 +693,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return askAgain(ctx, request.id);
     case 'session':
       return void (await answerSession(ctx, request.id, request.do, request.text, request.turn));
+    case 'approval':
+      return void (await decide(ctx, request.id, request.ok));
     case 'lookAtMail':
       return { count: (await lookAtMail(ctx, true))?.fresh.length ?? 0 };
     case 'unwatch':

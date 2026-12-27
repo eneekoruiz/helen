@@ -41,7 +41,7 @@ test('an agent key only opens the agent door, and a device key does not', async 
   const device = (await json(await make(request('/api/devices', { name: 'iPhone' }, { cookie }), undefined))).token;
 
   assert.equal((await routes.capabilities(request('/api/agent/v1/capabilities'), undefined)).status, 401, 'no key, no door');
-  assert.equal((await routes.capabilities(request('/api/agent/v1/capabilities', undefined, auth(device)), undefined)).status, 401, 'his device key is not an agent key');
+  assert.equal((await routes.capabilities(request('/api/agent/v1/capabilities', undefined, auth(device)), undefined)).status, 403, 'his device key is not an agent key');
   assert.equal((await askRoute(later)(request('/api/ask', { text: 'hola' }, auth(key)))).status, 401, 'and the agent key is worthless on /api/ask');
 
   const capabilities = await json(await routes.capabilities(request('/api/agent/v1/capabilities', undefined, auth(key)), undefined));
@@ -102,13 +102,14 @@ test('ask runs with read-only tools and a write becomes his proposal, never the 
   world.replies = [say('Eso lo tiene que aprobar Eneko.')];
   await routes.ask(request('/api/agent/v1/ask', { text: 'vale, hazlo' }, auth(key)), undefined);
   assert.ok(!world.titled('Uno')!.deleted_at);
-  assert.equal(world.doc('chat').pending.length, 1);
+  assert.deepEqual(world.doc('approvals').list.map(({ status, run }: any) => [status, run.tool]), [['pending', 'borrar_tareas']], 'it waits in his inbox, not in his chat');
+  assert.equal(answer.proposal.detail, 'Borrar tareas. Cuales: uno', 'in words he can read');
   assert.equal(world.doc('agent').audit.filter((one: any) => one.action === 'ask' && one.ok).length, 2);
   assert.ok(!JSON.stringify(world.doc('agent').audit).includes('borra la tarea'), 'the audit keeps no text');
 });
 
 test('the daily budget is spent per turn and then it stops', async () => {
-  const key = await agentKey({ scopes: ['ask'], dailyBudget: 1 });
+  const key = await agentKey({ scopes: ['ask', 'tools:read'], dailyBudget: 1 });
   world.replies = [say('Hoy, nada.')];
   const first = await json(await routes.ask(request('/api/agent/v1/ask', { text: 'qué tengo hoy' }, auth(key)), undefined));
   assert.deepEqual(first.budget, { limit: 1, remaining: 0 });

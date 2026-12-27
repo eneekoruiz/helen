@@ -10,6 +10,7 @@ import { readPersonas } from '../equipo.ts';
 import { featureOf, isOff, readFeatures } from '../switches.ts';
 import { away, fell, inTime, nameOf, ownerOf, stood } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
+import { agentesTools } from './agentes.ts';
 import { bandejaTools } from './bandeja.ts';
 import { bibliotecaTools } from './biblioteca.ts';
 import { buscarTools } from './buscar.ts';
@@ -54,7 +55,7 @@ import { supervisorTools } from './supervisor.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -101,7 +102,7 @@ export async function runTool(name: string, args: unknown, ctx: ToolContext): Pr
   if (secret) return secretCard(secret, ctx);
   // An outside agent never writes by itself: what it wants done waits for Eneko's yes, like any other proposal.
   if (ctx.agent && !agentAllowed(tool)) {
-    const detail = `El agente «${ctx.agent.name}» quiere usar ${tool.name} con ${JSON.stringify(args ?? {}).slice(0, 500)}.`;
+    const detail = inWords(tool.name, args ?? {});
     return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: args ?? {} } } };
   }
   const outcome = await execute(tool, args, ctx);
@@ -116,6 +117,14 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 }
 
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
+
+/** «Borrar tareas. Cuales: uno, dos». What an agent wants to use, so that he knows what he says yes to. */
+function inWords(tool: string, args: unknown): string {
+  const plain = (value: unknown): string => (Array.isArray(value) ? value.map(plain).join(', ') : value && typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key.replaceAll('_', ' ')}: ${plain(item)}`).join('; ') : String(value));
+  const [name, given] = [tool.replaceAll('_', ' '), plain(args)];
+  const big = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+  return `${big(name)}.${given ? ` ${big(given)}` : ''}`.slice(0, 1500);
+}
 
 /** They write down what has already happened to him, so for them it is still the moment he said it. */
 const DIARIES = new Set(['finanzas', 'comidas', 'dieta', 'plato', 'cuadernos', 'entreno', 'cuerpo', 'biblioteca']);

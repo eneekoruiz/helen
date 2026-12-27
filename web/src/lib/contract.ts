@@ -355,6 +355,43 @@ export interface RepoState {
 }
 
 /** One computer. Helen sees all of them and gives each job to one. */
+// ---------------------------------------------------------------- what an outside agent asks of him
+
+/** Something an outside agent, like Muse, wants done and only he can allow. */
+export interface Approval {
+  id: string;
+  at: string;
+  /** The name he gave to its key. */
+  by: string;
+  question: string;
+  /** Exactly what would be sent or done. */
+  detail?: string;
+  confirm: string;
+  cancel: string;
+  status: 'pending' | 'running' | 'done' | 'failed' | 'denied' | 'expired';
+  /** After this his yes is worth nothing. */
+  until: string;
+  decidedAt?: string;
+  /** How it ended, in her words. */
+  result?: string;
+}
+
+/** Something said to one of his AI conversations, or a new one begun, from outside that computer. */
+export interface Intervention {
+  id: string;
+  at: string;
+  /** «Tú», or the agent that asked for it and he said yes to. */
+  by: string;
+  device: string;
+  agent: AgentName;
+  project: string;
+  /** Missing when it begins a new one. */
+  session?: string;
+  do: SessionDo | 'empezar';
+  /** The words that went out, as they went out. */
+  text?: string;
+}
+
 export interface PcState extends Device {
   /** Last time it reported. */
   at: string | null;
@@ -1128,8 +1165,8 @@ export interface KnownView {
 export interface HistoryLine {
   id: string;
   at: string;
-  /** voz: he said it. boton: he touched it. sola: a routine or a rule of his. */
-  by: 'voz' | 'boton' | 'sola';
+  /** voz: he said it. boton: he touched it. sola: a routine or a rule of his. agente: an outside agent, by itself. */
+  by: 'voz' | 'boton' | 'sola' | 'agente';
   /** "Apuntado: leche y huevos." */
   what: string;
   /** His words. */
@@ -1393,6 +1430,10 @@ export interface HelenState {
   policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
+  /** What outside agents have asked of him, the newest first. */
+  approvals?: Approval[];
+  /** What has been said to his AI conversations from outside their computer, the newest first. */
+  interventions?: Intervention[];
   mode: { mode: import('./equipo.ts').LifeModeKind; until?: string };
   /** The personas, quarterly goals, life mode, meeting, debates and proposals (phase 3). */
   equipo?: import('./equipo.ts').EquipoView;
@@ -1494,6 +1535,8 @@ export type ActionRequest =
   /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */
   /** `turn`: what he was looking at (`turnOf`). Without it, or with another one, nothing is answered. */
   | { action: 'session'; id: string; do: SessionDo; text?: string; turn?: string }
+  /** His answer to what an outside agent has asked for. The tap is the permission. */
+  | { action: 'approval'; id: string; ok: boolean }
   | { action: 'cancelErrand'; id: string }
   /** Something of his mail: what he has decided, or «reabrir» to think again. */
   | { action: 'matter'; id: string; do: MatterDo | 'reabrir' }

@@ -1,6 +1,7 @@
 /** One turn of conversation, whatever it comes through: listen, do, tell, remember. */
 import type { Card, Channel, ChatEvent, ChatRequest, Proposal, Turn } from '../lib/contract.ts';
 import { people } from '../lib/money.ts';
+import { ask as askHim } from './approvals.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT, NO_CONTACTS, type ChatDoc, type Pending, type Trace } from './docs.ts';
@@ -171,6 +172,12 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   turn.text = reply.text.trim();
   if (reply.cards.length) turn.cards = reply.cards;
   if (ctx.others.now) turn.theirs = true;
+  // What an outside agent says is not his conversation: only what it cost is kept, and what it wants done goes to his inbox.
+  if (agent) {
+    await ctx.docs.update('chat', NO_CHAT, (doc) => ({ ...doc, usage: spentToday(doc, ctx, reply.tokens) }), true);
+    for (const item of reply.asked) yield { type: 'ask', ask: await askHim(ctx, { id: agent.keyId, name: agent.name }, item) };
+    return yield { type: 'done', turn };
+  }
   const pending = reply.asked.map((item) => propose(item, turn.id, ctx));
   // Nothing was done and nobody is there any more: as if it had not been said.
   if (signal?.aborted && !reply.text && !reply.cards.length) return;
@@ -181,7 +188,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   await remember(ctx, { user, turn, pending, answered: [answered?.pending.id, next?.id], tokens: reply.tokens, open: reply.open, deed, trace });
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
-  if (!ctx.demo && channel !== 'agent') later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed, slip: reply.slip }));
+  if (!ctx.demo) later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed, slip: reply.slip }));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */
@@ -280,8 +287,14 @@ interface Said {
   trace?: Trace;
 }
 
+/** What has been spent today with this on top. The monthly ledger (53) rides in the same save: one trip, as always. */
+function spentToday({ usage }: Pick<ChatDoc, 'usage'>, { now, timeZone }: Context, more: number): ChatDoc['usage'] {
+  const day = dayOf(now, timeZone);
+  const tokens = (usage.day === day ? usage.tokens : 0) + more;
+  return { day, tokens, history: [...(usage.history ?? []).filter((one) => one.day !== day), { day, tokens }].slice(-62) };
+}
+
 export async function remember(ctx: Context, { user, turn, pending = [], answered = [], tokens, open: unknown, deed, trace }: Said): Promise<void> {
-  const day = dayOf(ctx.now, ctx.timeZone);
   const undo = [...ctx.tasks.undo(), ...ctx.docs.undo()];
   const stored = turn.cards ? { ...turn, cards: slim(turn.cards) } : turn;
   try {
@@ -292,12 +305,7 @@ export async function remember(ctx: Context, { user, turn, pending = [], answere
         ...(deed ? { last: { ...deed, at: turn.at } } : {}),
         ...(trace ? { trace: [...(doc.trace ?? []), trace].slice(-20) } : {}),
         turns: [...doc.turns, ...(user.text || user.files ? [user] : []), stored].slice(-KEEP),
-        usage: {
-          day,
-          tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens,
-          // The monthly ledger (53) rides in this same save: one trip, as always.
-          history: [...(doc.usage.history ?? []).filter((one) => one.day !== day), { day, tokens: (doc.usage.day === day ? doc.usage.tokens : 0) + tokens }].slice(-62),
-        },
+        usage: spentToday(doc, ctx, tokens),
         pending: [...open, ...pending].slice(-10),
         ...(unknown?.length ? { unknown: { turn: turn.id, items: unknown } } : {}),
         ...(undo.length ? { undo: undo.slice(0, 60) } : {}),

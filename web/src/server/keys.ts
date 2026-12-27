@@ -31,6 +31,8 @@ export const AGENT_SCOPES: AgentScope[] = [
   'finance:request',
   'gallery:review',
   'keys:renew',
+  'sessions:monitor',
+  'sessions:respond',
 ];
 /** Model turns an agent key may spend in a day unless he says otherwise when making it. */
 export const AGENT_DAILY_BUDGET = 50;

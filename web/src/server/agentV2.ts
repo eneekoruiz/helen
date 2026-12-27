@@ -12,13 +12,18 @@
  * untouched: it stays the control panel where Eneko approves.
  */
 import { z } from 'zod';
-import { requireOpen } from './access.ts';
-import { auditJob, claimJob, dueJobs, failJob, finishJob, readJob, reminderView, structureView, syncJobs, tagsOf, NO_AGENT_JOBS } from './agentJobs.ts';
-import { CAPABILITIES, capError, type CapabilityScope } from './capabilities.ts';
+import { asker, caller, supervised, type Caller } from './agentDoor.ts';
+import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
+import { ask, readApprovals, withdraw } from './approvals.ts';
+import { appleMirrorView } from './appleMirror.ts';
+import { bunkerBrief, deviceHeartbeats, pullClips, pushClip, readBunker } from './bunker.ts';
+import { CAPABILITIES, capError } from './capabilities.ts';
+import { newId } from './crypto.ts';
+import { readFood } from './diet.ts';
+import { equipoView } from './equipo.ts';
 import { code as failureCode } from '../lib/failures.ts';
-import { createContext, type Context } from './context.ts';
 import { complain, readFailures } from './failures.ts';
-import { addRequest, approvedText, newRequestId, patchRequest, proposalText, readRequests, requestTitle, requestView, type FinanceRequest } from './financeRequests.ts';
+import { addRequest, cardsTotal, newRequestId, proposalText, readRequests, requestTitle, requestView, type FinanceRequest } from './financeRequests.ts';
 import {
   claimReview,
   completeReview,
@@ -39,134 +44,19 @@ import {
   GALLERY_ENTRADA_FOLDER,
   type GalleryReview,
 } from './galleryReviews.ts';
-import { newId } from './crypto.ts';
-import { StoreDocs } from './docs.ts';
-import { adapterOf, auditHome, homeAdapters, policyFor, verified, NO_HOME_DEVICES, type AdapterId, type HomeAction, type HomeApproval } from './homeDevices.ts';
-import { ApiError, json, limit, readJson, route } from './http.ts';
-import { AGENT_SCOPES, agentKeyProblem, agentServiceToken, confirmRenewal, listKeys, NO_KEYS, readAgentKey, readKey, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW_MIN_AGE_DAYS, renewAgentKey, type Key } from './keys.ts';
-import { INBOX } from './lists.ts';
-import { agentStore, RemoteStore, serviceStore, type Raw } from './recordatorios.ts';
-import { env } from './env.ts';
-import { requireOwner } from './session.ts';
-import { supervise } from './supervisor.ts';
-import { appleMirrorView } from './appleMirror.ts';
-import { bunkerBrief, pullClips, pushClip, readBunker } from './bunker.ts';
-import { readFood } from './diet.ts';
-import { equipoView } from './equipo.ts';
+import { record } from './history.ts';
+import { adapterOf, auditHome, homeAdapters, policyFor, runHome, tickHome, waitingToGoOff } from './homeDevices.ts';
+import { ApiError, json, readJson, route } from './http.ts';
 import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
+import { AGENT_SCOPES, type AgentScope, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW_MIN_AGE_DAYS, renewAgentKey } from './keys.ts';
+import { INBOX } from './lists.ts';
+import { askToAnswer, askToStart, devicesView, sessionsView } from './monitor.ts';
+import type { Raw } from './recordatorios.ts';
+import { presence } from './spots.ts';
 import { dietOn } from '../lib/diet.ts';
 import { dayOf } from './time.ts';
-import { deviceHeartbeats } from './bunker.ts';
 
-interface Caller {
-  ctx: Context;
-  owner: boolean;
-  actor: string;
-  scopes: string[];
-  key?: Key;
-  /** The presented agent key carried its sealed service token (self-renewal needs it; the channels password is not a substitute). */
-  sealedService?: boolean;
-}
-
-async function caller(req: Request, scope: CapabilityScope): Promise<Caller> {
-  const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
-  if (!token) throw new ApiError(401, 'signed_out', 'Falta la clave de agente o la sesión.', { retry: false });
-  let store: RemoteStore;
-  let owner = false;
-  let key: Key | undefined;
-  let sealedService = false;
-  if (token.startsWith('hln_')) {
-    // The agent key from PR #126 is signed for this door; a device key is
-    // signed for /api/ask and carries no scopes, so v2 refuses it typed.
-    const agentId = readAgentKey(token);
-    const deviceId = agentId ? null : readKey(token);
-    if (!agentId && !deviceId) throw new ApiError(401, 'signed_out', 'Esa clave ya no vale. Crea otra en los ajustes de Helen.', { retry: false });
-    const service = agentId ? agentServiceToken(token) : null;
-    sealedService = Boolean(service);
-    if (agentId && !service && !env.channels)
-      throw new ApiError(503, 'recordatorios', 'Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva, que nace con su token de servicio y ya se renueva sola.', { retry: false });
-    store = service ? await agentStore(service.sessionToken) : await serviceStore();
-    const docs = new StoreDocs(store);
-    key = listKeys(docs).find((one) => one.id === (agentId ?? deviceId));
-    if (deviceId) {
-      if (!key) throw new ApiError(401, 'signed_out', 'Esa clave ya no vale. Crea otra en los ajustes de Helen.', { retry: false });
-      throw capError(
-        403,
-        'scope_required',
-        'Esta clave antigua no lleva permisos (scopes): la API v2 no la trata como acceso total. Crea una clave de agente con scopes en los ajustes de Helen.',
-        { scope },
-      );
-    }
-    const problem = agentKeyProblem(key, new Date());
-    if (problem === 'service_revoked' || problem === 'service_expired')
-      throw new ApiError(
-        503,
-        'recordatorios',
-        problem === 'service_revoked'
-          ? 'El token de servicio de esta clave está revocado. No se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva.'
-          : 'El token de servicio de esta clave ha caducado del todo. No se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva, que ya se renovará sola cada mes.',
-        { retry: false },
-      );
-    if (problem || !key)
-      throw new ApiError(
-        401,
-        'signed_out',
-        problem === 'revoked'
-          ? 'Esa clave de agente está revocada.'
-          : problem === 'expired'
-            ? 'Esa clave de agente ha caducado. Pide otra en los ajustes de Helen.'
-            : problem === 'replaced'
-              ? 'Esa clave ya tiene sustituta y su ventana de gracia se acabó: usa la clave nueva.'
-              : problem === 'unconfirmed'
-                ? 'Esa clave renovada nunca se confirmó y caducó sola: pide una nueva en los ajustes de Helen.'
-                : 'Esa clave de agente ya no vale.',
-        { retry: false },
-      );
-    if (!key.lastUsedAt || Date.now() - Date.parse(key.lastUsedAt) > 60_000)
-      await docs.update('devices', NO_KEYS, ({ devices }) => ({ devices: devices.map((one) => (one.id === key!.id ? { ...one, lastUsedAt: new Date().toISOString() } : one)) })).catch(() => undefined);
-    // First call with a renewed key confirms it and revokes the predecessor in the same write.
-    if (key.renewedFrom && !key.confirmedAt) {
-      const predecessor = await confirmRenewal(docs, key, new Date()).catch(() => null);
-      if (predecessor) await auditJob(docs, `agente:${key.id}`, 'agent-key:renew-confirmed', true, new Date(), predecessor);
-    }
-  } else {
-    requireOwner(token);
-    store = new RemoteStore(token);
-    await store.load();
-    owner = true;
-  }
-  requireOpen(store);
-  await store.load();
-  const scopes = owner ? CAPABILITIES.map((one) => one.scope) : (key?.scopes ?? []);
-  if (!scopes.includes(scope))
-    throw capError(
-      403,
-      'scope_required',
-      key && !key.scopes?.length
-        ? 'Esta clave no lleva permisos (scopes): la API v2 no la trata como acceso total. Crea una clave de agente con scopes en los ajustes de Helen.'
-        : `Esta clave no tiene el permiso ${scope}.`,
-      { scope },
-    );
-  limit(`agent-v2 ${owner ? 'owner' : key!.id}`, 120, 60);
-  return { ctx: createContext(store), owner, actor: owner ? 'eneko' : `agente:${key!.id}`, scopes, key, sealedService };
-}
-
-/** Every write goes through the supervisor with the caller's scopes; only `permitir` proceeds. */
-async function supervised(mine: Caller, tool: string, scope: CapabilityScope, args: Record<string, unknown>, approvedByEneko = false): Promise<void> {
-  const verdict = await supervise(mine.ctx, {
-    tool,
-    kind: 'escribir',
-    actor: mine.owner ? 'eneko' : 'agente_externo',
-    actorId: mine.key?.id,
-    args,
-    scopes: mine.scopes,
-    requiredScope: scope,
-    approvedByEneko: approvedByEneko || mine.owner,
-  });
-  if (verdict.decision === 'permitir') return;
-  if (verdict.decision === 'preguntar') throw capError(409, 'approval_required', verdict.why, { supervisor: verdict.code });
-  throw capError(403, 'scope_required', verdict.why, { supervisor: verdict.code });
-}
+type WithId = { params: Promise<{ id: string }> };
 
 const viewOf = (mine: Caller, raw: Raw) => reminderView(raw, mine.ctx.store.data, mine.ctx.tasks.item(raw));
 const needRaw = (mine: Caller, id: string): Raw => {
@@ -174,20 +64,29 @@ const needRaw = (mine: Caller, id: string): Raw => {
   if (!raw || raw.deleted_at) throw capError(404, 'reminder_not_found', 'Ese recordatorio no existe.');
   return raw;
 };
+const patchRaw = ({ ctx }: Caller, id: string, patch: Partial<Raw>): Promise<Raw> => patchReminder(ctx, id, patch);
+
+/** What an agent changes by itself he sees in his history, with its name, and can take back. */
+const written = (mine: Caller) => (mine.owner ? null : record(mine.ctx, 'agente', { head: mine.key!.name }));
+/** Who claims a piece of work. Its own label tells two workers of the same agent apart; the key is what cannot be made up. */
+const workerOf = (mine: Caller, label?: string): string => (label ? `${mine.actor}/${label}` : mine.actor);
+/** A result, signed and dated, under what the reminder already said. */
+const withResult = (mine: Caller, raw: Raw, result: string): Partial<Raw> => ({
+  description: `${String(raw.description || raw.notes || '').trim()}\n[${mine.key?.name ?? 'Tú'} · ${mine.ctx.now.toISOString().slice(0, 16).replace('T', ' ')}] ${result}`.trim().slice(-4000),
+});
+/** What only makes sense coming from somebody else: he answers his AIs and says yes in his own interface. */
+const agentOnly = async (req: Request, scope: AgentScope): Promise<Caller> => {
+  const mine = await caller(req, scope);
+  if (mine.owner) throw capError(403, 'validation_failed', 'Esto es para un agente externo. Tú lo haces directamente en Helen, sin pedir permiso.');
+  return mine;
+};
+/** It has not happened: it waits in his inbox. */
+const waits = (approval: Awaited<ReturnType<typeof ask>>, why: string, extra: object = {}) => json({ ok: true, status: 'needs_approval', approval, why, ...extra }, { status: 202 });
 
 const cleanTags = (tags: string[] | undefined): string[] | undefined =>
   tags === undefined
     ? undefined
     : [...new Set(tags.map((tag) => tag.replace(/^#/, '').trim().toLowerCase().replace(/\s+/g, '_')).filter(Boolean))].slice(0, 12).map((tag) => `#${tag.slice(0, 40)}`);
-
-async function patchRaw(mine: Caller, id: string, patch: Partial<Raw>): Promise<Raw> {
-  await mine.ctx.tasks.write((data) => {
-    const raw = data.tasks.get(id);
-    if (!raw || raw.deleted_at) throw capError(404, 'reminder_not_found', 'Ese recordatorio no existe.');
-    return [{ ...raw, ...patch }];
-  });
-  return needRaw(mine, id);
-}
 
 const reminderBody = z.object({
   title: z.string().trim().min(1).max(300),
@@ -245,7 +144,7 @@ export const agentV2Routes = {
   localClipboard: route(async (req: Request) => {
     const mine = await caller(req, 'local:write');
     const body = await readJson(req, z.object({ text: z.string().trim().min(1).max(4000), from: z.string().max(60).default('claude') }));
-    await supervised(mine, 'local.clipboard', 'local:write', { from: body.from, length: body.text.length });
+    await supervised(mine, 'local.clipboard', 'local:write', body);
     const clips = await pushClip(mine.ctx.docs, { id: newId(), text: body.text, from: body.from, at: mine.ctx.now.toISOString() });
     return json({ ok: true, clips: clips.length });
   }),
@@ -254,7 +153,7 @@ export const agentV2Routes = {
   localQueueAnswer: route(async (req: Request) => {
     const mine = await caller(req, 'jobs:write');
     const body = await readJson(req, z.object({ id: z.string().min(1).max(120), result: z.string().max(1000).optional(), question: z.string().max(500).optional() }));
-    await supervised(mine, 'local.queue.answer', 'jobs:write', { id: body.id });
+    await supervised(mine, 'local.queue.answer', 'jobs:write', body);
     const item = await answerHelenQueue(mine.ctx, body.id, body);
     return json({ ok: true, item });
   }),
@@ -340,7 +239,7 @@ export const agentV2Routes = {
     const mine = await caller(req, 'capabilities:read');
     const due = dueJobs(mine.ctx.store.data, mine.ctx.now, mine.ctx.timeZone, (raw) => mine.ctx.tasks.item(raw).done);
     const jobs = mine.ctx.docs.read('agentjobs', NO_AGENT_JOBS).jobs ?? [];
-    const timers = (mine.ctx.docs.read('homedevices', NO_HOME_DEVICES).timers ?? []).filter((timer) => timer.status === 'pending');
+    const timers = waitingToGoOff(mine.ctx.docs);
     return json({
       ok: true,
       version: 'v2',
@@ -382,7 +281,7 @@ export const agentV2Routes = {
       const before = [...mine.ctx.store.data.tasks.values()].find((raw) => !raw.deleted_at && raw.agentIdempotencyKey === idempotencyKey);
       if (before) return json({ ok: true, reminder: viewOf(mine, before), idempotent: true });
     }
-    await supervised(mine, 'api_v2_reminders_create', 'reminders:write', { title: input.title, tags: input.tags });
+    await supervised(mine, 'api_v2_reminders_create', 'reminders:write', input);
     const [created] = await mine.ctx.tasks.add([
       {
         title: input.title,
@@ -401,16 +300,19 @@ export const agentV2Routes = {
       ...(idempotencyKey ? { agentIdempotencyKey: idempotencyKey } : {}),
     });
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:create', true, mine.ctx.now);
+    await written(mine);
     return json({ ok: true, reminder: viewOf(mine, raw) }, { status: 201 });
   }),
 
-  updateReminder: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  updateReminder: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
-    needRaw(mine, id);
+    const before = needRaw(mine, id);
     const input = await readJson(req, reminderPatch, 16_000);
     checkStructure(mine, input);
-    await supervised(mine, 'api_v2_reminders_update', 'reminders:write', { id, fields: Object.keys(input) });
+    if (!mine.owner && input.notes !== undefined && !input.notes.trim() && String(before.description || before.notes || '').trim())
+      throw capError(400, 'validation_failed', 'Dejar vacías unas notas que ya tienen texto es borrarlas, y eso no lo hace un agente. Mándalas con lo que quieras que ponga.');
+    await supervised(mine, 'api_v2_reminders_update', 'reminders:write', input);
     if (input.title !== undefined || input.notes !== undefined || input.due !== undefined || input.listId !== undefined || input.priority !== undefined || input.repeats !== undefined)
       await mine.ctx.tasks.change(id, {
         title: input.title,
@@ -427,40 +329,32 @@ export const agentV2Routes = {
       ...(input.cycleId !== undefined ? { cycle_id: input.cycleId ?? undefined } : {}),
     });
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:update', true, mine.ctx.now);
+    await written(mine);
     return json({ ok: true, reminder: viewOf(mine, raw) });
   }),
 
-  completeReminder: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  completeReminder: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
     needRaw(mine, id);
     const { done = true, result } = await readJson(req, z.object({ done: z.boolean().optional(), result: z.string().max(2000).optional() }), 16_000);
-    await supervised(mine, 'api_v2_reminders_complete', 'reminders:write', { id, done });
-    if (result) {
-      const raw = needRaw(mine, id);
-      const note = `[Helen IA · ${mine.ctx.now.toISOString().slice(0, 16).replace('T', ' ')}] ${result}`;
-      await patchRaw(mine, id, { description: `${String(raw.description || raw.notes || '').trim()}\n${note}`.trim().slice(-4000) });
-    }
+    await supervised(mine, 'api_v2_reminders_complete', 'reminders:write', { id, done, result });
+    if (result) await patchRaw(mine, id, withResult(mine, needRaw(mine, id), result));
     const [item] = await mine.ctx.tasks.setDone([id], done);
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:complete', true, mine.ctx.now);
+    await written(mine);
     return json({ ok: true, reminder: viewOf(mine, needRaw(mine, id)), done: item?.done ?? done });
   }),
 
-  deleteReminder: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  deleteReminder: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
     const raw = needRaw(mine, id);
     if (!mine.owner) {
-      // Deleting is approval-level: an outside agent proposes, Eneko decides. Nothing is deleted here.
-      await auditJob(mine.ctx.docs, mine.actor, 'reminders:delete:proposed', true, mine.ctx.now);
-      return json(
-        {
-          ok: true,
-          status: 'needs_approval',
-          proposal: { action: 'reminders.delete', reminder: viewOf(mine, raw), why: 'Borrar un recordatorio lo aprueba Eneko; el agente solo lo propone.' },
-        },
-        { status: 202 },
-      );
+      await supervised(mine, 'api_v2_reminders_delete', 'reminders:write', { id });
+      const { title, list } = viewOf(mine, raw);
+      const approval = await ask(mine.ctx, asker(mine), { question: `¿Borro «${title}»?`, detail: `Está en ${list}. Después se puede recuperar.`, confirm: 'Sí, bórralo', cancel: 'No, déjalo', run: { tool: 'borrar_tareas_ok', args: { ids: [id] } }, minutes: 7 * 24 * 60 });
+      return waits(approval, 'Borrar un recordatorio lo aprueba Eneko; el agente solo lo propone.');
     }
     await mine.ctx.tasks.remove([id]);
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:delete', true, mine.ctx.now);
@@ -474,41 +368,38 @@ export const agentV2Routes = {
     return json({ ok: true, jobs: jobs.map((job) => jobView(mine, job)) });
   }),
 
-  claimJob: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  claimJob: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'jobs:write');
     const { id } = await context.params;
-    const { worker = mine.actor, leaseMinutes = 60 } = await readJson(
+    const { worker, leaseMinutes = 60 } = await readJson(
       req,
       z.object({ worker: z.string().trim().min(1).max(80).optional(), leaseMinutes: z.number().min(1).max(240).optional() }),
       4096,
     );
     await supervised(mine, 'api_v2_jobs_claim', 'jobs:write', { id });
-    const job = await claimJob(mine.ctx.docs, id, worker, leaseMinutes, mine.ctx.now);
+    const job = await claimJob(mine.ctx.docs, id, workerOf(mine, worker), leaseMinutes, mine.ctx.now);
     await auditJob(mine.ctx.docs, mine.actor, 'jobs:claim', true, mine.ctx.now, id);
     return json({ ok: true, job: jobView(mine, job) });
   }),
 
-  completeJob: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  completeJob: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'jobs:write');
     const { id } = await context.params;
-    const { result, worker = mine.actor } = await readJson(req, z.object({ result: z.string().trim().min(1).max(2000), worker: z.string().max(80).optional() }), 16_000);
+    const { result, worker: label } = await readJson(req, z.object({ result: z.string().trim().min(1).max(2000), worker: z.string().trim().min(1).max(80).optional() }), 16_000);
+    const worker = workerOf(mine, label);
     const completionKey = req.headers.get('idempotency-key')?.slice(0, 128) || undefined;
     const job = readJob(mine.ctx.docs, id);
-    if (!job) throw capError(404, 'job_not_found', 'Ese trabajo no existe en la cola #lo_hace_helen.');
-    if (job.status === 'done') {
+    if (job?.status === 'done') {
       if (completionKey && job.completionKey === completionKey) return json({ ok: true, job: jobView(mine, job), idempotent: true });
       throw capError(409, 'job_conflict', 'Ese trabajo ya está hecho.', { status: job.status });
     }
-    if (job.status === 'claimed' && job.claimedBy !== worker && job.leaseUntil && Date.parse(job.leaseUntil) > mine.ctx.now.getTime())
-      throw capError(409, 'job_conflict', 'Ese trabajo lo tiene reclamado otro agente.', { claimedBy: job.claimedBy });
-    await supervised(mine, 'api_v2_jobs_complete', 'jobs:write', { id });
-    const raw = needRaw(mine, job.taskId);
-    const note = `[Helen IA · ${mine.ctx.now.toISOString().slice(0, 16).replace('T', ' ')}] ${result}`;
-    await patchRaw(mine, job.taskId, { description: `${String(raw.description || raw.notes || '').trim()}\n${note}`.trim().slice(-4000) });
-    await mine.ctx.tasks.setDone([job.taskId], true);
-    const after = needRaw(mine, job.taskId);
+    const { taskId, occurrence } = mineToClose(mine.ctx.docs, id, worker, mine.ctx.now);
+    await supervised(mine, 'api_v2_jobs_complete', 'jobs:write', { id, result });
+    await patchRaw(mine, taskId, withResult(mine, needRaw(mine, taskId), result));
+    await mine.ctx.tasks.setDone([taskId], true);
+    const after = needRaw(mine, taskId);
     const item = mine.ctx.tasks.item(after);
-    const rolled = Boolean(after.dueDate && job.occurrence !== 'sin-fecha' && new Date(after.dueDate).toISOString() > job.occurrence);
+    const rolled = Boolean(after.dueDate && occurrence !== 'sin-fecha' && new Date(after.dueDate).toISOString() > occurrence);
     if (!item.done && !rolled) {
       await failJob(mine.ctx.docs, id, worker, 'El resultado se escribió pero el recordatorio no quedó completado ni rodó a la siguiente fecha.', true, mine.ctx.now);
       await auditJob(mine.ctx.docs, mine.actor, 'jobs:complete', false, mine.ctx.now, id);
@@ -516,19 +407,20 @@ export const agentV2Routes = {
     }
     const finished = await finishJob(mine.ctx.docs, id, result, completionKey, mine.ctx.now);
     await auditJob(mine.ctx.docs, mine.actor, 'jobs:complete', true, mine.ctx.now, id);
+    await written(mine);
     return json({ ok: true, job: jobView(mine, finished), verified: { reminderDone: item.done, rolledToNext: rolled, nextDue: after.dueDate ?? null } });
   }),
 
-  failJob: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  failJob: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'jobs:write');
     const { id } = await context.params;
-    const { error, retryable = true, worker = mine.actor } = await readJson(
+    const { error, retryable = true, worker } = await readJson(
       req,
-      z.object({ error: z.string().trim().min(1).max(500), retryable: z.boolean().optional(), worker: z.string().max(80).optional() }),
+      z.object({ error: z.string().trim().min(1).max(500), retryable: z.boolean().optional(), worker: z.string().trim().min(1).max(80).optional() }),
       4096,
     );
-    await supervised(mine, 'api_v2_jobs_fail', 'jobs:write', { id });
-    const job = await failJob(mine.ctx.docs, id, worker, error, retryable, mine.ctx.now);
+    await supervised(mine, 'api_v2_jobs_fail', 'jobs:write', { id, error });
+    const job = await failJob(mine.ctx.docs, id, workerOf(mine, worker), error, retryable, mine.ctx.now);
     await auditJob(mine.ctx.docs, mine.actor, 'jobs:fail', true, mine.ctx.now, id);
     return json({ ok: true, job: jobView(mine, job) });
   }),
@@ -568,7 +460,7 @@ export const agentV2Routes = {
     // One person asking is not a flood: a handful of open requests at most.
     const open = readRequests(mine.ctx.docs).filter((one) => one.person === person && one.status === 'pending').length;
     if (open >= 5) throw capError(429, 'limit_exceeded', 'Ya tienes 5 pedidos esperando el sí de Eneko; espera a que los mire.');
-    await supervised(mine, 'api_v2_finance_request_create', 'finance:request', { kind: input.kind });
+    await supervised(mine, 'api_v2_finance_request_create', 'finance:request', input);
     const request: FinanceRequest = {
       id: newRequestId(),
       person,
@@ -584,38 +476,12 @@ export const agentV2Routes = {
     await patchRaw(mine, created!.id, { tags: ['#salir-de-casa', '#pedido-tarjetas'] });
     await addRequest(mine.ctx.docs, { ...request, reminderId: created!.id });
     await auditJob(mine.ctx.docs, mine.actor, 'finance:request:create', true, mine.ctx.now, request.id);
+    const answer = (ok: boolean) => ({ tool: 'pedido_ok', args: { id: request.id, ok } });
+    await ask(mine.ctx, asker(mine), { question: requestTitle(request), detail: `${input.kind === 'tarjetas' ? `Son ${cardsTotal(request.cards)} €. ` : ''}${request.note ? `Te escribe: «${request.note}». ` : ''}Con tu sí, Muse te lo recuerda al salir de casa y lo apunta en tus cuentas.`, confirm: 'Sí', cancel: 'No', run: answer(true), minutes: 14 * 24 * 60 }, answer(false));
     return json(
       { ok: true, request: requestView(request), status: 'needs_approval', why: 'Queda como propuesta: Eneko lo aprueba y entonces se apunta y se le recuerda antes de salir de casa.' },
       { status: 201 },
     );
-  }),
-
-  decideFinanceRequest: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
-    const mine = await caller(req, 'finance:request');
-    if (!mine.owner) throw capError(403, 'approval_required', 'Aprobar un pedido es cosa de Eneko: nadie se aprueba el suyo.');
-    const { id } = await context.params;
-    const { ok } = await readJson(req, z.object({ ok: z.boolean() }), 1024);
-    const request = readRequests(mine.ctx.docs).find((one) => one.id === id);
-    if (!request) throw capError(404, 'request_not_found', 'Ese pedido no existe.');
-    if (request.status !== 'pending') throw capError(409, 'job_conflict', `Ese pedido ya está ${request.status === 'approved' ? 'aprobado' : 'denegado'}.`, { status: request.status });
-    const decided = await patchRequest(mine.ctx.docs, id, { status: ok ? 'approved' : 'denied', decidedAt: mine.ctx.now.toISOString() });
-    if (request.reminderId) {
-      const raw = mine.ctx.tasks.raw(request.reminderId);
-      if (raw && !raw.deleted_at) {
-        if (ok) {
-          // Same reminder, now also a #lo_hace_helen job with self-contained instructions.
-          await patchRaw(mine, request.reminderId, {
-            tags: ['#salir-de-casa', '#pedido-tarjetas', '#lo_hace_helen'],
-            description: approvedText(decided),
-          });
-        } else {
-          await patchRaw(mine, request.reminderId, { description: `${proposalText(request)}\nDenegado por Eneko.` });
-          await mine.ctx.tasks.setDone([request.reminderId], true);
-        }
-      }
-    }
-    await auditJob(mine.ctx.docs, mine.actor, ok ? 'finance:request:approved' : 'finance:request:denied', true, mine.ctx.now, id);
-    return json({ ok: true, request: requestView(decided), ...(ok ? { queued: '#lo_hace_helen' } : {}) });
   }),
 
   listGalleryReviews: route(async (req: Request) => {
@@ -654,7 +520,7 @@ export const agentV2Routes = {
     if (before) return json({ ok: true, review: reviewView(before), idempotent: true });
     const open = readReviews(mine.ctx.docs).filter((one) => one.status === 'pendiente' || one.status === 'en_curso').length;
     if (open >= 3) throw capError(429, 'limit_exceeded', 'Ya hay 3 encargos de Smart Gallery abiertos; espera a que se cierren.');
-    await supervised(mine, 'api_v2_gallery_review_create', 'gallery:review', { month, via: input.via, driveUpload: input.driveUpload });
+    await supervised(mine, 'api_v2_gallery_review_create', 'gallery:review', input);
     const review: GalleryReview = {
       id: newReviewId(),
       month,
@@ -691,7 +557,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(stored), instructions: reviewInstructions(stored) }, { status: 201 });
   }),
 
-  getGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  getGalleryReview: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
     const review = readReview(mine.ctx.docs, id);
@@ -699,24 +565,24 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review) });
   }),
 
-  claimGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  claimGalleryReview: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
-    const { worker = mine.actor, leaseMinutes = 240 } = await readJson(
+    const { worker, leaseMinutes = 240 } = await readJson(
       req,
       z.object({ worker: z.string().trim().min(1).max(80).optional(), leaseMinutes: z.number().min(1).max(480).optional() }),
       4096,
     );
     await supervised(mine, 'api_v2_gallery_review_claim', 'gallery:review', { id });
-    const review = await claimReview(mine.ctx.docs, id, worker, leaseMinutes, mine.ctx.now);
+    const review = await claimReview(mine.ctx.docs, id, workerOf(mine, worker), leaseMinutes, mine.ctx.now);
     await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:claim', true, mine.ctx.now, id);
     return json({ ok: true, review: reviewView(review), instructions: reviewInstructions(review) });
   }),
 
-  reportGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  reportGalleryReview: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
-    const { worker = mine.actor, report } = await readJson(
+    const { worker, report } = await readJson(
       req,
       z.object({ worker: z.string().trim().min(1).max(80).optional(), report: galleryReportSchema }).strict(),
       1_000_000,
@@ -729,7 +595,7 @@ export const agentV2Routes = {
       doubtful: report.doubtful.length,
       proposals: report.proposals.length,
     });
-    const { review, idempotent } = await completeReview(mine.ctx.docs, id, worker, report, reportKey, mine.ctx.now);
+    const { review, idempotent } = await completeReview(mine.ctx.docs, id, workerOf(mine, worker), report, reportKey, mine.ctx.now);
     if (!idempotent && review.reminderId) {
       const raw = mine.ctx.tasks.raw(review.reminderId);
       if (raw && !raw.deleted_at)
@@ -739,16 +605,16 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review), ...(idempotent ? { idempotent: true } : {}) });
   }),
 
-  failGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  failGalleryReview: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
-    const { error, worker = mine.actor } = await readJson(
+    const { error, worker } = await readJson(
       req,
-      z.object({ error: z.string().trim().min(1).max(500), worker: z.string().max(80).optional() }),
+      z.object({ error: z.string().trim().min(1).max(500), worker: z.string().trim().min(1).max(80).optional() }),
       4096,
     );
-    await supervised(mine, 'api_v2_gallery_review_fail', 'gallery:review', { id });
-    const review = await failReview(mine.ctx.docs, id, worker, error, mine.ctx.now);
+    await supervised(mine, 'api_v2_gallery_review_fail', 'gallery:review', { id, error });
+    const review = await failReview(mine.ctx.docs, id, workerOf(mine, worker), error, mine.ctx.now);
     if (review.reminderId) {
       const raw = mine.ctx.tasks.raw(review.reminderId);
       if (raw && !raw.deleted_at)
@@ -760,12 +626,12 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review) });
   }),
 
-  reconcileGalleryReview: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
+  reconcileGalleryReview: route(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
-    const { worker = mine.actor } = await readJson(req, z.object({ worker: z.string().trim().min(1).max(80).optional() }), 4096);
+    const { worker } = await readJson(req, z.object({ worker: z.string().trim().min(1).max(80).optional() }), 4096);
     await supervised(mine, 'api_v2_gallery_review_reconcile', 'gallery:review', { id });
-    const { review, idempotent } = await reconcileReview(mine.ctx.docs, id, worker, mine.ctx.now);
+    const { review, idempotent } = await reconcileReview(mine.ctx.docs, id, workerOf(mine, worker), mine.ctx.now);
     await auditJob(mine.ctx.docs, mine.actor, 'gallery:review:reconcile', true, mine.ctx.now, id);
     return json({ ok: true, review: reviewView(review), ...(idempotent ? { idempotent: true } : {}) });
   }),
@@ -794,7 +660,7 @@ export const agentV2Routes = {
   createFailure: route(async (req: Request) => {
     const mine = await caller(req, 'failures:write');
     const { note, turn } = await readJson(req, z.object({ note: z.string().max(300).optional(), turn: z.string().max(120).optional() }), 4096);
-    await supervised(mine, 'api_v2_failures_create', 'failures:write', { hasNote: Boolean(note) });
+    await supervised(mine, 'api_v2_failures_create', 'failures:write', { note });
     const failure = await complain(mine.ctx, { turn, note });
     await auditJob(mine.ctx.docs, mine.actor, 'failures:create', true, mine.ctx.now);
     return json({ ok: true, failure: { id: failure.id, code: failureCode(failure), kind: failure.kind, what: failure.what, status: failure.status, count: failure.count } }, { status: 201 });
@@ -820,7 +686,7 @@ export const agentV2Routes = {
 
   homeAction: route(async (req: Request) => {
     const mine = await caller(req, 'home:control');
-    const input = await readJson(
+    const { approvalId, ...order } = await readJson(
       req,
       z.object({
         adapter: z.enum(['home_assistant', 'alexa']).default('home_assistant'),
@@ -828,131 +694,90 @@ export const agentV2Routes = {
         action: z.enum(['turn_on', 'turn_off', 'set_temperature']),
         minutes: z.number().min(1).max(600).optional(),
         temperature: z.number().min(0).max(40).optional(),
+        /** Asking again with it only says how it is: once he says yes, it is done here and with what he saw. */
         approvalId: z.string().max(80).optional(),
       }),
       4096,
     );
-    const adapter = adapterOf(input.adapter);
-    if (!adapter.available(mine.ctx).ready) throw capError(501, 'adapter_unavailable', adapter.available(mine.ctx).reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
-    const before = await adapter.state(mine.ctx, input.entityId);
-    const policy = policyFor(before.kind, input.action, input);
-    let approval: HomeApproval | undefined;
+    if (approvalId) {
+      const approval = readApprovals(mine.ctx, mine.key?.id).find(({ id }) => id === approvalId);
+      if (!approval) throw capError(404, 'approval_not_found', 'Esa petición no existe para esta clave.');
+      return json({ ok: approval.status === 'done', status: approval.status === 'pending' ? 'needs_approval' : approval.status, approval }, { status: approval.status === 'pending' || approval.status === 'running' ? 202 : 200 });
+    }
+    const adapter = adapterOf(order.adapter);
+    const ready = adapter.available(mine.ctx);
+    if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
+    const device = await adapter.state(mine.ctx, order.entityId);
+    const policy = policyFor(device.kind, order.action, order);
+    await supervised(mine, 'api_v2_home_action', 'home:control', order);
     if (policy.risk === 'approval' && !mine.owner) {
-      const doc = mine.ctx.docs.read('homedevices', NO_HOME_DEVICES);
-      approval = input.approvalId ? (doc.approvals ?? []).find((one) => one.id === input.approvalId) : undefined;
-      const usable =
-        approval &&
-        approval.status === 'approved' &&
-        approval.adapter === input.adapter &&
-        approval.entityId === input.entityId &&
-        approval.action === input.action &&
-        Date.parse(approval.expiresAt) > mine.ctx.now.getTime();
-      if (!usable) {
-        const pending: HomeApproval = {
-          id: newId(),
-          adapter: input.adapter as AdapterId,
-          entityId: input.entityId,
-          action: input.action as HomeAction,
-          ...(policy.temperature !== undefined ? { temperature: policy.temperature } : {}),
-          minutes: policy.minutes,
-          requestedBy: mine.actor,
-          requestedAt: mine.ctx.now.toISOString(),
-          expiresAt: new Date(mine.ctx.now.getTime() + 30 * 60_000).toISOString(),
-          status: 'pending',
-        };
-        await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({ ...current, approvals: [...(current.approvals ?? []), pending].slice(-100) }));
-        await auditHome(mine.ctx.docs, mine.actor, 'home:approval:requested', true, mine.ctx.now, input.entityId, policy.why);
-        return json({ ok: true, status: 'needs_approval', approval: pending, device: before, why: policy.why }, { status: 202 });
-      }
+      await auditHome(mine.ctx.docs, mine.actor, 'home:approval:requested', true, mine.ctx.now, order.entityId, policy.why);
+      const what = order.action === 'set_temperature' ? `¿Pongo ${device.name} a ${policy.temperature} °C?` : `¿Enciendo ${device.name}?`;
+      const approval = await ask(mine.ctx, asker(mine), { question: what, detail: policy.minutes ? `Se apagará sola a los ${policy.minutes} minutos.` : 'No se apaga sola.', confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
+      return waits(approval, policy.why, { device });
     }
-    await supervised(mine, 'api_v2_home_action', 'home:control', { entityId: input.entityId, action: input.action, kind: before.kind }, Boolean(approval));
-    if (approval)
-      await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({
-        ...current,
-        approvals: (current.approvals ?? []).map((one) => (one.id === approval!.id ? { ...one, status: 'used' as const } : one)),
-      }));
-    const after = await adapter.apply(mine.ctx, input.entityId, input.action, policy.temperature);
-    const check = verified(after, input.action);
-    if (check !== 'verified') {
-      await auditHome(mine.ctx.docs, mine.actor, `home:${input.action}`, false, mine.ctx.now, input.entityId, `estado ${after.state}`);
-      return json(
-        { ok: false, status: check, errorCode: 'device_state_unknown', message: `No se pudo verificar el estado de ${after.name}: consta «${after.state}». No consta como hecho.`, device: after },
-        { status: 502 },
-      );
-    }
-    let timer = null;
-    if ((before.kind === 'heater' || before.kind === 'climate') && input.action !== 'turn_off' && policy.minutes > 0) {
-      timer = {
-        id: newId(),
-        adapter: input.adapter as AdapterId,
-        entityId: input.entityId,
-        offAt: new Date(mine.ctx.now.getTime() + policy.minutes * 60_000).toISOString(),
-        createdAt: mine.ctx.now.toISOString(),
-        status: 'pending' as const,
-      };
-      await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({
-        ...current,
-        timers: [...(current.timers ?? []).filter((one) => !(one.entityId === input.entityId && one.status === 'pending')), timer!].slice(-100),
-      }));
-    }
-    if (input.action === 'turn_off')
-      await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({
-        ...current,
-        timers: (current.timers ?? []).map((one) => (one.entityId === input.entityId && one.status === 'pending' ? { ...one, status: 'done' as const } : one)),
-      }));
-    await auditHome(mine.ctx.docs, mine.actor, `home:${input.action}`, true, mine.ctx.now, input.entityId, timer ? `apagado automático ${timer.offAt}` : undefined);
+    const { device: after, timer } = await runHome(mine.ctx, mine.actor, order);
     return json({ ok: true, status: 'verified', device: after, ...(timer ? { autoOffTimer: timer } : {}) });
   }),
 
-  decideApproval: route(async (req: Request, context: { params: Promise<{ id: string }> }) => {
-    const mine = await caller(req, 'home:control');
-    if (!mine.owner) throw capError(403, 'approval_required', 'Aprobar es cosa de Eneko: un agente externo no se aprueba a sí mismo.');
-    const { id } = await context.params;
-    const { ok } = await readJson(req, z.object({ ok: z.boolean() }), 1024);
-    let found: HomeApproval | null = null;
-    await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({
-      ...current,
-      approvals: (current.approvals ?? []).map((one) => {
-        if (one.id !== id) return one;
-        found = { ...one, status: one.status === 'pending' ? (ok ? 'approved' : 'denied') : one.status, decidedAt: mine.ctx.now.toISOString() };
-        return found;
-      }),
-    }));
-    if (!found) throw capError(404, 'validation_failed', 'Esa aprobación no existe.');
-    await auditHome(mine.ctx.docs, mine.actor, ok ? 'home:approval:approved' : 'home:approval:denied', true, mine.ctx.now, (found as HomeApproval).entityId);
-    return json({ ok: true, approval: found });
-  }),
-
+  /** The heartbeat does it by itself every minute or so. This is for not waiting. */
   runTimers: route(async (req: Request) => {
     const mine = await caller(req, 'home:control');
-    await supervised(mine, 'api_v2_home_timers_run', 'home:control', {});
-    const doc = mine.ctx.docs.read('homedevices', NO_HOME_DEVICES);
-    const due = (doc.timers ?? []).filter((timer) => timer.status === 'pending' && Date.parse(timer.offAt) <= mine.ctx.now.getTime());
-    const results = [];
-    for (const timer of due) {
-      try {
-        const adapter = adapterOf(timer.adapter);
-        const after = await adapter.apply(mine.ctx, timer.entityId, 'turn_off');
-        const check = verified(after, 'turn_off');
-        const status = check === 'verified' ? 'done' : 'unknown';
-        await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({
-          ...current,
-          timers: (current.timers ?? []).map((one) => (one.id === timer.id ? { ...one, status: status as typeof one.status } : one)),
-        }));
-        await auditHome(mine.ctx.docs, mine.actor, 'home:timer:off', check === 'verified', mine.ctx.now, timer.entityId, `estado ${after.state}`);
-        results.push({ timerId: timer.id, entityId: timer.entityId, status, device: after });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'sin respuesta';
-        await mine.ctx.docs.update('homedevices', NO_HOME_DEVICES, (current) => ({
-          ...current,
-          timers: (current.timers ?? []).map((one) => (one.id === timer.id ? { ...one, status: 'failed' as const, error: message.slice(0, 300) } : one)),
-        }));
-        await auditHome(mine.ctx.docs, mine.actor, 'home:timer:off', false, mine.ctx.now, timer.entityId, message);
-        results.push({ timerId: timer.id, entityId: timer.entityId, status: 'failed', error: message });
-      }
-    }
-    return json({ ok: true, ran: results.length, results });
+    await tickHome(mine.ctx);
+    return json({ ok: true, pending: waitingToGoOff(mine.ctx.docs) });
+  }),
+
+  /** His AI conversations on every device of his: how each one is and exactly what it asks. The ones that wait for him go first. */
+  listSessions: route(async (req: Request) => {
+    const { ctx, scopes } = await caller(req, 'sessions:monitor');
+    const sessions = sessionsView(ctx);
+    return json({
+      ok: true,
+      at: ctx.now.toISOString(),
+      him: presence(ctx),
+      devices: devicesView(ctx),
+      sessions,
+      waiting: sessions.filter(({ state }) => state === 'esperando').length,
+      canPropose: scopes.includes('sessions:respond'),
+    });
+  }),
+
+  /** Nothing is sent from here: it leaves him the question with the exact words, and his yes sends them. */
+  respondSession: route(async (req: Request, context: WithId) => {
+    const mine = await agentOnly(req, 'sessions:respond');
+    const { id } = await context.params;
+    const input = await readJson(req, z.object({ do: z.enum(['contestar', 'seguir', 'permitir', 'denegar']), text: z.string().trim().min(1).max(1800).optional(), turn: z.string().min(1).max(200) }).strict(), 8192);
+    await supervised(mine, 'api_v2_sessions_respond', 'sessions:respond', input);
+    return waits(await askToAnswer(mine.ctx, asker(mine), id, input), 'A sus IA solo se les contesta con el sí de Eneko.');
+  }),
+
+  startSession: route(async (req: Request) => {
+    const mine = await agentOnly(req, 'sessions:respond');
+    const input = await readJson(
+      req,
+      z.object({ ai: z.enum(['claude', 'codex']).default('claude'), text: z.string().trim().min(3).max(1900), project: z.string().trim().min(1).max(260).optional(), device: z.string().trim().min(1).max(80).optional(), at: z.iso.datetime({ offset: true }).optional() }).strict(),
+      8192,
+    );
+    await supervised(mine, 'api_v2_sessions_start', 'sessions:respond', input);
+    return waits(await askToStart(mine.ctx, asker(mine), input), 'Una conversación nueva en uno de sus ordenadores solo empieza con el sí de Eneko.');
+  }),
+
+  /** What this agent has asked of him and how each thing has ended. He sees all of them in his own interface. */
+  listApprovals: route(async (req: Request) => {
+    const mine = await caller(req, 'capabilities:read');
+    return json({ ok: true, approvals: readApprovals(mine.ctx, mine.key?.id).slice(0, 50) });
+  }),
+
+  getApproval: route(async (req: Request, context: WithId) => {
+    const mine = await caller(req, 'capabilities:read');
+    const { id } = await context.params;
+    const approval = readApprovals(mine.ctx, mine.key?.id).find((one) => one.id === id);
+    if (!approval) throw capError(404, 'approval_not_found', 'Esa petición no existe para esta clave.');
+    return json({ ok: true, approval });
+  }),
+
+  withdrawApproval: route(async (req: Request, context: WithId) => {
+    const mine = await caller(req, 'capabilities:read');
+    return json({ ok: true, approval: await withdraw(mine.ctx, (await context.params).id, mine.key?.id ?? '') });
   }),
 };
-
-export { tagsOf };

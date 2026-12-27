@@ -2,6 +2,7 @@
 import type { AgentName, AgentPolicy, AgentSession, PcState, SessionDo } from '../../lib/contract.ts';
 import { how, inTurn, progress, turnOf, yours } from '../../lib/sessions.ts';
 import { own, type Context } from '../context.ts';
+import { intervened } from '../interventions.ts';
 import { AGENTS, chooseAgent, quotaOf, type Purpose } from '../devices.ts';
 import { answerSession } from '../sessions.ts';
 import { readSettings, setPolicy } from '../settings.ts';
@@ -107,7 +108,7 @@ export const iaTools: HelenTool[] = [
     name: 'sesion_ia_ok',
     description: 'Lo que ha aprobado decirle a una de sus IA.',
     approvedOnly: true,
-    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir'] }, texto: { type: 'string' }, turno: { type: 'string' } }, required: ['id', 'hacer', 'turno'] },
+    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir', 'denegar'] }, texto: { type: 'string' }, turno: { type: 'string' } }, required: ['id', 'hacer', 'turno'] },
     async run({ id, hacer, texto, turno }: { id: string; hacer: SessionDo; texto?: string; turno: string }, context) {
       const session = await answerSession(own(context), id, hacer, texto, turno);
       return { result: { ok: true }, done: DOES[hacer](AGENTS[session.agent]) };
@@ -186,6 +187,7 @@ export const iaTools: HelenTool[] = [
       const ctx = own(context);
       const id = await ctx.pc.enqueue({ kind: 'queue', agent: agente, goal: encargo, project: proyecto, runAt: cuando!, resume: sesion }, { device: equipo, tell: true });
       const devices = ctx.pc.state();
+      await intervened(ctx, { device: devices.find((device) => device.id === equipo)?.name ?? 'El primero que pueda', agent: agente, project: proyecto ?? '', ...(sesion ? { session: sesion, do: 'contestar' } : { do: 'empezar' }), text: encargo });
       const on = devices.filter((device) => device.online);
       return {
         result: { encargado_a: AGENTS[agente], estado: on.length ? `lo recoge ${on[0]!.name} en unos segundos` : 'esperando a que se encienda un ordenador' },

@@ -134,6 +134,30 @@ function upsert(doc: SpotsDoc, name: string, where: Where | undefined, type?: Sp
   return { doc: { ...doc, spots: old ? doc.spots.map((item) => (item.id === old.id ? spot : item)) : [...doc.spots, spot] }, spot };
 }
 
+/** At home he may stay all Sunday: only longer than this is a way out that never arrived. */
+const LONGEST_HOME = 36 * HOUR;
+
+export interface Presence {
+  where: 'casa' | 'fuera' | 'desconocida';
+  /** The one of his places where he is, if it is one of them. */
+  place?: string;
+  since?: string;
+}
+/** Where he is now, as far as his phone has told. What is not known is said to be so. */
+export function presence(ctx: Pick<ToolContext, 'docs' | 'now'>): Presence {
+  const { spots, visits } = readSpots(ctx);
+  const last = [...visits].sort((a, b) => a.in.localeCompare(b.in)).at(-1);
+  if (!last) return { where: 'desconocida' };
+  const spot = spots.find(({ id }) => id === last.spot);
+  const home = spot?.type === 'casa';
+  if (last.out) {
+    // He left somewhere and has not got anywhere she knows. After a day that says nothing any more.
+    return ctx.now.getTime() - Date.parse(last.out) < DAY && spots.some(({ type }) => type === 'casa') ? { where: 'fuera', since: last.out } : { where: 'desconocida' };
+  }
+  if (ctx.now.getTime() - Date.parse(last.in) > (home ? LONGEST_HOME : LONGEST)) return { where: 'desconocida' };
+  return { where: home ? 'casa' : 'fuera', ...(spot ? { place: spot.name } : {}), since: last.in };
+}
+
 // ---------------------------------------------------------------- what comes from his phone
 
 export interface Report {

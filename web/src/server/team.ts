@@ -15,7 +15,7 @@ import { ToolError, type ToolContext } from './tool.ts';
 export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the model reads it when it is missing. */ does: string; tools: readonly string[] }> = [
   { id: 'correo', name: 'Correo', does: 'Tu correo y tu Drive', tools: ['bandeja', 'bandeja_siempre', 'gmail', 'gmail_ok', 'cuentas', 'buscar_correo', 'leer_correo', 'redactar_correo', 'drive', 'drive_ok', 'cabos', 'documentos', 'triaje_dia'] },
   { id: 'gente', name: 'Gente', does: 'Contactos, cumpleaños y citas con otros', tools: ['redactar_whatsapp', 'guardar_contacto', 'contacto_voz', 'contacto_voz_ok', 'cumpleanos', 'pedir_cita', 'pedir_cita_ok', 'responder_gestion', 'responder_gestion_ok', 'ver_gestiones', 'buscar_huecos', 'de_otros'] },
-  { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles, la despensa y los precios', tools: ['limpieza', 'papel', 'casa', 'despensa', 'especialista_compra', 'casa_conectada', 'familia', 'cocina', 'altavoz', 'comparador', 'estilo', 'vigilancia_precios', 'habitacion_3d'] },
+  { id: 'casa', name: 'Casa', does: 'La limpieza, los papeles, la despensa y los precios', tools: ['limpieza', 'papel', 'casa', 'despensa', 'especialista_compra', 'casa_conectada', 'casa_ok', 'familia', 'cocina', 'altavoz', 'comparador', 'estilo', 'vigilancia_precios', 'habitacion_3d'] },
   { id: 'cuerpo', name: 'Cuerpo', does: 'Lo que comes, la dieta, el gimnasio y cómo estás', tools: ['comidas', 'dieta', 'dieta_ok', 'recetas', 'entreno', 'cuerpo', 'plato', 'plato_ok', 'romper_habito'] },
   { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas', 'suscripciones', 'ahorro', 'factura_internet', 'seguro_coche'] },
   { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes', 'profesora', 'crucigrama_diario', 'quiz_personalidad'] },
@@ -26,7 +26,7 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
 /** What belongs to nobody is hers: it goes straight to her and cannot be turned off. */
 export const HERS = [
   'apuntar', 'ver_tareas', 'cambiar_tareas', 'completar_tareas', 'borrar_tareas', 'borrar_tareas_ok', 'crear_evento', 'compra', 'temporizador', 'rutinas', 'modo', 'cuando_pase',
-  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'noticias', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok', 'parar_todo', 'reanudar_todo', 'permisos', 'importar_memoria', 'importar_memoria_ok', 'panel_dia', 'podcast_tema', 'tour_capacidades', 'supervisor', 'pasar_a_muse', 'pasar_a_muse_ok',
+  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'noticias', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok', 'parar_todo', 'reanudar_todo', 'permisos', 'importar_memoria', 'importar_memoria_ok', 'panel_dia', 'podcast_tema', 'tour_capacidades', 'supervisor', 'por_aprobar', 'por_aprobar_ok', 'pedido_ok', 'pasar_a_muse', 'pasar_a_muse_ok',
 ];
 
 const owners = new Map<string, Specialist>(TEAM.flatMap(({ id, tools }) => tools.map((tool) => [tool, id] as const)));

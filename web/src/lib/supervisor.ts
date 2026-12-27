@@ -67,6 +67,8 @@ export interface SupervisedAction {
   /** Tokens this action is expected to cost, and what is left of his quota. */
   tokens?: number;
   tokenBudget?: number;
+  /** Changes an outside agent may still make today. */
+  dailyLeft?: number;
   /** A password, key or code was found inside the arguments. */
   secretInArgs?: boolean;
   /** The caller itself is not sure: the reason it wants a second look. */
@@ -170,6 +172,8 @@ export function byRules(action: SupervisedAction): Verdict {
   if (action.level === 'nunca') return verdict('denegar', 'nivel_nunca', 'Esa función está en «nunca» en tus permisos.');
   if (action.requiredScope && action.actor !== 'helen' && action.actor !== 'eneko' && !(action.scopes ?? []).includes(action.requiredScope))
     return verdict('denegar', 'sin_scope', `A ese agente le falta el permiso «${action.requiredScope}» para esto.`);
+  if (action.dailyLeft !== undefined && action.dailyLeft <= 0)
+    return verdict('denegar', 'limite_diario', 'Ese agente ya ha hecho hoy todos los cambios que puede hacer en un día. Mañana sigue.');
   if (action.spendEuros !== undefined && action.spendLimitEuros && action.spendEuros > action.spendLimitEuros)
     return verdict('denegar', 'limite_gasto', `Son ${action.spendEuros} € y tu límite por acción es ${action.spendLimitEuros} €.`);
   if (action.tokens !== undefined && action.tokenBudget !== undefined && action.tokens > action.tokenBudget)

@@ -498,11 +498,11 @@ export async function haStates(ctx: ToolContext, domain?: string): Promise<HaEnt
 
 export const haState = (ctx: ToolContext, entityId: string): Promise<HaEntity> => haCall(ctx, `/api/states/${encodeURIComponent(entityId)}`) as Promise<HaEntity>;
 
-/** Turning something on or off at home needs his yes: the tool asks before this runs. */
-export async function haService(ctx: ToolContext, domain: string, service: string, entityId: string): Promise<HaEntity[]> {
+/** Only `runHome` and `tickHome` (`homeDevices.ts`) call it: that is where the limits and the going off are. */
+export async function haService(ctx: ToolContext, domain: string, service: string, entityId: string, data: object = {}): Promise<HaEntity[]> {
   if (!/^[a-z_]+$/.test(domain) || !/^[a-z_]+$/.test(service) || !/^[a-z_]+\.[a-z0-9_]+$/.test(entityId))
     throw new ToolError('Eso no parece una entidad de Home Assistant («light.salon», «switch.enchufe»).');
-  const changed = (await haCall(ctx, `/api/services/${domain}/${service}`, { method: 'POST', body: JSON.stringify({ entity_id: entityId }) })) as HaEntity[];
+  const changed = (await haCall(ctx, `/api/services/${domain}/${service}`, { method: 'POST', body: JSON.stringify({ entity_id: entityId, ...data }) })) as HaEntity[];
   return Array.isArray(changed) ? changed : [];
 }
 

@@ -24,6 +24,7 @@ import {
 import { newId } from './crypto.ts';
 import { ask } from './gemini.ts';
 import { isOff, setFeature } from './switches.ts';
+import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export interface SupervisorDoc {
@@ -32,7 +33,11 @@ export interface SupervisorDoc {
   spendLimitEuros?: number;
   /** His cap for one action, in tokens. 0 or missing is no cap. */
   tokenBudget?: number;
+  /** What each outside agent has changed today, by the id of its key. */
+  writes?: Record<string, { day: string; n: number }>;
 }
+/** A key that leaks, or an agent gone mad, stops here until tomorrow. */
+export const AGENT_DAILY_WRITES = 300;
 export const NO_SUPERVISOR: SupervisorDoc = {};
 export const readSupervisor = (docs: Docs): SupervisorDoc => docs.read('supervisor', NO_SUPERVISOR);
 const edit = (ctx: Pick<ToolContext, 'docs'>, change: (doc: SupervisorDoc) => SupervisorDoc) => ctx.docs.update('supervisor', NO_SUPERVISOR, change);
@@ -143,8 +148,12 @@ const argKeys = (args: unknown): string[] => (args && typeof args === 'object' &
  */
 export async function supervise(ctx: ToolContext, action: SupervisedAction, reviewer?: Reviewer): Promise<Verdict> {
   const doc = readSupervisor(ctx.docs);
+  const day = dayOf(ctx.now, ctx.timeZone);
+  const outside = action.actor === 'agente_externo' ? action.actorId : undefined;
+  const usedBy = (writes: SupervisorDoc['writes']): number => (outside && writes?.[outside]?.day === day ? writes[outside].n : 0);
   const whole: SupervisedAction = {
     ...action,
+    ...(outside ? { dailyLeft: AGENT_DAILY_WRITES - usedBy(doc.writes) } : {}),
     spendLimitEuros: action.spendLimitEuros ?? doc.spendLimitEuros,
     tokenBudget: action.tokenBudget ?? (doc.tokenBudget || undefined),
   };
@@ -181,7 +190,11 @@ export async function supervise(ctx: ToolContext, action: SupervisedAction, revi
       ...(whole.approvedByEneko ? { approvedByEneko: true } : {}),
     };
     try {
-      await edit(ctx, (current) => ({ ...current, audit: [...(current.audit ?? []), entry].slice(-200) }));
+      await edit(ctx, (current) => ({
+        ...current,
+        audit: [...(current.audit ?? []), entry].slice(-200),
+        ...(outside && final.decision === 'permitir' ? { writes: { ...Object.fromEntries(Object.entries(current.writes ?? {}).filter(([, one]) => one.day === day)), [outside]: { day, n: usedBy(current.writes) + 1 } } } : {}),
+      }));
     } catch (error) {
       // The audit never breaks the action it reviewed; the decision already stands.
       console.error('[helen] supervisor audit:', error instanceof Error ? error.message : 'unknown error');
