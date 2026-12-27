@@ -10,14 +10,28 @@ import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import type { Balance, Spot, SpotType, Thing } from '@/lib/contract';
 import { ago } from '@/lib/dates';
+import { capital } from '@/lib/diet';
 
 import { CopyLine } from './Connection';
 import { useData } from './HelenProvider';
 import EditSheet from './mano/EditSheet';
 import { mapsTo, position } from './PlaceCards';
 
-const TYPES: ReadonlyArray<readonly [SpotType, string]> = [['casa', 'Casa'], ['estudio', 'Estudio'], ['deporte', 'Deporte'], ['clase', 'Clase'], ['trabajo', 'Trabajo'], ['otro', 'Otro']];
-const THINGS: ReadonlyArray<readonly [Thing, string]> = [['estudio', 'Estudio'], ['cuerpo', 'Cuerpo'], ['bienestar', 'Bienestar'], ['casa', 'Casa'], ['gente', 'Contestar a la gente']];
+const TYPES: ReadonlyArray<readonly [SpotType, string]> = [
+  ['casa', 'Casa'],
+  ['estudio', 'Estudio'],
+  ['deporte', 'Deporte'],
+  ['clase', 'Clase'],
+  ['trabajo', 'Trabajo'],
+  ['otro', 'Otro'],
+];
+const THINGS: ReadonlyArray<readonly [Thing, string]> = [
+  ['estudio', 'Estudio'],
+  ['cuerpo', 'Cuerpo'],
+  ['bienestar', 'Bienestar'],
+  ['casa', 'Casa'],
+  ['gente', 'Contestar a la gente'],
+];
 
 function SpotForm({ spot, onClose }: { spot?: Spot; onClose(): void }) {
   const { act } = useData();
@@ -42,7 +56,11 @@ function SpotForm({ spot, onClose }: { spot?: Spot; onClose(): void }) {
             return null;
           }
         }
-        return act({ action: 'saveSpot', spot: { ...(spot ? { id: spot.id } : {}), name: values.name!, type: values.type as SpotType, radius: Math.round(Number(values.radius)), ...where } }, undefined, tell);
+        return act(
+          { action: 'saveSpot', spot: { ...(spot ? { id: spot.id } : {}), name: values.name!, type: values.type as SpotType, radius: Math.round(Number(values.radius)), ...where } },
+          undefined,
+          tell,
+        );
       }}
       remove={spot && { label: 'Borrar', sure: 'Se borra también el tiempo que has pasado allí.', run: (tell) => act({ action: 'deleteSpot', id: spot.id }, undefined, tell) }}
     />
@@ -61,17 +79,21 @@ function Looks({ balance }: { balance: Balance }) {
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void act({ action: 'setBalance', balance: { things: THINGS.map(([thing]) => thing).filter((thing) => form.has(thing)), steps: Number(form.get('steps')), hours: Number(form.get('hours')) } }).then((done) => done && toast('Guardado'));
+    void act({ action: 'setBalance', balance: { things: THINGS.map(([thing]) => thing).filter((thing) => form.has(thing)), steps: Number(form.get('steps')), hours: Number(form.get('hours')) } }).then(
+      (done) => done && toast('Guardado'),
+    );
   };
   return (
     <>
-      <p>Cada tarde miro si algo está a cero y te propongo lo mínimo. Como mucho un aviso al día.</p>
+      <p className="empty">Cada tarde miro si hay algo a cero y te propongo lo mínimo. Como mucho, un aviso al día.</p>
       {routine && (
         <>
-          <label className="switch">
-            Avisarme
-            <input type="checkbox" role="switch" checked={routine.on} onChange={(event) => change({ on: event.target.checked })} />
-          </label>
+          <div className="plain">
+            <label className="switch">
+              Avisarme
+              <input type="checkbox" role="switch" checked={routine.on} onChange={(event) => change({ on: event.target.checked })} />
+            </label>
+          </div>
           <label className="field">
             A qué hora
             <input type="time" key={routine.at} defaultValue={routine.at} onBlur={(event) => event.target.value && event.target.value !== routine.at && change({ at: event.target.value })} />
@@ -170,15 +192,12 @@ export default function Spots({ origin }: { origin: string }) {
   const { spots = [], car, health } = state.places ?? {};
   return (
     <section id="sitios" className="spots">
-      <h2>Tus sitios y tu equilibrio</h2>
-      <Looks balance={state.balance} />
-      <h3>Sitios</h3>
       {spots.length === 0 && <p className="empty">Todavía ninguno. Dime «guarda este sitio como la biblioteca», o añádelo aquí.</p>}
       <ul className="plain">
         {spots.map((spot) => (
           <li key={spot.id}>
             <button type="button" className="plain__two plain__open" onClick={() => setForm(spot)}>
-              {spot.name}
+              {capital(spot.name)}
               <small>
                 {TYPES.find(([type]) => type === spot.type)?.[1]}
                 {spot.lat === undefined ? ', sin ubicación' : `, ${spot.radius} m`}
@@ -207,6 +226,8 @@ export default function Spots({ origin }: { origin: string }) {
       <button type="button" className="chip chip--start" onClick={() => setForm('new')}>
         <Plus aria-hidden="true" /> Añadir sitio
       </button>
+      <h2>Tu equilibrio</h2>
+      <Looks balance={state.balance} />
       {health?.steps !== undefined && (
         <p className="empty">
           Lo último del iPhone: {health.steps.toLocaleString('es-ES')} pasos el {new Date(`${health.day}T12:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'long' })}.

@@ -7,13 +7,12 @@
  *
  * External agents go through the same door: `supervise` takes the scopes
  * from their agent key (PR #126, integrated with the v2 capabilities) and
- * a scoped action without its scope does not pass (see SCOPES_NOTE).
+ * a scoped action without its scope does not pass.
  */
 import {
   applyAiVerdict,
   byRules,
   parseAiVerdict,
-  SCOPES_NOTE,
   type ActionKind,
   type AiVerdict,
   type AuditEntry,
@@ -214,6 +213,5 @@ export function supervisorView(ctx: ToolContext): SupervisorView {
       ia: audit.filter(({ ai }) => ai && !('off' in ai) && !('failed' in ai)).length,
     },
     audit: audit.slice(0, 60),
-    scopesNote: SCOPES_NOTE,
   };
 }

@@ -9,6 +9,7 @@
  * or paid for by herself, and no result is faked. Local news only ever shows
  * with its source and its day.
  */
+import { spoken } from '../lib/dates.ts';
 import {
   aboutTopic,
   addDaysTo,
@@ -111,13 +112,13 @@ export function ideasCView(ctx: Context): IdeasCView {
   const showAnswers = Boolean(progress?.doneAt || progress?.revealed);
   const quiz = quizOfDay(today);
   const missing: string[] = [
-    'Vídeos, juegos con selfie y foto de la habitación: Helen no tiene modelo de vídeo ni de imagen; prepara el encargo y lo genera Helen con tu sí. Tu foto no se sube a terceros.',
-    'Resumen del año en Instagram: Helen no tiene tu cuenta; los datos los traes tú o se los encargo a Helen, y publicar solo con tu sí.',
-    'Clonar una web: Helen no descarga webs ajenas sola; analiza el HTML que traigas tú o Helen y propone una versión propia, sin copiar código, textos ni marcas.',
+    'Helen de Muse, para los vídeos y las fotos: yo preparo el encargo y ella lo hace si me dices que sí.',
+    'Los números de tu Instagram, porque no entro en tu cuenta. Se publica solo con tu sí.',
+    'La dirección de la web que te gusta, para hacer una tuya sin copiarla.',
   ];
   if (!(doc.localSources ?? []).length)
-    missing.push('Novedades locales sin fuentes configuradas: se las encargo a Helen o me dices qué fuentes mirar; cada novedad llevará su fuente y su fecha.');
-  if (!(doc.shows ?? []).length) missing.push('Pódcast: dime un tema y cada cuánto, y te preparo el guion con noticias con fuente.');
+    missing.push('Saber qué periódicos o webs de tu zona lees.');
+  if (!(doc.shows ?? []).length) missing.push('Un tema y cada cuánto, para prepararte un pódcast.');
   return {
     crossword: {
       puzzle: {
@@ -749,7 +750,7 @@ export async function addLocalItems(
     await ctx.notify({
       id: `local-${item.id}`,
       title: item.kind === 'alerta' ? 'Alerta cerca de ti' : 'Corte cerca de ti',
-      text: `${item.title}. Lo cuenta ${item.source}, el ${item.day}.`,
+      text: `${item.title}. Lo cuenta ${item.source}, el ${spoken(item.day)}.`,
       sensitive: true,
     });
   return localFeed(readIdeasC(ctx).localItems ?? [], today);

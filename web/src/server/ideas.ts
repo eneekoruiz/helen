@@ -7,6 +7,7 @@
  * come from him, from Helen or from a configured public source; without one,
  * the comparison is delegated, never invented.
  */
+import { spoken } from '../lib/dates.ts';
 import type { CalendarItem } from '../lib/contract.ts';
 import {
   buildNewspaper,
@@ -25,6 +26,7 @@ import {
   type IdeasView,
   type MemoryImport,
   type Outfit,
+  forgotten,
   type PanelLine,
   type PriceWatch,
   type ProductOffer,
@@ -128,15 +130,15 @@ function panelLines(ctx: Context, subscriptions: Subscription[]): PanelLine[] {
   const alerts = hogarView(ctx).alerts.length;
   const drops = dropsOf(ctx).filter(({ worth }) => worth);
   const pendingImports = (doc.imports ?? []).filter(({ status }) => status === 'esperando_eleccion');
-  const forgotten = subscriptions.filter(({ forgottenScore, status }) => forgottenScore >= 2 && status === 'detectada');
+  const unused = subscriptions.filter(forgotten).length;
   return [
     { area: 'Correo', text: important.length ? `${important.length} importante${important.length === 1 ? '' : 's'}, ${waiting.length} puede${waiting.length === 1 ? '' : 'n'} esperar` : 'nada importante sin decidir', waiting: important.length },
     {
       area: 'Suscripciones',
       text: subscriptions.length
-        ? `${subscriptions.length} detectadas, ${euros(subscriptionsYearCents(subscriptions))} al año${forgotten.length ? `; ${forgotten.length} con señales de olvidadas` : ''}`
+        ? `${subscriptions.length} detectadas, ${euros(subscriptionsYearCents(subscriptions))} al año${unused ? `; ${unused === 1 ? 'una parece olvidada' : `${unused} parecen olvidadas`}` : ''}`
         : 'ninguna detectada en el correo ni en tus cuentas',
-      waiting: forgotten.length,
+      waiting: unused,
     },
     {
       area: 'Compras',
@@ -158,9 +160,9 @@ export async function ideasView(ctx: Context, givenEvents?: CalendarItem[]): Pro
   const style = doc.style ?? NO_STYLE;
   const garments = doc.garments ?? [];
   const missing: string[] = [];
-  if (ctx.google !== 'connected') missing.push('Google sin conectar: el correo no se lee y las fotos del look book no van a Drive; las suscripciones salen solo de tus cuentas.');
-  if (!(doc.sources ?? []).length) missing.push('Comparador sin fuentes configuradas: las ofertas las traes tú o se las encargo a Helen por su cola; Helen no inventa precios ni reseñas.');
-  missing.push('Cancelar, comprar y reclamar: Helen prepara y propone; con tu sí lo hace Helen por su cola o lo terminas tú en la página del servicio. Pagar y cancelar, nunca sola.');
+  if (ctx.google !== 'connected') missing.push('Conectar Google: con él leo tu correo, encuentro tus suscripciones y guardo las fotos de tu ropa en Drive.');
+  if (!(doc.sources ?? []).length) missing.push('Saber en qué tiendas miras, para comparar precios y reseñas de verdad.');
+  missing.push('Tu sí para comprar, cancelar o reclamar. Lo dejo preparado y pagar lo haces tú.');
   return {
     subscriptions,
     subscriptionsYearCents: subscriptionsYearCents(subscriptions),
@@ -606,7 +608,7 @@ export async function tickIdeas(ctx: Context): Promise<boolean> {
       await ctx.notify({
         id: `renovaciones-${today}`,
         title: 'Suscripciones que se renuevan',
-        text: soon.map((one) => `${one.who} se renueva el ${one.nextDue}${one.cents !== undefined ? ` por ${euros(one.cents)}` : ''}${one.annualCents ? ` (${euros(one.annualCents)} al año)` : ''}. Si no la quieres, dime «cancela ${one.who}» y te pido el sí antes de nada.`).join('\n'),
+        text: soon.map((one) => `${one.who} se renueva el ${spoken(one.nextDue!)}${one.cents !== undefined ? ` por ${euros(one.cents)}` : ''}${one.annualCents ? ` (${euros(one.annualCents)} al año)` : ''}. Si no la quieres, dime «cancela ${one.who}» y te pido el sí antes de nada.`).join('\n'),
         sensitive: true,
       });
       did = true;

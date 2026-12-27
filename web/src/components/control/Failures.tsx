@@ -10,7 +10,9 @@ import type { ActionRequest } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { code, report, STATUS, STATUSES, type Failure, type FailureStatus } from '@/lib/failures';
 
+import FailureSettings from '../FailureSettings';
 import { useData } from '../HelenProvider';
+import Tally from '../Tally';
 
 const copy = async (text: string) => {
   try {
@@ -22,8 +24,6 @@ const copy = async (text: string) => {
 };
 
 /** Her own mistakes: what happened, how each one is and what he can do about it. */
-const one = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-
 export default function Failures() {
   const { act } = useData();
   const now = useNow();
@@ -46,13 +46,13 @@ export default function Failures() {
   // Normally she deduces it from the conversation, or he just says «apúntalo».
   const manual = (
     <form
-      className="failed__form"
+      className="form"
       onSubmit={(event) => {
         event.preventDefault();
         void send({ action: 'failure', do: 'apuntar', note }).then(() => setNote(''));
       }}
     >
-      <input aria-label="Qué querías (puedes dejarlo vacío)" placeholder="Apuntar un fallo a mano: qué querías" value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
+      <input aria-label="Qué querías (puedes dejarlo vacío)" placeholder="¿Qué he hecho mal?" value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} />
       <button type="submit" className="chip">
         Apuntar
       </button>
@@ -64,19 +64,19 @@ export default function Failures() {
       <section>
         <p className="empty">Aquí apunto lo que hago mal: cuando algo revienta, cuando me corriges o cuando me dices «apúntalo, que no lo has hecho bien». De momento no hay nada.</p>
         {manual}
+        <FailureSettings />
       </section>
     );
-  const month = now.toISOString().slice(0, 7);
   const count = (statuses: FailureStatus[]) => list.filter(({ status }) => statuses.includes(status)).length;
+  const left = count(['abierto', 'vuelto', 'en_ello']);
+  const check = count(['por_comprobar']);
   const hand = async (id?: string) => {
     const done = await send({ action: 'failure', do: 'pasar', id });
     if (done?.count) toast(done.count === 1 ? 'Pasado a Claude' : `${done.count} pasados a Claude`);
   };
   return (
     <section>
-      <p>
-        {one(count(['abierto', 'vuelto', 'en_ello']), 'abierto')}, {count(['por_comprobar'])} por comprobar y {one(list.filter(({ status, since }) => status === 'arreglado' && since.startsWith(month)).length, 'arreglado')} este mes.
-      </p>
+      <Tally text={`${left > 1 ? `Quedan ${left} por arreglar` : left ? 'Queda uno por arreglar' : 'Nada por arreglar'}${check > 1 ? ` y ${check} por comprobar` : check ? ' y uno por comprobar' : ''}.`} />
       {manual}
       <div className="failures__tools">
         <label>
@@ -96,7 +96,18 @@ export default function Failures() {
           </button>
         )}
         {count(['abierto', 'vuelto', 'por_comprobar', 'en_ello']) > 0 && (
-          <button type="button" className="chip" onClick={() => void copy(list.filter(({ status }) => status !== 'arreglado').map(report).join('\n\n'))}>
+          <button
+            type="button"
+            className="chip"
+            onClick={() =>
+              void copy(
+                list
+                  .filter(({ status }) => status !== 'arreglado')
+                  .map(report)
+                  .join('\n\n'),
+              )
+            }
+          >
             Copiar los abiertos
           </button>
         )}
@@ -110,8 +121,8 @@ export default function Failures() {
                 <summary>
                   <span>{failure.what}</span>
                   <small>
-                    {code(failure)} · <strong data-status={failure.status}>{STATUS[failure.status]}</strong> · {ago(failure.last, now)}
-                    {failure.count > 1 ? ` · ${failure.count} veces` : ''}
+                    <strong data-status={failure.status}>{STATUS[failure.status]}</strong>, {ago(failure.last, now)}
+                    {failure.count > 1 ? `, ${failure.count} veces` : ''}
                   </small>
                 </summary>
                 <pre tabIndex={0}>{report(failure)}</pre>
@@ -142,7 +153,7 @@ export default function Failures() {
       </ul>
       <button
         type="button"
-        className="link"
+        className="link link--start"
         onClick={() => {
           if (sure) void send({ action: 'failure', do: 'borrar' });
           setSure(!sure);
@@ -150,6 +161,7 @@ export default function Failures() {
       >
         {sure ? 'Toca otra vez para borrarlos todos' : 'Borrar todos'}
       </button>
+      <FailureSettings />
     </section>
   );
 }

@@ -6,6 +6,8 @@ import { yours } from './sessions.ts';
 
 /** What she says and shows when the app opens. Built here from his own data: opening the app spends no model credit. */
 export interface Greeting {
+  hello: string;
+  /** How the day is, under it. */
   text: string;
   cards: Card[];
 }
@@ -28,7 +30,7 @@ function describe(task: Pick<TaskItem, 'title' | 'due' | 'allDay'>, now: Date): 
 }
 
 export function greet(state: HelenState, name: string, now: Date): Greeting {
-  const parts = [hello(now.getHours(), name)];
+  const parts: string[] = [];
   const cards: Card[] = [];
   const { overdue, today, emergency } = state;
   const total = today.length + state.events.filter((event) => daysFrom(event.start, now) === 0).length;
@@ -57,7 +59,7 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
     parts.push(emergency.active ? 'El plan de emergencia sigue en marcha.' : '¿Hacemos aunque sea el plan de emergencia?');
     cards.push({ kind: 'emergency', plan: emergency });
   }
-  return { text: parts.join(' '), cards };
+  return { hello: hello(now.getHours(), name), text: parts.join(' '), cards };
 }
 
 /** Things waiting for a decision of his: errands, mails that cannot wait and blocked jobs. */

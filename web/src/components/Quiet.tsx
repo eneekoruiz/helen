@@ -23,7 +23,7 @@ function QuietForm({ quiet, sent }: { quiet: QuietConfig; sent?: number }) {
     void act({ action: 'setQuiet', quiet: next }, (state) => ({ ...state, quiet: next })).then((done) => done && toast('Guardado'));
   };
   return (
-    <form onSubmit={save}>
+    <form className="spots__looks" onSubmit={save}>
       <label className="field">
         Desde
         <input type="time" required value={from} onChange={(event) => setFrom(event.target.value)} />
@@ -36,9 +36,7 @@ function QuietForm({ quiet, sent }: { quiet: QuietConfig; sent?: number }) {
         Máximo de avisos al día
         <input type="number" min={0} max={100} step={1} value={max} onChange={(event) => setMax(Math.max(0, Math.floor(Number(event.target.value) || 0)))} />
       </label>
-      <p>
-        0 es sin límite. {sent === undefined ? '' : `Hoy van ${sent}. `}Lo que pase del máximo espera y llega junto al día siguiente. Si pones la misma hora en las dos, no hay horas tranquilas.
-      </p>
+      <p className="empty">Con 0 no hay límite{sent === undefined ? '' : `, y hoy van ${sent}`}. Lo que pase del máximo llega junto al día siguiente. La misma hora en las dos quita las horas tranquilas.</p>
       <button type="submit" className="button">
         Guardar
       </button>
@@ -54,9 +52,7 @@ export default function Quiet() {
   return (
     <section id="tranquilo">
       <h2>Modo tranquilo</h2>
-      <p>
-        En estas horas, y mientras estás en una cita, los avisos que no son urgentes esperan y llegan juntos después. Los temporizadores y lo que tiene hora suenan igual.
-      </p>
+      <p className="empty">A estas horas, y mientras estás en una cita, lo que no es urgente espera. Lo que tiene hora suena igual.</p>
       <QuietForm key={`${quiet.from}-${quiet.to}-${quiet.max ?? 0}`} quiet={quiet} sent={quietSent} />
     </section>
   );

@@ -79,7 +79,7 @@ function Frame({ children }: { children: ReactNode }) {
         )}
         {out ? <Login /> : locked ? <Locked key={locked} why={locked} /> : children}
       </main>
-      {!out && !locked && <Nav />}
+      {!out && !locked && path !== '/tablet' && <Nav />}
       <Bell />
       <InStep blue={path === '/' || out || Boolean(locked)} />
     </div>

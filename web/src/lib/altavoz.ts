@@ -407,10 +407,10 @@ export interface AltavozView {
 }
 
 export const ALTA_LIMITS = [
-  'Spotify dentro de Helen necesita Premium y tu OAuth oficial; sin eso, la música va por tu ordenador o se la dejo a Helen en su cola.',
-  'Escuchar «Helen» sin tocar solo va con la tablet o la web abierta y enchufada; con el móvil bloqueado no puede.',
-  'Una alarma que no puede fallar va en el reloj del móvil; las de Helen suenan por avisos y ordenadores.',
-  'El intercomunicador llega a los dispositivos registrados; sin un aparato en la habitación no hay altavoz que suene.',
-  'Reconocer quién habla es opt-in y local: en el servidor no se guarda ninguna huella de voz.',
-  'Reservar y comprar: Helen prepara y propone, tú confirmas, y pagar nunca lo hace sola.',
+  'Poner Spotify aquí sin Premium. Sin él, la pongo en tu ordenador.',
+  'Oírte con el móvil bloqueado. Hace falta la web abierta, mejor en una tablet enchufada.',
+  'Asegurarte una alarma. La que no pueda fallar, ponla en el reloj del móvil.',
+  'Hablar en una habitación donde no haya una tablet o un ordenador encendido.',
+  'Saber quién habla si esa persona no me ha dejado su voz antes.',
+  'Pagar. Preparo la reserva o la compra y el último paso es tuyo.',
 ];

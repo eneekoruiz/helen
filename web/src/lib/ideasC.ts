@@ -15,6 +15,7 @@
  * spending never happens by herself. Written from scratch; no AGPL/GPL code
  * copied, and no third-party code, text, images or brands are cloned.
  */
+import { spoken } from './dates.ts';
 import { addDaysTo, daysBetweenDays, plain } from './hogar.ts';
 
 export { addDaysTo, daysBetweenDays };
@@ -494,7 +495,7 @@ export const aboutTopic = (topic: string, text: string): boolean => {
  */
 export function podcastScript(show: Pick<PodcastShow, 'topic' | 'title' | 'minutes'>, pieces: PodcastSource[], day: string): { title: string; script: string[]; sources: PodcastSource[] } {
   const usable = pieces.filter((piece) => clean(piece.headline) && clean(piece.source) && isDay(piece.day)).slice(0, 8);
-  const title = `${show.title} · ${day}`;
+  const title = `${show.title}, ${spoken(day)}`;
   if (!usable.length)
     return {
       title,
@@ -507,7 +508,7 @@ export function podcastScript(show: Pick<PodcastShow, 'topic' | 'title' | 'minut
     ...usable.flatMap((piece, index) => [
       `${index + 1}. ${clean(piece.headline, 200).replace(/[.!?…]+$/, '')}.`,
       clean(piece.summary, 600),
-      `Lo cuenta ${clean(piece.source, 80)}, el ${piece.day}.`,
+      `Lo cuenta ${clean(piece.source, 80)}, el ${spoken(piece.day)}.`,
     ]),
     'Y hasta aquí el episodio de hoy. Si quieres que siga algún hilo, dime cuál y lo meto en el siguiente.',
   ].filter(Boolean);
@@ -922,7 +923,7 @@ export function localFeed(items: readonly LocalItem[], today: string): LocalItem
 }
 
 export const localItemText = (item: LocalItem): string =>
-  `${LOCAL_KINDS[item.kind]}: ${item.title}${item.eventDay ? ` (${item.eventDay})` : ''}. ${item.detail} Lo cuenta ${item.source}, el ${item.day}${item.url ? `: ${item.url}` : ''}.`;
+  `${LOCAL_KINDS[item.kind]}: ${item.title}${item.eventDay ? ` (${spoken(item.eventDay)})` : ''}. ${item.detail} Lo cuenta ${item.source}, el ${spoken(item.day)}${item.url ? `: ${item.url}` : ''}.`;
 
 // ---------------------------------------------------------------- animated tour of her capacities
 

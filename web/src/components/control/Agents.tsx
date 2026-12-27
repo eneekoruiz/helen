@@ -152,8 +152,8 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
     void act({ action: 'setPolicy', policy: next }, (state) => ({ ...state, policy: next }));
   };
   return (
-    <div className="newjob">
-      <label className="field">
+    <div className="plain options">
+      <label>
         Quién hace el mantenimiento
         <select value={policy.maintenance} onChange={(event) => change({ maintenance: event.target.value as AgentPolicy['maintenance'] })}>
           <option value="auto">La que tenga más cuota libre</option>
@@ -162,7 +162,7 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
           <option value="claude">Claude</option>
         </select>
       </label>
-      <label className="field">
+      <label>
         Si un repo se pone en rojo
         <select value={policy.repos} onChange={(event) => change({ repos: event.target.value as AgentPolicy['repos'] })}>
           <option value="preguntar">Preguntarme si lo arregla</option>
@@ -170,7 +170,7 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
           <option value="no">No hacer nada</option>
         </select>
       </label>
-      <label className="field">
+      <label>
         Avisarme al móvil
         <select value={policy.tell ?? 'todo'} onChange={(event) => change({ tell: event.target.value as AgentPolicy['tell'] })}>
           <option value="todo">Si me necesitan y cuando acaben</option>
@@ -178,7 +178,7 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
           <option value="nada">Nunca</option>
         </select>
       </label>
-      <label className="field">
+      <label>
         Preguntarme antes si a una IA le queda menos del
         <select value={policy.reserve} onChange={(event) => change({ reserve: Number(event.target.value) })}>
           {[10, 20, 30, 50].map((percent) => (

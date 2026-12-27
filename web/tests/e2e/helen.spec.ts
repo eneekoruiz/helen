@@ -443,7 +443,7 @@ test('WhatsApp is Helen de Muse\'s: no section to link it here, and a draft only
 
   await page.goto('/control');
   await expect(page.getByRole('navigation', { name: 'Apartados de Control' }).getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
-  await page.goto('/settings');
+  await page.goto('/settings#conexiones');
   await expect(page.getByText('Lo hace Helen de Muse')).toBeVisible();
   await expect(page.getByText(/assistant whatsapp start|vincula.*WhatsApp/i)).toHaveCount(0);
 });
@@ -541,8 +541,7 @@ test('sees who works for her, tries again the one that rests and turns another o
 });
 
 test('sees how she has learnt to understand him, and has one forgotten', async ({ page }) => {
-  const server = await open(page, { lessons: [{ id: 'l1', text: 'Cuando dices que has quedado con alguien, es una cita', from: 'he quedado con jon el viernes', at: day(-1) }] }, '/settings');
-  await page.getByText('Verlo y corregirlo').click();
+  const server = await open(page, { lessons: [{ id: 'l1', text: 'Cuando dices que has quedado con alguien, es una cita', from: 'he quedado con jon el viernes', at: day(-1) }] }, '/settings#memoria');
   const learnt = page.getByRole('list', { name: 'Cómo te entiendo' });
   await expect(learnt.getByText('por «he quedado con jon el viernes»')).toBeVisible();
   await learnt.getByRole('button', { name: /^Olvidar: Cuando dices/ }).click();
@@ -836,7 +835,7 @@ test('with his face put, she closes and nothing of his is left until he shows it
   const chip = await page.context().newCDPSession(page);
   await chip.send('WebAuthn.enable');
   await chip.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
-  const server = await open(page, {}, '/settings');
+  const server = await open(page, {}, '/settings#seguridad');
   await page.getByText('Abrirla con tu cara').click();
   await page.getByRole('button', { name: 'Poner mi cara o mi huella' }).click();
   await expect(page.getByText('Se cierra a los 5 min')).toBeVisible();
@@ -865,8 +864,7 @@ test('with his face put, she closes and nothing of his is left until he shows it
 
 test('details: one is turned off and what he lent can be seen and removed', async ({ page }) => {
   const details = { off: [], trashAt: '21:00', sleepHours: 8, holidays: [], house: [{ id: 'h1', text: 'Prestado a Jon: el taladro, desde el 10/12/2026' }] };
-  const server = await open(page, { state: { ...base(), details } }, '/settings');
-  await page.getByText('Detalles', { exact: true }).click();
+  const server = await open(page, { state: { ...base(), details } }, '/settings#detalles');
   await page.getByRole('switch', { name: 'Qué basura toca' }).click();
   await expect(page.getByRole('switch', { name: 'Qué basura toca' })).not.toBeChecked();
   await expect(page.getByText('Prestado a Jon: el taladro')).toBeVisible();
@@ -875,7 +873,7 @@ test('details: one is turned off and what he lent can be seen and removed', asyn
 });
 
 test('his data are locked with a code he sees once, and everything closes with two taps', async ({ page }) => {
-  const server = await open(page, {}, '/settings');
+  const server = await open(page, {}, '/settings#seguridad');
   await page.getByText('Datos cifrados').click();
   await page.getByRole('button', { name: 'Cifrar mis datos' }).click();
   await expect(page.getByText('ABCD-EFGH-JKMN-PQRS-TUVW-XYZ2')).toBeVisible();
@@ -1041,7 +1039,7 @@ test('in the app of the phone, a switch makes its key, looks out for his places 
     Object.assign(window, { calls, HelenApp: app });
   });
   const spot = { type: 'estudio' as const, radius: 150 };
-  await open(page, { state: { ...base(), places: { spots: [{ ...spot, id: 'b', name: 'la biblioteca', lat: 43.3, lon: -2 }, { ...spot, id: 'c', name: 'la academia' }] } } }, '/settings');
+  await open(page, { state: { ...base(), places: { spots: [{ ...spot, id: 'b', name: 'la biblioteca', lat: 43.3, lon: -2 }, { ...spot, id: 'c', name: 'la academia' }] } } }, '/settings#app');
   await page.route('**/api/devices', (route) => route.fulfill({ json: { token: 'hln_abcdefghijkl-firma', devices: [] } }));
   const section = page.locator('#app');
   await expect(section.getByText('Hay 2 cosas por contarle')).toBeVisible();

@@ -27,8 +27,9 @@ export default function Contacts() {
   };
   return (
     <section id="contactos">
-      <h2>Contactos</h2>
-      <p>{count > 0 ? `Tiene ${count} de tu móvil, de ${ago(at!, now)}. Cuando añadas gente, vuelve a traerlos.` : 'Con los contactos de tu móvil sabe el número y el correo de cualquiera, y no te los pregunta.'}</p>
+      <p className="empty">
+        {count > 0 ? `Tengo ${count} de tu móvil, de ${ago(at!, now)}. Cuando añadas gente, tráelos otra vez.` : 'Con los contactos de tu móvil sé el número y el correo de cualquiera, y no te los pregunto.'}
+      </p>
       <details className="connection connection--plain">
         <summary>
           <span className="connection__name">Cómo sacarlos del iPhone</span>

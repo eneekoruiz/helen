@@ -2,21 +2,26 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useNow } from '@/hooks/useNow';
 import type { ActionRequest, HelenState } from '@/lib/contract';
+import { ago, clock } from '@/lib/dates';
 
 import { useData } from '../HelenProvider';
+import Topic, { Topics } from '../Topic';
 
 /**
- * Phase 9 and the rest of phase 1 in Control: music source and session,
- * radio/podcast player, alarms with snooze, room devices and the intercom
- * inbox, sleep sounds generated in the browser, audiobooks, bookings,
- * voice profiles, permission levels, today's cost and cap, the gentle stop
- * and the pending handed to Helen. The fixed tablet lives at /tablet.
+ * What he would ask a speaker for (music, alarms, something to fall asleep to) and how far she goes on her own.
+ * The tablet left on in a room lives at /tablet.
  */
+const SOURCES = { pc: 'el ordenador', spotify: 'Spotify', helen: 'Helen' } as const;
+const LEVELS = { sola: 'Sola', consultando: 'Pregunta', nunca: 'Nunca' } as const;
+
 export default function Altavoz({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const now = useNow();
   const view = state.altavoz;
   const permisos = state.permisos;
   const [stationName, setStationName] = useState('');
@@ -88,256 +93,315 @@ export default function Altavoz({ state }: { state: HelenState }) {
     setSleeping('');
   };
 
-  const big = { minHeight: 52, fontSize: '1.02rem', padding: '0.65rem 1rem' } as const;
   const playback = view.playback;
 
   return (
-    <section>
-      <h2>Altavoz y música</h2>
-      <p>
-        Fuente:{' '}
-        {(['pc', 'spotify', 'helen'] as const).map((source) => (
-          <button key={source} type="button" className="chip" aria-pressed={view.source === source} onClick={() => void send({ action: 'musicSource', source }, `Fuente: ${source}.`)}>
-            {source === 'pc' ? 'Ordenador' : source === 'spotify' ? 'Spotify' : 'Helen'}
-          </button>
-        ))}{' '}
-        <small>{view.spotify.premiumNote}</small>
-      </p>
-      {playback ? (
-        <p>
-          <strong>{playback.state === 'sonando' ? 'Suena' : 'En pausa'}:</strong> {playback.title}
-          {playback.room ? ` en ${playback.room}` : ''}
-          {playback.url ? (
-            <>
-              {' '}
-              <audio ref={audio} controls src={playback.url} style={{ display: 'block', width: '100%', marginTop: 8 }} />
-            </>
-          ) : null}
-        </p>
-      ) : (
-        <p className="empty">No suena nada. Dime «pon música tranquila» o elige una emisora.</p>
-      )}
-
-      <h2>Radio y pódcast</h2>
-      {view.stations.length ? (
-        <p>
-          {view.stations.map((station) => (
-            <button key={station.id} type="button" className="chip" style={big} onClick={() => void send({ action: 'stationPlay', name: station.name }, `Suena ${station.name}.`)}>
-              {station.name}
-            </button>
-          ))}
-        </p>
-      ) : (
-        <p className="empty">Sin emisoras ni pódcast: añade la dirección pública de un stream o de un RSS.</p>
-      )}
-      <p>
-        <input aria-label="Nombre de la emisora" placeholder="Nombre" value={stationName} onChange={(event) => setStationName(event.target.value)} />{' '}
-        <input aria-label="Dirección del stream o RSS" placeholder="https://…" value={stationUrl} onChange={(event) => setStationUrl(event.target.value)} />{' '}
-        <select aria-label="Tipo" value={stationKind} onChange={(event) => setStationKind(event.target.value as 'radio' | 'podcast')}>
-          <option value="radio">Radio</option>
-          <option value="podcast">Pódcast</option>
-        </select>{' '}
-        <button
-          type="button"
-          className="chip"
-          onClick={() => stationName.trim() && stationUrl.trim() && void send({ action: 'stationAdd', name: stationName.trim(), kind: stationKind, url: stationUrl.trim() }, 'Guardada.')}
-        >
-          Añadir
-        </button>
-      </p>
-
-      <h2>Alarmas</h2>
-      {view.alarms.length ? (
-        <ul className="failures">
-          {view.alarms.map((alarm) => (
-            <li key={alarm.id}>
-              <p>
-                <strong>{alarm.label}</strong> · {new Date(alarm.snoozedUntil ?? alarm.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} · {alarm.state}
-              </p>
-              <p>
-                <button type="button" className="chip" style={big} onClick={() => void send({ action: 'alarmSnooze', id: alarm.id }, 'Pospuesta.')}>
-                  Posponer {alarm.snoozeMinutes} min
-                </button>{' '}
-                <button type="button" className="chip" style={big} onClick={() => void send({ action: 'alarmStop', id: alarm.id }, 'Alarma parada.')}>
-                  Ya estoy
-                </button>
-              </p>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Sin alarmas. La que no puede fallar va en el reloj del móvil; estas suenan por avisos y ordenadores.</p>
-      )}
-      <p>
-        <label className="switch">
-          <span className="auto__name">Avisarme si va a llover</span>
-          <input type="checkbox" checked={view.rainWatch} onChange={(event) => void send({ action: 'rainWatch', on: event.target.checked }, event.target.checked ? 'Aviso de lluvia encendido.' : 'Aviso de lluvia apagado.')} />
-        </label>
-      </p>
-
-      <h2>Habitaciones e intercomunicador</h2>
-      {view.devices.length ? (
-        <ul className="plain">
-          {view.devices.map((device) => (
-            <li key={device.id}>
-              <strong>{device.name}</strong> · {device.room} · {device.kind}
-              {device.kiosk ? ' · pantalla fija' : ''}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Sin aparatos registrados: sin un aparato en la habitación no hay altavoz que suene. La tablet fija vive en /tablet, abierta y enchufada.</p>
-      )}
-      <p>
-        <input aria-label="Nombre del aparato" placeholder="Tablet cocina" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />{' '}
-        <input aria-label="Habitación" placeholder="Cocina" value={room} onChange={(event) => setRoom(event.target.value)} />{' '}
-        <button
-          type="button"
-          className="chip"
-          onClick={() => deviceName.trim() && room.trim() && void send({ action: 'deviceRegister', name: deviceName.trim(), room: room.trim(), kind: 'tablet', kiosk: true }, 'Aparato registrado.')}
-        >
-          Registrar tablet
-        </button>
-      </p>
-      {view.inbox.filter((one) => !one.heardAt).length ? (
-        <ul className="failures">
-          {view.inbox
-            .filter((one) => !one.heardAt)
-            .map((message) => (
-              <li key={message.id}>
-                <p>
-                  <strong>{message.toRoom}:</strong> {message.text}
-                </p>
-                <button type="button" className="chip" onClick={() => void send({ action: 'intercomHeard', deviceId: message.toDeviceId }, 'Oído.')}>
-                  Oído
-                </button>
-              </li>
-            ))}
-        </ul>
-      ) : null}
-
-      <h2>Para dormir</h2>
-      <p>
-        {view.sleepSounds.map((sound) => (
-          <button key={sound.id} type="button" className="chip" style={big} aria-pressed={sleeping === sound.name} onClick={() => playSleep(sound.id)}>
-            {sound.name}
-          </button>
-        ))}{' '}
-        {sleeping ? (
-          <button type="button" className="chip" style={big} onClick={stopSleep}>
-            Parar {sleeping}
-          </button>
-        ) : null}
-      </p>
-      {view.books.length ? (
-        <ul className="plain">
-          {view.books.map((book) => (
-            <li key={book.id}>
-              <strong>{book.title}</strong> · {book.kind}
-              {book.author ? ` · ${book.author}` : ''} · vas por el segundo {book.positionSec}
-              {book.url ? <audio controls src={book.url} style={{ display: 'block', width: '100%', marginTop: 6 }} onPause={(event) => void send({ action: 'bookPosition', id: book.id, positionSec: Math.floor(event.currentTarget.currentTime) }, 'Posición guardada.')} /> : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Sin audiolibros ni cuentos guardados: dime «añade el audiolibro X con esta dirección».</p>
-      )}
-
-      <h2>Reservas</h2>
-      {view.bookings.length ? (
-        <ul className="plain">
-          {view.bookings.map((booking) => (
-            <li key={booking.id}>
-              <strong>{booking.what}</strong>
-              {booking.where ? ` · ${booking.where}` : ''}
-              {booking.when ? ` · ${booking.when}` : ''} · {booking.status} · pagar nunca sola
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Sin reservas preparadas. Helen propone, tú confirmas, y pagar nunca lo hace sola.</p>
-      )}
-
-      <h2>Quién habla</h2>
-      <p>
-        {view.voiceProfiles.length ? `Perfiles con consentimiento: ${view.voiceProfiles.map(({ name }) => name).join(', ')}.` : 'Sin perfiles de voz.'} Es opt-in y local: en el servidor no se guarda ninguna huella de voz; si no está claro quién habla, pregunta.
-      </p>
-
-      <h2>Permisos por niveles</h2>
-      <ul className="plain">
-        {permisos.functions.map((rule) => (
-          <li key={rule.id}>
-            <strong>{rule.name}</strong> <small>{rule.does}</small>{' '}
-            {(['sola', 'consultando', 'nunca'] as const).map((level) => (
-              <button key={level} type="button" className="chip" aria-pressed={rule.level === level} onClick={() => void send({ action: 'level', id: rule.id, level }, `${rule.name}: ${level}.`)}>
-                {level}
+    <>
+      <Topics title="Escuchar">
+        <Topic title="Música" text={playback ? playback.title : 'Desde el ordenador, Spotify o aquí mismo'}>
+          <div className="seg seg--wide" role="group" aria-label="De dónde sale la música">
+            {(['pc', 'spotify', 'helen'] as const).map((source) => (
+              <button key={source} type="button" aria-pressed={view.source === source} onClick={() => void send({ action: 'musicSource', source }, `La pongo desde ${SOURCES[source]}.`)}>
+                {SOURCES[source].charAt(0).toUpperCase() + SOURCES[source].slice(1)}
               </button>
             ))}
-          </li>
-        ))}
-      </ul>
-      <p>
-        <small>Gastar, pagar, reservar y llamar preguntan siempre, también en «sola».</small>
-      </p>
-
-      <h2>Hoy y gasto</h2>
-      <p>
-        Hoy: {permisos.spend.todayTokens.toLocaleString('es-ES')} tokens
-        {permisos.spend.todayEuros !== null ? `, unos ${String(permisos.spend.todayEuros).replace('.', ',')} € según tu precio` : ''}. Mes: {permisos.spend.monthTokens.toLocaleString('es-ES')}
-        {permisos.spend.capTokens ? ` de ${permisos.spend.capTokens.toLocaleString('es-ES')} de tu tope` : ' tokens, sin tope'}.
-      </p>
-      {permisos.today.length ? (
-        <ul className="plain">
-          {permisos.today.slice(0, 8).map((line, index) => (
-            <li key={index}>{line}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Hoy todavía no he cambiado nada tuyo.</p>
-      )}
-      <p>
-        <input aria-label="Tope mensual en tokens" inputMode="numeric" placeholder="Tope mensual en tokens (0 = sin tope)" value={cap} onChange={(event) => setCap(event.target.value)} />{' '}
-        <button type="button" className="chip" onClick={() => cap.trim() && void send({ action: 'spendCap', capTokens: Number(cap) || 0 }, 'Tope guardado.')}>
-          Guardar tope
-        </button>
-      </p>
-
-      <h2>Parar todo, con calma</h2>
-      <p>
-        {permisos.paused ? (
-          <>
-            En pausa amable desde {new Date(permisos.paused.at).toLocaleString('es-ES')}.{' '}
-            <button type="button" className="chip" style={big} onClick={() => void send({ action: 'resumeAll' }, 'Reanudado todo.')}>
-              Reanudar todo
+          </div>
+          {view.source === 'spotify' && <p className="empty">{view.spotify.premiumNote}</p>}
+          {playback ? (
+            <p>
+              <strong>{playback.title}</strong>
+              <small>
+                {playback.state === 'sonando' ? 'Sonando' : 'En pausa'}
+                {playback.room ? ` en ${playback.room}` : ''}
+              </small>
+              {playback.url ? <audio ref={audio} controls src={playback.url} /> : null}
+            </p>
+          ) : (
+            <p className="empty">Dime «pon música tranquila» o elige una emisora.</p>
+          )}
+        </Topic>
+        <Topic title="Radio y pódcast" text={view.stations.length ? view.stations.map(({ name }) => name).join(', ') : 'Tus emisoras'}>
+          {view.stations.length ? (
+            <p>
+              {view.stations.map((station) => (
+                <button key={station.id} type="button" className="chip" onClick={() => void send({ action: 'stationPlay', name: station.name }, `Suena ${station.name}.`)}>
+                  {station.name}
+                </button>
+              ))}
+            </p>
+          ) : (
+            <p className="empty">Añade tus emisoras y pódcast con su dirección.</p>
+          )}
+          <div className="asks">
+            <label className="field">
+              Nombre
+              <input value={stationName} onChange={(event) => setStationName(event.target.value)} />
+            </label>
+            <label className="field">
+              Dirección
+              <input placeholder="https://…" value={stationUrl} onChange={(event) => setStationUrl(event.target.value)} />
+            </label>
+            <label className="field">
+              Tipo
+              <select value={stationKind} onChange={(event) => setStationKind(event.target.value as 'radio' | 'podcast')}>
+                <option value="radio">Radio</option>
+                <option value="podcast">Pódcast</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              className="chip"
+              onClick={() => stationName.trim() && stationUrl.trim() && void send({ action: 'stationAdd', name: stationName.trim(), kind: stationKind, url: stationUrl.trim() }, 'Guardada.')}
+            >
+              Añadir
             </button>
-          </>
-        ) : (
-          <button type="button" className="chip" style={big} onClick={() => void send({ action: 'pauseAll' }, 'Parado todo con calma.')}>
-            Parar todo
-          </button>
-        )}{' '}
-        <small>Pausa reversible sin contraseña; el cierre de seguridad sigue en Ajustes.</small>
-      </p>
-
-      <h2>Pendientes con Helen</h2>
-      <p>
-        {permisos.pending.length ? `${permisos.pending.length} pendientes: ${permisos.pending.map(({ code }) => code).join(', ')}.` : 'Sin fallos ni sugerencias pendientes.'}{' '}
-        {permisos.pending.length ? (
-          <button type="button" className="chip" onClick={() => void send({ action: 'handoffPending' }, 'Pendientes en la cola de Helen.')}>
-            Pasárselos a Helen
-          </button>
-        ) : null}
-      </p>
-      <p>
-        <small>{permisos.coach.note}</small>
-      </p>
-
-      <h2>Límites, claros</h2>
-      <ul className="plain">
-        {view.limits.map((limit) => (
-          <li key={limit}>{limit}</li>
-        ))}
-      </ul>
-    </section>
+          </div>
+        </Topic>
+        <Topic title="Para dormir" text={sleeping || 'Lluvia, ruido blanco y audiolibros'}>
+          <p>
+            {view.sleepSounds.map((sound) => (
+              <button key={sound.id} type="button" className="chip" aria-pressed={sleeping === sound.name} onClick={() => playSleep(sound.id)}>
+                {sound.name}
+              </button>
+            ))}
+            {sleeping ? (
+              <button type="button" className="chip" onClick={stopSleep}>
+                Parar {sleeping}
+              </button>
+            ) : null}
+          </p>
+          {view.books.length ? (
+            <ul className="plain">
+              {view.books.map((book) => (
+                <li key={book.id}>
+                  <span className="plain__two">
+                    {book.title}
+                    <small>
+                      {book.author ? `${book.author}, ` : ''}vas por el minuto {Math.floor(book.positionSec / 60)}
+                    </small>
+                  </span>
+                  {book.url ? (
+                    <audio
+                      controls
+                      src={book.url}
+                      onPause={(event) => void send({ action: 'bookPosition', id: book.id, positionSec: Math.floor(event.currentTarget.currentTime) }, 'Posición guardada.')}
+                    />
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">Dime «añade este audiolibro» con su dirección y sigo por donde lo dejaste.</p>
+          )}
+        </Topic>
+        <Topic title="Alarmas" text={view.alarms.length ? view.alarms.map((alarm) => clock(alarm.snoozedUntil ?? alarm.at)).join(', ') : 'Ninguna puesta'}>
+          {view.alarms.length ? (
+            <ul className="failures">
+              {view.alarms.map((alarm) => (
+                <li key={alarm.id}>
+                  <p>
+                    <strong>{alarm.label}</strong>, a las {clock(alarm.snoozedUntil ?? alarm.at)}
+                  </p>
+                  <p>
+                    <button type="button" className="chip" onClick={() => void send({ action: 'alarmSnooze', id: alarm.id }, 'Pospuesta.')}>
+                      Posponer {alarm.snoozeMinutes} min
+                    </button>
+                    <button type="button" className="chip" onClick={() => void send({ action: 'alarmStop', id: alarm.id }, 'Alarma parada.')}>
+                      Ya estoy
+                    </button>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">Dime «despiértame a las siete». La que no pueda fallar, mejor en el reloj del móvil.</p>
+          )}
+        </Topic>
+      </Topics>
+      <Topics title="En casa">
+        <Topic title="Habitaciones" text={view.devices.length ? view.devices.map(({ room: where }) => where).join(', ') : 'Para hablarte en cada una'}>
+          {view.devices.length ? (
+            <ul className="plain">
+              {view.devices.map((device) => (
+                <li key={device.id}>
+                  <span className="plain__two">
+                    {device.name}
+                    <small>
+                      {device.room}
+                      {device.kiosk ? ', siempre encendida' : ''}
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">Deja una tablet enchufada con {window.location.host}/tablet abierto y podré hablarte en esa habitación.</p>
+          )}
+          <div className="asks">
+            <label className="field">
+              Aparato
+              <input placeholder="Tablet cocina" value={deviceName} onChange={(event) => setDeviceName(event.target.value)} />
+            </label>
+            <label className="field">
+              Habitación
+              <input placeholder="Cocina" value={room} onChange={(event) => setRoom(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              className="chip"
+              onClick={() =>
+                deviceName.trim() && room.trim() && void send({ action: 'deviceRegister', name: deviceName.trim(), room: room.trim(), kind: 'tablet', kiosk: true }, 'Aparato registrado.')
+              }
+            >
+              Añadir tablet
+            </button>
+          </div>
+          {view.inbox.filter((one) => !one.heardAt).length ? (
+            <ul className="failures">
+              {view.inbox
+                .filter((one) => !one.heardAt)
+                .map((message) => (
+                  <li key={message.id}>
+                    <p>
+                      <strong>{message.toRoom}:</strong> {message.text}
+                    </p>
+                    <button type="button" className="chip" onClick={() => void send({ action: 'intercomHeard', deviceId: message.toDeviceId }, 'Oído.')}>
+                      Oído
+                    </button>
+                  </li>
+                ))}
+            </ul>
+          ) : null}
+        </Topic>
+        <Topic title="Reservas" text={view.bookings.length ? `${view.bookings.length}` : 'Mesa, peluquería, lo que sea'}>
+          {view.bookings.length ? (
+            <ul className="plain">
+              {view.bookings.map((booking) => (
+                <li key={booking.id}>
+                  <span className="plain__two">
+                    {booking.what}
+                    <small>{[booking.where, booking.when, booking.status].filter(Boolean).join(', ')}</small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="empty">Dime dónde y cuándo. La preparo, tú la confirmas y pagas tú.</p>
+          )}
+        </Topic>
+        <Topic title="Quién habla" text={view.voiceProfiles.length ? view.voiceProfiles.map(({ name }) => name).join(', ') : 'Distinguir tu voz de otra'}>
+          <p className="empty">
+            {view.voiceProfiles.length ? `Reconozco a ${view.voiceProfiles.map(({ name }) => name).join(', ')}.` : 'Todavía no distingo voces.'} Si no tengo claro quién habla, pregunto. La huella de
+            la voz no sale del aparato.
+          </p>
+        </Topic>
+      </Topics>
+      <section>
+        <h2>Hasta dónde llega</h2>
+        <div className="plain">
+          <label className="switch">
+            <span className="auto__name">Avisarme si va a llover</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={view.rainWatch}
+              onChange={(event) => void send({ action: 'rainWatch', on: event.target.checked }, event.target.checked ? 'Aviso de lluvia encendido.' : 'Aviso de lluvia apagado.')}
+            />
+          </label>
+        </div>
+        <div className="topics">
+          <Topic
+            title="Qué hace sin preguntarte"
+            text={`${permisos.functions.filter(({ level }) => level === 'sola').length} cosas sola, ${permisos.functions.filter(({ level }) => level === 'consultando').length} preguntando`}
+          >
+            <ul className="plain">
+              {permisos.functions.map((rule) => (
+                <li key={rule.id}>
+                  <span className="plain__two">
+                    {rule.name}
+                    <small>{rule.does}</small>
+                  </span>
+                  <span className="seg" role="group" aria-label={rule.name}>
+                    {(['sola', 'consultando', 'nunca'] as const).map((level) => (
+                      <button
+                        key={level}
+                        type="button"
+                        aria-pressed={rule.level === level}
+                        onClick={() => void send({ action: 'level', id: rule.id, level }, `${rule.name}: ${LEVELS[level].toLowerCase()}.`)}
+                      >
+                        {LEVELS[level]}
+                      </button>
+                    ))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="empty">Pagar, reservar y llamar te lo pregunto siempre.</p>
+          </Topic>
+          <Topic title="Lo de hoy y lo que gasta" text={permisos.today.length ? `${permisos.today.length} cambios` : 'Hoy no ha cambiado nada tuyo'}>
+            <p>
+              {permisos.spend.todayEuros !== null ? `Hoy llevo unos ${String(permisos.spend.todayEuros).replace('.', ',')} € de IA. ` : ''}Este mes,{' '}
+              {permisos.spend.monthTokens.toLocaleString('es-ES')} tokens
+              {permisos.spend.capTokens ? ` de los ${permisos.spend.capTokens.toLocaleString('es-ES')} de tu tope` : ', sin tope'}.
+            </p>
+            {permisos.today.length ? (
+              <ul className="plain">
+                {permisos.today.slice(0, 8).map((line, index) => (
+                  <li key={index}>{line}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="empty">Hoy todavía no he cambiado nada tuyo.</p>
+            )}
+            <p>
+              <input aria-label="Tope mensual en tokens" inputMode="numeric" placeholder="Tope mensual en tokens (0 = sin tope)" value={cap} onChange={(event) => setCap(event.target.value)} />
+              <button type="button" className="chip" onClick={() => cap.trim() && void send({ action: 'spendCap', capTokens: Number(cap) || 0 }, 'Tope guardado.')}>
+                Guardar tope
+              </button>
+            </p>
+          </Topic>
+          <Topic title="Parar todo" text={permisos.paused ? 'Está parado' : 'Hasta que tú digas'}>
+            <p>
+              {permisos.paused ? (
+                <>
+                  Todo parado {ago(permisos.paused.at, now)}.
+                  <button type="button" className="chip" onClick={() => void send({ action: 'resumeAll' }, 'Reanudado todo.')}>
+                    Reanudar todo
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="chip" onClick={() => void send({ action: 'pauseAll' }, 'Parado todo con calma.')}>
+                  Parar todo
+                </button>
+              )}
+            </p>
+            <p className="empty">Dejo de hacer cosas hasta que me digas. Para echar a todo el mundo, está el cierre de Ajustes.</p>
+          </Topic>
+          <Topic title="Lo que queda por arreglar" text={permisos.pending.length > 1 ? `${permisos.pending.length} cosas` : permisos.pending.length ? 'Una cosa' : 'Nada'}>
+            <p>
+              {permisos.pending.length ? `Por arreglar: ${permisos.pending.map(({ code }) => code).join(', ')}.` : 'No queda ningún fallo ni sugerencia.'}
+              {permisos.pending.length ? (
+                <button type="button" className="chip" onClick={() => void send({ action: 'handoffPending' }, 'Pendientes en la cola de Helen.')}>
+                  Pasárselos a Helen
+                </button>
+              ) : null}
+            </p>
+            <p className="empty">{permisos.coach.note}</p>
+          </Topic>
+        </div>
+      </section>
+      {view.limits.length > 0 && (
+        <details className="fold">
+          <summary>
+            Lo que no puedo hacer <ChevronDown aria-hidden="true" />
+          </summary>
+          <ul className="plain">
+            {view.limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
   );
 }

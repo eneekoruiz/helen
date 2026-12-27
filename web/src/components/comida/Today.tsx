@@ -2,12 +2,16 @@
 
 import { useRouter } from 'next/navigation';
 
+import { BookOpen, Minus, Plus, ScanBarcode, Utensils } from 'lucide-react';
+
 import { useNow } from '@/hooks/useNow';
 import { usualDishes } from '@/lib/cuerpo';
+import { dayName } from '@/lib/dates';
 import { about, eatenAt, lookOne } from '@/lib/diet';
 
 import { useData, useTalk } from '../HelenProvider';
 import QuickAdd from '../QuickAdd';
+import Tally from '../Tally';
 import Attach from './Attach';
 import Day from './Day';
 import { zone } from './MealForm';
@@ -26,6 +30,7 @@ export default function Today({ onPlan }: { onPlan(): void }) {
   const proposals = (cuerpo?.proposals ?? []).filter(({ status }) => status === 'pendiente');
   const usual = usualDishes(cuerpo?.usual ?? []);
   const weight = cuerpo?.health.filter(({ weightKg }) => weightKg).at(-1);
+  const measures = cuerpo?.measures?.length ? cuerpo.measures : weight ? [{ name: 'Peso', value: weight.weightKg!, unit: 'kg', day: weight.day }] : [];
   const setWater = (ml: number) =>
     void act({ action: 'water', day, ml }, (before) => ({
       ...before,
@@ -34,7 +39,7 @@ export default function Today({ onPlan }: { onPlan(): void }) {
   return (
     <>
       <section>
-        <p className="tally">{plan ? (noted ? `Llevas ${about(ate.kcal)} de ${about(plan.kcal)} kcal` : `Hoy tocan ${about(plan.kcal)} kcal`) : noted ? `Hoy llevas unas ${about(ate.kcal)} kcal` : 'Dime qué comes y llevo yo la cuenta'}</p>
+        <Tally text={plan ? (noted ? `Llevas ${about(ate.kcal)} de ${about(plan.kcal)} kcal` : `Hoy tocan ${about(plan.kcal)} kcal`) : noted ? `Hoy llevas unas ${about(ate.kcal)} kcal` : 'Dime qué comes y llevo yo la cuenta'} />
         {plan && (
           <div className="fill">
             <div className="fill__track" role="meter" aria-label="Kcal de hoy" aria-valuemin={0} aria-valuemax={Math.round(full)} aria-valuenow={Math.round(ate.kcal)} aria-valuetext={`${about(ate.kcal)} de ${about(plan.kcal)}`}>
@@ -49,16 +54,18 @@ export default function Today({ onPlan }: { onPlan(): void }) {
           </div>
         )}
         <QuickAdd label="Apuntar otra cosa que has comido" placeholder="Dos huevos y una tostada" say={(text) => `He comido ${text}`} />
-        <Attach label="Con una foto del plato" say="Esto me lo he comido: desglósalo, pregúntame por el aceite y las salsas si no se ven, y no lo apuntes hasta que te diga que sí" />
-        <Attach label="Foto de una etiqueta" say="Lee esta etiqueta y dime cuánto suma lo que me como; no lo apuntes hasta que te diga que sí" />
-        <Attach label="Foto de la carta" say="Esta es la carta: dime qué me entra mejor hoy, mirando mis alérgenos" />
+        <div className="tiles">
+        <Attach label="Con una foto del plato" tile={{ name: 'Foto del plato', Icon: Utensils }} say="Esto me lo he comido: desglósalo, pregúntame por el aceite y las salsas si no se ven, y no lo apuntes hasta que te diga que sí" />
+        <Attach label="Foto de una etiqueta" tile={{ name: 'Una etiqueta', Icon: ScanBarcode }} say="Lee esta etiqueta y dime cuánto suma lo que me como; no lo apuntes hasta que te diga que sí" />
+        <Attach label="Foto de la carta" tile={{ name: 'La carta', Icon: BookOpen }} say="Esta es la carta: dime qué me entra mejor hoy, mirando mis alérgenos" />
+        </div>
         {usual.length > 0 && (
           <div className="chips">
             {usual.map((dish) => (
               <button
                 key={dish.id}
                 type="button"
-                className="button"
+                className="chip"
                 onClick={() => {
                   router.push('/');
                   void send({ text: `He comido mi habitual: ${dish.name}` });
@@ -74,30 +81,43 @@ export default function Today({ onPlan }: { onPlan(): void }) {
         <div className="headed">
           <h2>Agua</h2>
           <p>
-            {water} de {waterGoal} ml
+            {(water / 1000).toLocaleString('es-ES')} de {(waterGoal / 1000).toLocaleString('es-ES')} litros
           </p>
         </div>
-        <div className="chips">
-          <button type="button" className="button" onClick={() => setWater(Math.min(10_000, water + 250))}>
-            Un vaso (250 ml)
+        <div className="step">
+          <button type="button" className="icon" aria-label="Quitar un vaso" disabled={water === 0} onClick={() => setWater(Math.max(0, water - 250))}>
+            <Minus aria-hidden="true" />
           </button>
-          <button type="button" className="button" onClick={() => setWater(Math.max(0, water - 250))}>
-            Quitar un vaso
+          <div className="fill__track" aria-hidden="true">
+            <span className="fill__bar" style={{ width: `${Math.min(100, (water / waterGoal) * 100)}%` }} />
+          </div>
+          <button type="button" className="icon" aria-label="Un vaso (250 ml)" onClick={() => setWater(Math.min(10_000, water + 250))}>
+            <Plus aria-hidden="true" />
           </button>
         </div>
-        {(cuerpo?.measures?.length || weight) && (
-          <p className="empty">
-            {cuerpo?.measures?.length
-              ? cuerpo.measures.map(({ name, value, unit, day: on }) => `${name} ${String(value).replace('.', ',')} ${unit} (${on})`).join(' · ')
-              : `Último peso contado: ${weight!.weightKg} kg (${weight!.day})`}
-            .
-          </p>
-        )}
       </section>
+      {measures.length > 0 && (
+        <section>
+          <h2>Tus medidas</h2>
+          <ul className="plain">
+            {measures.map(({ name, value, unit, day: on }) => (
+              <li key={name}>
+                <span className="plain__two">
+                  {name}
+                  <small>{dayName(`${on}T12:00:00`, now)}</small>
+                </span>
+                <span>
+                  {value.toLocaleString('es-ES')} {unit}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {proposals.length > 0 && (
         <section>
-          <h2>Propuestas esperando tu sí</h2>
-          <p className="empty">Tu plan manda hasta que aceptes. Nada de esto está aplicado.</p>
+          <h2>Cambios que te proponen</h2>
+          <p className="empty">Tu plan sigue igual hasta que digas que sí.</p>
           <ul className="sheet">
             {proposals.map((proposal) => (
               <li key={proposal.id} className="row">

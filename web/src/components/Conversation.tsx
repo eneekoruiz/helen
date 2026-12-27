@@ -13,6 +13,7 @@ import { ago, dayName, daysFrom } from '@/lib/dates';
 import { greet, suggestions } from '@/lib/greeting';
 
 import CardView, { Ask } from './Cards';
+import Signups from './control/Signups';
 import { useData, useTalk } from './HelenProvider';
 
 const FROM: Partial<Record<Channel, string>> = { telegram: 'por Telegram', alexa: 'por el Echo', siri: 'por Siri', cli: 'desde la terminal', cron: 'aviso' };
@@ -92,12 +93,12 @@ function Why({ turn }: { turn: string }) {
   const [why, setWhy] = useState('');
   if (why)
     return (
-      <p className="failed__done" role="status">
+      <p className="empty" role="status">
         {why}
       </p>
     );
   return (
-    <button type="button" className="link failed" onClick={() => void act({ action: 'why', turn }).then((done) => setWhy(done?.why ?? 'No tengo la traza de esa respuesta.'))}>
+    <button type="button" className="link link--quiet" onClick={() => void act({ action: 'why', turn }).then((done) => setWhy(done?.why ?? 'No tengo la traza de esa respuesta.'))}>
       ¿Por qué me dices esto?
     </button>
   );
@@ -208,14 +209,16 @@ export default function Conversation({ onAway }: { onAway(away: boolean): void }
           <>
             {waiting.length > 0 && !live && <Waits waiting={waiting} onDrop={unsend} />}
             {greeting && (
-              <div className="turn">
-                <h1 className="words">{greeting.text}</h1>
-                {greeting.cards.map((card, index) => (
-                  <CardView key={index} card={card} />
-                ))}
-              </div>
+              <h1 className="hello">
+                <span>{greeting.hello}</span> <span className="hello__day">{greeting.text}</span>
+              </h1>
             )}
             {current && <ExchangeView exchange={current} now={now} />}
+            {/* Always in the same place: what he is writing in one of its cards must outlive the greeting. */}
+            <Signups home />
+            {greeting?.cards.map((card, index) => (
+              <CardView key={index} card={card} />
+            ))}
             {!state && !live && (
               <div className="words words--wait" aria-hidden="true">
                 <span />

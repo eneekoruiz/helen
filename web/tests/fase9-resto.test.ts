@@ -363,7 +363,7 @@ test('points 100, 2 and 26: Coach inventoried, pending handed to Helen, test per
   new World();
   const ctx = await open();
   const coach = await runTool('permisos', { hacer: 'coach' }, ctx);
-  assert.match(String(coach.done), /eneekoruiz\/coach.*archivado.*No se borra nada/);
+  assert.match(String(coach.done), /Coach está archivado y no se borra/);
   await note(await open(), { kind: 'dicho', what: 'Falló con una frase de prueba.', key: 'prueba-fase9', said: 'pon música', test: { said: 'pon música tranquila', want: [{ tool: 'altavoz', hacer: 'musica', main: [] }] } });
   await suggest(await open(), { text: 'Que la tablet enseñe el tiempo', from: 'eneko' });
   const pending = pendingItems(await open());

@@ -2,13 +2,10 @@
 
 import { useEffect, useState } from 'react';
 
-import Link from 'next/link';
-
-import { Settings, Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 
 import Composer from '@/components/Composer';
 import Conversation from '@/components/Conversation';
-import Signups from '@/components/control/Signups';
 import { useData, useTalk } from '@/components/HelenProvider';
 import Stage from '@/components/Stage';
 import Today from '@/components/Today';
@@ -40,13 +37,9 @@ export default function HelenPage() {
           <button type="button" className="round" aria-pressed={voice.on} aria-label="Que hable en voz alta" onClick={() => setVoice({ on: !voice.on })}>
             {voice.on ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
           </button>
-          <Link href="/settings" className="round round--phone" aria-label="Ajustes">
-            <Settings aria-hidden="true" />
-          </Link>
         </div>
       </div>
       <div className="paper">
-        <Signups home />
         <Conversation onAway={setAway} />
         <Composer onBusy={setBusy} />
       </div>

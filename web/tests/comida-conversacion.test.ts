@@ -70,5 +70,5 @@ test('food is out of the bottom menu and lives as secondary management in Contro
   const nav = readFileSync(new URL('../src/components/Nav.tsx', import.meta.url), 'utf8');
   assert.ok(!nav.includes("'/recipes'"), 'no Comida in the bottom nav');
   const empty = { errands: [], watches: [], automations: [], history: [], devices: [], logs: [], diets: [] } as unknown as HelenState;
-  assert.match(lines(empty, NOW).comida.text, /mándasela a Helen en la conversación/);
+  assert.match(lines(empty, NOW).comida.text, /mándamela por la conversación/);
 });

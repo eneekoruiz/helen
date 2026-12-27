@@ -1,5 +1,7 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import { Check, CircleDashed, Laptop, LoaderCircle, Monitor, TriangleAlert, X } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
@@ -45,11 +47,13 @@ export function AgentLine({ task }: { task: AgentTask }) {
 }
 
 /** One of his computers and what the AIs are doing on it. */
-export default function DeviceCard({ device, brief = false }: { device: PcState; brief?: boolean }) {
+export default function DeviceCard({ device, brief = false, children }: { device: PcState; brief?: boolean; children?: ReactNode }) {
   const now = useNow();
   const Icon = device.kind === 'portatil' ? Laptop : Monitor;
   const tasks = brief ? device.tasks.filter((task) => task.status !== 'done').slice(0, 4) : device.tasks;
-  const sessions = inTurn(device.sessions).filter((session) => !brief || (session.state !== 'stopped' && session.why !== 'done')).slice(0, brief ? 3 : 20);
+  const sessions = inTurn(device.sessions)
+    .filter((session) => !brief || (session.state !== 'stopped' && session.why !== 'done'))
+    .slice(0, brief ? 3 : 20);
   const load = device.load;
   return (
     <section className="device" data-online={device.online} aria-label={device.name}>
@@ -73,6 +77,7 @@ export default function DeviceCard({ device, brief = false }: { device: PcState;
       ) : (
         <p className="device__idle">{device.online ? 'Ninguna IA trabajando.' : 'Lo que le pidas se hará cuando se encienda, o en otro equipo que pueda.'}</p>
       )}
+      {children}
     </section>
   );
 }

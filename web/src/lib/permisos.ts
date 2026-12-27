@@ -251,4 +251,4 @@ export interface PermisosView {
 }
 
 export const COACH_NOTE =
-  'eneekoruiz/coach existe, está archivado y su último cambio lo transformó en el panel de Helen purgando lo legado de Coach y Supabase: lo útil ya vive en Helen (dieta, comidas, entreno, hábitos). No se borra nada; si queda algo que rescatar, lo decides tú.';
+  'Coach está archivado y no se borra. Lo útil ya lo tengo yo: la dieta, las comidas, el entreno y los hábitos.';

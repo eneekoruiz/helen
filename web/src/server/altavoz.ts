@@ -549,7 +549,7 @@ export function altavozView(ctx: ToolContext): AltavozView {
     source: doc.source ?? 'pc',
     spotify: {
       configured: spotifyConfigured(),
-      premiumNote: spotifyConfigured() ? 'Spotify conectado con tu OAuth; controlar la reproducción necesita Premium.' : 'Spotify sin conectar: necesita tu aplicación, tu OAuth oficial y Premium para reproducir dentro.',
+      premiumNote: spotifyConfigured() ? 'Para cambiar de canción desde aquí necesitas Premium.' : 'Falta conectar tu cuenta de Spotify, y tiene que ser Premium.',
     },
     playback: doc.playback ?? null,
     stations: doc.stations ?? [],

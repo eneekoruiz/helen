@@ -18,9 +18,10 @@ export default function FailureSettings() {
       setProject(done?.project ?? '');
     });
   return (
-    <Connection id="fallos" name="Fallos" on={Boolean(saved)} state={saved || 'Quién los arregla'} onOpen={look}>
-      <p>Cuando le pasas un fallo mío a Claude, lo arregla en este proyecto de tu ordenador. Los fallos se ven en Control.</p>
+    <Connection name="Quién los arregla" on={Boolean(saved)} state={saved || 'Sin elegir'} onOpen={look}>
+      <p>Cuando le pasas un fallo a Claude, lo arregla en este proyecto de tu ordenador.</p>
       <form
+        className="spots__looks"
         onSubmit={(event) => {
           event.preventDefault();
           void act({ action: 'failure', do: 'proyecto', project }).then((done) => {
@@ -30,7 +31,7 @@ export default function FailureSettings() {
           });
         }}
       >
-        <label>
+        <label className="field">
           Carpeta o nombre del proyecto
           <input value={project} maxLength={260} onChange={(event) => setProject(event.target.value)} />
         </label>

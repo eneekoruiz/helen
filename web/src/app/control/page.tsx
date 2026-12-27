@@ -1,34 +1,56 @@
 'use client';
 
-import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-import Link from 'next/link';
-
-import { Activity, Bot, CookingPot, Utensils, Bug, ChevronLeft, ChevronRight, GitBranch, GraduationCap, HandHelping, History as Clock, Lightbulb, ListChecks, Mail as Envelope, Monitor, NotebookPen, Plane, Repeat, ShieldCheck, UsersRound } from 'lucide-react';
+import {
+  Activity,
+  Bot,
+  Bug,
+  GitBranch,
+  GraduationCap,
+  HandHelping,
+  HeartPulse,
+  History as Clock,
+  House,
+  Lightbulb,
+  ListChecks,
+  Mail as Envelope,
+  MessageSquarePlus,
+  Monitor,
+  NotebookPen,
+  Plane,
+  Repeat,
+  ShieldCheck,
+  Speaker,
+  UsersRound,
+  Utensils,
+  type LucideIcon,
+} from 'lucide-react';
 
 import Actividad from '@/components/control/Actividad';
-import Altavoz from '@/components/control/Altavoz';
-import Ideas from '@/components/control/Ideas';
-import Casa from '@/components/control/Casa';
 import Agents from '@/components/control/Agents';
+import Altavoz from '@/components/control/Altavoz';
 import Automations from '@/components/control/Automations';
+import Casa from '@/components/control/Casa';
 import Chores from '@/components/control/Chores';
 import Cleanup from '@/components/control/Cleanup';
 import Devices from '@/components/control/Devices';
 import Failures from '@/components/control/Failures';
 import History from '@/components/control/History';
+import Ideas from '@/components/control/Ideas';
 import Inbox from '@/components/control/Inbox';
 import Repos from '@/components/control/Repos';
 import Signups from '@/components/control/Signups';
-import Team from '@/components/control/Team';
 import Status from '@/components/control/Status';
-import Supervisor from '@/components/control/Supervisor';
 import Suggestions from '@/components/control/Suggestions';
+import Supervisor from '@/components/control/Supervisor';
+import Team from '@/components/control/Team';
 import Trips from '@/components/control/Trips';
 import University from '@/components/control/University';
 import Notebooks from '@/components/cuadernos/Notebooks';
 import { useData } from '@/components/HelenProvider';
 import { useRecordatorios } from '@/components/Recordatorios';
+import Sections from '@/components/Sections';
 import { useNow } from '@/hooks/useNow';
 import type { HelenState } from '@/lib/contract';
 import { lines, type Section } from '@/lib/control';
@@ -42,136 +64,78 @@ const Mail = (props: Parameters<typeof Inbox>[0]) => (
   </>
 );
 
-/** Food management, secondary: the conversation is where it happens; this only opens the view. */
-const Comida = () => (
-  <section>
-    <p>La comida se gestiona hablando con Helen: mándale en la conversación la foto de un plato o de tu dieta y lo hace ella. Esta vista es solo para mirarlo y tocarlo a mano.</p>
-    <Link className="button button--main" href="/recipes">
-      Abrir la gestión de comida
-    </Link>
-  </section>
-);
+/** Without a view it is a page of its own. */
+type Item = { id: Section; label: string; Icon: LucideIcon; tint: string; has?: string[] } & ({ View(props: { state: HelenState }): ReactNode } | { href: string });
 
-type Item = { id: Section; label: string; Icon: typeof Bot; View: (props: { state: HelenState }) => ReactNode };
+/** What is his has a colour for each thing. How she works is hers, and the machines are grey. */
+const HERS = '#3b55d9';
+const MACHINES = '#5a6175';
 const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Pendiente de ti',
     items: [
-      { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, View: Chores },
-      { id: 'correo', label: 'Correo', Icon: Envelope, View: Mail },
-      { id: 'ideas', label: 'Ideas', Icon: Lightbulb, View: Ideas },
+      { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, tint: '#d9650a', View: Chores },
+      { id: 'correo', label: 'Correo', Icon: Envelope, tint: '#2f6fed', View: Mail },
+      { id: 'ideas', label: 'Ideas', Icon: Lightbulb, tint: '#a87000', View: Ideas },
     ],
   },
   {
     title: 'Tu vida',
     items: [
-      { id: 'casa', label: 'Casa', Icon: CookingPot, View: Casa },
-      { id: 'comida', label: 'Comida', Icon: Utensils, View: Comida },
-      { id: 'altavoz', label: 'Altavoz', Icon: Activity, View: Altavoz },
-      { id: 'universidad', label: 'Universidad', Icon: GraduationCap, View: University },
-      { id: 'viajes', label: 'Viajes', Icon: Plane, View: Trips },
-      { id: 'cuadernos', label: 'Cuadernos', Icon: NotebookPen, View: Notebooks },
+      { id: 'casa', label: 'Casa', Icon: House, tint: '#0d8793', View: Casa },
+      { id: 'comida', label: 'Comida', Icon: Utensils, tint: '#268a45', href: '/recipes' },
+      { id: 'altavoz', label: 'Altavoz', Icon: Speaker, tint: '#cf3d78', View: Altavoz },
+      { id: 'universidad', label: 'Universidad', Icon: GraduationCap, tint: '#7c4dd6', View: University },
+      { id: 'viajes', label: 'Viajes', Icon: Plane, tint: '#0a7fc2', View: Trips },
+      { id: 'cuadernos', label: 'Cuadernos', Icon: NotebookPen, tint: '#97633a', has: ['cuaderno'], View: Notebooks },
     ],
   },
   {
     title: 'Cómo trabaja Helen',
     items: [
-      { id: 'actividad', label: 'Actividad', Icon: Activity, View: Actividad },
-      { id: 'auto', label: 'Rutinas', Icon: Repeat, View: Automations },
-      { id: 'equipo', label: 'Equipo', Icon: UsersRound, View: Team },
-      { id: 'historial', label: 'Historial', Icon: Clock, View: History },
-      { id: 'fallos', label: 'Fallos', Icon: Bug, View: Failures },
-      { id: 'sugerencias', label: 'Sugerencias', Icon: Lightbulb, View: Suggestions },
-      { id: 'estado', label: 'Estado', Icon: Activity, View: Status },
-      { id: 'supervisor', label: 'Supervisor', Icon: ShieldCheck, View: Supervisor },
+      { id: 'actividad', label: 'Actividad', Icon: Activity, tint: HERS, View: Actividad },
+      { id: 'auto', label: 'Rutinas', Icon: Repeat, tint: HERS, View: Automations },
+      { id: 'equipo', label: 'Equipo', Icon: UsersRound, tint: HERS, View: Team },
+      { id: 'historial', label: 'Historial', Icon: Clock, tint: HERS, View: History },
+      { id: 'fallos', label: 'Fallos', Icon: Bug, tint: HERS, View: Failures },
+      { id: 'sugerencias', label: 'Sugerencias', Icon: MessageSquarePlus, tint: HERS, View: Suggestions },
+      { id: 'estado', label: 'Estado', Icon: HeartPulse, tint: HERS, View: Status },
+      { id: 'supervisor', label: 'Supervisor', Icon: ShieldCheck, tint: HERS, View: Supervisor },
     ],
   },
   {
     title: 'Tus máquinas',
     items: [
-      { id: 'equipos', label: 'Ordenadores', Icon: Monitor, View: Devices },
-      { id: 'ia', label: 'IA', Icon: Bot, View: Agents },
-      { id: 'repos', label: 'Repos', Icon: GitBranch, View: Repos },
+      { id: 'equipos', label: 'Ordenadores', Icon: Monitor, tint: MACHINES, View: Devices },
+      { id: 'ia', label: 'IA', Icon: Bot, tint: MACHINES, View: Agents },
+      { id: 'repos', label: 'Repos', Icon: GitBranch, tint: MACHINES, View: Repos },
     ],
   },
 ];
 const ITEMS = GROUPS.flatMap(({ items }) => items);
 
-/** The section goes in the address: the gesture to go back closes it, and a notice can open it. */
-const MOVES = ['hashchange', 'popstate'];
-function onMove(tell: () => void): () => void {
-  // The router moves without telling anybody. Where there is no `navigation`, the other two are most of it.
-  const { navigation } = window as { navigation?: EventTarget };
-  navigation?.addEventListener('currententrychange', tell);
-  for (const move of MOVES) window.addEventListener(move, tell);
-  return () => {
-    navigation?.removeEventListener('currententrychange', tell);
-    for (const move of MOVES) window.removeEventListener(move, tell);
-  };
-}
-const where = () => window.location.hash.slice(1);
-
 export default function ControlPage() {
   const { state } = useData();
   const openApp = useRecordatorios();
   const now = useNow();
-  const hash = useSyncExternalStore(onMove, where, () => '');
-  const chosen = ITEMS.find(({ id }) => hash === id || hash.startsWith(`${id}=`) || (id === 'cuadernos' && hash.startsWith('cuaderno=')));
-  useEffect(() => {
-    document.querySelector('.view')?.scrollTo(0, 0);
-  }, [chosen]);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
-  // On a wide screen there is always one beside the list.
-  const shown = chosen ?? ITEMS[0]!;
   const how = lines(state, now);
   return (
-    <div className="page control" data-open={chosen ? '' : undefined}>
-      <div className="control__index">
-        <div className="headed">
-          <h1>Control</h1>
-          {openApp && (
-            <button type="button" className="chip" onClick={() => openApp('hoy')}>
-              <ListChecks aria-hidden="true" /> Recordatorios
-            </button>
-          )}
-        </div>
-        <nav aria-label="Apartados de Control">
-          {GROUPS.map(({ title, items }) => (
-            <section key={title}>
-              <h2>{title}</h2>
-              <ul>
-                {items.map(({ id, label, Icon }) => (
-                  <li key={id}>
-                    <a href={`#${id}`} aria-current={id === chosen?.id ? 'true' : undefined} data-shown={id === shown.id || undefined}>
-                      <Icon aria-hidden="true" />
-                      <span>
-                        {label}
-                        <small>{how[id].text}</small>
-                      </span>
-                      {how[id].n ? (
-                        <b>
-                          {how[id].n}
-                          <span className="sr"> por atender</span>
-                        </b>
-                      ) : null}
-                      <ChevronRight aria-hidden="true" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </nav>
-      </div>
-      <div className="control__section">
-        <a className="control__back" href="#">
-          <ChevronLeft aria-hidden="true" /> <span className="sr">Volver a </span>Control
-        </a>
-        <h1 className="control__title">{shown.label}</h1>
-        <div className="panel" key={shown.id}>
-          <shown.View state={state} />
-        </div>
-      </div>
-    </div>
+    <Sections
+      title="Control"
+      tools={
+        openApp && (
+          <button type="button" className="chip" onClick={() => openApp('hoy')}>
+            <ListChecks aria-hidden="true" /> Recordatorios
+          </button>
+        )
+      }
+      groups={GROUPS.map(({ title, items }) => ({ title, parts: items.map((item) => ({ ...item, ...how[item.id] })) }))}
+    >
+      {(id) => {
+        const item = ITEMS.find((one) => one.id === id)!;
+        return 'View' in item ? <item.View state={state} /> : null;
+      }}
+    </Sections>
   );
 }

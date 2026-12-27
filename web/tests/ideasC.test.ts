@@ -136,7 +136,7 @@ test('ideasC: podcast scripted only from sourced news, RSS honest about audio, d
   const made = await makeEpisode(await open(), show.id);
   assert.ok(made.episode);
   assert.equal(made.episode!.sources.length, 1, 'only the topic piece, with source');
-  assert.match(made.episode!.script.join('\n'), /Lo cuenta Diario Ejemplo, el 2026-12-21/);
+  assert.match(made.episode!.script.join('\n'), /Lo cuenta Diario Ejemplo, el 21 de diciembre/);
   assert.equal(ideasCView(await open()).podcast.shows[0]!.nextDay, '2026-12-29', 'cadence moves on');
   const rss = podcastRss(show, [made.episode!]);
   assert.match(rss, /<rss version="2\.0">/);
@@ -303,7 +303,7 @@ test('ideasC: local news only with source and day; alerts first, past plans drop
   assert.match((await queue()).at(-1)!.what, /Ayuntamiento/);
   assert.match((await queue()).at(-1)!.what, /Sin fuente y fecha no vale/);
   const seen = await runTool('novedades_locales', { hacer: 'ver' }, await open());
-  assert.match(seen.done!, /Lo cuenta Diario Local, el 2026-12-22/);
+  assert.match(seen.done!, /Lo cuenta Diario Local, el 22 de diciembre/);
 });
 
 // ---------------------------------------------------------------- tour and tick
@@ -383,5 +383,5 @@ test('ideasC: Control actions validate and run across the lot', async () => {
   assert.equal(view.webs[0]?.url, 'https://example.org');
   assert.equal(view.local.area, 'mi pueblo');
   assert.equal(view.tour.progress?.step, 3);
-  assert.ok(view.missing.some((line) => line.includes('nunca sola') || line.includes('solo con tu sí')));
+  assert.ok(view.missing.some((line) => line.includes('solo con tu sí')));
 });

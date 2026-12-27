@@ -68,7 +68,6 @@ export default function Security() {
   const { faces, after, places, sealed } = info;
   return (
     <section>
-      <h2>Seguridad</h2>
       <Connection name="Abrirla con tu cara" on={faces.length > 0} state={faces.length ? `Se cierra a los ${said(after)}` : 'Sin poner'}>
         <p>Para que nadie la lea si coge tu móvil abierto. Se cierra sola cuando llevas un rato sin tocarla y se abre con tu cara, tu huella o el código del dispositivo.</p>
         {faces.length > 0 && (
@@ -169,7 +168,8 @@ export default function Security() {
           </button>
         )}
       </Connection>
-      <p>Si pierdes el móvil o algo te huele mal, dile «bloquéalo todo» o dale aquí. Deja de contestar en todas partes, también tus ordenadores, y solo la abres tú con tu contraseña.</p>
+      <h2>Si pierdes el móvil</h2>
+      <p className="empty">Dile «bloquéalo todo» o dale aquí. Deja de contestar en todas partes, también en tus ordenadores, y solo la abres tú con tu contraseña.</p>
       <div className="chips">
         <button type="button" className="button button--danger" disabled={busy} onClick={() => twice('cerrar_todo')}>
           {sure === 'cerrar_todo' ? 'Sí, ciérralo todo ya' : 'Cerrarlo todo'}

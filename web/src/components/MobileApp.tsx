@@ -93,18 +93,19 @@ export default function MobileApp({ app }: { app: HelenApp }) {
   const located = state?.places?.spots.some(({ lat }) => lat !== undefined);
   return (
     <section id="app">
-      <h2>App del móvil</h2>
-      <p>Lo que una web no puede hacer. Enciende solo lo que quieras.</p>
-      {all.map(({ what, name, does, on, allowed }) => (
-        <label key={what} className="switch">
-          <span className="auto__name">
-            {name}
-            <small>{does}</small>
-            <small className={on && allowed !== 'yes' ? 'error' : undefined}>{ALLOWED[allowed]}</small>
-          </span>
-          <input type="checkbox" role="switch" checked={on} disabled={busy} onChange={(event) => void change(what, event.target.checked)} />
-        </label>
-      ))}
+      <p className="empty">Lo que una web no puede hacer. Enciende solo lo que quieras.</p>
+      <div className="plain">
+        {all.map(({ what, name, does, on, allowed }) => (
+          <label key={what} className="switch">
+            <span className="auto__name">
+              {name}
+              <small>{does}</small>
+              <small className={on && allowed !== 'yes' ? 'error' : undefined}>{ALLOWED[allowed]}</small>
+            </span>
+            <input type="checkbox" role="switch" checked={on} disabled={busy} onChange={(event) => void change(what, event.target.checked)} />
+          </label>
+        ))}
+      </div>
       {status.car?.on && status.car.allowed === 'yes' && <Car app={app} id={status.car.id} show={setStatus} />}
       {status.places.on && !located && (
         <p>
@@ -119,7 +120,17 @@ export default function MobileApp({ app }: { app: HelenApp }) {
             Abrir los ajustes del móvil
           </button>
         )}
-        <button type="button" className="button" onClick={() => (sure ? void leaveApp(app).catch(() => undefined).then(() => app.forget()) : setSure(true))}>
+        <button
+          type="button"
+          className="button"
+          onClick={() =>
+            sure
+              ? void leaveApp(app)
+                  .catch(() => undefined)
+                  .then(() => app.forget())
+              : setSure(true)
+          }
+        >
           {sure ? 'Sí, y olvidar todo en este móvil' : 'Usar otra dirección'}
         </button>
       </div>

@@ -200,5 +200,4 @@ test('supervisor: by voice, only in his words, and the view says the scopes hook
   const sneaky = await runTool('supervisor', { hacer: 'capa_ia', encendida: true }, await open('qué ha decidido el supervisor'));
   assert.match(JSON.stringify(sneaky.result), /solo se hace porque lo pides tú/);
   assert.equal(supervisorView(await open()).aiOn, false);
-  assert.match(supervisorView(await open()).scopesNote, /PR #126/);
 });
