@@ -10,6 +10,7 @@ import { ago, dayName } from '@/lib/dates';
 import { kitchenSay, validBarcode } from '@/lib/hogar';
 import { euros } from '@/lib/money';
 
+import AppleHome from '../AppleHome';
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
 
@@ -406,6 +407,11 @@ export default function Casa({ state }: { state: HelenState }) {
             <p className="empty">Dime «léete el contrato» y luego pregúntame lo que quieras de él.</p>
           )}
         </Topic>
+        {typeof window !== 'undefined' && window.HelenApp?.phone === 'ios' && (
+          <Topic title="Casa de Apple" text="Lo que tienes en la app Casa">
+            <AppleHome />
+          </Topic>
+        )}
         <Topic title="Luces y enchufes" text={view.homeAssistant.configured ? 'Conectados' : 'Con Home Assistant'}>
           <p className="empty">
             {view.homeAssistant.configured ? `Conectada en ${view.homeAssistant.url}.` : 'Si tienes Home Assistant, dime en qué dirección está y podré encender luces y enchufes.'}

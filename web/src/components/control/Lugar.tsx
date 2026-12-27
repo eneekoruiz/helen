@@ -11,6 +11,7 @@ import { ago, clock, dayKey, dayName, when } from '@/lib/dates';
 import { hoursOn, lasting, sayHours, type Change, type PlaceHours, type ReglasView, type Who } from '@/lib/reglas';
 
 import { useData } from '../HelenProvider';
+import Tally from '../Tally';
 
 const WHO: Record<Who, string> = { helen: 'Helen', muse: 'Muse' };
 
@@ -19,8 +20,8 @@ function Where({ him, still }: Pick<ReglasView, 'him' | 'still'>) {
   const since = him.since ? ` desde ${when(him.since, false, now)}` : '';
   return (
     <section>
-      <h2>Dónde estás</h2>
-      <p>{him.where === 'desconocida' ? 'No lo sé ahora mismo, y no me lo invento. Me lo cuenta la app del iPhone cuando la tengas, o Muse si está conectada.' : `${him.where === 'casa' ? 'En casa' : him.place ? `En ${him.place}` : 'Fuera de casa'}${since}.`}</p>
+      <Tally text={him.where === 'desconocida' ? 'No sé dónde estás ahora mismo.' : `Estás ${him.where === 'casa' ? 'en casa' : him.place ? `en ${him.place}` : 'fuera de casa'}${since}.`} />
+      {him.where === 'desconocida' && <p className="empty">Me lo cuenta la app del iPhone cuando la tengas, o Muse si está conectada.</p>}
       {still !== null && <p className="empty">{still < 5 ? 'Te acabas de mover.' : `Llevas ${lasting(still * 60_000)} sin moverte.`}</p>}
     </section>
   );
@@ -200,7 +201,7 @@ export default function Lugar({ state }: { state: HelenState }) {
       <Laundry laundry={view.laundry} />
       <section>
         <h2>Avisos</h2>
-        <ul>
+        <ul className="autos">
           {view.rules.map((rule) => (
             <RuleRow key={rule.id} rule={rule} />
           ))}

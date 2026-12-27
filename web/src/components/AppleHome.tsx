@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { toast } from 'sonner';
+
 import { appleHome, appleHomeSet } from '@/lib/appleNative';
 
-/** What he has in the Home app of his iPhone, with its switches. Only inside her app, and only at home or with a hub. */
+/** What he has in the Home app of his iPhone, with its switches. Only inside her app, and it only answers at home or through a hub. */
 export default function AppleHome() {
   const [homes, setHomes] = useState<HelenHome[]>([]);
   const [why, setWhy] = useState('');
@@ -22,14 +24,13 @@ export default function AppleHome() {
     setBusy(id);
     const done = await appleHomeSet(id, on);
     setBusy('');
-    setWhy(done.available ? '' : done.why);
+    if (!done.available) toast.error(done.why);
     // What it says afterwards is what stays, not what he has tapped.
     look();
   };
   const things = homes.flatMap(({ accessories }) => accessories).filter(({ canSwitch }) => canSwitch);
   return (
-    <section>
-      <h2>Casa de Apple</h2>
+    <>
       {why && (
         <p className="error" role="alert">
           {why}
@@ -38,15 +39,17 @@ export default function AppleHome() {
       {!why && things.length === 0 && <p className="empty">No veo nada que se pueda encender en la app Casa.</p>}
       <ul className="plain">
         {things.map(({ id, name, room, reachable, power }) => (
-          <li key={id} className="switch">
-            <span className="plain__two">
-              {name}
-              <small>{[room, reachable ? '' : 'no contesta'].filter(Boolean).join(', ')}</small>
-            </span>
-            <input type="checkbox" role="switch" aria-label={name} checked={Boolean(power)} disabled={!reachable || busy === id} onChange={(event) => void turn(id, event.target.checked)} />
+          <li key={id}>
+            <label className="switch">
+              <span className="auto__name">
+                {name}
+                <small>{[room, reachable ? '' : 'no contesta'].filter(Boolean).join(', ')}</small>
+              </span>
+              <input type="checkbox" role="switch" checked={Boolean(power)} disabled={!reachable || busy === id} onChange={(event) => void turn(id, event.target.checked)} />
+            </label>
           </li>
         ))}
       </ul>
-    </section>
+    </>
   );
 }

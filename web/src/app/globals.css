@@ -224,13 +224,11 @@ audio {
   line-height: 18px;
 }
 
-/* Where he is, down where the thumb is. */
 .nav {
-  position: relative;
   display: grid;
   flex: none;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-template: 100% / 1fr 1fr 72px 1fr 1fr;
+  align-items: center;
   height: calc(var(--nav) + var(--safe-b));
   padding: 0 6px var(--safe-b);
   background: var(--sheet);
@@ -289,18 +287,18 @@ audio {
   text-align: center;
 }
 
-.nav .nav__mic {
-  position: absolute;
-  right: 16px;
-  bottom: calc(100% + 16px);
-  width: 60px;
-  height: 60px;
-  box-shadow: 0 4px 16px rgb(12 18 56 / 0.22);
+/* The microphone in the middle, at everyone else's height: it covers nothing. */
+.nav__mic {
+  grid-area: 1 / 3;
+  justify-self: center;
 }
 
-.nav .nav__mic svg {
-  width: 26px;
-  height: 26px;
+.nav__link[data-page='control'] {
+  grid-area: 1 / 4;
+}
+
+.nav__link[data-page='settings'] {
+  grid-area: 1 / 5;
 }
 
 :root[data-keyboard] .nav {
@@ -1253,6 +1251,7 @@ select {
 }
 
 .composer__mic {
+  display: none;
   width: 44px;
   height: 44px;
 }
@@ -4318,11 +4317,19 @@ a.back {
     box-shadow: 0 0 0 2px var(--paper);
   }
 
-  .nav .nav__mic {
-    right: auto;
-    bottom: 96px;
-    left: 16px;
-    box-shadow: none;
+  .nav__mic {
+    flex: none;
+    align-self: center;
+    margin-top: 6px;
+  }
+
+  /* There is room for it where he writes. */
+  .nav__mic--chat {
+    display: none;
+  }
+
+  .composer__mic {
+    display: grid;
   }
 
   .home {
@@ -4333,7 +4340,7 @@ a.back {
   .stage {
     width: min(36%, 480px);
     height: auto;
-    margin: 16px 0;
+    margin: 16px 0 16px 16px;
     border-radius: 32px;
     transition: none;
   }

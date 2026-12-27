@@ -40,8 +40,7 @@ export default function Nav() {
           {badge[href] ? <span className="sr"> ({badge[href]} por atender)</span> : null}
         </Link>
       ))}
-      {/* In the conversation it is where he writes. From anywhere else, one tap and she listens. */}
-      {path !== '/' && <MicButton className="nav__mic" />}
+      <MicButton className={path === '/' ? 'nav__mic nav__mic--chat' : 'nav__mic'} />
     </nav>
   );
 }
