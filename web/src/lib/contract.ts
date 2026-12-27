@@ -1597,6 +1597,7 @@ export type ActionRequest =
   /** Phase 6 buttons: stop activity, decide a fact proposal, revoke a rule, recurring on/off, Helen queue answer. */
   | { action: 'stopActivity'; id: string }
   | { action: 'factProposal'; id: string; do: 'aceptada' | 'descartada' | 'sigue' }
+  | { action: 'neverAsk'; topic: string }
   | { action: 'revokeNeverAsk'; id: string }
   | { action: 'recurring'; id: string; on: boolean }
   | { action: 'helenQueue'; id: string; result?: string; question?: string }

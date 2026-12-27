@@ -173,9 +173,8 @@ export async function revokeNeverAsk(ctx: Context, idOrTopic: string): Promise<N
   return found;
 }
 
-/** For anything about to ask him something: the rule that says not to, with the answer to assume. */
-export const silenced = (ctx: Pick<Context, 'docs'>, question: string): NeverAsk | undefined =>
-  isOff(ctx as Context, 'iniciativa') ? undefined : neverAskFor(readIniciativa(ctx.docs).neverAsk, question);
+/** For anything about to ask him something: the rule that says not to, with the answer to assume. Every notice goes through it in `notify`. */
+export const silenced = (ctx: Pick<Context, 'docs'>, question: string): NeverAsk | undefined => neverAskFor(readIniciativa(ctx.docs).neverAsk, question);
 
 // ---------------------------------------------------------------- forgetting what no longer serves (34)
 
@@ -237,7 +236,7 @@ export async function tickPatterns(ctx: Context): Promise<void> {
   if (off(ctx) || asleep(ctx)) return;
   const { hh } = wall(ctx.now, ctx.timeZone);
   if (hh < 10 || hh >= 22) return;
-  const open = ctx.tasks.all().filter((task) => !task.done);
+  const open = ctx.tasks.all().filter((task) => !task.done && !silenced(ctx, task.title));
   const found = repeatedPattern(open.map((task) => ({ text: task.title, at: task.due ?? ctx.now.toISOString() })), ctx.now);
   if (!found) return;
   if (!(await claimTodayPattern(ctx, found.key))) return;
@@ -245,7 +244,7 @@ export async function tickPatterns(ctx: Context): Promise<void> {
     id: `${found.key}-${dayOf(ctx.now, ctx.timeZone)}`,
     title: 'Esto se repite',
     text: `«${found.text}» aparece ${found.count} veces entre lo pendiente. ¿Lo convertimos en rutina, o lo dejamos?`,
-    buttons: [{ label: 'No me lo preguntes más', say: `Esto no me lo preguntes más: ${found.text}` }],
+    buttons: [{ label: 'No me lo preguntes más', act: { action: 'neverAsk', topic: found.text.slice(0, 200) } }],
   });
 }
 

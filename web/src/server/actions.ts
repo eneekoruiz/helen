@@ -57,7 +57,7 @@ import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
-import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
+import { addNeverAsk, answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
 import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
 import { setAi, setSupervisorLimits } from './supervisor.ts';
@@ -405,6 +405,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('activateDiet'), id }),
   z.object({ action: z.literal('stopActivity'), id }),
   z.object({ action: z.literal('factProposal'), id, do: z.enum(['aceptada', 'descartada', 'sigue']) }),
+  z.object({ action: z.literal('neverAsk'), topic: z.string().trim().min(1).max(200) }),
   z.object({ action: z.literal('revokeNeverAsk'), id }),
   z.object({ action: z.literal('recurring'), id, on: z.boolean() }),
   z.object({ action: z.literal('helenQueue'), id, result: optional(1000), question: optional(500) }),
@@ -927,6 +928,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await stopActivity(ctx, request.id));
     case 'factProposal':
       return void (await decideFactProposal(ctx, request.id, request.do));
+    case 'neverAsk':
+      return void (await addNeverAsk(ctx, request.topic));
     case 'revokeNeverAsk':
       return void (await revokeNeverAsk(ctx, request.id));
     case 'recurring':

@@ -10,7 +10,7 @@ import {
   repeatedPattern,
   staleFacts,
 } from '../src/lib/iniciativa.ts';
-import { act } from '../src/server/actions.ts';
+import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { NO_MEMORY, NO_PC } from '../src/server/docs.ts';
 import { transport } from '../src/server/extras/page.ts';
@@ -36,6 +36,7 @@ import {
   tickSourceWatches,
 } from '../src/server/iniciativa.ts';
 import { NO_MONEY } from '../src/server/money.ts';
+import { situation } from '../src/server/prompt.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { setFeature } from '../src/server/switches.ts';
 import { runTool, toolDeclarations } from '../src/server/tools/index.ts';
@@ -91,6 +92,23 @@ test('point 52: never-ask matches by topic words and revocation ends it', async 
   assert.equal(silenced(ctx, '¿Quieres café?'), undefined);
   await revokeNeverAsk(ctx, rule.id);
   assert.equal(silenced(ctx, '¿Hago la copia de seguridad?'), undefined, 'revocable for real');
+});
+
+test('point 52: what he has said not to ask again is not asked in any way, and a reminder still reaches him', async () => {
+  const world = new World();
+  const day = (n: number) => open(undefined, new Date(NOW.getTime() + n * 86_400_000));
+  for (let i = 0; i < 4; i += 1) world.add('Comprar bombillas');
+  await tickPatterns(await day(0));
+  assert.equal(world.pushed.length, 1);
+  await act(actionSchema.parse({ action: 'neverAsk', topic: 'comprar bombilla' }), await day(0));
+  for (let n = 1; n <= 5; n += 1) await tickPatterns(await day(n));
+  assert.equal(world.pushed.length, 1, 'not in the next five days');
+  // The switch is of what she does by herself, not of what he has asked her.
+  const ctx = await day(1);
+  await setFeature(ctx, 'iniciativa', false);
+  assert.equal(await ctx.notify({ id: 'q', title: 'Casa', text: '¿Quieres comprar bombillas hoy?' }), false);
+  assert.equal(await ctx.notify({ id: 'r', title: 'Comprar bombillas', text: 'Hoy a las 17:00.' }), true);
+  assert.match(situation(await day(1)), /No le preguntes más por esto[^\n]*comprar bombilla/);
 });
 
 test('point 34: stale facts are proposed, important ones flagged, nothing deleted without his yes', async () => {

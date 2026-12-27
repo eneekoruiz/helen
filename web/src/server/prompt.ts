@@ -12,6 +12,7 @@ import { env } from './env.ts';
 import { warnings } from './failures.ts';
 import { currentGoals, lifeMode, readPersonas } from './equipo.ts';
 import { byPrecedence, factLine } from './facts.ts';
+import { readIniciativa } from './iniciativa.ts';
 import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -150,6 +151,7 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   add('Ahora no están y lo suyo no se puede hacer; si te lo pide, dile por qué', TEAM.flatMap((mate) => (away(ctx, mate.id) ? [`${mate.name} (${mate.does}), ${away(ctx, mate.id)}`] : [])), TEAM.length);
   if (!agent) add('Lo que sabes de él, por precedencia (persona real manda: nutricionista, madre, demás) y con fecha', byPrecedence(docs.read('memory', NO_MEMORY).facts).map(factLine), 40);
   if (!agent) add('Cómo entenderle, aprendido de tus fallos y escrito para él (no cambia qué necesita su sí)', lessons.map(({ text }) => text), lessons.length);
+  if (!agent) add('No le preguntes más por esto; da por hecho lo que diga cada uno', readIniciativa(docs).neverAsk.flatMap(({ topic, answer, revokedAt }) => (revokedAt ? [] : [answer ? `${topic}: ${answer}` : topic])), 12);
   if (!agent && doc.summary) lines.push(`Hablado antes: ${doc.summary}`);
   // Four turns later he is not talking about that any more.
   if (!agent && doc.turns.slice(-4).some(({ id }) => id === doc.unknown?.turn)) add('Le preguntaste por esto y está sin hacer; si te contesta, hazlo', doc.unknown!.items.map(({ said, asked }) => `«${said}»: ${asked}`), 6);
