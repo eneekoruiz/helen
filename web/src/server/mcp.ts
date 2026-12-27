@@ -125,6 +125,25 @@ const TOOLS: Record<string, Tool> = {
       return hacer === 'hecho' ? v2.completeJob(to(req, '/x', { result: texto || 'Hecho.' }), id(which)) : v2.failJob(to(req, '/x', { error: texto || 'No he podido.', retryable: hacer === 'fallo' }), id(which));
     },
   },
+  avisos: {
+    title: 'Avisos que compartís',
+    description: 'La lavadora, levantarse si lleva mucho quieto y el horario de su gimnasio. ver: cómo van y quién da cada uno: si pone «helen», tú no avises. cambiar: uno de ellos pasa a ser de otra manera. contar: otra cosa tuya que ahora haces distinta, para que Helen la copie. hecho o no_aplica: contestas a un cambio de Helen que sigue «pendiente».',
+    scope: 'local:read',
+    input: object({ hacer: one('', ['ver', 'cambiar', 'contar', 'hecho', 'no_aplica']), aviso: one('Con cambiar', ['lavadora', 'quieto', 'horarios']), encendido: { type: 'boolean' }, quien: one('Quién lo da', ['helen', 'muse']), numeros: { type: 'object', description: 'Los de ese aviso, con los nombres que da «ver»', additionalProperties: { type: 'number' } }, que: text('Con contar: qué haces ahora y cómo', 500), por_que: text('Por qué ha cambiado', 300), cambio: text('Con hecho o no_aplica: el id del cambio', 80) }, 'hacer'),
+    run({ hacer, aviso, encendido, quien, numeros, que, por_que, cambio }, req) {
+      if (hacer === 'ver') return v2.listRules(to(req, '/x'), undefined);
+      if (hacer === 'cambiar') return v2.changeRule(to(req, '/x', given({ id: aviso ?? '', on: encendido, by: quien, params: numeros, why: por_que })), undefined);
+      if (hacer === 'contar') return v2.changeRule(to(req, '/x', given({ what: que ?? '', why: por_que })), undefined);
+      return v2.answerRule(to(req, '/x', given({ status: hacer === 'hecho' ? 'aplicado' : 'no_aplica', note: que })), id(cambio));
+    },
+  },
+  senal: {
+    title: 'Contar dónde está o si se mueve',
+    description: 'Lo que tú ves con su ubicación y Helen no: llego o salgo de un sitio, movimiento (se acaba de mover) o quieto (no se ha movido desde «cuando»). Con eso Helen sabe si está en casa y desde cuándo está sentado. Mándalo al momento cuando llegue o salga de casa.',
+    scope: 'local:write',
+    input: object({ que: one('', ['llego', 'salgo', 'movimiento', 'quieto']), sitio: text('«casa», «gimnasio»', 60), cuando: text('Fecha y hora ISO con zona. Sin ella, ahora', 40) }, 'que'),
+    run: ({ que, sitio, cuando }, req) => v2.signal(to(req, '/x', given({ que, sitio, cuando })), undefined),
+  },
   portapapeles: {
     title: 'Portapapeles compartido',
     description: 'Sin texto, lo que hay en el portapapeles que comparten su móvil y sus ordenadores. Con texto, lo pone ahí media hora. Nunca contraseñas.',
@@ -186,7 +205,7 @@ const TOOLS: Record<string, Tool> = {
 const fold = (words: string): string => words.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** The everyday ones, so that nobody has to look them up. */
-const DIRECT = ['ver_tareas', 'apuntar', 'completar_tareas', 'compra', 'que_hago', 'como_va_el_dia', 'buscar_en_todo', 'dieta', 'comidas', 'entreno', 'cuerpo', 'finanzas', 'cuadernos', 'sitios', 'ordenador'] as const;
+const DIRECT = ['ver_tareas', 'apuntar', 'completar_tareas', 'compra', 'que_hago', 'como_va_el_dia', 'buscar_en_todo', 'dieta', 'comidas', 'entreno', 'cuerpo', 'finanzas', 'cuadernos', 'sitios', 'lavadora', 'horario', 'ordenador'] as const;
 
 async function use(name: string, args: unknown, req: Request): Promise<Response> {
   const mine: Caller = await caller(req, 'tools:read', { agentOnly: true });

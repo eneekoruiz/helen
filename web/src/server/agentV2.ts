@@ -45,12 +45,14 @@ import {
   type GalleryReview,
 } from './galleryReviews.ts';
 import { adapterOf, auditHome, homeAdapters, policyFor, runHome, tickHome, waitingToGoOff } from './homeDevices.ts';
+import { hereBody, takeIn } from './hereRoute.ts';
 import { ApiError, json, readJson, route } from './http.ts';
 import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
 import { AGENT_SCOPES, type AgentScope, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW_MIN_AGE_DAYS, renewAgentKey } from './keys.ts';
 import { INBOX } from './lists.ts';
 import { askToAnswer, askToStart, devicesView, sessionsView } from './monitor.ts';
 import type { Raw } from './recordatorios.ts';
+import { answerChange, reglasView, setRule, tellChange } from './reglas.ts';
 import { presence } from './spots.ts';
 import { dietOn } from '../lib/diet.ts';
 import { dayOf } from './time.ts';
@@ -76,6 +78,10 @@ const agentOnly = async (req: Request, scope: AgentScope): Promise<Caller> => {
   const mine = await caller(req, scope);
   if (mine.owner) throw capError(403, 'validation_failed', 'Esto es para un agente externo. Tú lo haces directamente en Helen, sin pedir permiso.');
   return mine;
+};
+const avisos = ({ ctx }: Caller) => {
+  const { rules, laundry, still, him, hours, changes } = reglasView(ctx);
+  return { him: { ...him, stillMinutes: still }, rules, ...(laundry ? { laundry } : {}), hours, changes };
 };
 /** It has not happened: it waits in his inbox. */
 const waits = (approval: Awaited<ReturnType<typeof ask>>, why: string, extra: object = {}) => json({ ok: true, status: 'needs_approval', approval, why, ...extra }, { status: 202 });
@@ -130,6 +136,9 @@ export const agentV2Routes = {
       espejoApple: appleMirrorView(mine.ctx),
       heartbeat: deviceHeartbeats(mine.ctx.pc.state(), mine.ctx.now),
       colaHelen: mine.ctx.docs.read('iniciativa', NO_INICIATIVA).helenQueue.filter((one) => one.status === 'pendiente'),
+      ...avisos(mine),
+      conversaciones: { esperan: sessionsView(mine.ctx).filter(({ state }) => state === 'esperando').length },
+      pendienteDeSuSi: readApprovals(mine.ctx, mine.key?.id).filter(({ status }) => status === 'pending').length,
     });
   }),
 
@@ -724,6 +733,41 @@ export const agentV2Routes = {
     const mine = await caller(req, 'home:control');
     await tickHome(mine.ctx);
     return json({ ok: true, pending: waitingToGoOff(mine.ctx.docs) });
+  }),
+
+  /** The notices that depend on where he is: who gives each one, how they are now and what one of the two has changed. */
+  listRules: route(async (req: Request) => json({ ok: true, ...avisos(await caller(req, 'local:read')) })),
+
+  /** Muse does something in another way: a notice of these is changed here too, and anything else is left for him to see. */
+  changeRule: route(async (req: Request) => {
+    const mine = await caller(req, 'local:write');
+    const input = await readJson(
+      req,
+      z.object({ id: z.enum(['lavadora', 'quieto', 'horarios']).optional(), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional(), what: z.string().trim().min(3).max(500).optional(), why: z.string().trim().max(300).optional() }).strict().refine(({ id, what }) => Boolean(id) !== Boolean(what)),
+      4096,
+    );
+    await supervised(mine, 'api_v2_rules_change', 'local:write', input);
+    const from = mine.owner ? 'helen' : 'muse';
+    const change = input.id ? await setRule(mine.ctx, input.id, input, from) : await tellChange(mine.ctx, from, input.what!, input.why);
+    return json({ ok: true, change, ...avisos(mine) }, { status: 201 });
+  }),
+
+  /** Muse says that it does it too, or that it is not for it. */
+  answerRule: route(async (req: Request, context: WithId) => {
+    const mine = await caller(req, 'local:write');
+    const input = await readJson(req, z.object({ status: z.enum(['aplicado', 'no_aplica']), note: z.string().trim().max(300).optional() }).strict(), 2048);
+    await supervised(mine, 'api_v2_rules_answer', 'local:write', input);
+    return json({ ok: true, change: await answerChange(mine.ctx, (await context.params).id, mine.owner ? 'helen' : 'muse', input.status, input.note) });
+  }),
+
+  /** What Muse sees of him with its own app: that he gets home, that he moves. It is taken in as if his phone had told it. */
+  signal: route(async (req: Request) => {
+    const mine = await caller(req, 'local:write');
+    const told = await readJson(req, hereBody, 4096);
+    if (told.que === 'coche' || told.que === 'salud') throw capError(400, 'validation_failed', 'Por aquí solo llega dónde está y si se mueve.');
+    await supervised(mine, 'api_v2_signal', 'local:write', { que: told.que, sitio: told.sitio });
+    const { di } = await takeIn(mine.ctx, { ...told, avisa: undefined });
+    return json({ ok: true, ...(di ? { said: di } : {}), ...avisos(mine) });
   }),
 
   /** His AI conversations on every device of his: how each one is and exactly what it asks. The ones that wait for him go first. */

@@ -56,7 +56,7 @@ test('both ways of speaking work: the handshake of before and the one without it
   const seen = await POST(signed('/api/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, { authorization: `Bearer ${muse}` }));
   assert.deepEqual([seen.status, await seen.text()], [202, '']);
   assert.deepEqual((await old(muse, 'ping')).body.result, {});
-  assert.deepEqual((await old(muse, 'tools/list')).body.result.tools.map(({ name }: any) => name), ['estado', 'mis_peticiones', 'retirar_peticion', 'portapapeles']);
+  assert.deepEqual((await old(muse, 'tools/list')).body.result.tools.map(({ name }: any) => name), ['estado', 'mis_peticiones', 'retirar_peticion', 'avisos', 'portapapeles']);
 
   const found = await now(muse, 'server/discover');
   assert.deepEqual([found.body.result.resultType, found.body.result.supportedVersions[0], found.body.result.cacheScope], ['complete', NEW, 'private']);

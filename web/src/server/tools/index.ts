@@ -45,6 +45,7 @@ import { ordenadorTools } from './ordenador.ts';
 import { papelTools } from './papel.ts';
 import { platoTools } from './plato.ts';
 import { profesoraTools } from './profesora.ts';
+import { reglasTools } from './reglas.ts';
 import { repasoTools } from './repaso.ts';
 import { reposTools } from './repos.ts';
 import { seguridadTools } from './seguridad.ts';
@@ -57,7 +58,7 @@ import { supervisorTools } from './supervisor.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools, ordenadorTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools, ordenadorTools, reglasTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();

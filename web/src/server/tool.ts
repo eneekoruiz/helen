@@ -208,6 +208,7 @@ export type DocName =
   | 'agent'
   | 'approvals'
   | 'interventions'
+  | 'reglas'
   | 'bunker';
 
 export interface Docs {
@@ -237,6 +238,8 @@ export interface Notice {
   sensitive?: boolean;
   /** Rings at night too: a timer, something with an hour, an emergency. The rest waits until eight. */
   loud?: boolean;
+  /** Only worth anything now: when it cannot be told at once, because he sleeps or is in a meeting, it is let go. */
+  fleeting?: boolean;
   /** False when Recordatorios already rings for it by itself: only Telegram. */
   app?: boolean;
 }

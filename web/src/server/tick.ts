@@ -28,6 +28,7 @@ import { nightShift } from './noche.ts';
 import { review, verify } from './verify.ts';
 import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
+import { reglasNext, tickHours, tickReglas } from './reglas.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
 import { FACTORY, previousRun, readQuiet, readSettings } from './settings.ts';
@@ -70,6 +71,8 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, tickHome],
   [null, timers],
   [null, tickAlarms],
+  [null, tickReglas],
+  ['calle', tickHours],
   ['calle', tickRain],
   [null, tickCap],
   [null, dueTasks],
@@ -166,6 +169,7 @@ export function nextBeat(ctx: Context): number {
     ...comebacks(ctx),
     Date.parse(readUni(ctx).wake ?? '') || Infinity,
     ...detailTimes(ctx),
+    ...reglasNext(ctx),
     // While he talks, the computers come back often.
     lastTurn + TALKING,
   ].filter((at) => at > now.getTime());

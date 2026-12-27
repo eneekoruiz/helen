@@ -88,6 +88,8 @@ function replay(id: string, ctx: Context): ChatEvent[] | null {
 }
 
 async function* answer({ request, store, channel, timeZone, now = new Date(), saidAt, signal, later, device, agent }: Talk): AsyncGenerator<ChatEvent> {
+  // Without knowing which agent it is, its words would go into his conversation and with his permissions.
+  if (channel === 'agent' && !agent) throw new Error('An agent turn without its agent');
   const started = Date.now();
   let said = (request.text ?? '').trim().slice(0, 4000);
   let spent = 0;

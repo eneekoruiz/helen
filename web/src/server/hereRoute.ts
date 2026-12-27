@@ -1,11 +1,12 @@
 /** POST /api/aqui: what his iPhone tells by itself (shortcuts, or an app): where he is, where the car is and what Health counts. */
 import { z } from 'zod';
 import { bearer } from './askRoute.ts';
-import { createContext } from './context.ts';
+import { createContext, type Context } from './context.ts';
 import { arrived } from './extras/arrive.ts';
 import { ApiError, json, limit, readJson, requireSameOrigin, route } from './http.ts';
 import { open } from './session.ts';
 import { writeWeight } from './cuerpo.ts';
+import { moved, readReglas, tickReglas } from './reglas.ts';
 import { report, tickAway } from './spots.ts';
 import { DAY, MINUTE, saidAt } from './time.ts';
 
@@ -21,8 +22,11 @@ const figure = (min: number, max: number, thousands = true) =>
   }, z.number().min(min).max(max).optional());
 const text = (max: number) => z.string().trim().max(max).optional();
 
-const body = z.object({
-  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud']),
+export const hereBody = z.object({
+  /** movimiento: he has just moved, at `cuando`. quieto: he has been still since then. */
+  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud', 'movimiento', 'quieto']),
+  /** The phone itself tells him that he has been sitting too long. */
+  avisa: z.boolean().optional(),
   sitio: text(60),
   // A dot in a coordinate is never for thousands.
   lat: figure(-90, 90, false),
@@ -41,6 +45,37 @@ const body = z.object({
   fuente: text(60),
 });
 
+/** Keeps what has been told about where he is or how his day goes, and tells him whatever was waiting for that. */
+export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Promise<{ di?: string }> {
+  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos, sueno_minutos, frecuencia, frecuencia_reposo, peso_kg, fuente, avisa } = told;
+  const where = lat === undefined || lon === undefined || (!lat && !lon) ? undefined : { lat, lon, accuracy: exactitud };
+  if (['llego', 'estoy', 'coche'].includes(que) && !sitio && !where) throw new ApiError(400, 'internal', 'Falta el sitio o la ubicación.', { retry: false });
+  if (que === 'salud' && pasos === undefined && minutos === undefined && !entrenos?.length && sueno_minutos === undefined && frecuencia === undefined && peso_kg === undefined) throw new ApiError(400, 'internal', 'Faltan los pasos, los minutos, los entrenos, el sueño, la frecuencia o el peso.', { retry: false });
+  // One that waited for the connection counts from when it happened, within a week.
+  const then = saidAt(cuando || undefined);
+  const at = then && ctx.now.getTime() - then.getTime() < 7 * DAY && then <= ctx.now ? then : ctx.now;
+  if (que === 'movimiento' || que === 'quieto') {
+    await moved(ctx, at, avisa);
+    await tickReglas(ctx);
+    return {};
+  }
+  let { di, spot } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
+  if (que === 'salud' && peso_kg !== undefined) await writeWeight(ctx, dia || at.toISOString().slice(0, 10), peso_kg).catch(() => false);
+  // Getting somewhere, or leaving it, is having moved. Only if somebody is counting it.
+  if ((que === 'llego' || que === 'salgo') && readReglas(ctx.docs).move) await moved(ctx, at, readReglas(ctx.docs).move!.local);
+  // What he asked to be reminded of there. Not for an arrival that is told long after.
+  if (spot && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
+    const due = await arrived(spot.name, ctx);
+    if (due) {
+      di = due;
+      await ctx.notify({ id: `arrive-${spot.id}-${at.toISOString()}`, title: 'Has llegado', text: due, sensitive: true, loud: true });
+    }
+  }
+  await tickAway(ctx);
+  await tickReglas(ctx);
+  return di ? { di } : {};
+}
+
 export const hereRoute = route(async (req) => {
   let store;
   let headers = new Headers();
@@ -51,25 +86,6 @@ export const hereRoute = route(async (req) => {
     if (store.demo) throw new ApiError(401, 'signed_out', 'Falta la clave de este dispositivo.', { retry: false });
   }
   limit(`aqui ${store.accountId}`, 60, 60);
-  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos, sueno_minutos, frecuencia, frecuencia_reposo, peso_kg, fuente } = await readJson(req, body, 16_000);
-  const where = lat === undefined || lon === undefined || (!lat && !lon) ? undefined : { lat, lon, accuracy: exactitud };
-  if ((que === 'llego' && !sitio && !where) || (que === 'estoy' && !sitio && !where) || (que === 'coche' && !sitio && !where)) throw new ApiError(400, 'internal', 'Falta el sitio o la ubicación.', { retry: false });
-  if (que === 'salud' && pasos === undefined && minutos === undefined && !entrenos?.length && sueno_minutos === undefined && frecuencia === undefined && peso_kg === undefined) throw new ApiError(400, 'internal', 'Faltan los pasos, los minutos, los entrenos, el sueño, la frecuencia o el peso.', { retry: false });
-
-  const ctx = createContext(store, { channel: 'siri' });
-  // One that waited for the connection counts from when it happened, within a week.
-  const then = saidAt(cuando || undefined);
-  const at = then && ctx.now.getTime() - then.getTime() < 7 * DAY && then <= ctx.now ? then : ctx.now;
-  let { di, spot } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
-  if (que === 'salud' && peso_kg !== undefined) await writeWeight(ctx, dia || at.toISOString().slice(0, 10), peso_kg).catch(() => false);
-  // What he asked to be reminded of there. Not for an arrival that is told long after.
-  if (spot && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
-    const due = await arrived(spot.name, ctx);
-    if (due) {
-      di = due;
-      await ctx.notify({ id: `arrive-${spot.id}-${at.toISOString()}`, title: 'Has llegado', text: due, sensitive: true, loud: true });
-    }
-  }
-  await tickAway(ctx);
-  return json({ ok: true, ...(di ? { di } : {}) }, { headers });
+  const told = await readJson(req, hereBody, 16_000);
+  return json({ ok: true, ...(await takeIn(createContext(store, { channel: 'siri' }), told)) }, { headers });
 });

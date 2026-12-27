@@ -1430,6 +1430,8 @@ export interface HelenState {
   policy: AgentPolicy;
   /** His computers, the ones that are on first. */
   devices: PcState[];
+  /** The notices that depend on where he is, shared with Muse. */
+  reglas?: import('./reglas.ts').ReglasView;
   /** What outside agents have asked of him, the newest first. */
   approvals?: Approval[];
   /** What has been said to his AI conversations from outside their computer, the newest first. */
@@ -1535,6 +1537,13 @@ export type ActionRequest =
   /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */
   /** `turn`: what he was looking at (`turnOf`). Without it, or with another one, nothing is answered. */
   | { action: 'session'; id: string; do: SessionDo; text?: string; turn?: string }
+  /** The washing machine: in, and how long it takes, or already hung. */
+  | { action: 'laundry'; do: 'puesta' | 'tendida'; minutes?: number }
+  /** The notices that depend on where he is: whether they are on, who gives them and their numbers. */
+  | { action: 'rule'; id: import('./reglas.ts').RuleId; on?: boolean; by?: import('./reglas.ts').Who; params?: Record<string, number> }
+  /** What Muse does in another way, once it is done here too, or when it is not for here. */
+  | { action: 'ruleChange'; id: string; status: 'aplicado' | 'no_aplica' }
+  | { action: 'placeHours'; do: 'quitar' | 'mirar'; id: string }
   /** His answer to what an outside agent has asked for. The tap is the permission. */
   | { action: 'approval'; id: string; ok: boolean }
   | { action: 'cancelErrand'; id: string }

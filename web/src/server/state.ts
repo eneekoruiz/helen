@@ -43,6 +43,7 @@ import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
+import { reglasView } from './reglas.ts';
 import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
@@ -133,6 +134,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
     watches: publicWatches(docs),
     devices,
+    reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),
     interventions: readInterventions(docs).slice(0, 30),
     automations,

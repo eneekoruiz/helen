@@ -107,11 +107,11 @@ export async function notify(ctx: Context, notice: Notice): Promise<boolean> {
     return {
       ...doc,
       told,
-      held: wait ? [...doc.held, notice].slice(-20) : doc.held,
+      held: wait && !notice.fleeting ? [...doc.held, notice].slice(-20) : doc.held,
       sent: !notice.loud && !wait ? { day: today, n: sent.n + 1 } : sent,
     };
   });
-  return mine && !off && (wait || deliver(ctx, notice));
+  return mine && !off && (wait ? !notice.fleeting : deliver(ctx, notice));
 }
 
 /** What waited, in one message, once he is up, out of his meeting and under his daily maximum. It counts as one. */

@@ -11,7 +11,6 @@ import { caller, type Caller } from './agentDoor.ts';
 import { readApprovals, withdraw } from './approvals.ts';
 import { hear } from './askRoute.ts';
 import { capError } from './capabilities.ts';
-import { createContext } from './context.ts';
 import { newId } from './crypto.ts';
 import { ApiError, json, readJson, route, toApiError } from './http.ts';
 import { AGENT_DAILY_BUDGET, NO_KEYS, type AgentScope, type Key } from './keys.ts';
@@ -137,7 +136,7 @@ async function processTask(mine: Agent, task: AgentTask, timeZone?: string): Pro
   await patchTask(mine, task.id, { status: 'running' });
   try {
     await mine.ctx.store.load();
-    const result = await runTurn({ ...mine, ctx: createContext(mine.ctx.store) }, task.text, timeZone);
+    const result = await runTurn(mine, task.text, timeZone);
     await patchTask(mine, task.id, { status: result.proposal ? 'needs_approval' : 'done', result });
     await audit(mine, 'tasks:done', true, task.id);
   } catch (error) {

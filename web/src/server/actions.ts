@@ -38,6 +38,7 @@ import { pairCode } from './pair.ts';
 import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
 import { decide } from './approvals.ts';
+import { answerChange, dropHours, endLaundry, refreshHours, setRule, startLaundry } from './reglas.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
@@ -187,6 +188,10 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
   z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional() }),
   z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
+  z.object({ action: z.literal('laundry'), do: z.enum(['puesta', 'tendida']), minutes: z.int().min(5).max(360).optional() }),
+  z.object({ action: z.literal('rule'), id: z.enum(['lavadora', 'quieto', 'horarios']), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional() }),
+  z.object({ action: z.literal('ruleChange'), id, status: z.enum(['aplicado', 'no_aplica']) }),
+  z.object({ action: z.literal('placeHours'), do: z.enum(['quitar', 'mirar']), id }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
   z.object({
@@ -693,6 +698,14 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return askAgain(ctx, request.id);
     case 'session':
       return void (await answerSession(ctx, request.id, request.do, request.text, request.turn));
+    case 'laundry':
+      return void (request.do === 'puesta' ? await startLaundry(ctx, request.minutes) : await endLaundry(ctx));
+    case 'rule':
+      return void (await setRule(ctx, request.id, request));
+    case 'ruleChange':
+      return void (await answerChange(ctx, request.id, 'helen', request.status));
+    case 'placeHours':
+      return void (request.do === 'mirar' ? await refreshHours(ctx, request.id) : await dropHours(ctx, request.id));
     case 'approval':
       return void (await decide(ctx, request.id, request.ok));
     case 'lookAtMail':
