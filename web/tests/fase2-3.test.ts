@@ -11,6 +11,7 @@ import { judge, readCorrections, readProcedures, undoCorrection } from '../src/s
 import { nightShift } from '../src/server/noche.ts';
 import { situation } from '../src/server/prompt.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { saveLog } from '../src/server/logs.ts';
 import { runDebate, runMeeting } from '../src/server/reunion.ts';
 import { suggest } from '../src/server/suggestions.ts';
 import { setFeature } from '../src/server/switches.ts';
@@ -175,13 +176,20 @@ test('16, 79 and 80: meeting with one summary, structured debate, quarterly goal
   const ctx = await open();
   await act(actionSchema.parse({ action: 'quarterGoal', do: 'apuntar', text: 'Aprobar Redes sin dejar el gimnasio' }), ctx);
   assert.match(situation(await open()), /Objetivos del trimestre.*Aprobar Redes/);
+  // Who has nothing to tell of the week says nothing: no «todo al día» that nobody has looked at.
+  assert.deepEqual((await runMeeting(await open())).lines, []);
+  w.list('compras', 'Compra');
+  w.add('Leche', { categoryId: 'compras' });
+  w.add('Entregar la práctica', { dueDate: '2026-12-20T09:00:00.000Z' });
+  w.list(docId('grades'), '', { helen: { max: 10, pass: 5, domains: [], subjects: [], exams: [{ id: 'e1', subject: 'Redes', day: '2027-01-15' }] } });
   const meeting = await runMeeting(await open());
-  assert.match(meeting.summary, /Reunión del equipo/);
-  assert.ok(meeting.lines.length >= 8);
+  assert.match(meeting.summary, /^Así ha ido la semana\. Este trimestre vas a por aprobar Redes sin dejar el gimnasio\.$/);
+  assert.deepEqual(meeting.lines.map(({ name, text }) => `${name}: ${text}`), ['Profesora: Lo próximo es Redes, el 15 de enero. Tienes una cosa atrasada: empieza por la más corta.', 'Casa: Hay una cosa en la lista de la compra.']);
   const debate = await runDebate(await open(), 'subir peso en banca comiendo igual');
   assert.deepEqual(debate.positions.map(({ role }) => role), ['nutricionista', 'coach']);
   assert.match(debate.decision!, /Se mantiene el plan/);
   assert.equal(equipoView(await open()).debates.length, 1);
+  await assert.rejects(async () => runDebate(await open(), 'estudiar o descansar'), /no puedo ponerlos a debatir/, 'without an answer there is no debate');
   const tool = await runTool('equipo', { hacer: 'objetivos' }, await open(NOW, 'objetivos del trimestre'));
   assert.match(JSON.stringify(tool.result), /Aprobar Redes/);
 });
@@ -229,7 +237,26 @@ test('78: a repeated topic proposes a new specialist, once', async () => {
   for (let i = 0; i < 5; i += 1) made = await noteTopics(await open(), 'otra vez con la jardinería y las plantas del balcón');
   assert.ok(made || equipoView(await open()).proposals.length >= 1);
   const proposals = equipoView(await open()).proposals;
-  assert.ok(proposals.some(({ topic }) => topic === 'jardineria' || topic === 'plantas'));
+  assert.ok(proposals.some(({ topic }) => topic === 'jardinería' || topic === 'plantas'));
   await noteTopics(await open(), 'jardinería otra vez');
   assert.equal(equipoView(await open()).proposals.filter(({ topic }) => topic === proposals[0]!.topic).length, 1);
+});
+
+test('78: his yes makes the new specialist, with a notebook that it reads to answer, and his no is for good', async () => {
+  const w = new World();
+  for (let i = 0; i < 5; i += 1) await noteTopics(await open(), 'otra vez la jardinería y los bonsáis');
+  const [garden, trees] = ['jardinería', 'bonsáis'].map((topic) => w.doc('equipo').proposals.find((one: { topic: string }) => one.topic === topic).id);
+  await act(actionSchema.parse({ action: 'proposal', id: garden, status: 'aceptada' }), await open());
+  await act(actionSchema.parse({ action: 'proposal', id: trees, status: 'descartada' }), await open());
+  const [mine] = equipoView(await open()).own;
+  assert.equal(mine?.topic, 'jardinería');
+  const book = w.doc('logs').books[0];
+  assert.deepEqual([book.id, book.name], [mine!.book, 'Jardinería']);
+  await saveLog((await open()).docs, NOW, book.id, { entries: [{ at: NOW.toISOString(), values: {}, note: 'he trasplantado el ficus' }] });
+  assert.match(situation(await open(NOW, '¿qué tal la jardinería?')), /Especialista en jardinería: .*he trasplantado el ficus/);
+  assert.doesNotMatch(situation(await open(NOW, '¿qué hora es?')), /Especialista en/);
+  await act(actionSchema.parse({ action: 'persona', id: mine!.id, off: true }), await open());
+  assert.doesNotMatch(situation(await open(NOW, '¿qué tal la jardinería?')), /Especialista en/);
+  for (let i = 0; i < 6; i += 1) await noteTopics(await open(), 'mis bonsáis y la jardinería');
+  assert.deepEqual(equipoView(await open()).proposals, []);
 });

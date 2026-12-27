@@ -10,7 +10,7 @@ import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { env } from './env.ts';
 import { warnings } from './failures.ts';
-import { currentGoals, lifeMode, readPersonas } from './equipo.ts';
+import { currentGoals, lifeMode, readOwn, readPersonas } from './equipo.ts';
 import { byPrecedence, factLine } from './facts.ts';
 import { readIniciativa } from './iniciativa.ts';
 import { readLessons } from './lessons.ts';
@@ -19,6 +19,7 @@ import { readMoney } from './money.ts';
 import { away, TEAM } from './team.ts';
 import { addDays, clock, dayOf, longDay, MINUTE, sayWhen } from './time.ts';
 import type { ToolContext } from './tool.ts';
+import { fold } from './when.ts';
 
 const RULES = `Eres Helen, la asistente personal de ${env.name}. Eres una sola en la web, el móvil, el Echo, Telegram y la terminal: misma conversación y mismos datos.
 
@@ -145,6 +146,9 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   if (!agent) add('Alérgenos que vigila (avisa si aparecen en dieta, receta, comida o carta)', (cuerpo.allergens ?? []).map(({ name, by }) => `${name}${by ? ` (${by})` : ''}`), 14);
   if (!agent) add('Propuestas de la nutricionista y el coach esperando su sí (no aplicadas; el plan base manda)', (cuerpo.proposals ?? []).filter(({ status }) => status === 'pendiente').map(({ text }) => text), 6);
   if (!agent) add('Cuadernos', readLogs(docs).map(({ name, fields }) => (fields.length ? `${name} (${fields.map((field) => field.name.toLowerCase()).join(', ')})` : name)), 30);
+  if (!agent)
+    for (const { topic, off, notes } of readOwn(ctx))
+      if (!off && fold(ctx.said).includes(fold(topic))) lines.push(`Especialista en ${topic}: apunta en el cuaderno «${notes.name}» lo que cuente de eso, y contesta con lo que ya hay ahí${notes.entries.length ? `. Lo último: ${notes.entries.slice(-8).map(({ at, note, values }) => `${at.slice(0, 10)}, ${note ?? Object.values(values).join(', ')}`).join('; ')}` : ' (todavía nada)'}`);
   const devices = ctx.pc.state();
   add('Ordenadores', devices.length ? devices.map(({ name, online }) => `${name} ${online ? 'encendido' : 'apagado'}`) : ['ninguno conectado todavía'], 6);
   add('Ahora no están y lo suyo no se puede hacer; si te lo pide, dile por qué', TEAM.flatMap((mate) => (away(ctx, mate.id) ? [`${mate.name} (${mate.does}), ${away(ctx, mate.id)}`] : [])), TEAM.length);

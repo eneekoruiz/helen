@@ -3,9 +3,11 @@
  * personas are how each area presents, advises and is switched off, not eight separate AIs. Nutricionista and coach
  * share Cuerpo; the rest map one to one. Roles only, never proper names: Eneko only wants to know Helen's name.
  */
-import { PAUSING, type Debate, type EquipoView, type LifeMode, type LifeModeKind, type Meeting, type Persona, type PersonaId, type QuarterGoal, type SpecialistProposal } from '../lib/equipo.ts';
+import { PAUSING, type Debate, type EquipoView, type LifeMode, type LifeModeKind, type Meeting, type OwnSpecialist, type Persona, type PersonaId, type QuarterGoal, type SpecialistProposal } from '../lib/equipo.ts';
+import type { LogBook } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import { modeOf } from './emergency.ts';
+import { readLogs, saveLog } from './logs.ts';
 import { isOff } from './switches.ts';
 import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -30,6 +32,7 @@ export interface EquipoDoc {
   meeting?: Meeting;
   debates?: Debate[];
   proposals?: SpecialistProposal[];
+  own?: OwnSpecialist[];
   /** Topics he keeps bringing up, counted so a new specialist can be proposed (point 78). */
   topics?: Record<string, { count: number; last: string }>;
 }
@@ -127,7 +130,9 @@ const PROPOSE_AT = 5;
 /** Counts what he talks about; the fifth time a topic comes up (and no persona covers it), one proposal is kept. */
 export async function noteTopics(ctx: Around, said: string): Promise<SpecialistProposal | undefined> {
   if (isOff(ctx, 'equipo') || !said) return undefined;
-  const covered = new Set(PERSONAS.flatMap(({ role, personality }) => topicsOf(`${role} ${personality}`)));
+  const covered = new Set([...PERSONAS.flatMap(({ role, personality }) => topicsOf(`${role} ${personality}`)), ...(readEquipo(ctx.docs).own ?? []).map(({ topic }) => fold(topic))]);
+  /** As he writes it: «jardinería». */
+  const written = (topic: string) => said.split(/[^\p{L}\d]+/u).find((word) => fold(word) === topic)?.toLowerCase() ?? topic;
   const fresh = topicsOf(said).filter((topic) => !covered.has(topic));
   if (!fresh.length) return undefined;
   let made: SpecialistProposal | undefined;
@@ -138,17 +143,45 @@ export async function noteTopics(ctx: Around, said: string): Promise<SpecialistP
     const kept = Object.fromEntries(Object.entries(topics).sort((a, b) => b[1].last.localeCompare(a[1].last)).slice(0, 60));
     const proposals = [...(doc.proposals ?? [])];
     for (const topic of fresh)
-      if (kept[topic]!.count >= PROPOSE_AT && !proposals.some((one) => one.topic === topic && one.status === 'pendiente')) {
-        made = { id: newId(), topic, count: kept[topic]!.count, at: ctx.now.toISOString(), status: 'pendiente' };
+      // Once he has said yes or no, it is not asked again.
+      if (kept[topic]!.count >= PROPOSE_AT && !proposals.some((one) => fold(one.topic) === topic)) {
+        made = { id: newId(), topic: written(topic), count: kept[topic]!.count, at: ctx.now.toISOString(), status: 'pendiente' };
         proposals.push(made);
       }
     return { ...doc, topics: kept, proposals: proposals.slice(-20) };
   });
   return made;
 }
-export async function setProposal(ctx: { docs: Docs }, id: string, status: SpecialistProposal['status']): Promise<void> {
-  await ctx.docs.update('equipo', NO_EQUIPO, (doc) => ({ ...doc, proposals: (doc.proposals ?? []).map((one) => (one.id === id ? { ...one, status } : one)) }));
+/** His yes makes it: a notebook for what he tells about it, and from then on she notes it there and looks in it to answer. */
+export async function setProposal(ctx: Around, id: string, status: SpecialistProposal['status']): Promise<OwnSpecialist | undefined> {
+  const proposal = readEquipo(ctx.docs).proposals?.find((one) => one.id === id && one.status === 'pendiente');
+  if (!proposal) throw new ToolError('Esa propuesta ya no está.');
+  let made: OwnSpecialist | undefined;
+  if (status === 'aceptada') {
+    const name = proposal.topic.charAt(0).toUpperCase() + proposal.topic.slice(1);
+    const book = readLogs(ctx.docs).find((one) => fold(one.name) === fold(name)) ?? (await saveLog(ctx.docs, ctx.now, null, { shape: { name, fields: [] } })).book;
+    made = { id: newId(), topic: proposal.topic, book: book.id, at: ctx.now.toISOString() };
+  }
+  await ctx.docs.update('equipo', NO_EQUIPO, (doc) => ({
+    ...doc,
+    proposals: (doc.proposals ?? []).map((one) => (one.id === id ? { ...one, status } : one)),
+    ...(made ? { own: [...(doc.own ?? []), made].slice(-12) } : {}),
+  }));
+  return made;
 }
+
+export const isOwn = ({ docs }: { docs: Docs }, id: string): boolean => Boolean(readEquipo(docs).own?.some((one) => one.id === id));
+export const turnOwn = ({ docs }: { docs: Docs }, id: string, on: boolean): Promise<unknown> =>
+  docs.update('equipo', NO_EQUIPO, (doc) => ({ ...doc, own: doc.own?.map((one) => (one.id === id ? { ...one, off: on ? undefined : (true as const) } : one)) }));
+
+/** The ones he has said yes to. Without its notebook there is nothing left of one. */
+export const readOwn = ({ docs }: { docs: Docs }): Array<OwnSpecialist & { notes: LogBook }> => {
+  const books = readLogs(docs);
+  return (readEquipo(docs).own ?? []).flatMap((one) => {
+    const notes = books.find(({ id }) => id === one.book);
+    return notes ? [{ ...one, notes }] : [];
+  });
+};
 
 // ---------------------------------------------------------------- debates and meeting (79, 16)
 
@@ -168,6 +201,7 @@ export function equipoView(ctx: Around): EquipoView {
   const doc = readEquipo(ctx.docs);
   return {
     personas: readPersonas(ctx),
+    own: readOwn(ctx).map(({ notes: _, ...one }) => one),
     goals: (doc.goals ?? []).filter((goal) => goal.quarter === quarterOf(dayOf(ctx.now, ctx.timeZone))),
     quarter: quarterOf(dayOf(ctx.now, ctx.timeZone)),
     mode: lifeMode(ctx),

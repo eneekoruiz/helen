@@ -120,6 +120,17 @@ function Personas({ state }: { state: HelenState }) {
               </span>
             </li>
           ))}
+          {equipo.own.map(({ id, topic, off }) => (
+            <li key={id}>
+              <span className="plain__two">
+                {capital(topic)}
+                <small>Apunta en su cuaderno lo que le cuentas y lo mira antes de contestarte.</small>
+              </span>
+              <span className="switch">
+                <input type="checkbox" role="switch" aria-label={capital(topic)} checked={!off} onChange={(event) => void act({ action: 'persona', id, off: !event.target.checked })} />
+              </span>
+            </li>
+          ))}
         </ul>
       </section>
 
@@ -195,7 +206,7 @@ function Personas({ state }: { state: HelenState }) {
             {equipo.meeting.lines.map((line) => (
               <li key={line.persona}>
                 <span className="plain__two">
-                  {line.name}, {line.role}
+                  {line.name}
                   <small>{line.text}</small>
                 </span>
               </li>
@@ -212,7 +223,7 @@ function Personas({ state }: { state: HelenState }) {
                 {debate.positions.map((position) => (
                   <li key={position.persona}>
                     <span className="plain__two">
-                      {position.name}, {position.role}: {position.stance}
+                      {position.name}: {position.stance}
                       <small>{position.reason}</small>
                     </span>
                   </li>

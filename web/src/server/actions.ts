@@ -30,7 +30,7 @@ import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, 
 import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { forgetLesson, forgetWords, readCorrections, readLessons, undoCorrection } from './lessons.ts';
-import { addGoal, dropGoal, setGoalDone, setLifeMode, setPersona, setProposal } from './equipo.ts';
+import { addGoal, dropGoal, isOwn, setGoalDone, setLifeMode, setPersona, setProposal, turnOwn } from './equipo.ts';
 import { accounts } from './google/accounts.ts';
 import { deleteLog, MAX_FIELDS, readLogs, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
@@ -1112,7 +1112,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':
-      return void (await setPersona(ctx, request.id, { off: request.off, name: request.name }));
+      return void (await (isOwn(ctx, request.id) ? turnOwn(ctx, request.id, !request.off) : setPersona(ctx, request.id, { off: request.off, name: request.name })));
     case 'quarterGoal': {
       if (request.do === 'apuntar') await addGoal(ctx, request.text ?? '');
       else if (request.id && request.do === 'borrar') await dropGoal(ctx, request.id);

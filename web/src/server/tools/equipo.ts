@@ -3,7 +3,7 @@ import type { PersonaId } from '../../lib/equipo.ts';
 import { listed } from '../../lib/money.ts';
 import { addGoal, currentGoals, equipoView, PERSONAS, readPersonas, setPersona, setProposal } from '../equipo.ts';
 import { mentions, notHis } from '../extras/shared.ts';
-import { runDebate, runMeeting } from '../reunion.ts';
+import { runDebate, runMeeting, sayMeeting } from '../reunion.ts';
 import { away, nameOf, readTeam, setMate, TEAM } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { fold } from '../when.ts';
@@ -50,7 +50,7 @@ export const equipoTools: HelenTool<Args>[] = [
       const view = () => equipoView(ctx);
       if (hacer === 'reunion') {
         const meeting = await runMeeting(ctx as never);
-        return { result: { resumen: meeting.summary, lineas: meeting.lines }, done: meeting.summary };
+        return { result: { resumen: meeting.summary, lineas: meeting.lines }, done: sayMeeting(meeting) };
       }
       if (hacer === 'debate') {
         const debate = await runDebate(ctx as never, tema ?? texto ?? '');
@@ -66,13 +66,13 @@ export const equipoTools: HelenTool<Args>[] = [
       if (hacer === 'aceptar_propuesta' || hacer === 'descartar_propuesta') {
         const proposal = view().proposals.find(({ topic }) => !texto || fold(topic).includes(fold(texto)));
         if (!proposal) throw new ToolError('No hay ninguna propuesta así pendiente.');
-        await setProposal(ctx, proposal.id, hacer === 'aceptar_propuesta' ? 'aceptada' : 'descartada');
+        const made = await setProposal(ctx, proposal.id, hacer === 'aceptar_propuesta' ? 'aceptada' : 'descartada');
         return {
           result: { propuesta: proposal.topic, estado: hacer },
           done:
-            hacer === 'aceptar_propuesta'
-              ? `Vale: queda aceptado crear un especialista de ${proposal.topic}. Lo preparo como propuesta para Helen; no se crea solo.`
-              : `Descartado lo de un especialista de ${proposal.topic}. No te lo propongo otra vez por ese tema.`,
+            made
+              ? `Ya está: el especialista en ${proposal.topic} tiene su cuaderno. Lo que me cuentes de eso lo apunto ahí y lo miro antes de contestarte.`
+              : `Descartado lo de un especialista en ${proposal.topic}. No te lo propongo otra vez.`,
         };
       }
       const mate = TEAM.find(({ name }) => name === quien);
