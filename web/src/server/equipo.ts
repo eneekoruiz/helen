@@ -1,7 +1,7 @@
 /**
  * The team as people, over the eight areas (phase 3). One model and one shared context underneath (`prompt.ts`):
  * personas are how each area presents, advises and is switched off, not eight separate AIs. Nutricionista and coach
- * share Cuerpo; the rest map one to one. Names are proposals until he renames them in Control.
+ * share Cuerpo; the rest map one to one. Roles only, never proper names: Eneko only wants to know Helen's name.
  */
 import { PAUSING, type Debate, type EquipoView, type LifeMode, type LifeModeKind, type Meeting, type Persona, type PersonaId, type QuarterGoal, type SpecialistProposal } from '../lib/equipo.ts';
 import { newId } from './crypto.ts';
@@ -12,15 +12,15 @@ import { ToolError, type Docs, type ToolContext } from './tool.ts';
 import { fold } from './when.ts';
 
 export const PERSONAS: readonly Persona[] = [
-  { id: 'nutricionista', name: 'Nerea', role: 'nutricionista', area: 'cuerpo', personality: 'Clara y sin culpa: propone ajustes sobre el plan de la persona real, que manda; nunca diagnostica.', voice: { description: 'cálida y pausada', rate: 0.95, pitch: 1.05 } },
-  { id: 'coach', name: 'Unai', role: 'coach', area: 'cuerpo', personality: 'Directo y breve: progresión pequeña y constante, sin machacar en un día malo.', voice: { description: 'firme y con energía', rate: 1.05, pitch: 0.9 } },
-  { id: 'profesor', name: 'Leire', role: 'profesora', area: 'estudio', personality: 'Paciente y socrática: pregunta antes de dar la respuesta y celebra el avance real.', voice: { description: 'clara, como explicando en una pizarra', rate: 0.95, pitch: 1.0 } },
-  { id: 'correo', name: 'Ane', role: 'correo y Drive', area: 'correo', personality: 'Ordenada: resume en una línea y solo molesta con lo que pide decisión.', voice: { description: 'neutra y eficiente', rate: 1.0, pitch: 1.0 } },
-  { id: 'gente', name: 'Iker', role: 'gente y citas', area: 'gente', personality: 'Cercano: recuerda a las personas y propone, nunca escribe por él sin su sí.', voice: { description: 'cercana y natural', rate: 1.0, pitch: 0.95 } },
-  { id: 'casa', name: 'Maite', role: 'casa y compra', area: 'casa', personality: 'Práctica: lo imprescindible primero, sin listas imposibles.', voice: { description: 'tranquila y práctica', rate: 0.95, pitch: 1.0 } },
-  { id: 'dinero', name: 'Jon', role: 'dinero', area: 'dinero', personality: 'Preciso con las cifras y sin sermones: enseña el número y la opción.', voice: { description: 'seria y precisa', rate: 0.95, pitch: 0.9 } },
-  { id: 'calle', name: 'Sara', role: 'calle y viajes', area: 'calle', personality: 'Previsora: avisa de la lluvia y de salir con tiempo, sin agobiar.', voice: { description: 'ligera y previsora', rate: 1.05, pitch: 1.05 } },
-  { id: 'ordenadores', name: 'Ander', role: 'ordenadores e IA', area: 'ordenadores', personality: 'Técnico y honesto: dice qué ha fallado y qué no sabe, sin humo.', voice: { description: 'técnica y directa', rate: 1.0, pitch: 0.9 } },
+  { id: 'nutricionista', name: 'Nutricionista', role: 'nutricionista', area: 'cuerpo', personality: 'Clara y sin culpa: propone ajustes sobre el plan de la persona real, que manda; nunca diagnostica.', voice: { description: 'cálida y pausada', rate: 0.95, pitch: 1.05 } },
+  { id: 'coach', name: 'Coach', role: 'coach', area: 'cuerpo', personality: 'Directo y breve: progresión pequeña y constante, sin machacar en un día malo.', voice: { description: 'firme y con energía', rate: 1.05, pitch: 0.9 } },
+  { id: 'profesor', name: 'Profesora', role: 'profesora', area: 'estudio', personality: 'Paciente y socrática: pregunta antes de dar la respuesta y celebra el avance real.', voice: { description: 'clara, como explicando en una pizarra', rate: 0.95, pitch: 1.0 } },
+  { id: 'correo', name: 'Correo', role: 'correo y Drive', area: 'correo', personality: 'Ordenada: resume en una línea y solo molesta con lo que pide decisión.', voice: { description: 'neutra y eficiente', rate: 1.0, pitch: 1.0 } },
+  { id: 'gente', name: 'Gente', role: 'gente y citas', area: 'gente', personality: 'Cercano: recuerda a las personas y propone, nunca escribe por él sin su sí.', voice: { description: 'cercana y natural', rate: 1.0, pitch: 0.95 } },
+  { id: 'casa', name: 'Casa', role: 'casa y compra', area: 'casa', personality: 'Práctica: lo imprescindible primero, sin listas imposibles.', voice: { description: 'tranquila y práctica', rate: 0.95, pitch: 1.0 } },
+  { id: 'dinero', name: 'Gerente', role: 'gerente', area: 'dinero', personality: 'Preciso con las cifras y sin sermones: enseña el número y la opción.', voice: { description: 'seria y precisa', rate: 0.95, pitch: 0.9 } },
+  { id: 'calle', name: 'Calle', role: 'calle y viajes', area: 'calle', personality: 'Previsora: avisa de la lluvia y de salir con tiempo, sin agobiar.', voice: { description: 'ligera y previsora', rate: 1.05, pitch: 1.05 } },
+  { id: 'ordenadores', name: 'Informático', role: 'informático', area: 'ordenadores', personality: 'Técnico y honesto: dice qué ha fallado y qué no sabe, sin humo.', voice: { description: 'técnica y directa', rate: 1.0, pitch: 0.9 } },
 ];
 
 export interface EquipoDoc {
@@ -38,13 +38,13 @@ export const NO_EQUIPO: EquipoDoc = {};
 type Around = Pick<ToolContext, 'docs' | 'now' | 'timeZone'> & { store?: import('./recordatorios.ts').Store };
 export const readEquipo = (docs: Docs): EquipoDoc => docs.read('equipo', NO_EQUIPO);
 
-/** The personas as he has them: renamed, and off when he turned them off or the whole team feature is off. */
+/** The personas by role; any old saved name is ignored so it never surfaces. */
 export function readPersonas(ctx: { docs: Docs }): Persona[] {
   const saved = readEquipo(ctx.docs).personas ?? {};
   const allOff = isOff(ctx, 'equipo');
   return PERSONAS.map((persona) => {
     const mine = saved[persona.id];
-    return { ...persona, ...(mine?.name ? { name: mine.name } : {}), ...(mine?.off || allOff ? { off: true as const } : {}) };
+    return { ...persona, ...(mine?.off || allOff ? { off: true as const } : {}) };
   });
 }
 export const personaOf = (ctx: { docs: Docs }, id: PersonaId): Persona => readPersonas(ctx).find((one) => one.id === id)!;
@@ -55,7 +55,7 @@ export async function setPersona(ctx: { docs: Docs }, id: string, change: { off?
   if (change.name !== undefined && !name) throw new ToolError('El nombre no puede quedar vacío.');
   await ctx.docs.update('equipo', NO_EQUIPO, (doc) => {
     const was = doc.personas?.[id as PersonaId] ?? {};
-    const next = { ...(name ? { name } : was.name ? { name: was.name } : {}), ...(change.off === undefined ? (was.off ? { off: true as const } : {}) : change.off ? { off: true as const } : {}) };
+    const next = { ...(change.off === undefined ? (was.off ? { off: true as const } : {}) : change.off ? { off: true as const } : {}) };
     return { ...doc, personas: { ...doc.personas, [id]: next } };
   });
   return personaOf(ctx, id as PersonaId);

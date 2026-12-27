@@ -113,3 +113,14 @@ crear la clave de agente en Ajustes.
   reconciliación en el PC de un cribado hecho por Drive.
 - Ningún endpoint borra fotos: las limpiezas solo se proponen y esperan el
   OK de Eneko.
+
+## Autorrenovación de la clave (`keys:renew`)
+
+`POST /keys/renew` con la clave vigente: emite clave y token de servicio
+nuevos con los mismos scopes o menos (nunca más), caducidad y presupuesto no
+mayores que los de la clave actual. La anterior se revoca al confirmar la
+nueva con su primera llamada autenticada, con ventana de gracia de 7 días;
+una nueva sin usar caduca sola. Máximo una renovación cada 7 días y 12 por
+cadena, todo auditado. Las claves de pedidos no se autorrenuevan. Sin sesión
+viva, `503`: hace falta la sesión de Eneko una vez en Ajustes. Detalle en
+`docs/AGENT-API.md`.

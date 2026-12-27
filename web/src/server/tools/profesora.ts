@@ -1,5 +1,5 @@
 /**
- * Leire, the teacher (phase 5), over Estudio: gaps and their checks, the culture game, missions and levels,
+ * la profesora, the teacher (phase 5), over Estudio: gaps and their checks, the culture game, missions and levels,
  * habit strength, what influences what, two-minute lessons, role-play practice and visual explanations.
  * Questions about his notes stay in `apuntes`; everything here is hers and switches off with her.
  */
@@ -58,8 +58,8 @@ interface Args {
 const profesora: HelenTool<Args> = {
   name: 'profesora',
   description:
-    'Leire, la profesora: lagunas con temas relacionados y sospechas por comprobar, juego de cultura general con seguimiento, misiones y nivel, fuerza del hábito, qué influye en qué entre cuadernos, lecciones de 2 minutos con ruta, practicar idiomas y conversaciones difíciles (role-play con corrección) y explicaciones visuales como datos (tabla, diagrama, línea, comparación; nunca imágenes de fuera). Si contesta a una pregunta del juego, de una lección o sigue una práctica, usa responder_juego, responder_leccion o turno_practica con sus palabras tal cual.',
-  status: 'Con Leire, tu profesora',
+    'La profesora: lagunas con temas relacionados y sospechas por comprobar, juego de cultura general con seguimiento, misiones y nivel, fuerza del hábito, qué influye en qué entre cuadernos, lecciones de 2 minutos con ruta, practicar idiomas y conversaciones difíciles (role-play con corrección) y explicaciones visuales como datos (tabla, diagrama, línea, comparación; nunca imágenes de fuera). Si contesta a una pregunta del juego, de una lección o sigue una práctica, usa responder_juego, responder_leccion o turno_practica con sus palabras tal cual.',
+  status: 'Con la profesora, tu profesora',
   when: (ctx) =>
     gameOpen(ctx) ||
     Boolean(practiceOpen(ctx)) ||

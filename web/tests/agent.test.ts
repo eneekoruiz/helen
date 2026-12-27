@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 async function agentKey(agent: object = { scopes: ['ask', 'tools:read', 'tasks:create', 'tasks:read'] }): Promise<string> {
   const reply = await json(await make(request('/api/devices', { name: 'Helen/Muse', agent }, { cookie }), undefined));
-  assert.match(reply.token, /^hln_[\w-]{55}$/);
+  assert.match(reply.token, /^hln_[\w-]{55}(\.[\w-]+)?$/);
   return reply.token;
 }
 
@@ -149,4 +149,36 @@ test('a queued task can be cancelled and then it never runs', async () => {
   const after = await json(await routes.getTask(request(`/api/agent/v1/tasks/${task.id}`, undefined, auth(key)), { params: Promise.resolve({ id: task.id }) }));
   assert.equal(after.task.status, 'cancelled');
   assert.equal(world.asked.length, 0, 'the model was never asked');
+});
+
+test('service token: the agent key works without his password in Vercel, and dies honestly', async () => {
+  const key = await agentKey({ scopes: ['tools:read'] });
+  assert.ok(key.includes('.'), 'the key carries its sealed service token');
+  const saved = () => world.doc('devices').devices.find((one: any) => one.kind === 'agent');
+  assert.ok(saved().service?.expiresAt, 'its expiry is on record for Ajustes');
+  assert.ok(!JSON.stringify(world.doc('devices')).includes(key.split('.')[1]), 'the sealed token itself is not in his data');
+
+  // No channel account at all: the key alone loads his data.
+  delete process.env.RECORDATORIOS_EMAIL;
+  delete process.env.RECORDATORIOS_PASSWORD;
+  resetCopies();
+  resetService();
+  assert.equal((await routes.tools(request('/api/agent/v1/tools', undefined, auth(key)), undefined)).status, 200);
+  const denied = await routes.ask(request('/api/agent/v1/ask', { text: 'hola' }, auth(key)), undefined);
+  assert.equal(denied.status, 403, 'scopes still rule without the password');
+
+  // Service token expired on record: 503 saying how to renew, never a fake success.
+  saved().service.expiresAt = new Date(Date.now() - 1000).toISOString();
+  resetCopies();
+  const expired = await routes.tools(request('/api/agent/v1/tools', undefined, auth(key)), undefined);
+  assert.equal(expired.status, 503);
+  assert.match((await json(expired)).message, /token de servicio.*caducado.*ajustes/s);
+
+  // Revoked service token: same honest 503.
+  saved().service.expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+  saved().service.revokedAt = new Date().toISOString();
+  resetCopies();
+  const revoked = await routes.tools(request('/api/agent/v1/tools', undefined, auth(key)), undefined);
+  assert.equal(revoked.status, 503);
+  assert.match((await json(revoked)).message, /revocado/);
 });

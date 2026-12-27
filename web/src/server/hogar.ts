@@ -8,7 +8,7 @@
  * worked out from his movements on reading. Everything here can be switched
  * off (see switches.ts) without deleting what she knows; nothing is ever paid
  * by herself, and a shopping change that touches the diet becomes a proposal
- * for Nerea, the nutritionist, instead of being applied.
+ * for la nutricionista, the nutritionist, instead of being applied.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
@@ -326,7 +326,7 @@ export const pricesOf = (ctx: ToolContext, what?: string) => priceStats(readHoga
 /**
  * Compares offers and, when the winner changes what he eats (a different brand
  * or product than the one he usually has, or anything touching the diet), the
- * change is proposed to Nerea instead of applied (18/20). Watched allergens
+ * change is proposed to la nutricionista instead of applied (18/20). Watched allergens
  * never win. Nothing is bought or paid here: at most, with his yes elsewhere,
  * the list or the cart.
  */
@@ -346,9 +346,9 @@ export async function compareShopping(
   if (changes && !isOff(ctx, 'nutricion')) {
     const made = await addProposal(ctx, {
       kind: 'compra',
-      who: 'Nerea',
+      who: 'la nutricionista',
       text: `Cambiar ${options.usual ?? winner.what} por ${winner.what}${winner.brand ? ` de ${winner.brand}` : ''} (${winner.unitCents} céntimos/${winner.per}${winner.shop ? ` en ${winner.shop}` : ''}): ${winner.why}.`,
-      detail: 'La compra propone gastar menos; Nerea valida que no rompa tu dieta ni tus alérgenos antes de aplicarlo.',
+      detail: 'La compra propone gastar menos; la nutricionista valida que no rompa tu dieta ni tus alérgenos antes de aplicarlo.',
     });
     proposal = made.id;
   }

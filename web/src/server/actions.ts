@@ -57,7 +57,7 @@ import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
-import { addNeverAsk, answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
+import { addNeverAsk, answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, setReusableTool, stopActivity } from './iniciativa.ts';
 import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
 import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
 import { setAi, setSupervisorLimits } from './supervisor.ts';
@@ -408,6 +408,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('neverAsk'), topic: z.string().trim().min(1).max(200) }),
   z.object({ action: z.literal('revokeNeverAsk'), id }),
   z.object({ action: z.literal('recurring'), id, on: z.boolean() }),
+  z.object({ action: z.literal('reusableTool'), id, on: z.boolean() }),
   z.object({ action: z.literal('helenQueue'), id, result: optional(1000), question: optional(500) }),
   z.object({ action: z.literal('pantryTap'), id, do: z.enum(['gastado', 'repuesto']) }),
   z.object({ action: z.literal('pantryState'), id, state: z.enum(['cerrado', 'abierto', 'congelado']) }),
@@ -938,6 +939,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await revokeNeverAsk(ctx, request.id));
     case 'recurring':
       return void (await setRecurring(ctx, request.id, { on: request.on }));
+    case 'reusableTool':
+      return void (await setReusableTool(ctx, request.id, request.on));
     case 'helenQueue':
       return void (await answerHelenQueue(ctx, request.id, request));
     case 'pantryTap': {

@@ -223,5 +223,5 @@ export const platoTools: HelenTool[] = [
   },
 ];
 
-// Kept for the proposal list: a menu or a substitution Nerea wants him to decide on.
+// Kept for the proposal list: a menu or a substitution la nutricionista wants him to decide on.
 export const proposeBody = addProposal;

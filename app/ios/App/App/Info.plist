@@ -26,6 +26,12 @@
 	<string>Para hacer una foto y pasársela a Helen.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Para abrir a Helen con tu cara.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Para que Helen vea tus pasos, tu sueño, tu frecuencia cardiaca y tu peso de la app Salud. Solo lee, nunca escribe ahí.</string>
+	<key>NSHomeKitUsageDescription</key>
+	<string>Para que Helen vea y encienda o apague tus luces y aparatos de Casa cuando se lo pides.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Para llegar a tus aparatos de Casa en tu red de casa. Fuera de casa, HomeKit puede no responder.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Para saber cuándo llegas a tus sitios y cuándo te vas, aunque la app esté cerrada. Solo se lo cuenta a tu Helen.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
@@ -36,6 +42,10 @@
 	<string>Para contarle a Helen los pasos que das cada día.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Para guardar en tus fotos una imagen que te enseña Helen.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Para que Helen lea tus listas de Recordatorios y cree, complete o borre recordatorios cuando se lo pides.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Para que Helen lea tus listas de Recordatorios y cree, complete o borre recordatorios cuando se lo pides.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Para escribir lo que le dices a Helen mientras hablas.</string>
 	<key>UIApplicationSceneManifest</key>

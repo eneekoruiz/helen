@@ -33,6 +33,12 @@ interface Key {
   person?: string;
   expiresAt?: string;
   revokedAt?: string;
+  service?: { expiresAt: string; revokedAt?: string };
+  renewals?: number;
+  confirmBy?: string;
+  confirmedAt?: string;
+  replacedBy?: string;
+  graceUntil?: string;
 }
 
 const voicesChanged = (tick: () => void) => {
@@ -116,11 +122,6 @@ function VoiceSettings({ live }: { live: boolean }) {
 function SiriSetup({ origin }: { origin: string }) {
   const [keys, setKeys] = useState<Key[]>([]);
   const [fresh, setFresh] = useState('');
-  const [freshAgent, setFreshAgent] = useState('');
-  const [agentHome, setAgentHome] = useState(false);
-  const [agentGallery, setAgentGallery] = useState(false);
-  const [guestName, setGuestName] = useState('');
-  const [freshGuest, setFreshGuest] = useState('');
   const now = useNow();
   const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices), () => setKeys([]));
   useEffect(() => {
@@ -132,52 +133,6 @@ function SiriSetup({ origin }: { origin: string }) {
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave.');
-    }
-  };
-  const createAgent = async () => {
-    try {
-      const reply = await api<{ token: string }>('/api/devices', {
-        name: 'Agente externo',
-        agent: {
-          scopes: [
-            'ask',
-            'tools:read',
-            'tasks:create',
-            'tasks:read',
-            'capabilities:read',
-            'reminders:read',
-            'reminders:write',
-            'jobs:read',
-            'jobs:write',
-            'failures:read',
-            'failures:write',
-            'home:read',
-            ...(agentHome ? ['home:control'] : []),
-            ...(agentGallery ? ['gallery:review'] : []),
-          ],
-          expiresDays: 90,
-          dailyBudget: 50,
-        },
-      });
-      setFreshAgent(reply.token);
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de agente.');
-    }
-  };
-  const createGuest = async () => {
-    const person = guestName.trim();
-    if (!person) return;
-    try {
-      const reply = await api<{ token: string }>('/api/devices', {
-        name: `Pedidos · ${person}`,
-        agent: { scopes: ['finance:request'], person, expiresDays: 180, dailyBudget: 1 },
-      });
-      setFreshGuest(reply.token);
-      setGuestName('');
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de pedidos.');
     }
   };
   const revoke = async (id: string) => {
@@ -226,13 +181,13 @@ function SiriSetup({ origin }: { origin: string }) {
           Crear la clave para el iPhone
         </button>
       )}
-      {keys.length > 0 && (
+      {keys.some((key) => key.kind !== 'agent') && (
         <ul className="plain">
-          {keys.map((key) => (
+          {keys.filter((key) => key.kind !== 'agent').map((key) => (
             <li key={key.id}>
               <span>{key.name}</span>
               <span className="plain__side">
-                {key.kind === 'agent' ? `${key.person ? `pedidos de ${key.person}` : 'agente'} · ${(key.scopes ?? []).join(', ')}${key.revokedAt ? ' · revocada' : key.expiresAt ? ` · caduca ${ago(key.expiresAt, now)}` : ''}` : `creada ${ago(key.createdAt, now)}`}
+                {`creada ${ago(key.createdAt, now)}`}
               </span>
               <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
                 <Trash aria-hidden="true" />
@@ -241,9 +196,80 @@ function SiriSetup({ origin }: { origin: string }) {
           ))}
         </ul>
       )}
-      <h3>Clave para un agente externo</h3>
+    </>
+  );
+}
+
+/** A scoped key for an outside agent. His to make from his own session: never waits for the channel account. */
+function AgentKeys() {
+  const [keys, setKeys] = useState<Key[]>([]);
+  const [freshAgent, setFreshAgent] = useState('');
+  const [agentHome, setAgentHome] = useState(false);
+  const [agentGallery, setAgentGallery] = useState(false);
+  const [guestName, setGuestName] = useState('');
+  const [freshGuest, setFreshGuest] = useState('');
+  const now = useNow();
+  const load = () => api<{ devices: Key[] }>('/api/devices').then((reply) => setKeys(reply.devices.filter((key) => key.kind === 'agent')), () => setKeys([]));
+  useEffect(() => {
+    void load();
+  }, []);
+  const createAgent = async () => {
+    try {
+      const reply = await api<{ token: string }>('/api/devices', {
+        name: 'Agente externo',
+        agent: {
+          scopes: [
+            'ask',
+            'tools:read',
+            'tasks:create',
+            'tasks:read',
+            'capabilities:read',
+            'reminders:read',
+            'reminders:write',
+            'jobs:read',
+            'jobs:write',
+            'failures:read',
+            'failures:write',
+            'home:read',
+            'local:read',
+            'local:write',
+            'keys:renew',
+            ...(agentHome ? ['home:control'] : []),
+            ...(agentGallery ? ['gallery:review'] : []),
+          ],
+          expiresDays: 90,
+          dailyBudget: 50,
+        },
+      });
+      setFreshAgent(reply.token);
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de agente.');
+    }
+  };
+  const createGuest = async () => {
+    const person = guestName.trim();
+    if (!person) return;
+    try {
+      const reply = await api<{ token: string }>('/api/devices', {
+        name: `Pedidos · ${person}`,
+        agent: { scopes: ['finance:request'], person, expiresDays: 180, dailyBudget: 1 },
+      });
+      setFreshGuest(reply.token);
+      setGuestName('');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave de pedidos.');
+    }
+  };
+  const revoke = async (id: string) => {
+    await api('/api/devices', { id }, 'DELETE').catch(() => toast.error('No se ha podido quitar.'));
+    await load();
+  };
+  return (
+    <>
       <p>
-        Para que otro agente tuyo, como Helen/Muse, pueda consultarla y encargarle cosas sin ser tú: lee, crea tareas, trabaja la cola de recordatorios #lo_hace_helen y lo demás te lo propone para que lo apruebes aquí. Caduca en 90 días y tiene un presupuesto de 50 turnos de modelo al día.
+        Para que otro agente tuyo, como Helen/Muse, pueda consultarla y encargarle cosas sin ser tú: lee, crea tareas, trabaja la cola de recordatorios #lo_hace_helen y lo demás te lo propone para que lo apruebes aquí. Caduca en 90 días y tiene un presupuesto de 50 turnos de modelo al día. Nace con un token de servicio derivado de tu sesión, cifrado dentro de la clave, para que funcione sin pegar tu contraseña de Recordatorios en Vercel; ese token caduca con tu sesión (30 días), pero la clave lleva el permiso keys:renew: Helen/Muse se la renueva ella sola cada mes (mismos permisos o menos, nunca más; la anterior se revoca al usar la nueva), sin que tengas que hacer nada. Solo si la sesión caduca del todo sin renovar, o tras 12 renovaciones, hace falta que crees una nueva aquí una vez. Quitar la clave la revoca al momento, y también su cadena.
       </p>
       <label className="field">
         <input type="checkbox" checked={agentHome} onChange={(event) => setAgentHome(event.target.checked)} /> También puede controlar la casa (luces; la estufa sigue pidiendo tu sí, con límites y apagado automático)
@@ -260,6 +286,21 @@ function SiriSetup({ origin }: { origin: string }) {
         <button type="button" className="button" onClick={() => void createAgent()}>
           Crear la clave de agente
         </button>
+      )}
+      {keys.length > 0 && (
+        <ul className="plain">
+          {keys.map((key) => (
+            <li key={key.id}>
+              <span>{key.name}</span>
+              <span className="plain__side">
+                {`${key.person ? `pedidos de ${key.person}` : 'agente'} · ${(key.scopes ?? []).join(', ')}${key.revokedAt ? ' · revocada' : key.expiresAt ? ` · caduca ${ago(key.expiresAt, now)}` : ''}${key.service ? ` · token de servicio ${key.service.revokedAt ? 'revocado' : `caduca ${ago(key.service.expiresAt, now)}`}` : ' · sin token de servicio: crea una clave nueva'}${key.renewals ? ` · renovación ${key.renewals} de 12` : ''}${key.confirmBy && !key.confirmedAt ? ` · sin confirmar: caduca ${ago(key.confirmBy, now)} si no se usa` : ''}${key.replacedBy && !key.revokedAt ? ` · sustituida: deja de valer ${ago(key.graceUntil ?? key.expiresAt ?? key.createdAt, now)}` : ''}`}
+              </span>
+              <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
+                <Trash aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       <h3>Clave de pedidos para una persona</h3>
       <p>
@@ -395,7 +436,7 @@ function VaultSetup({ vault }: { vault?: HelenState['vault'] }) {
 
 const Var = ({ children }: { children: string }) => <code>{children}</code>;
 
-function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
+function Connections({ features, origin, signedIn }: { features: SessionInfo['features']; origin: string; signedIn: boolean }) {
   const { state } = useData();
   const online = state?.devices.filter((device) => device.online) ?? [];
   return (
@@ -410,6 +451,11 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
       <Connection name="Siri en el iPhone" on={features.channels} state={features.channels ? 'Lista para usar' : undefined}>
         {features.channels ? <SiriSetup origin={origin} /> : <MissingAccount />}
       </Connection>
+      {signedIn && (
+        <Connection id="agente" name="Clave para un agente externo" on state="Disponible">
+          <AgentKeys />
+        </Connection>
+      )}
       <Connection name="Telegram" on={features.telegram && features.channels}>
         {features.channels ? (
           features.telegram ? (
@@ -461,17 +507,11 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
       <Connection name="Gestor de contraseñas" on={Boolean(state?.vault)} state={state?.vault?.waiting ? `${state.vault.waiting} sin recoger` : undefined}>
         {features.channels ? <VaultSetup vault={state?.vault} /> : <MissingAccount />}
       </Connection>
-      <Connection name="Llamadas de teléfono" on={features.calls}>
-        <p>
-          {features.calls ? (
-            'Puede llamar para pedir una cita. Siempre te pregunta antes y se presenta como tu asistente virtual.'
-          ) : (
-            <>
-              Hace falta una cuenta de Twilio, que se paga por minuto. En Vercel, añade <Var>TWILIO_ACCOUNT_SID</Var>, <Var>TWILIO_AUTH_TOKEN</Var> y <Var>TWILIO_FROM</Var>.
-            </>
-          )}
-        </p>
-      </Connection>
+      {features.calls && (
+        <Connection name="Llamadas de teléfono" on>
+          <p>Puede llamar para pedir una cita. Siempre te pregunta antes y se presenta como tu asistente virtual.</p>
+        </Connection>
+      )}
       <FailureSettings />
       {!features.model && (
         <Connection name="Modelo de IA" on={false}>
@@ -514,7 +554,7 @@ export default function SettingsPage() {
     <div className="page">
       <h1>Ajustes</h1>
       <VoiceSettings live={session.features.live} />
-      <Connections features={session.features} origin={origin} />
+      <Connections features={session.features} origin={origin} signedIn={session.signedIn} />
       {session.signedIn && window.HelenApp && <MobileApp app={window.HelenApp} />}
       <Spots origin={origin} />
       {session.signedIn && <Security />}

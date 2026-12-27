@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- HealthKit, read only: no clinical records, nothing written. -->
+	<key>com.apple.developer.healthkit</key>
+	<true/>
+	<!-- HomeKit: his houses, lights and stove from the Home app. -->
+	<key>com.apple.developer.homekit</key>
+	<true/>
+</dict>
+</plist>

@@ -44,7 +44,7 @@ export async function remember(docs: Docs, { name, email, phone }: Pick<Contact,
   });
 }
 
-/** "ait" is the beginning of Nerea: for when he is still writing it. */
+/** "ait" is the beginning of a name: for when he is still writing it. */
 const begins = (name: string, words: string[]): boolean => {
   const there = fold(name).split(/[^a-z0-9]+/);
   return words.length > 0 && words.every((word) => there.some((other) => other.startsWith(word)));

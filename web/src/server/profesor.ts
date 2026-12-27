@@ -1,5 +1,5 @@
 /**
- * Leire's own document and workings (phase 5): the culture game, two-minute lessons, missions and levels,
+ * la profesora's own document and workings (phase 5): the culture game, two-minute lessons, missions and levels,
  * role-play practice, the last visual explanation, and what the screens show. Gaps live with the quiz cards
  * (`quiz.ts`); habit strength and correlations are read from his notebooks, never stored twice.
  */

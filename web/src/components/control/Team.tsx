@@ -101,28 +101,18 @@ function Personas({ state }: { state: HelenState }) {
   return (
     <>
       <h2>Especialistas</h2>
-      <p className="empty">Personas sobre las áreas de siempre, con el mismo contexto compartido: habla Helen. Los nombres son propuestas; cámbialos tocando el nombre. Apagar a una no borra lo que sabe.</p>
+      <p className="empty">Especialistas por rol sobre las áreas de siempre, con el mismo contexto compartido: habla Helen. Apagar a uno no borra lo que sabe.</p>
       <ul className="plain" aria-label="Especialistas del equipo">
         {equipo.personas.map((persona) => (
           <li key={persona.id}>
             <label className="switch">
               <span className="auto__name">
-                <button
-                  type="button"
-                  className="link"
-                  onClick={() => {
-                    const name = window.prompt(`Nombre para tu ${persona.role}`, persona.name)?.trim();
-                    if (name) void act({ action: 'persona', id: persona.id, name });
-                  }}
-                >
-                  {persona.name}
-                </button>{' '}
-                · {persona.role}
+                {persona.name}
                 <small>
                   {persona.personality} Voz: {persona.voice.description}.
                 </small>
               </span>
-              <input type="checkbox" role="switch" aria-label={`${persona.name}, ${persona.role}`} checked={!persona.off} onChange={(event) => void act({ action: 'persona', id: persona.id, off: !event.target.checked })} />
+              <input type="checkbox" role="switch" aria-label={persona.name} checked={!persona.off} onChange={(event) => void act({ action: 'persona', id: persona.id, off: !event.target.checked })} />
             </label>
           </li>
         ))}

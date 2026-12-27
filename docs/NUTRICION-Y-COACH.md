@@ -1,12 +1,12 @@
 # Nutricionista y coach (fase 4)
 
-Nerea (nutricionista) y Unai (coach) trabajan sobre el área Cuerpo, cada uno con su interruptor en
+la nutricionista y el coach (coach) trabajan sobre el área Cuerpo, cada uno con su interruptor en
 Control → Equipo, y la función entera se apaga en Control → Funciones («Nutricionista y coach»).
 Apagado no escribe ni gasta IA y conserva lo que sabe.
 
 ## La regla que manda
 
-Nutrición **intermedia**: el plan base de la persona real manda. Nerea y Unai **proponen** ajustes
+Nutrición **intermedia**: el plan base de la persona real manda. la nutricionista y el coach **proponen** ajustes
 (kcal, sustituciones, subir peso, una dieta propia, poner el menú en el calendario) y quedan como
 propuestas hasta que Eneko dice que sí, en el chat o en Comida → Hoy. Lo que diga una persona real
 manda solo en lo que haya dicho, con precedencia nutricionista real > madre > demás, guardando
@@ -22,7 +22,7 @@ sí es su trabajo; cambiar el plan por una alergia, no.
   origen y marca explícita de **activa** (solo una; «Poner esta en marcha» en Comida → Mi dieta).
   Botones **Ver el original** y **Abrir en Drive**.
 - Una cantidad ilegible no se inventa: queda en «no se lee» y se le pregunta.
-- Dieta propia de Nerea: se escribe en su carpeta de Drive (`Helen/Dieta`, crea y edita libremente;
+- Dieta propia de la nutricionista: se escribe en su carpeta de Drive (`Helen/Dieta`, crea y edita libremente;
   borrar o tocar fuera pregunta) y se propone; no sustituye el plan base sin su sí.
 
 ## Comer (39, 60, 76, 96, 98, 99, 101)

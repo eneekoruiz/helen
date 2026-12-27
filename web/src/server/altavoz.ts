@@ -127,7 +127,7 @@ export async function music(ctx: Context, order: MusicOrder): Promise<{ done: st
     const what = `Pon música${musicQuery(order) ? `: ${musicQuery(order)}` : ''}${room ? ` en ${room.room}` : ''}. Helen no puede elegirla dentro de otra aplicación sin Spotify Premium conectado; hazlo tú con tus conectores y dile a Eneko qué suena.`;
     const { delegateToHelen } = await import('./permisos.ts');
     await delegateToHelen(ctx, what);
-    await save({ id: newId(), kind: 'musica', title: musicQuery(order) || 'Música', ...(order.artist ? { artist: clean(order.artist) } : {}), ...(order.mood ? { mood: clean(order.mood) } : {}), source: 'helen', ...(room ? { deviceId: room.id, room: room.room } : {}), state: 'sonando', positionSec: 0, updatedAt: now.toISOString() });
+    await save({ id: newId(), kind: 'musica', title: musicQuery(order) || 'Música', ...(order.artist ? { artist: clean(order.artist) } : {}), ...(order.mood ? { mood: clean(order.mood) } : {}), source: 'helen', ...(room ? { deviceId: room.id, room: room.room } : {}), state: 'pausado', positionSec: 0, updatedAt: now.toISOString() });
     return { done: 'Se lo dejo a Helen en su cola: ella sí puede elegirla con sus conectores. Te aviso con lo que ponga.', playback, delegated: what };
   }
 

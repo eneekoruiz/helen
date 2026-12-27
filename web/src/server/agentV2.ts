@@ -43,11 +43,22 @@ import { newId } from './crypto.ts';
 import { StoreDocs } from './docs.ts';
 import { adapterOf, auditHome, homeAdapters, policyFor, verified, NO_HOME_DEVICES, type AdapterId, type HomeAction, type HomeApproval } from './homeDevices.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
-import { agentKeyProblem, listKeys, NO_KEYS, readAgentKey, readKey, type Key } from './keys.ts';
+import { AGENT_SCOPES, agentKeyProblem, agentServiceToken, confirmRenewal, listKeys, NO_KEYS, readAgentKey, readKey, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW_MIN_AGE_DAYS, renewAgentKey, type Key } from './keys.ts';
 import { INBOX } from './lists.ts';
-import { RemoteStore, serviceStore, type Raw } from './recordatorios.ts';
+import { agentStore, RemoteStore, serviceStore, type Raw } from './recordatorios.ts';
+import { env } from './env.ts';
 import { requireOwner } from './session.ts';
 import { supervise } from './supervisor.ts';
+import { appleMirrorView } from './appleMirror.ts';
+import { bunkerBrief, pullClips, pushClip, readBunker } from './bunker.ts';
+import { readFood } from './diet.ts';
+import { equipoView } from './equipo.ts';
+import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
+import { dietOn } from '../lib/diet.ts';
+import { dayOf } from './time.ts';
+import { deviceHeartbeats } from './bunker.ts';
+import { delegateToHelen } from './permisos.ts';
+import { runBrowser, runTerminal, sandboxStatus } from './sandbox.ts';
 
 interface Caller {
   ctx: Context;
@@ -55,6 +66,8 @@ interface Caller {
   actor: string;
   scopes: string[];
   key?: Key;
+  /** The presented agent key carried its sealed service token (self-renewal needs it; the channels password is not a substitute). */
+  sealedService?: boolean;
 }
 
 async function caller(req: Request, scope: CapabilityScope): Promise<Caller> {
@@ -63,15 +76,18 @@ async function caller(req: Request, scope: CapabilityScope): Promise<Caller> {
   let store: RemoteStore;
   let owner = false;
   let key: Key | undefined;
+  let sealedService = false;
   if (token.startsWith('hln_')) {
     // The agent key from PR #126 is signed for this door; a device key is
     // signed for /api/ask and carries no scopes, so v2 refuses it typed.
     const agentId = readAgentKey(token);
     const deviceId = agentId ? null : readKey(token);
     if (!agentId && !deviceId) throw new ApiError(401, 'signed_out', 'Esa clave ya no vale. Crea otra en los ajustes de Helen.', { retry: false });
-    const service = await serviceStore();
-    if (!service) throw new ApiError(401, 'signed_out', 'Esa clave ya no vale. Crea otra en los ajustes de Helen.', { retry: false });
-    store = service;
+    const service = agentId ? agentServiceToken(token) : null;
+    sealedService = Boolean(service);
+    if (agentId && !service && !env.channels)
+      throw new ApiError(503, 'recordatorios', 'Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva, que nace con su token de servicio y ya se renueva sola.', { retry: false });
+    store = service ? await agentStore(service.sessionToken) : await serviceStore();
     const docs = new StoreDocs(store);
     key = listKeys(docs).find((one) => one.id === (agentId ?? deviceId));
     if (deviceId) {
@@ -84,15 +100,37 @@ async function caller(req: Request, scope: CapabilityScope): Promise<Caller> {
       );
     }
     const problem = agentKeyProblem(key, new Date());
+    if (problem === 'service_revoked' || problem === 'service_expired')
+      throw new ApiError(
+        503,
+        'recordatorios',
+        problem === 'service_revoked'
+          ? 'El token de servicio de esta clave está revocado. No se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva.'
+          : 'El token de servicio de esta clave ha caducado del todo. No se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva, que ya se renovará sola cada mes.',
+        { retry: false },
+      );
     if (problem || !key)
       throw new ApiError(
         401,
         'signed_out',
-        problem === 'revoked' ? 'Esa clave de agente está revocada.' : problem === 'expired' ? 'Esa clave de agente ha caducado. Pide otra en los ajustes de Helen.' : 'Esa clave de agente ya no vale.',
+        problem === 'revoked'
+          ? 'Esa clave de agente está revocada.'
+          : problem === 'expired'
+            ? 'Esa clave de agente ha caducado. Pide otra en los ajustes de Helen.'
+            : problem === 'replaced'
+              ? 'Esa clave ya tiene sustituta y su ventana de gracia se acabó: usa la clave nueva.'
+              : problem === 'unconfirmed'
+                ? 'Esa clave renovada nunca se confirmó y caducó sola: pide una nueva en los ajustes de Helen.'
+                : 'Esa clave de agente ya no vale.',
         { retry: false },
       );
     if (!key.lastUsedAt || Date.now() - Date.parse(key.lastUsedAt) > 60_000)
       await docs.update('devices', NO_KEYS, ({ devices }) => ({ devices: devices.map((one) => (one.id === key!.id ? { ...one, lastUsedAt: new Date().toISOString() } : one)) })).catch(() => undefined);
+    // First call with a renewed key confirms it and revokes the predecessor in the same write.
+    if (key.renewedFrom && !key.confirmedAt) {
+      const predecessor = await confirmRenewal(docs, key, new Date()).catch(() => null);
+      if (predecessor) await auditJob(docs, `agente:${key.id}`, 'agent-key:renew-confirmed', true, new Date(), predecessor);
+    }
   } else {
     requireOwner(token);
     store = new RemoteStore(token);
@@ -112,7 +150,7 @@ async function caller(req: Request, scope: CapabilityScope): Promise<Caller> {
       { scope },
     );
   limit(`agent-v2 ${owner ? 'owner' : key!.id}`, 120, 60);
-  return { ctx: createContext(store), owner, actor: owner ? 'eneko' : `agente:${key!.id}`, scopes, key };
+  return { ctx: createContext(store), owner, actor: owner ? 'eneko' : `agente:${key!.id}`, scopes, key, sealedService };
 }
 
 /** Every write goes through the supervisor with the caller's scopes; only `permitir` proceeds. */
@@ -182,6 +220,161 @@ const jobView = (mine: Caller, job: ReturnType<typeof readJob>) => {
 };
 
 export const agentV2Routes = {
+  /** What Muse cannot do itself: Eneko's local life, read with its own scope. */
+  localState: route(async (req: Request) => {
+    const mine = await caller(req, 'local:read');
+    const food = readFood(mine.ctx.docs);
+    const active = dietOn(food.diets, dayOf(mine.ctx.now, mine.ctx.timeZone));
+    const bunker = readBunker(mine.ctx.docs);
+    return json({
+      ok: true,
+      equipo: equipoView(mine.ctx),
+      dieta: active ? { nombre: active.name, autor: active.author, desde: active.from } : null,
+      comidas: food.meals.length,
+      bunker: { brief: bunkerBrief(mine.ctx.docs), checkpoints: bunker.checkpoints?.length ?? 0 },
+      portapapeles: pullClips(mine.ctx.docs, mine.ctx.now).length,
+      espejoApple: appleMirrorView(mine.ctx),
+      heartbeat: deviceHeartbeats(mine.ctx.pc.state(), mine.ctx.now),
+      colaHelen: mine.ctx.docs.read('iniciativa', NO_INICIATIVA).helenQueue.filter((one) => one.status === 'pendiente'),
+    });
+  }),
+
+  localClipboardPull: route(async (req: Request) => {
+    const mine = await caller(req, 'local:read');
+    return json({ ok: true, clips: pullClips(mine.ctx.docs, mine.ctx.now) });
+  }),
+
+  /** Delegate an errand to Helen de Muse through the real queue. */
+  localDelegate: route(async (req: Request) => {
+    const mine = await caller(req, 'jobs:write');
+    const body = await readJson(req, z.object({ what: z.string().trim().min(1).max(2000) }));
+    await supervised(mine, 'local.delegate', 'jobs:write', { length: body.what.length });
+    const item = await delegateToHelen(mine.ctx, body.what);
+    return json({ ok: true, item });
+  }),
+
+  localClipboard: route(async (req: Request) => {
+    const mine = await caller(req, 'local:write');
+    const body = await readJson(req, z.object({ text: z.string().trim().min(1).max(4000), from: z.string().max(60).default('claude') }));
+    await supervised(mine, 'local.clipboard', 'local:write', { from: body.from, length: body.text.length });
+    const clips = await pushClip(mine.ctx.docs, { id: newId(), text: body.text, from: body.from, at: mine.ctx.now.toISOString() });
+    return json({ ok: true, clips: clips.length });
+  }),
+
+  /** Muse closes what this Helen delegated: the queue is real transport now, not a note. */
+  localQueueAnswer: route(async (req: Request) => {
+    const mine = await caller(req, 'jobs:write');
+    const body = await readJson(req, z.object({ id: z.string().min(1).max(120), result: z.string().max(1000).optional(), question: z.string().max(500).optional() }));
+    await supervised(mine, 'local.queue.answer', 'jobs:write', { id: body.id });
+    const item = await answerHelenQueue(mine.ctx, body.id, body);
+    return json({ ok: true, item });
+  }),
+
+  /**
+   * Terminal sandbox: only ever on the runner (or this machine with
+   * HELEN_SANDBOX=runner). In Vercel without a runner it answers
+   * «próximamente» with the cost; it never executes in serverless.
+   */
+  localTerminal: route(async (req: Request) => {
+    const mine = await caller(req, 'local:write');
+    const body = await readJson(req, z.object({ command: z.string().trim().min(1).max(2000) }), 4096);
+    // Supervisor sees the binary name only, never the full command text.
+    await supervised(mine, 'local.terminal', 'local:write', { bin: body.command.split(/\s+/)[0] });
+    const result = await runTerminal(body.command);
+    await auditJob(mine.ctx.docs, mine.actor, 'local:terminal', result.ok, mine.ctx.now);
+    if (!result.ok)
+      throw capError(result.status === 'proximamente' ? 501 : result.status === 'rechazado' ? 400 : 502, result.status === 'rechazado' ? 'validation_failed' : 'adapter_unavailable', result.why, { status: result.status });
+    return json(result);
+  }),
+
+  /**
+   * Browser: `leer` is the free cloud reader (local:read); goto/click/texto
+   * need the runner and local:write, public domains, no Eneko credentials.
+   */
+  localBrowser: route(async (req: Request) => {
+    const body = await readJson(
+      req,
+      z.object({
+        action: z.enum(['leer', 'goto', 'click', 'texto']).default('leer'),
+        url: z.string().trim().min(1).max(2000),
+        selector: z.string().max(300).optional(),
+        text: z.string().max(1000).optional(),
+      }),
+      8192,
+    );
+    const scope: CapabilityScope = body.action === 'leer' ? 'local:read' : 'local:write';
+    const mine = await caller(req, scope);
+    let host = '';
+    try { host = new URL(body.url).hostname; } catch { /* runBrowser rejects it below */ }
+    await supervised(mine, 'local.browser', scope, { action: body.action, host });
+    const result = await runBrowser(body);
+    await auditJob(mine.ctx.docs, mine.actor, 'local:browser', result.ok, mine.ctx.now);
+    if (!result.ok)
+      throw capError(result.status === 'proximamente' ? 501 : result.status === 'rechazado' ? 400 : 502, result.status === 'rechazado' ? 'validation_failed' : 'adapter_unavailable', result.why, { status: result.status });
+    return json(result);
+  }),
+
+  /**
+   * Self-renewal: the agent replaces its own key before the sealed service token dies, without Eneko.
+   * Same or fewer scopes, no longer lifetime, no bigger budget; the predecessor is revoked when the new
+   * key is first used, or dies at the end of the grace window. Guest keys never renew.
+   */
+  renewKey: route(async (req: Request) => {
+    const mine = await caller(req, 'keys:renew');
+    if (mine.owner || !mine.key)
+      throw capError(403, 'renewal_not_allowed', 'Renovar es con la propia clave de agente; Eneko crea claves nuevas en Ajustes, no por aquí.');
+    const old = mine.key;
+    if (old.person || (old.scopes ?? []).includes('finance:request'))
+      throw capError(403, 'renewal_not_allowed', 'Una clave de pedidos no se autorrenueva: caduca en su fecha y Eneko hace otra en Ajustes si sigue haciendo falta.');
+    if (!mine.sealedService)
+      throw new ApiError(503, 'recordatorios', 'Esta clave no lleva token de servicio sellado vivo, así que no se puede autorrenovar: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva.', { retry: false });
+    if (old.replacedBy)
+      throw capError(409, 'job_conflict', 'Esta clave ya tiene sustituta: usa la nueva; la anterior se revoca al confirmarla o al acabar su ventana de gracia.', { graceUntil: old.graceUntil });
+    const renewals = old.renewals ?? 0;
+    if (renewals >= RENEW_MAX_CHAIN)
+      throw capError(403, 'renewal_not_allowed', `Esta cadena ya se ha renovado ${RENEW_MAX_CHAIN} veces: toca una clave nueva creada por Eneko en Ajustes.`, { renewals });
+    const ageMs = mine.ctx.now.getTime() - Date.parse(old.createdAt);
+    if (ageMs < RENEW_MIN_AGE_DAYS * 86_400_000)
+      throw capError(429, 'limit_exceeded', `Demasiado pronto para renovar: una clave se renueva como mucho cada ${RENEW_MIN_AGE_DAYS} días.`, {
+        retryAfter: new Date(Date.parse(old.createdAt) + RENEW_MIN_AGE_DAYS * 86_400_000).toISOString(),
+      });
+    const input = await readJson(
+      req,
+      z
+        .object({
+          scopes: z.array(z.enum(AGENT_SCOPES)).min(1).max(AGENT_SCOPES.length).optional(),
+          expiresDays: z.number().int().min(1).max(365).optional(),
+          dailyBudget: z.number().int().min(1).max(1000).optional(),
+        })
+        .strict(),
+      4096,
+    );
+    const widened = (input.scopes ?? []).filter((scope) => !(old.scopes ?? []).includes(scope));
+    if (widened.length)
+      throw capError(403, 'scope_required', `Renovar no amplía permisos: ${widened.join(', ')} no está en la clave actual.`, { scope: widened[0] });
+    await supervised(mine, 'api_v2_agent_key_renew', 'keys:renew', { scopes: (input.scopes ?? old.scopes ?? []).length, renewals: renewals + 1 });
+    const { token, key } = await renewAgentKey(mine.ctx, old, input);
+    await auditJob(mine.ctx.docs, mine.actor, 'agent-key:renewed', true, mine.ctx.now, key.id);
+    return json(
+      {
+        ok: true,
+        token,
+        key: {
+          id: key.id,
+          scopes: key.scopes,
+          expiresAt: key.expiresAt,
+          dailyBudget: key.dailyBudget,
+          serviceExpiresAt: key.service?.expiresAt,
+          renewals: key.renewals,
+          confirmBy: key.confirmBy,
+        },
+        previous: { id: old.id, graceUntil: key.confirmBy, graceDays: RENEW_GRACE_DAYS },
+        why: 'Guarda la clave nueva en el almacén seguro y úsala: su primera llamada confirma la renovación y revoca la anterior. Si nunca se usa, caduca sola al acabar la ventana de gracia.',
+      },
+      { status: 201 },
+    );
+  }),
+
   capabilities: route(async (req: Request) => {
     const mine = await caller(req, 'capabilities:read');
     const ha = homeAdapters.home_assistant.available(mine.ctx);
@@ -190,12 +383,18 @@ export const agentV2Routes = {
       version: 'v2',
       actor: mine.actor,
       scopes: [...new Set(mine.scopes)],
-      capabilities: CAPABILITIES.map((one) =>
-        one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !ha.ready ? { ...one, available: false, unavailableReason: ha.reason } : one,
-      ),
+      capabilities: CAPABILITIES.map((one) => {
+        if (one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !ha.ready) return { ...one, available: false, unavailableReason: ha.reason };
+        // Terminal/clicks flip to available only when a runner is really configured.
+        const sandbox = sandboxStatus();
+        if (one.id === 'local.terminal' && sandbox.terminal.available) return { ...one, available: true, status: 'de_verdad' as const, unavailableReason: undefined };
+        if (one.id === 'local.browser.click' && sandbox.browserClick.available) return { ...one, available: true, status: 'de_verdad' as const, unavailableReason: undefined };
+        return one;
+      }),
       adapters: {
         home_assistant: ha,
         alexa: homeAdapters.alexa.available(mine.ctx),
+        sandbox: sandboxStatus(),
       },
     });
   }),
@@ -211,6 +410,7 @@ export const agentV2Routes = {
       at: mine.ctx.now.toISOString(),
       recordatorios: { reachable: true, serverTime: mine.ctx.store.data.serverTime || null, tasks: mine.ctx.tasks.all().length },
       jobs: { dueNow: due.length, claimed: jobs.filter((job) => job.status === 'claimed').length, failed: jobs.filter((job) => job.status === 'failed').length },
+      sandbox: sandboxStatus(),
       home: {
         home_assistant: homeAdapters.home_assistant.available(mine.ctx),
         alexa: homeAdapters.alexa.available(mine.ctx),

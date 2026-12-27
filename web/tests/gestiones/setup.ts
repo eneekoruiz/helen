@@ -42,6 +42,6 @@ export const contacts = (world: World): void =>
     ],
   });
 
-export const jobs = (world: World): any[] => world.doc('pc')?.jobs ?? [];
+export const jobs = (world: World): any[] => [...(world.doc('pc')?.jobs ?? []), ...(world.doc('iniciativa')?.helenQueue ?? []).filter((one: any) => one.status === 'pendiente').map((one: any) => ({ ...one, kind: 'whatsapp', text: one.what }))];
 export const errand = (world: World): any => world.doc('errands').errands.at(-1);
 export const model = (value: object) => say(JSON.stringify(value));

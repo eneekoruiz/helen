@@ -262,7 +262,7 @@ test('what the model reads every time stays small', async () => {
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
   const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
   assert.ok(tools.length < 14_900, `tools: ${tools.length} characters`); // +triaje y plan del día (lote 7 Ideas A)
-  assert.ok(rules('web').length < 6_100, `rules: ${rules('web').length}`); // +precedencia, salud, modos, comida en conversación y WhatsApp de Helen de Muse
+  assert.ok(rules('web').length < 6_250, `rules: ${rules('web').length}`); // +precedencia, salud, modos, comida y enrutado entre Helens
   assert.ok(situation(await open()).length < 800); // +equipo de personas
   assert.ok(!/undefined|null/.test(situation(await open())));
 });

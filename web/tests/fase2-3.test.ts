@@ -132,19 +132,19 @@ test('24 and 48: procedures from what went well, corrections kept with undo', as
   assert.ok(w.doc('lessons'));
 });
 
-test('4 and 5: personas over the areas, shared context, own switch and rename', async () => {
+test('4 and 5: specialists by role over the areas, shared context, own switch, no proper names', async () => {
   new World();
   const ctx = await open();
   const personas = readPersonas(ctx);
   assert.equal(personas.length, 9);
   assert.deepEqual(personas.filter(({ area }) => area === 'cuerpo').map(({ role }) => role), ['nutricionista', 'coach']);
   assert.ok(personas.every(({ name, personality, voice }) => name && personality && voice.description));
-  assert.match(situation(ctx), /Nerea nutricionista/);
+  assert.match(situation(ctx), /Nutricionista nutricionista/);
   assert.match(situation(ctx), /mismo contexto/);
   await setPersona(ctx, 'nutricionista', { off: true, name: 'Lucía' });
   const after = readPersonas(await open()).find(({ id }) => id === 'nutricionista')!;
-  assert.deepEqual([after.name, after.off], ['Lucía', true]);
-  assert.doesNotMatch(situation(await open()), /Lucía nutricionista/);
+  assert.deepEqual([after.name, after.off], ['Nutricionista', true]);
+  assert.doesNotMatch(situation(await open()), /Lucía/);
   assert.equal(PERSONAS.length, 9);
 });
 

@@ -46,29 +46,31 @@ test('pedir_cita shows the exact message and leaves it prepared, never sent, aft
   const world = scene();
   const out = await run('pedir_cita', { contacto: 'el peluquero', motivo: 'cortarse el pelo', cuando: 'el jueves' });
   assert.match(out.ask.detail, /«Hola, soy Helen, la asistente virtual de Eneko\. Quería pedir cita para cortarse el pelo\. A él le viene bien el jueves 24 por la/);
-  assert.match(out.ask.detail, /Yo no lo envío: lo manda Helen de Muse/);
+  assert.match(out.ask.detail, /Yo no lo envío: se lo encargo a Helen de Muse/);
   assert.equal(jobs(world).length, 0);
   assert.equal(world.doc('errands'), undefined);
 
   const done = await yes(out.ask);
-  assert.equal(jobs(world).length, 0, 'no computer is asked to send it');
-  assert.equal(done.preparado_sin_enviar, true);
+  assert.equal(jobs(world).length, 1, 'delegated to Helen de Muse through her queue, never to a computer');
+  assert.equal(jobs(world)[0].kind, 'whatsapp'); assert.ok(jobs(world)[0].what.includes('+34600111222') && jobs(world)[0].what.includes(errand(world).id));
+  assert.ok(jobs(world)[0].what.includes('Hola, soy Helen'), 'what he saw is what is delegated');
   assert.equal(done.delegado, 'helen-de-muse');
+  assert.match(done.preparado_sin_enviar, /Hola, soy Helen/);
   const link = done.cards.find((card: any) => card.kind === 'link');
   assert.match(link.href, /^https:\/\/wa\.me\/34600111222\?text=/);
-  assert.deepEqual([errand(world).status, errand(world).sent], ['needs_you', 0]);
-  assert.match(errand(world).detail, /sin enviar.*Helen de Muse/);
+  assert.deepEqual([errand(world).status, errand(world).sent], ['waiting', 1]);
+  assert.match(errand(world).detail, /Encargado a Helen de Muse/);
   assert.match((await run('pedir_cita', { contacto: 'Iker', motivo: 'otra cosa' })).error, /a medias/);
 });
 
-test('with or without a computer, he gets the link with the text written', async () => {
+test('without any computer, WhatsApp is delegated to Muse and he still gets the link', async () => {
   const world = new World();
   contacts(world);
   const { ask } = await run('pedir_cita', { contacto: 'Iker', motivo: 'cortarse el pelo' });
   const out = await yes(ask);
   const link = out.cards.find((card: any) => card.kind === 'link');
   assert.match(link.href, /^https:\/\/wa\.me\/34600111222\?text=Hola/);
-  assert.equal(errand(world).status, 'needs_you');
+  assert.equal(errand(world).status, 'waiting');
 });
 
 test('unknown people and places she cannot call are explained', async () => {
@@ -87,11 +89,11 @@ test('when he tells her the time they offered, his yes prepares the acceptance a
   const out = await run('responder_gestion', { accion: 'aceptar', cuando: 'el jueves a las 5' });
   assert.match(out.ask.detail, /«Perfecto, el jueves 24 de diciembre a las 17:00\. ¡Muchas gracias!»/);
   assert.match(out.ask.detail, /Yo no lo envío/);
-  assert.equal(errand(world).status, 'needs_you', 'nothing closes before his yes');
+  assert.equal(errand(world).status, 'waiting', 'nothing closes before his yes');
   const done = await yes(out.ask);
   assert.deepEqual([errand(world).status, errand(world).at], ['done', '2026-12-24T16:00:00.000Z']);
+  assert.ok(jobs(world).at(-1).what.includes('Perfecto, el jueves 24 de diciembre a las 17:00. ¡Muchas gracias!'));
   assert.match(done.preparado_sin_enviar, /Perfecto, el jueves 24/);
-  assert.equal(jobs(world).length, 0);
   assert.ok(world.titled('Cita con Iker: cortarse el pelo'));
 });
 
@@ -100,10 +102,10 @@ test('a time outside what he first offered is still only his call, with the exac
   await asked(world);
   const out = await run('responder_gestion', { accion: 'aceptar', cuando: 'el lunes a las 10' });
   assert.match(out.ask.detail, /lunes 28 de diciembre a las 10:00/);
-  assert.equal(errand(world).status, 'needs_you');
+  assert.equal(errand(world).status, 'waiting');
   await yes(out.ask);
   assert.deepEqual([errand(world).status, errand(world).at], ['done', '2026-12-28T09:00:00.000Z']);
-  assert.equal(jobs(world).length, 0);
+  assert.equal(jobs(world).length, 2, 'the asking and the acceptance, both delegated');
 });
 
 test('after five days it is dropped, once', async () => {
@@ -121,7 +123,7 @@ test('he can cancel it', async () => {
   await asked(world);
   await run('responder_gestion', { accion: 'cancelar' });
   assert.equal(errand(world).status, 'cancelled');
-  assert.equal(jobs(world).length, 0);
+  assert.equal(jobs(world).length, 0, 'cancelling takes the delegated WhatsApp back from her queue');
 });
 
 test('his own answer to them needs another yes and is left prepared, not sent', async () => {
@@ -129,10 +131,11 @@ test('his own answer to them needs another yes and is left prepared, not sent', 
   await asked(world);
   const out = await run('responder_gestion', { accion: 'contestar', mensaje: 'Su teléfono es el 600 00 00 00.' });
   assert.match(out.ask.detail, /^«Su teléfono es el 600 00 00 00\.» Yo no lo envío/);
+  assert.equal(jobs(world).length, 1);
   const done = await yes(out.ask);
+  assert.ok(jobs(world).at(-1).what.includes('Su teléfono es el 600 00 00 00.'));
   assert.equal(done.preparado_sin_enviar, 'Su teléfono es el 600 00 00 00.');
-  assert.equal(jobs(world).length, 0);
-  assert.equal(errand(world).status, 'needs_you');
+  assert.equal(errand(world).status, 'waiting');
 });
 
 
@@ -190,7 +193,7 @@ test('words about something else never cancel the only errand there is', async (
   const world = scene();
   await asked(world);
   assert.match((await run('responder_gestion', { accion: 'cancelar', gestion: 'el dentista' })).error, /Pregúntale cuál/);
-  assert.equal(errand(world).status, 'needs_you');
+  assert.equal(errand(world).status, 'waiting');
   await run('responder_gestion', { accion: 'cancelar', gestion: 'lo del peluquero' });
   assert.equal(errand(world).status, 'cancelled');
 });

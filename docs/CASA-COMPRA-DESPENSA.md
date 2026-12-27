@@ -56,7 +56,7 @@ una comprobación en `tests/fase7-8.test.ts`.
 - **Historial de precios**, también desde la **foto de un ticket**: el modelo lee las
   líneas y se guardan producto a producto (los totales no son productos).
 - **Objetivo: gastar lo menos posible**, sin romper la dieta: si el cambio toca lo que
-  come, queda como **propuesta para Nerea** (la nutricionista valida antes de aplicar) y
+  come, queda como **propuesta para la nutricionista** (la nutricionista valida antes de aplicar) y
   los **alérgenos vigilados bloquean** la oferta aunque sea la más barata.
 
 ## Despensa y tablet (21), caducidad (61), códigos (23)

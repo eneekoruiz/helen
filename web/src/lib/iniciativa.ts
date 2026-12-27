@@ -303,4 +303,8 @@ export interface IniciativaView {
   /** Whether a call to Eneko could go out at all, and what is missing when not. */
   callReady: { ready: boolean; missing?: string };
   patternToday?: string;
+  /** Motor proactivo: tareas en curso, auditoría en una línea y herramientas reutilizables. */
+  proactivas?: import('./proactivo.ts').ProactiveTask[];
+  auditoria?: import('./proactivo.ts').ProactiveAudit[];
+  herramientas?: import('./proactivo.ts').ReusableTool[];
 }

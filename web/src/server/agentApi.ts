@@ -14,8 +14,9 @@ import { createContext } from './context.ts';
 import { newId } from './crypto.ts';
 import { StoreDocs } from './docs.ts';
 import { ApiError, json, limit, readJson, route, toApiError } from './http.ts';
-import { AGENT_DAILY_BUDGET, agentKeyProblem, listKeys, readAgentKey, NO_KEYS, type AgentScope, type Key } from './keys.ts';
-import { serviceStore, type RemoteStore } from './recordatorios.ts';
+import { AGENT_DAILY_BUDGET, agentKeyProblem, confirmRenewal, agentServiceToken, listKeys, readAgentKey, NO_KEYS, type AgentScope, type Key } from './keys.ts';
+import { agentStore, serviceStore, type RemoteStore } from './recordatorios.ts';
+import { env } from './env.ts';
 import { dayOf } from './time.ts';
 import { agentTools } from './tools/index.ts';
 
@@ -74,12 +75,18 @@ async function caller(req: Request, scope?: AgentScope): Promise<Caller> {
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   const id = token ? readAgentKey(token) : null;
   if (!id) throw new ApiError(401, 'signed_out', 'Falta una clave de agente válida.', { retry: false });
-  const store = await serviceStore();
+  // The key carries its own sealed service token; the channel password in Vercel is only the old fallback.
+  const service = token ? agentServiceToken(token) : null;
+  if (!service && !env.channels)
+    throw new ApiError(503, 'recordatorios', 'Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva, que nace con su token de servicio y ya se renueva sola.', { retry: false });
+  const store = service ? await agentStore(service.sessionToken) : await serviceStore();
   requireOpen(store);
   const docs = new StoreDocs(store);
   const now = new Date();
   const key = listKeys(docs).find((one) => one.id === id);
   const problem = agentKeyProblem(key, now);
+  if (problem === 'service_revoked' || problem === 'service_expired')
+    throw new ApiError(503, 'recordatorios', problem === 'service_revoked' ? 'El token de servicio de esta clave está revocado. No se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva.' : 'El token de servicio de esta clave ha caducado del todo. No se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva, que ya se renovará sola cada mes.', { retry: false });
   if (problem || !key)
     throw new ApiError(401, 'signed_out', problem === 'revoked' ? 'Esa clave de agente está revocada.' : problem === 'expired' ? 'Esa clave de agente ha caducado. Pide otra en los ajustes de Helen.' : 'Esa clave de agente ya no vale.', { retry: false });
   limit(`agent ${key.id}`, 60, 60);
@@ -90,6 +97,11 @@ async function caller(req: Request, scope?: AgentScope): Promise<Caller> {
   }
   if (!key.lastUsedAt || now.getTime() - Date.parse(key.lastUsedAt) > 60_000)
     await docs.update('devices', NO_KEYS, ({ devices }) => ({ devices: devices.map((one) => (one.id === key.id ? { ...one, lastUsedAt: now.toISOString() } : one)) })).catch(() => undefined);
+  // First call with a renewed key confirms it and revokes the predecessor, whichever door it came through.
+  if (key.renewedFrom && !key.confirmedAt) {
+    const predecessor = await confirmRenewal(docs, key, now).catch(() => null);
+    if (predecessor) await audit(mine, 'agent-key:renew-confirmed', true);
+  }
   return mine;
 }
 

@@ -7,6 +7,8 @@ import { CalendarPlus, Eye, Mail, MessageCircle, Plus, ShoppingBasket } from 'lu
 import { useAsk } from '@/hooks/useAsk';
 import type { Contact, HelenState } from '@/lib/contract';
 
+import { PROXIMAMENTE } from '@/lib/routing';
+
 import Errands from '../Errands';
 import { ContactForm, WatchForm } from '../mano/forms';
 import Loose from './Loose';
@@ -68,6 +70,20 @@ export default function Chores({ state }: { state: HelenState }) {
             <Eye aria-hidden="true" /> Vigilar una web
           </button>
         </div>
+      </section>
+      <section>
+        <h2>Próximamente</h2>
+        <p className="empty">Contemplado, pero no ofrecido: el conector es de pago y no merece la pena pagarlo cuando Helen de Muse ya lo hace.</p>
+        <ul className="plain">
+          {PROXIMAMENTE.map(({ label, why }) => (
+            <li key={label}>
+              <span className="plain__two">
+                {label}
+                <small>{why}</small>
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
       <People contacts={state.contacts} />
       {watching && <WatchForm onClose={() => setWatching(false)} />}

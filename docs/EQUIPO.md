@@ -50,7 +50,7 @@ Todo está en [`web/src/server/team.ts`](../web/src/server/team.ts).
 
 ## Las personas (fases 2 y 3)
 
-Sobre las ocho áreas viven nueve especialistas-persona con nombre (propuesto, renombrable en Control), papel, personalidad, voz e interruptor propio: Nerea (nutricionista) y Unai (coach) comparten Cuerpo; Leire es la profesora (Estudio); Ane, Iker, Maite, Jon, Sara y Ander llevan Correo, Gente, Casa, Dinero, Calle y Ordenadores. No son IA separadas: un solo modelo y un contexto compartido, y habla Helen. Apagar a una persona hace que no opine ni se la cite; apagar su área sigue cortando sus herramientas.
+Sobre las ocho áreas viven nueve especialistas por rol, sin nombres propios: Eneko solo tiene que saber el nombre de Helen, y se le habla por rol («ya se lo he dicho al nutricionista / al gerente / al informático»). La nutricionista y el coach comparten Cuerpo; la profesora lleva Estudio; correo, gente, casa, gerente, calle e informático llevan sus áreas. No son IA separadas: un solo modelo y un contexto compartido, y habla Helen. Apagar a una persona hace que no opine ni se la cite; apagar su área sigue cortando sus herramientas.
 
 - **Reunión semanal**: la rutina «Reunión semanal del equipo» (domingos 19:00, apagada de serie) repasa cada área sobre el mismo contexto y te da un único resumen, con la línea de cada especialista debajo. También por voz: «haz la reunión del equipo». La última queda en Control, Equipo.
 - **Debate**: «que debatan sobre…» enfrenta a dos especialistas (nutricionista y coach por defecto en comida/entreno) sobre el mismo contexto; quedan sus posturas, el acuerdo y la decisión prudente, que tú puedes cambiar. Se ven en Control, Equipo.

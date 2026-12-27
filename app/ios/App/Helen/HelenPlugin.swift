@@ -9,7 +9,9 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods = [
         #selector(address(_:)), #selector(setAddress(_:)), #selector(forget(_:)),
         #selector(canFace(_:)), #selector(addFace(_:)), #selector(showFace(_:)),
-        #selector(status(_:)), #selector(turn(_:)), #selector(setKey(_:)), #selector(watch(_:)), #selector(ring(_:)), #selector(openSettings(_:))
+        #selector(status(_:)), #selector(turn(_:)), #selector(setKey(_:)), #selector(watch(_:)), #selector(ring(_:)), #selector(openSettings(_:)),
+        #selector(remindersList(_:)), #selector(remindersCreate(_:)), #selector(remindersComplete(_:)), #selector(remindersDelete(_:)),
+        #selector(healthSummary(_:)), #selector(homeList(_:)), #selector(homeSet(_:))
     ].map { CAPPluginMethod($0) }
 
     override func load() {
@@ -56,7 +58,7 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
         Keychain.write(Face.slot, nil)
         Places.shared.turn(false)
         Places.shared.watch([])
-        for what in ["steps", "timers", "siri"] { UserDefaults.standard.set(false, forKey: what) }
+        for what in ["steps", "timers", "siri", "reminders", "health", "home"] { UserDefaults.standard.set(false, forKey: what) }
         Timers.ring([])
         Reports.shared.forget()
     }
@@ -85,6 +87,9 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
         if Steps.can { all["steps"] = ["on": Steps.on, "allowed": Steps.allowed] }
         all["timers"] = ["on": Timers.on, "allowed": await Timers.allowed()]
         all["siri"] = ["on": UserDefaults.standard.bool(forKey: "siri"), "allowed": "yes"]
+        all["reminders"] = ["on": Reminders.on, "allowed": Reminders.allowed]
+        if Health.can { all["health"] = ["on": Health.on, "allowed": await Health.allowed()] }
+        all["home"] = ["on": Home.on, "allowed": Home.allowed]
         return all
     }
 
@@ -98,6 +103,9 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
             case "steps": await Steps.turn(on)
             case "timers": await Timers.turn(on)
             case "siri": UserDefaults.standard.set(on, forKey: "siri")
+            case "reminders": await Reminders.turn(on)
+            case "health": await Health.turn(on)
+            case "home": await Home.turn(on)
             default: throw Refusal.failed
             }
             return await self.state()
@@ -128,6 +136,46 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
             return (id, label, Date(timeIntervalSince1970: seconds.doubleValue / 1000))
         })
         call.resolve()
+    }
+
+    // MARK: - Recordatorios, salud y casa
+
+    @objc func remindersList(_ call: CAPPluginCall) { answer(call) { try await Reminders.list() } }
+
+    @objc func remindersCreate(_ call: CAPPluginCall) {
+        answer(call) {
+            let title = call.getString("title", "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { throw Refusal.failed }
+            let due = call.getDouble("due").map { Date(timeIntervalSince1970: $0 / 1000) }
+            return try await Reminders.create(title: title, listId: call.getString("listId"),
+                                              due: due, allDay: call.getBool("allDay", false),
+                                              notes: call.getString("notes"))
+        }
+    }
+
+    @objc func remindersComplete(_ call: CAPPluginCall) {
+        answer(call) {
+            guard let id = call.getString("id") else { throw Refusal.failed }
+            return try await Reminders.complete(id: id)
+        }
+    }
+
+    @objc func remindersDelete(_ call: CAPPluginCall) {
+        answer(call) {
+            guard let id = call.getString("id") else { throw Refusal.failed }
+            return try await Reminders.delete(id: id)
+        }
+    }
+
+    @objc func healthSummary(_ call: CAPPluginCall) { answer(call) { try await Health.summary() } }
+
+    @objc func homeList(_ call: CAPPluginCall) { answer(call) { try await Home.list() } }
+
+    @objc func homeSet(_ call: CAPPluginCall) {
+        answer(call) {
+            guard let id = call.getString("id") else { throw Refusal.failed }
+            return try await Home.set(id: id, on: call.getBool("on", false))
+        }
     }
 
     @objc func openSettings(_ call: CAPPluginCall) {

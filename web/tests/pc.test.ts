@@ -182,6 +182,11 @@ test('a WhatsApp draft is never queued to a computer: pressing send says who car
   assert.deepEqual((await torre()).jobs, [], 'nothing is queued for the computer');
   assert.equal(world.doc('chat').turns[0].cards[0].draft.status, 'draft', 'and it stays a draft, ready to open or commission');
 
+  assert.equal(draft.link, 'https://wa.me/34600112233?text=Llego%20en%20diez%20minutos');
+  await assert.rejects(act({ action: 'send', draft }, await ctx()), /WhatsApp lo lleva Helen de Muse/, 'pressing again does not send it either');
+  assert.equal(world.doc('chat').turns[0].cards[0].draft.status, 'draft', 'still his to open or commission, not sent');
+  assert.deepEqual((await torre()).jobs.filter(({ kind }: any) => kind === 'whatsapp'), [], 'no job for his computer');
+
 });
 
 test('what he was waiting for: an agent that stops; an old «cuando conteste» never fires', async () => {
