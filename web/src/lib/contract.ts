@@ -795,6 +795,19 @@ export interface Spot {
   last?: string;
 }
 
+/** Somewhere he goes again and again that is not one of his places yet. `type`: what it looks like. */
+export interface Often {
+  /** Where it is, more or less: that is how it is called when he answers. */
+  id: string;
+  lat: number;
+  lon: number;
+  days: number;
+  /** Each time, on average. */
+  minutes: number;
+  last: string;
+  type: SpotType;
+}
+
 /** Where he left the car. */
 export interface Car {
   at: string;
@@ -1489,7 +1502,7 @@ export interface HelenState {
   /** His password manager, once it is connected. `waiting`: what it has not come for yet. */
   vault?: { key: VaultKey; since: string; waiting: number };
   /** Where he goes, where he left the car and the last day his iPhone has told about. */
-  places?: { spots: Spot[]; car?: Car; health?: HealthDay };
+  places?: { spots: Spot[]; often?: Often[]; car?: Car; health?: HealthDay };
   /** What she looks at to see whether his day has a bit of everything. When she says it is one more routine. */
   balance?: Balance;
   /** Mistakes of hers that are not mended yet. */
@@ -1645,6 +1658,8 @@ export type ActionRequest =
   | { action: 'notToday' }
   /** What he answers to «¿vas de viaje?». */
   | { action: 'trip'; yes: boolean }
+  /** A place that repeats: what it is or, without a type, that she leaves it alone. */
+  | { action: 'often'; id: string; type?: SpotType }
   | { action: 'forgetChat' }
   /** A chore done today, or something lent that has come back. */
   | { action: 'settleHouse'; id: string }

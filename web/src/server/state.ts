@@ -38,6 +38,7 @@ import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
 import { readQuiet, readSettings } from './settings.ts';
 import { balanceOf } from './balance.ts';
+import { often } from './frecuentes.ts';
 import { publicPlaces, readSpots } from './spots.ts';
 import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
@@ -88,7 +89,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const lines = new Map(money.movements.map((m) => [m.id, m]));
   const logs = readLogs(docs);
   const spots = readSpots(ctx);
-  const places = publicPlaces(ctx);
+  const places = publicPlaces(ctx, often(ctx));
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {
     if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };

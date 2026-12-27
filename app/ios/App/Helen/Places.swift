@@ -58,6 +58,7 @@ final class Places: NSObject, CLLocationManagerDelegate {
             listen()
         } else {
             manager.stopMonitoringSignificantLocationChanges()
+            manager.stopMonitoringVisits()
             manager.monitoredRegions.forEach(manager.stopMonitoring(for:))
         }
     }
@@ -75,6 +76,7 @@ final class Places: NSObject, CLLocationManagerDelegate {
 
     private func listen() {
         manager.startMonitoringSignificantLocationChanges()
+        manager.startMonitoringVisits()
         choose()
     }
 
@@ -108,6 +110,12 @@ final class Places: NSObject, CLLocationManagerDelegate {
         Reports.shared.send(["que": "estoy", "lat": here.coordinate.latitude, "lon": here.coordinate.longitude, "exactitud": max(0, here.horizontalAccuracy)], at: here.timestamp)
         if all.count > Self.most { choose() }
         Steps.tell()
+    }
+
+    /// iOS works out by itself where he has stayed a while. Told once he has left: his Helen puts together the ones that repeat.
+    func locationManager(_ manager: CLLocationManager, didVisit visit: CLVisit) {
+        guard on, visit.departureDate != .distantFuture, visit.arrivalDate != .distantPast else { return }
+        Reports.shared.send(["que": "estancia", "lat": visit.coordinate.latitude, "lon": visit.coordinate.longitude, "exactitud": max(0, visit.horizontalAccuracy), "desde": visit.arrivalDate.ISO8601Format()], at: visit.departureDate)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { answer(nil) }

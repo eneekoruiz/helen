@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { bearer } from './askRoute.ts';
 import { createContext, type Context } from './context.ts';
 import { arrived } from './extras/arrive.ts';
+import { stayed } from './frecuentes.ts';
 import { ApiError, json, limit, readJson, requireSameOrigin, route } from './http.ts';
 import { open } from './session.ts';
 import { writeWeight } from './cuerpo.ts';
@@ -23,8 +24,8 @@ const figure = (min: number, max: number, thousands = true) =>
 const text = (max: number) => z.string().trim().max(max).optional();
 
 export const hereBody = z.object({
-  /** movimiento: he has just moved, at `cuando`. quieto: he has been still since then. */
-  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud', 'movimiento', 'quieto']),
+  /** movimiento: he has just moved, at `cuando`. quieto: he has been still since then. estancia: he was there from `desde` until `cuando`. */
+  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud', 'movimiento', 'quieto', 'estancia']),
   /** The phone itself tells him that he has been sitting too long. */
   avisa: z.boolean().optional(),
   sitio: text(60),
@@ -33,6 +34,7 @@ export const hereBody = z.object({
   lon: figure(-180, 180, false),
   exactitud: figure(0, 1_000_000),
   cuando: z.union([z.iso.datetime({ offset: true }), z.literal('')]).optional(),
+  desde: z.iso.datetime({ offset: true }).optional(),
   dia: z.union([z.iso.date(), z.literal('')]).optional(),
   pasos: figure(0, 200_000),
   minutos: figure(0, 1440),
@@ -47,7 +49,7 @@ export const hereBody = z.object({
 
 /** Keeps what has been told about where he is or how his day goes, and tells him whatever was waiting for that. */
 export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Promise<{ di?: string }> {
-  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos, sueno_minutos, frecuencia, frecuencia_reposo, peso_kg, fuente, avisa } = told;
+  const { que, sitio, lat, lon, exactitud, cuando, dia, pasos, minutos, entrenos, sueno_minutos, frecuencia, frecuencia_reposo, peso_kg, fuente, avisa, desde } = told;
   const where = lat === undefined || lon === undefined || (!lat && !lon) ? undefined : { lat, lon, accuracy: exactitud };
   if (['llego', 'estoy', 'coche'].includes(que) && !sitio && !where) throw new ApiError(400, 'internal', 'Falta el sitio o la ubicación.', { retry: false });
   if (que === 'salud' && pasos === undefined && minutos === undefined && !entrenos?.length && sueno_minutos === undefined && frecuencia === undefined && peso_kg === undefined) throw new ApiError(400, 'internal', 'Faltan los pasos, los minutos, los entrenos, el sueño, la frecuencia o el peso.', { retry: false });
@@ -56,6 +58,13 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
   const at = then && ctx.now.getTime() - then.getTime() < 7 * DAY && then <= ctx.now ? then : ctx.now;
   if (que === 'movimiento' || que === 'quieto') {
     await moved(ctx, at, avisa);
+    await tickReglas(ctx);
+    return {};
+  }
+  if (que === 'estancia') {
+    const from = new Date(desde ?? NaN);
+    if (!where || !(from < at)) throw new ApiError(400, 'internal', 'Falta la ubicación, o desde cuándo.', { retry: false });
+    await stayed(ctx, where, from, at);
     await tickReglas(ctx);
     return {};
   }

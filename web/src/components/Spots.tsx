@@ -37,13 +37,13 @@ function SpotForm({ spot, onClose }: { spot?: Spot; onClose(): void }) {
   const { act } = useData();
   return (
     <EditSheet
-      title={spot ? 'Cambiar el sitio' : 'Nuevo sitio'}
+      title={spot?.id ? 'Cambiar el sitio' : 'Nuevo sitio'}
       onClose={onClose}
       fields={[
         { name: 'name', label: 'Cómo lo llamas', value: spot?.name, max: 40, required: true },
         { name: 'type', label: 'Qué es', kind: 'select', value: spot?.type ?? 'otro', options: TYPES },
         { name: 'radius', label: 'Metros alrededor', kind: 'number', value: spot?.radius ?? 150, min: 30, max: 2000, required: true },
-        { name: 'here', label: 'Está donde estoy ahora', kind: 'switch', value: false },
+        ...(spot && !spot.id ? [] : [{ name: 'here', label: 'Está donde estoy ahora', kind: 'switch' as const, value: false }]),
       ]}
       save={async (values, tell) => {
         let where: { lat?: number; lon?: number } = spot?.lat === undefined ? {} : { lat: spot.lat, lon: spot.lon };
@@ -57,12 +57,12 @@ function SpotForm({ spot, onClose }: { spot?: Spot; onClose(): void }) {
           }
         }
         return act(
-          { action: 'saveSpot', spot: { ...(spot ? { id: spot.id } : {}), name: values.name!, type: values.type as SpotType, radius: Math.round(Number(values.radius)), ...where } },
+          { action: 'saveSpot', spot: { ...(spot?.id ? { id: spot.id } : {}), name: values.name!, type: values.type as SpotType, radius: Math.round(Number(values.radius)), ...where } },
           undefined,
           tell,
         );
       }}
-      remove={spot && { label: 'Borrar', sure: 'Se borra también el tiempo que has pasado allí.', run: (tell) => act({ action: 'deleteSpot', id: spot.id }, undefined, tell) }}
+      remove={spot?.id ? { label: 'Borrar', sure: 'Se borra también el tiempo que has pasado allí.', run: (tell) => act({ action: 'deleteSpot', id: spot.id }, undefined, tell) } : undefined}
     />
   );
 }
@@ -189,9 +189,32 @@ export default function Spots({ origin }: { origin: string }) {
   const now = useNow();
   const [form, setForm] = useState<Spot | 'new' | null>(null);
   if (!state?.balance) return null;
-  const { spots = [], car, health } = state.places ?? {};
+  const { spots = [], often = [], car, health } = state.places ?? {};
   return (
     <section id="sitios" className="spots">
+      {often.length > 0 && (
+        <>
+          <h2>Sitios que repites</h2>
+          <ul className="plain">
+            {often.map((one) => (
+              <li key={one.id}>
+                <a className="plain__two plain__open" href={`https://maps.apple.com/?q=Este%20sitio&ll=${one.lat},${one.lon}`} target="_blank" rel="noreferrer">
+                  {one.type === 'casa' ? '¿Tu casa?' : one.type === 'trabajo' ? '¿Tu trabajo?' : 'Sin nombre'}
+                  <small>
+                    {one.days} días, {one.minutes < 60 ? `${one.minutes} min` : `${Math.round(one.minutes / 60)} h`} cada vez. Verlo en el mapa
+                  </small>
+                </a>
+                <button type="button" className="chip" onClick={() => setForm({ id: '', name: one.type === 'otro' ? '' : one.type, type: one.type, lat: one.lat, lon: one.lon, radius: 150 })}>
+                  Guardarlo
+                </button>
+                <button type="button" className="icon" aria-label="No me preguntes por este sitio" onClick={() => void act({ action: 'often', id: one.id })}>
+                  <Trash aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {spots.length === 0 && <p className="empty">Todavía ninguno. Dime «guarda este sitio como la biblioteca», o añádelo aquí.</p>}
       <ul className="plain">
         {spots.map((spot) => (

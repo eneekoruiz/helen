@@ -43,6 +43,7 @@ import { answerChange, dropHours, endLaundry, refreshHours, setRule, startLaundr
 import { setPerf } from './potencia.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { settleOften } from './frecuentes.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
 import { setMate, TEAM } from './team.ts';
 import { forgetSuggestion, readSuggestions, setSuggestionStatus, suggest } from './suggestions.ts';
@@ -222,6 +223,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['forgetCar', 'notToday']) }),
   z.object({ action: z.literal('deleteSpot'), id }),
   z.object({ action: z.literal('trip'), yes: z.boolean() }),
+  z.object({ action: z.literal('often'), id: z.string().regex(/^-?\d{1,3}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/), type: z.enum(['casa', 'estudio', 'deporte', 'clase', 'trabajo', 'otro']).optional() }),
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
@@ -753,6 +755,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return notToday(ctx);
     case 'trip':
       return answerTrip(ctx, request.yes);
+    case 'often':
+      return void (await settleOften(ctx, request.id, request.type));
     case 'startTimer':
       return void (await startTimer(docs, request.minutes, request.label, now));
     case 'stopTimer':

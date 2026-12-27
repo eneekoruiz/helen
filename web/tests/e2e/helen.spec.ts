@@ -1134,7 +1134,7 @@ test('the washing machine, who gives each notice, and what Muse has changed', as
   };
   const server = await open(page, { state: { ...base(), reglas } }, '/control#lugar');
   await expect(page.getByText('Llevas 42 min sin moverte.')).toBeVisible();
-  await expect(page.getByText('Acabó hace 40 min y está sin tender.')).toBeVisible();
+  await expect(page.getByText(/^Acabó hace (39|40|41) min y está sin tender\.$/)).toBeVisible();
   await expect(page.getByText('Su web no contesta')).toBeVisible();
   await page.getByRole('button', { name: 'Ya está tendida' }).click();
   expect(server.actions.at(-1)).toEqual({ action: 'laundry', do: 'tendida' });

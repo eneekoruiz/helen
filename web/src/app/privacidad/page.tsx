@@ -11,6 +11,7 @@ export default function Privacy() {
       <p>Helen es un asistente personal con un solo usuario, su dueño. Nadie más puede entrar en él.</p>
       <h2>Qué datos usa</h2>
       <p>Los que su dueño le da al hablar o escribir y, si conecta su cuenta de Google, su correo, su calendario, su Drive y sus contactos. De Google lee solo lo que hace falta para lo que él pide. Los correos salen cuando él los aprueba.</p>
+      <p>Si enciende la ubicación en la app del móvil, también los sitios a los que va. De los que no guarda con nombre se olvida al mes.</p>
       <h2>Para qué</h2>
       <p>Para contestarle y hacer lo que pide: apuntar tareas, buscar en su correo, escribir un mensaje o guardar un archivo. No hay anuncios, no se venden datos y no se usan para entrenar modelos propios.</p>
       <h2>Dónde se guardan</h2>

@@ -19,6 +19,7 @@ import { tickHouse } from './extras/house.ts';
 import { tickOut, tickPcOff } from './extras/out.ts';
 import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
+import { forgetStays } from './frecuentes.ts';
 import { record } from './history.ts';
 import { crashed } from './failures.ts';
 import { tickInbox } from './inbox.ts';
@@ -105,6 +106,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['estudio', tickUni],
   ['calle', tickTrips],
   ['calle', tickAway],
+  ['calle', forgetStays],
   ['correo', books],
   ['casa', tickHouse],
   ['casa', tickPantry],
