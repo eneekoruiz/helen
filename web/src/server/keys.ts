@@ -7,7 +7,7 @@
  */
 import type { CapabilityScope } from './capabilities.ts';
 import type { Context } from './context.ts';
-import { newId, same, sign } from './crypto.ts';
+import { newId, same, seal, sign, unseal } from './crypto.ts';
 import { ToolError, type Docs } from './tool.ts';
 
 /** v1 scopes (ask/tools/tasks) plus the v2 capability scopes, on the same agent key. */
@@ -26,11 +26,18 @@ export const AGENT_SCOPES: AgentScope[] = [
   'home:control',
   'failures:read',
   'failures:write',
+  'local:read',
+  'local:write',
   'finance:request',
   'gallery:review',
+  'keys:renew',
 ];
 /** Model turns an agent key may spend in a day unless he says otherwise when making it. */
 export const AGENT_DAILY_BUDGET = 50;
+/** Self-renewal (`keys:renew`): a key may replace itself, never widen. These bounds are the abuse brake if a key leaks. */
+export const RENEW_MIN_AGE_DAYS = 7;
+export const RENEW_MAX_CHAIN = 12;
+export const RENEW_GRACE_DAYS = 7;
 
 export interface Key {
   id: string;
@@ -44,8 +51,20 @@ export interface Key {
   lastUsedAt?: string;
   dailyBudget?: number;
   usage?: { day: string; count: number };
+  /** Service token that lets this key load his data without his password in Vercel. Only its dates live here:
+   * the token itself travels sealed inside the agent key, locked with the server secret. */
+  service?: { expiresAt: string; revokedAt?: string };
   /** Set only on a guest key (`finance:request`): the one person it speaks for. It sees and asks only as them. */
   person?: string;
+  /** Self-renewal chain: how many renewals produced this key (0/missing: made by Eneko in Ajustes). */
+  renewals?: number;
+  /** The key this one replaces; until its first authenticated call it is unconfirmed and dies at `confirmBy`. */
+  renewedFrom?: string;
+  confirmBy?: string;
+  confirmedAt?: string;
+  /** Set on the replaced key: the successor's id, and when the old one stops working even if never confirmed. */
+  replacedBy?: string;
+  graceUntil?: string;
 }
 export const NO_KEYS: { devices: Key[] } = { devices: [] };
 /** `newId` always gives this many letters. */
@@ -96,11 +115,146 @@ export async function createAgentKey(ctx: Context, name: string, options: AgentK
     dailyBudget: Math.min(Math.max(Math.floor(options.dailyBudget ?? AGENT_DAILY_BUDGET), 1), 1000),
     ...(person ? { person } : {}),
   };
+  const token = mintAgentKey(ctx, key);
   await addKey(ctx, key);
-  return `hln_${key.id}${sign('agent', key.id)}`;
+  return token;
 }
 
-export const removeKey = async (docs: Docs, id: string): Promise<void> => void (await docs.update('devices', NO_KEYS, ({ devices }) => ({ devices: devices.filter((key) => key.id !== id) })));
+/**
+ * Seals the service token into a fresh agent key and returns the key as shown once. The session sealed is the
+ * one this request is already using: Eneko's own when he makes the key in Ajustes, or the freshest one
+ * Recordatorios handed back (`x-refreshed-token`) when the agent renews itself. Never his password. It dies
+ * with that session (30 days in Recordatorios) or with the key, whichever comes first.
+ */
+function mintAgentKey(ctx: Context, key: Key): string {
+  const sessionToken = !ctx.store.demo && 'token' in ctx.store ? String((ctx.store as { token: unknown }).token ?? '') : '';
+  let sealed = '';
+  if (sessionToken) {
+    const sessionExp = sessionExpiry(sessionToken) ?? ctx.now.getTime() + 30 * 86_400_000;
+    const serviceExp = Math.min(Date.parse(key.expiresAt!), sessionExp);
+    key.service = { expiresAt: new Date(serviceExp).toISOString() };
+    sealed = seal('agent-service', { id: key.id, token: sessionToken }, Math.max(1, Math.floor((serviceExp - ctx.now.getTime()) / 1000)));
+  }
+  return `hln_${key.id}${sign('agent', key.id)}${sealed ? `.${sealed}` : ''}`;
+}
+
+export interface RenewOptions {
+  /** Subset of the current scopes; missing means all of them. Widening is refused by the caller and here. */
+  scopes?: AgentScope[];
+  /** Lifetime of the new key in days; capped at the current key's lifetime. */
+  expiresDays?: number;
+  /** Daily budget of the new key; capped at the current key's. */
+  dailyBudget?: number;
+}
+
+/**
+ * The agent renews its own key (`keys:renew`): same name, same or fewer scopes, no longer lifetime, no bigger
+ * budget, and a fresh sealed service token from the session this very call loaded with. The old key keeps
+ * working for RENEW_GRACE_DAYS or until the new one's first authenticated call, whichever comes first; an
+ * unconfirmed new key dies at the end of that window. One write swaps both records, so there is never a
+ * moment with two live successors. The caller checks age/chain/guest rules first for typed errors; the checks
+ * repeated inside the write are the race guard.
+ */
+export async function renewAgentKey(ctx: Context, old: Key, options: RenewOptions): Promise<{ token: string; key: Key }> {
+  const scopes = [...new Set(options.scopes ?? old.scopes ?? [])].filter((scope) => AGENT_SCOPES.includes(scope));
+  if (!scopes.length || scopes.some((scope) => !(old.scopes ?? []).includes(scope)))
+    throw new ToolError('Renovar no amplía permisos: la clave nueva lleva los mismos scopes o menos.');
+  const lifetimeDays = Math.max(1, Math.round((Date.parse(old.expiresAt ?? '') - Date.parse(old.createdAt)) / 86_400_000) || 90);
+  const days = Math.min(Math.max(Math.floor(options.expiresDays ?? lifetimeDays), 1), lifetimeDays);
+  const graceUntil = new Date(Math.min(ctx.now.getTime() + RENEW_GRACE_DAYS * 86_400_000, Date.parse(old.expiresAt ?? ''))).toISOString();
+  const key: Key = {
+    id: newId(),
+    name: old.name,
+    createdAt: ctx.now.toISOString(),
+    kind: 'agent',
+    scopes,
+    expiresAt: new Date(ctx.now.getTime() + days * 86_400_000).toISOString(),
+    dailyBudget: Math.min(Math.max(Math.floor(options.dailyBudget ?? old.dailyBudget ?? AGENT_DAILY_BUDGET), 1), old.dailyBudget ?? AGENT_DAILY_BUDGET),
+    renewals: (old.renewals ?? 0) + 1,
+    renewedFrom: old.id,
+    confirmBy: graceUntil,
+  };
+  const token = mintAgentKey(ctx, key);
+  if (!key.service || Date.parse(key.service.expiresAt) <= ctx.now.getTime())
+    throw new ToolError('Sin sesión viva no hay token de servicio que sellar: hace falta la sesión de Eneko una vez en Ajustes.');
+  await ctx.docs.update('devices', NO_KEYS, ({ devices }) => {
+    const current = devices.find((one) => one.id === old.id);
+    if (!current || current.revokedAt || current.replacedBy) throw new ToolError('Esa clave ya no se puede renovar: está revocada o ya tiene sustituta.');
+    if (devices.length >= MAX_KEYS) throw new ToolError(`Ya hay ${MAX_KEYS} claves. Quita alguna que no uses.`);
+    return {
+      devices: [...devices.map((one) => (one.id === old.id ? { ...one, replacedBy: key.id, graceUntil } : one)), key],
+    };
+  });
+  return { token, key };
+}
+
+/**
+ * First authenticated call with a renewed key: it confirms itself and revokes its predecessor (key and
+ * service token) in the same write. Returns the predecessor id when this call was the confirmation.
+ */
+export async function confirmRenewal(docs: Docs, key: Key, now: Date): Promise<string | null> {
+  if (!key.renewedFrom || key.confirmedAt) return null;
+  let confirmed: string | null = null;
+  await docs.update('devices', NO_KEYS, ({ devices }) => {
+    const mine = devices.find((one) => one.id === key.id);
+    if (!mine || mine.confirmedAt) return { devices };
+    confirmed = key.renewedFrom!;
+    return {
+      devices: devices.map((one) =>
+        one.id === key.id
+          ? { ...one, confirmedAt: now.toISOString() }
+          : one.id === key.renewedFrom && one.replacedBy === key.id && !one.revokedAt
+            ? { ...one, revokedAt: now.toISOString(), ...(one.service ? { service: { ...one.service, revokedAt: one.service.revokedAt ?? now.toISOString() } } : {}) }
+            : one,
+      ),
+    };
+  });
+  return confirmed;
+}
+
+/** When a Recordatorios session token stops working, from its own claims. Null when it does not say. */
+function sessionExpiry(token: string): number | null {
+  try {
+    const exp = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'))?.exp;
+    return typeof exp === 'number' && exp > 0 ? exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The sealed service token inside an agent key: his session, opened only by this server and only for that key. */
+export function agentServiceToken(token: string): { id: string; sessionToken: string } | null {
+  const id = readAgentKey(token);
+  const sealed = token.split('.')[1];
+  if (!id || !sealed) return null;
+  const opened = unseal<{ id: string; token: string }>('agent-service', sealed);
+  return opened && opened.id === id && typeof opened.token === 'string' && opened.token ? { id, sessionToken: opened.token } : null;
+}
+
+export const removeKey = async (docs: Docs, id: string, now = new Date()): Promise<void> =>
+  void (await docs.update('devices', NO_KEYS, ({ devices }) => {
+    // An agent key is revoked, not erased: the record (and its service token dates) stays for the audit trail,
+    // and every later call is refused. Its whole renewal chain goes with it, both ways: removing the old key
+    // must not leave a live successor behind. A device key is simply forgotten, as before.
+    const chain = new Set([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const key of devices)
+        if (!chain.has(key.id) && ((key.renewedFrom && chain.has(key.renewedFrom)) || (key.replacedBy && chain.has(key.replacedBy)))) {
+          chain.add(key.id);
+          grew = true;
+        }
+    }
+    return {
+      devices: devices.flatMap((key) =>
+        !chain.has(key.id)
+          ? [key]
+          : key.kind === 'agent'
+            ? [{ ...key, revokedAt: key.revokedAt ?? now.toISOString(), ...(key.service ? { service: { ...key.service, revokedAt: key.service.revokedAt ?? now.toISOString() } } : {}) }]
+            : [],
+      ),
+    };
+  }));
 
 /** Revoking keeps the record, so the audit trail still says whose key it was. Removing it in Settings also works. */
 export async function revokeAgentKey(docs: Docs, id: string, now: Date): Promise<void> {
@@ -111,16 +265,25 @@ export async function revokeAgentKey(docs: Docs, id: string, now: Date): Promise
 
 /** The id inside a key we made for this purpose, whether or not it is still allowed. */
 function readSigned(token: string, purpose: 'device' | 'agent'): string | null {
-  const [, id, signature] = new RegExp(`^hln_([\\w-]{${ID}})([\\w-]{43})$`).exec(token) ?? [];
+  const [, id, signature] = new RegExp(`^hln_([\\w-]{${ID}})([\\w-]{43})(?:\\.[\\w-]+)?$`).exec(token) ?? [];
   return id && same(signature, sign(purpose, id)) ? id : null;
 }
 export const readKey = (token: string): string | null => readSigned(token, 'device');
 export const readAgentKey = (token: string): string | null => readSigned(token, 'agent');
 
 /** Why an agent key does not work right now, or null when it does. */
-export function agentKeyProblem(key: Key | undefined, now: Date): 'unknown' | 'revoked' | 'expired' | null {
+export function agentKeyProblem(
+  key: Key | undefined,
+  now: Date,
+): 'unknown' | 'revoked' | 'expired' | 'service_revoked' | 'service_expired' | 'replaced' | 'unconfirmed' | null {
   if (!key || key.kind !== 'agent') return 'unknown';
   if (key.revokedAt) return 'revoked';
   if (!key.expiresAt || Date.parse(key.expiresAt) <= now.getTime()) return 'expired';
+  if (key.service?.revokedAt) return 'service_revoked';
+  if (key.service && Date.parse(key.service.expiresAt) <= now.getTime()) return 'service_expired';
+  // Replaced and its grace ran out without the successor confirming (or confirming revoked it above).
+  if (key.replacedBy && key.graceUntil && Date.parse(key.graceUntil) <= now.getTime()) return 'replaced';
+  // A renewed key nobody ever used dies on its own at the end of the grace window.
+  if (key.renewedFrom && !key.confirmedAt && key.confirmBy && Date.parse(key.confirmBy) <= now.getTime()) return 'unconfirmed';
   return null;
 }

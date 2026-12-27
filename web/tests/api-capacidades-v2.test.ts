@@ -4,7 +4,10 @@ import { agentV2Routes } from '../src/server/agentV2.ts';
 import { CAPABILITIES } from '../src/server/capabilities.ts';
 import { haTransport } from '../src/server/hogar.ts';
 import { kindOf, policyFor, verified } from '../src/server/homeDevices.ts';
-import { NOW, token, World } from './fakes.ts';
+import { EMAIL, NOW, token, World } from './fakes.ts';
+import { POST as makeKey } from '../src/app/api/devices/route.ts';
+import { POST as signIn } from '../src/app/api/session/route.ts';
+import { resetCopies, resetService } from '../src/server/recordatorios.ts';
 
 const ORIGIN = 'https://helen.example';
 const req = (path: string, init: RequestInit = {}, auth = `Bearer ${token()}`) =>
@@ -175,4 +178,21 @@ test('health reports queue and adapters without claiming Alexa control', async (
   assert.equal(status, 200);
   assert.equal(body.home.alexa.ready, false);
   assert.equal(typeof body.jobs.dueNow, 'number');
+});
+
+test('v2 agent key carries its service token: no password in Vercel needed', async () => {
+  new World();
+  process.env.RECORDATORIOS_EMAIL = EMAIL;
+  process.env.RECORDATORIOS_PASSWORD = 'una-clave-de-prueba';
+  const cookie = (await signIn(req('/api/session', { method: 'POST', body: JSON.stringify({ email: EMAIL, password: 'una-clave-de-prueba' }) }, ''), undefined)).headers.get('set-cookie')!.split(';')[0]!;
+  const made = await json(await makeKey(new Request(ORIGIN + '/api/devices', { method: 'POST', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ name: 'Helen/Muse', agent: { scopes: ['capabilities:read'] } }) }), undefined));
+  assert.equal(made.status, 200);
+  delete process.env.RECORDATORIOS_EMAIL;
+  delete process.env.RECORDATORIOS_PASSWORD;
+  resetCopies();
+  resetService();
+  const caps = await json(await agentV2Routes.capabilities(req('/api/agent/v2/capabilities', {}, `Bearer ${made.body.token}`), undefined));
+  assert.equal(caps.status, 200, 'v2 loads his data from the sealed service token alone');
+  const denied = await json(await agentV2Routes.listReminders(req('/api/agent/v2/reminders', {}, `Bearer ${made.body.token}`), undefined));
+  assert.equal(denied.status, 403, 'scopes still rule');
 });

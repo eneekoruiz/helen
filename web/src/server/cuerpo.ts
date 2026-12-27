@@ -1,5 +1,5 @@
 /**
- * What Nerea and Unai keep: watched allergens, their proposals (nothing applied without his yes),
+ * What la nutricionista and el coach keep: watched allergens, their proposals (nothing applied without his yes),
  * recipes saved from links, progress photos, usual dishes, water, the guided workout, his measures
  * and preferences, and which weekly menu is already in his calendar. One hidden document, like the rest.
  */

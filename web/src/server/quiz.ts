@@ -1,5 +1,5 @@
 /**
- * Questions about his notes, one at a time (Leire, phase 5). The ones he gets wrong come back after 1, 3, 7 and
+ * Questions about his notes, one at a time (la profesora, phase 5). The ones he gets wrong come back after 1, 3, 7 and
  * 16 days, and a new one he gets right the first time too: it is only learnt once he has confirmed it, sure of
  * himself, on the later rounds (point 64). Every answer also feeds the gap register: topic, related topics,
  * priority, and suspected similar gaps that ask to be checked before anyone believes them (point 7).

@@ -278,9 +278,15 @@ test('point 94: draft whole, his yes, then a WhatsApp left prepared for Helen de
   const asked = await runTool('contacto_voz', { contacto: 'Ane', via: 'whatsapp', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
   assert.ok(asked.ask);
   assert.match(asked.ask!.detail!, /Llego en diez minutos/);
-  const sent = await runApproved(asked.ask!.run, await open());
-  assert.match(String(sent.done), /Preparado para Ane por WhatsApp, sin enviar/);
-  assert.match(String(sent.done), /se lo encargas a Helen de Muse/);
+  assert.match(asked.ask!.question, /Helen de Muse/);
+  assert.equal(asked.ask!.confirm, 'Sí, prepáralo');
+  const ready = await runApproved(asked.ask!.run, await open());
+  assert.match(String(ready.done), /Preparado para Ane por WhatsApp, sin enviar/);
+  assert.match(String(ready.done), /se lo encargas a Helen de Muse/);
+  assert.doesNotMatch(String(ready.done), /Mandado/);
+  const card = ready.cards?.find((one) => one.kind === 'draft');
+  assert.ok(card && card.kind === 'draft');
+  assert.deepEqual([card.draft.direct, card.draft.status, card.draft.link], [false, 'draft', 'https://wa.me/34600112233?text=Llego%20en%20diez%20minutos']);
   const call = await runTool('contacto_voz', { contacto: 'Ane', via: 'llamada', texto: 'Hola' }, await open('llama a Ane'));
   assert.match(JSON.stringify(call.result), /no_puedo_llamar|falta_su_si/);
 });

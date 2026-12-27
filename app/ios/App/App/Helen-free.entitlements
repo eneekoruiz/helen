@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Firma gratuita (decisión de Eneko, 2026-12-26): si el equipo personal
+	     gratuito se niega a aprovisionar HealthKit/HomeKit, compilar con este
+	     archivo en CODE_SIGN_ENTITLEMENTS. Los interruptores de Salud/Casa
+	     quedan preparados y apagados; Recordatorios (EventKit) no necesita
+	     entitlement y funciona igual. Con cuenta de pago, usar
+	     Helen.entitlements. -->
+</dict>
+</plist>

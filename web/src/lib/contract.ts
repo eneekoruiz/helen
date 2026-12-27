@@ -107,7 +107,7 @@ export interface Diet {
   notes?: string;
   /** The photo or the PDF it came from, in his Drive. */
   file?: { id: string; url: string };
-  /** Who gave it, and when it was saved: a real person outranks Nerea (9, 6). */
+  /** Who gave it, and when it was saved: a real person outranks la nutricionista (9, 6). */
   author?: string;
   authorKind?: DietAuthorKind;
   savedAt?: string;
@@ -149,11 +149,11 @@ export interface WatchedAllergen {
   at: string;
 }
 
-/** A proposal from Nerea or Unai. Nothing changes until he accepts it: the real plan rules. */
+/** A proposal from la nutricionista or el coach. Nothing changes until he accepts it: the real plan rules. */
 export interface BodyProposal {
   id: string;
   kind: 'kcal' | 'progresion' | 'sustitucion' | 'menu' | 'dieta' | 'compra' | 'otro';
-  /** Who proposes it: "Nerea" or "Unai" as he has them named. */
+  /** Who proposes it: "la nutricionista" or "el coach" as he has them named. */
   who: string;
   text: string;
   detail?: string;
@@ -163,7 +163,7 @@ export interface BodyProposal {
   kcal?: number;
   exercise?: string;
   kilos?: number;
-  /** A diet of Nerea's own, waiting to be made the one in force. */
+  /** A diet of la nutricionista's own, waiting to be made the one in force. */
   dietId?: string;
   /** A checked substitution waiting for his yes: what goes, what comes and its figures. */
   swap?: { dietId: string; from: string; to: string; kcal?: number; protein?: number };
@@ -1375,7 +1375,7 @@ export interface HelenState {
   diets: Diet[];
   /** Nutritionist and coach: allergens, proposals, saved recipes, progress photos, water, guided workout (phase 4). */
   cuerpo?: CuerpoView;
-  /** Leire: gaps, game, missions, level, lessons, habits, correlations (phase 5). */
+  /** la profesora: gaps, game, missions, level, lessons, habits, correlations (phase 5). */
   profesor?: import('./profesor.ts').ProfesorView;
   /** Initiative and recurring agent tasks (phase 6 + 102). */
   iniciativa?: import('./iniciativa.ts').IniciativaView;
@@ -1598,6 +1598,7 @@ export type ActionRequest =
   | { action: 'factProposal'; id: string; do: 'aceptada' | 'descartada' | 'sigue' }
   | { action: 'revokeNeverAsk'; id: string }
   | { action: 'recurring'; id: string; on: boolean }
+  | { action: 'reusableTool'; id: string; on: boolean }
   | { action: 'helenQueue'; id: string; result?: string; question?: string }
   /** Phase 8 buttons: the tablet taps, pantry state, news topics, guests, Home Assistant address. */
   | { action: 'pantryTap'; id: string; do: 'gastado' | 'repuesto' }

@@ -1,9 +1,9 @@
-# Leire, la profesora (fase 5)
+# La profesora (fase 5)
 
-Leire trabaja sobre el área Estudio, con su interruptor de persona en Control → Equipo y la función
-entera («Leire, la profesora») en Control → Funciones. Apagada no se ofrece, no corre, no escribe
+La profesora trabaja sobre el área Estudio, con su interruptor de persona en Control → Equipo y la función
+entera («la profesora») en Control → Funciones. Apagada no se ofrece, no corre, no escribe
 ni gasta IA, y conserva lo que sabe. Lo suyo se ve en Control → Universidad, debajo de las notas.
-Habla Helen; Leire es el papel, con nombre renombrable como el resto del equipo.
+Habla Helen; la profesora es el papel, sin nombre propio, como el resto del equipo: solo el rol.
 
 Todo lo de esta fase es código propio. No se ha copiado nada de Loop (GPL) ni de DeepTutor: el
 repaso espaciado y la fuerza del hábito son fórmulas nuestras a partir de la idea pública de
@@ -45,7 +45,7 @@ canales sin pantalla. La última explicación queda en Control → Universidad.
 
 ## Idiomas y conversaciones difíciles (65)
 
-Escenas de role-play con objetivo, papel para Leire y foco de corrección: cafetería, entrevista y
+Escenas de role-play con objetivo, papel para la profesora y foco de corrección: cafetería, entrevista y
 hotel en inglés; mercado en francés y en euskera; y conversaciones difíciles en español (decir que
 no, pedir un aumento, reclamar un cobro, poner un límite, pedir perdón). La escena se habla en el
 chat o en voz en directo —con una práctica en marcha, la voz en directo habla el idioma de la
@@ -88,4 +88,4 @@ las preguntas deja la lección pendiente para otro día, sin prisa ni castigo.
 Dos documentos ocultos: `quiz` (tarjetas, registro de lagunas y estadísticas por asignatura) y
 `profesor` (historial del juego, lecciones hechas, misiones, XP, práctica en marcha y última
 explicación visual). Ambos entran en las copias de seguridad y en la exportación. Nada se borra al
-apagar a Leire.
+apagar a la profesora.

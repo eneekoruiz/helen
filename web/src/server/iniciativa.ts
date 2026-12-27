@@ -41,10 +41,11 @@ import { checkUrl, htmlText, transport } from './extras/page.ts';
 import { isOpen, readErrands } from './gestiones/store.ts';
 import { callable } from './gestiones/contacts.ts';
 import { readMoney } from './money.ts';
-import { asleep } from './notices.ts';
 import { nextRun } from './settings.ts';
 import { isOff } from './switches.ts';
 import { addDays, DAY, dayOf, HOUR, mondayOf, wall } from './time.ts';
+import { auditLine, decideProactive, NO_TOOLS, registerTask, type ProactiveAudit, type ProactiveTask, type ToolRegistry } from '../lib/proactivo.ts';
+import { asleep } from './notices.ts';
 import { ToolError, type Docs } from './tool.ts';
 
 export interface IniciativaDoc {
@@ -59,8 +60,11 @@ export interface IniciativaDoc {
   /** Debt reminders already sent, by person+balance, so the gentle nudge does not repeat. */
   debtTold: Record<string, string>;
   lastFactReview?: string;
+  proactivas?: ProactiveTask[];
+  auditoria?: ProactiveAudit[];
+  herramientas?: ToolRegistry;
 }
-export const NO_INICIATIVA: IniciativaDoc = { watches: [], neverAsk: [], proposals: [], recurring: [], runs: [], helenQueue: [], calls: [], debtTold: {} };
+export const NO_INICIATIVA: IniciativaDoc = { watches: [], neverAsk: [], proposals: [], recurring: [], runs: [], helenQueue: [], calls: [], debtTold: {}, proactivas: [], auditoria: [], herramientas: NO_TOOLS };
 
 export const readIniciativa = (docs: Docs): IniciativaDoc => ({ ...NO_INICIATIVA, ...docs.read('iniciativa', NO_INICIATIVA) });
 const update = (docs: Docs, change: (doc: IniciativaDoc) => IniciativaDoc) => docs.update('iniciativa', NO_INICIATIVA, (doc) => change({ ...NO_INICIATIVA, ...doc }));
@@ -544,9 +548,80 @@ export function iniciativaView(ctx: Context): IniciativaView {
     helenQueue: doc.helenQueue.slice(-20).reverse(),
     calls: doc.calls.slice(-10).reverse(),
     callReady: ownerCallReady(),
+    proactivas: doc.proactivas ?? [],
+    auditoria: (doc.auditoria ?? []).slice(-20).reverse(),
+    herramientas: doc.herramientas?.tools ?? [],
     ...(doc.pattern?.day === today && doc.pattern.key ? { patternToday: doc.pattern.key } : {}),
   };
 }
 
 export { permissionsWords };
 export type { RecurringAgent, RunPermissions, SourceKind };
+
+// ---------------------------------------------------------------- motor proactivo
+
+/** Registra una tarea hecha: si se repite, se convierte en herramienta reutilizable probada. */
+export async function noteRepeatedTask(ctx: Context, text: string): Promise<string | null> {
+  if (off(ctx)) return null;
+  let note: string | null = null;
+  await update(ctx.docs, (doc) => {
+    const result = registerTask(doc.herramientas ?? NO_TOOLS, text, ctx.now.toISOString(), newId);
+    if (result.promoted && result.tool) note = `He convertido «${result.tool.name}» en herramienta reutilizable (v${result.tool.version}, probada). La tienes en Control con su interruptor.`;
+    else if (result.reused && result.tool) note = `Reutilizada la herramienta «${result.tool.name}» en vez de rehacerla.`;
+    return { ...doc, herramientas: result.registry };
+  });
+  return note;
+}
+
+export async function setReusableTool(ctx: Context, id: string, on: boolean): Promise<void> {
+  await update(ctx.docs, (doc) => ({
+    ...doc,
+    herramientas: { ...(doc.herramientas ?? NO_TOOLS), tools: (doc.herramientas?.tools ?? []).map((t) => (t.id === id ? { ...t, on, updatedAt: ctx.now.toISOString() } : t)) },
+  }));
+}
+
+/**
+ * Una pasada del motor proactivo: varias tareas a la vez, decisión por contexto
+ * (hora, presencia desconocida si no hay dato, calendario, cuota, modo tranquilo).
+ * Solo leer/preparar actúa solo; gastar/enviar/borrar/publicar pide su sí.
+ * Lo conectado se delega a Helen de Muse por su cola; lo que cambia el plan, contraste.
+ */
+export async function tickProactive(ctx: Context): Promise<void> {
+  if (off(ctx)) return;
+  const doc = readIniciativa(ctx.docs);
+  const open = (doc.proactivas ?? []).filter((t) => t.state === 'en_curso' || t.state === 'esperando_contexto');
+  if (!open.length) return;
+  const snapshot = {
+    now: ctx.now,
+    hour: wall(ctx.now, ctx.timeZone).hh,
+    presence: 'desconocida' as const,
+    busy: false,
+    quotaFree: null,
+    claudeAvailable: true,
+    claudeQuotaLow: false,
+    localAvailable: true,
+    iniciativaOn: true,
+    quiet: asleep(ctx),
+  };
+  const audits: ProactiveAudit[] = [];
+  const queue: HelenQueueItem[] = [];
+  const states = new Map<string, ProactiveTask['state']>();
+  for (const task of open.slice(0, 10)) {
+    const decision = decideProactive(task, snapshot);
+    audits.push(auditLine(task, decision, ctx.now.toISOString()));
+    if (decision.do === 'actuar') states.set(task.id, 'hecha');
+    else if (decision.do === 'pedir_si') states.set(task.id, 'esperando_si');
+    else if (decision.do === 'delegar_claude' || decision.do === 'contrastar') {
+      states.set(task.id, 'delegada_claude');
+      queue.push({ id: newId(), what: `${decision.do === 'contrastar' ? 'Contraste (cambia el plan): ' : ''}${task.title}: ${task.action}`, permissions: DEFAULT_PERMISSIONS, at: ctx.now.toISOString(), status: 'pendiente' });
+    } else states.set(task.id, 'esperando_contexto');
+  }
+  await update(ctx.docs, (current) => ({
+    ...current,
+    proactivas: (current.proactivas ?? []).map((t) => (states.has(t.id) ? { ...t, state: states.get(t.id)!, updatedAt: ctx.now.toISOString(), last: audits.find((a) => a.taskId === t.id)?.line } : t)),
+    auditoria: [...(current.auditoria ?? []), ...audits].slice(-100),
+    helenQueue: [...current.helenQueue, ...queue],
+  }));
+  for (const audit of audits.filter((a) => a.decision !== 'esperar'))
+    await ctx.notify({ id: audit.id, title: 'Iniciativa', text: audit.line }).catch(() => undefined);
+}

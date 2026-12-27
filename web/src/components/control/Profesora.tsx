@@ -85,13 +85,13 @@ function Drawn({ visual }: { visual: Visual }) {
   );
 }
 
-/** Leire (phase 5): gaps, game, missions and level, lessons, habits and what influences what. */
+/** la profesora (phase 5): gaps, game, missions and level, lessons, habits and what influences what. */
 export default function Profesora({ state: { profesor } }: { state: HelenState }) {
   if (!profesor) return null;
   const { gaps, suspected, game, level, missions, lessons, habits, correlations, visual, practice } = profesor;
   return (
     <section>
-      <h2>Leire, tu profesora</h2>
+      <h2>Tu profesora</h2>
       <p>
         Nivel {level.level} · {level.xp} XP · faltan {level.missing} para el nivel {level.level + 1}
       </p>

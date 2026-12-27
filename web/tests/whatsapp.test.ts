@@ -36,7 +36,7 @@ test('by voice, WhatsApp questions are handed to Helen de Muse, without reading 
     assert.match(answer, /WhatsApp lo lleva Helen de Muse/, said);
     assert.doesNotMatch(answer, /vincular|ordenador encendido con WhatsApp/, said);
   }
-  for (const args of [{ hacer: 'leer', quien: 'Leire' }, { hacer: 'sin_contestar' }]) {
+  for (const args of [{ hacer: 'leer', quien: 'Leire' }, { hacer: 'sin_contestar' }, { hacer: 'no_hace_falta', quien: 'Leire' }]) {
     const out = await runTool('whatsapps', args, await ctx(2, 'whatsapp de Leire'));
     assert.deepEqual(out.result, { delegado: 'helen-de-muse', canal: 'cola/API' });
     assert.match(out.done ?? '', /Yo no lo vinculo, no lo leo ni lo envío desde aquí/);

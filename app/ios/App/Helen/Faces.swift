@@ -9,6 +9,10 @@ enum Refusal: String, Error {
     case missing
     /// He said no, or it was not him.
     case cancelled
+    /// Its switch in the app is off.
+    case off
+    /// iOS has not given the permission.
+    case denied
     case failed
 }
 

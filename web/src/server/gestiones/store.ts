@@ -97,7 +97,11 @@ export function errandCard({ reason: _r, duration: _d, sent: _s, received: _v, s
 /** Drops an errand and takes back what no computer has picked up yet. */
 export async function cancelErrand(ctx: ToolContext, id: string): Promise<Gestion | null> {
   const errand = await changeErrand(ctx.docs, id, ctx.now, () => ({ status: 'cancelled', detail: 'Lo has cancelado tú.' }));
-  if (errand?.jobs.length) await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => !errand.jobs.includes(job.id)) }));
+  if (errand?.jobs.length) {
+    await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => !errand.jobs.includes(job.id)) }));
+    // Delegated WhatsApps live in Helen de Muse's queue: cancelling takes them back too.
+    await ctx.docs.update('iniciativa', { helenQueue: [] } as never, (doc: any) => ({ ...doc, helenQueue: (doc.helenQueue ?? []).filter((one: any) => !errand.jobs.includes(one.id)) }));
+  }
   return errand;
 }
 

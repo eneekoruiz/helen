@@ -43,6 +43,8 @@ Lo hace un programa del ordenador, [Sideloadly](https://sideloadly.io), que no e
 
 Con una cuenta gratuita caben tres apps instaladas de esta forma a la vez.
 
+**Firma gratuita, la vía elegida.** Eneko decidió el 2026-12-26 no pagar la cuenta de Apple: firma gratuita de 7 días, renovada repitiendo los pasos 4 a 6 o sola con AltStore si el PC está encendido en la misma wifi. Si el equipo gratuito se niega a aprovisionar Salud/Casa (HealthKit/HomeKit), se compila con `Helen-free.entitlements`: esos interruptores quedan preparados y apagados, y Recordatorios funciona igual. La cuenta de pago queda como opción futura.
+
 **Para no repetirlo cada semana.** [AltStore Classic](https://altstore.io) la renueva sola si el ordenador está encendido en la misma wifi que el iPhone. Se instala parecido: AltServer en el ordenador, desde él AltStore en el iPhone y, dentro de AltStore, «My Apps», el «+» y `Helen.ipa`, que antes tienes que pasar al móvil. Con la cuenta de desarrollador de Apple (99 dólares al año), la firma dura un año.
 
 **Con un Mac y Xcode.** `cd app && npm ci && npx cap sync ios`, abre `ios/App/App.xcodeproj`, elige tu cuenta en «Signing & Capabilities» y dale a Run con el iPhone conectado. Hace falta Node 24. También dura siete días.

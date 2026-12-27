@@ -9,7 +9,7 @@
  * from Grocy (MIT), KitchenOwl or Mealie (AGPL) was copied or translated, and
  * Home Assistant is connected to, never copied. Rules over all of it: nothing
  * is paid by herself, a change that touches the diet is validated by the
- * nutritionist (Nerea) as a proposal, watched allergens block, and everything
+ * nutritionist (la nutricionista) as a proposal, watched allergens block, and everything
  * can be switched off without deleting what she knows.
  */
 import type { Movement } from './contract.ts';

@@ -38,7 +38,8 @@ export const POST = route(async (req) => {
     4096,
   );
   const { ctx, headers } = await mine(req);
-  if (!env.channels) throw new ApiError(503, 'recordatorios', 'Para esto hacen falta RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en Vercel.', { retry: false });
+  // An agent key is his to make from his own session: it does not wait for the channel account in Vercel.
+  if (!agent && !env.channels) throw new ApiError(503, 'recordatorios', 'Para esto hacen falta RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en Vercel.', { retry: false });
   return json({ token: agent ? await createAgentKey(ctx, name, agent) : await createKey(ctx, name) }, { headers });
 });
 

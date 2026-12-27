@@ -5,7 +5,7 @@
  * workout can run on the phone without connection and say the same as the server.
  *
  * Written from scratch for phase 4: no code from AGPL/GPL projects (openGym, NutriTrace, Mealie) was read.
- * The rule over all of it: the real person's plan rules. Nerea and Unai propose; nothing here applies a
+ * The rule over all of it: the real person's plan rules. la nutricionista and el coach propose; nothing here applies a
  * change by itself, and illness, medication, allergies, injuries or odd symptoms go to the doctor.
  */
 import type { BodyPrefs, Diet, GuidedExercise, GuidedSession, HealthDay, Meal, MealPart, Moment, RecipeSummary, UsualDish, WatchedAllergen } from './contract.ts';

@@ -50,11 +50,12 @@ import { viajeTools } from './viajes.ts';
 import { vidaTools } from './vida.ts';
 import { whatsappTools } from './whatsapps.ts';
 import { supervisorTools } from './supervisor.ts';
+import { sandboxTools } from './sandbox.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, sandboxTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -128,7 +129,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const feature = featureOf(tool.name);
   if (feature && isOff(ctx, feature.id)) return failed(feature.whenOff);
   const who = ownerOf(tool.name);
-  // Nerea and Unai share Cuerpo but switch off separately (phase 3): off means not run, not written.
+  // la nutricionista and el coach share Cuerpo but switch off separately (phase 3): off means not run, not written.
   const persona = { comidas: 'nutricionista', dieta: 'nutricionista', dieta_ok: 'nutricionista', recetas: 'nutricionista', plato: 'nutricionista', plato_ok: 'nutricionista', entreno: 'coach', apuntes: 'profesor', profesora: 'profesor' }[tool.name] as
     | 'nutricionista'
     | 'coach'
@@ -136,7 +137,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
     | undefined;
   if (persona && readPersonas(ctx).find(({ id }) => id === persona)?.off)
     return failed(
-      `${persona === 'coach' ? 'Unai, tu coach' : persona === 'profesor' ? 'Leire, tu profesora' : 'Nerea, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`,
+      `${persona === 'coach' ? 'el coach, tu coach' : persona === 'profesor' ? 'la profesora, tu profesora' : 'la nutricionista, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`,
     );
   const out = away(ctx, who);
   if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);
