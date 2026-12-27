@@ -15,6 +15,9 @@ const DOES: Record<What, { name: string; does: string }> = {
   siri: { name: 'Siri', does: 'Di «Oye Siri, pregúntale a Helen» y háblale. Te contesta en voz alta sin abrir nada.' },
   timers: { name: 'Temporizadores', does: 'Suenan a su hora con la app cerrada y sin conexión.' },
   car: { name: 'Dónde dejo el coche', does: 'Al apagarlo se va su Bluetooth, y guarda dónde estás.' },
+  reminders: { name: 'Recordatorios de Apple', does: 'Lee y apunta en tus listas de Apple, para que suenen con el aviso del sistema. Solo en la app del iPhone.' },
+  health: { name: 'Salud', does: 'Lee pasos, sueño, pulso y peso de Salud. Solo lectura, y lo que no compartas no sale.' },
+  home: { name: 'Casa', does: 'Enciende y apaga lo de HomeKit. Solo responde en tu red de casa o a través de un concentrador.' },
 };
 const ALLOWED: Record<HelenAppSwitch['allowed'], string> = {
   yes: 'Con permiso.',
