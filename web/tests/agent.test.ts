@@ -95,7 +95,7 @@ test('ask runs with read-only tools and a write becomes his proposal, never the 
   assert.ok(answer.proposal.id);
   assert.ok(!world.titled('Uno')!.deleted_at, 'nothing was deleted');
   const offered = JSON.stringify(world.asked.at(-1)!.body.tools);
-  assert.ok(!offered.includes('borrar_tareas') && !offered.includes('contrasena'), 'only looking tools are offered');
+  assert.ok(!offered.includes('contrasena') && !offered.includes('cerrar_todo') && !offered.includes('borrar_tareas_ok'), 'what is only his is not even offered');
   assert.ok(offered.includes('ver_tareas'));
 
   // Saying yes itself does nothing: the proposal is still his to answer.

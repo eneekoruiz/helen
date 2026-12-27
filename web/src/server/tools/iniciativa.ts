@@ -1,5 +1,6 @@
 /** Phase 6 tools: initiative (10–14, 30, 34, 49–52, 54) and recurring tasks for another AI (102). */
 import { own } from '../context.ts';
+import { mentions } from '../extras/shared.ts';
 import {
   activityOf,
   addNeverAsk,
@@ -52,7 +53,7 @@ export const iniciativaTools: HelenTool[] = [
       'Lo que Helen hace por iniciativa propia: qué está haciendo ahora y pararlo (12), vigilar fuentes genéricas —página, texto, JSON o RSS— avisando solo si cambian (13), «esto no me lo preguntes más» revocable (52), revisar hechos que quizá ya no sirven, solo como propuesta (34), llamarle por voz con su sí y bloqueo claro si falta número o proveedor (14), y notas de voz convertidas en tareas o recuerdos (30). Los recordatorios por tema van en cuando_pase (49) y las deudas en finanzas (50), con recordatorio amable automático.',
     status: 'Mirando mi iniciativa',
     when: (ctx) =>
-      /actividad|que estas haciendo|qué estás haciendo|para eso|vigila|fuente|rss|json|no me preguntes|preguntes mas|preguntes más|revoca|olvid|ya no sirve|llamame|llámame|nota de voz|patron|patrón/i.test(ctx.said) ||
+      mentions(ctx, /actividad|que estas haciendo|para eso|vigila|fuente|rss|json|no me preguntes|preguntes mas|revoca|olvid|ya no sirve|llamame|nota de voz|patron/) ||
       readIniciativa(ctx.docs).proposals.some((p) => p.status === 'pendiente'),
     parameters: {
       type: 'object',
@@ -173,7 +174,7 @@ export const iniciativaTools: HelenTool[] = [
     description:
       'Tareas periódicas encargadas a otra IA (102): qué, cuándo, en qué ordenador, a qué agente (claude, codex, antigravity o helen por su cola) y con qué permisos fijados al crear. Si el ordenador está apagado o no cabe la cuota, la ejecución espera sin perderse ni repetirse. Crear una necesita su sí, porque gasta cuota sola a su hora.',
     status: 'Preparando la tarea periódica',
-    when: (ctx) => /periodic|periódica|cada (dia|día|semana|lunes|martes|miercoles|miércoles|jueves|viernes|sabado|sábado|domingo)|tarea.*(claude|codex|helen|ia)|encarg.*periodic/i.test(ctx.said) || readIniciativa(ctx.docs).recurring.length > 0,
+    when: (ctx) => mentions(ctx, /periodic|cada (?:dia|semana|lunes|martes|miercoles|jueves|viernes|sabado|domingo)|tarea.*(?:claude|codex|muse|ia)|encarg.*periodic/) || readIniciativa(ctx.docs).recurring.length > 0,
     parameters: {
       type: 'object',
       properties: {

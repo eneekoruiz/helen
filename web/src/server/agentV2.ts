@@ -12,7 +12,7 @@
  * untouched: it stays the control panel where Eneko approves.
  */
 import { z } from 'zod';
-import { asker, caller, supervised, type Caller } from './agentDoor.ts';
+import { asker, caller, supervised, written, type Caller } from './agentDoor.ts';
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
 import { appleMirrorView } from './appleMirror.ts';
@@ -44,7 +44,6 @@ import {
   GALLERY_ENTRADA_FOLDER,
   type GalleryReview,
 } from './galleryReviews.ts';
-import { record } from './history.ts';
 import { adapterOf, auditHome, homeAdapters, policyFor, runHome, tickHome, waitingToGoOff } from './homeDevices.ts';
 import { ApiError, json, readJson, route } from './http.ts';
 import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
@@ -66,8 +65,6 @@ const needRaw = (mine: Caller, id: string): Raw => {
 };
 const patchRaw = ({ ctx }: Caller, id: string, patch: Partial<Raw>): Promise<Raw> => patchReminder(ctx, id, patch);
 
-/** What an agent changes by itself he sees in his history, with its name, and can take back. */
-const written = (mine: Caller) => (mine.owner ? null : record(mine.ctx, 'agente', { head: mine.key!.name }));
 /** Who claims a piece of work. Its own label tells two workers of the same agent apart; the key is what cannot be made up. */
 const workerOf = (mine: Caller, label?: string): string => (label ? `${mine.actor}/${label}` : mine.actor);
 /** A result, signed and dated, under what the reminder already said. */
@@ -365,7 +362,9 @@ export const agentV2Routes = {
     const mine = await caller(req, 'jobs:read');
     const due = dueJobs(mine.ctx.store.data, mine.ctx.now, mine.ctx.timeZone, (raw) => mine.ctx.tasks.item(raw).done);
     const jobs = await syncJobs(mine.ctx.docs, due, mine.ctx.now);
-    return json({ ok: true, jobs: jobs.map((job) => jobView(mine, job)) });
+    // The other list of Muse: what he has told Helen to leave her.
+    const queue = mine.ctx.docs.read('iniciativa', NO_INICIATIVA).helenQueue.filter((one) => one.status === 'pendiente');
+    return json({ ok: true, jobs: jobs.map((job) => jobView(mine, job)), queue });
   }),
 
   claimJob: route(async (req: Request, context: WithId) => {

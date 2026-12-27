@@ -2,6 +2,7 @@
 import { z } from 'zod';
 import { own } from '../context.ts';
 import { extraTools } from '../extras/index.ts';
+import { cardOf, mayAsk, mayWrite, onlyLooks, type ToolCard } from '../agentTools.ts';
 import { crashed, worked } from '../failures.ts';
 import { gestionesTools } from '../gestiones/index.ts';
 import { ApiError } from '../http.ts';
@@ -40,6 +41,7 @@ import { iniciativaTools } from './iniciativa.ts';
 import { memoriaTools } from './memoria.ts';
 import { museTools } from './muse.ts';
 import { notasTools } from './notas.ts';
+import { ordenadorTools } from './ordenador.ts';
 import { papelTools } from './papel.ts';
 import { platoTools } from './plato.ts';
 import { profesoraTools } from './profesora.ts';
@@ -55,7 +57,7 @@ import { supervisorTools } from './supervisor.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools, ordenadorTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -66,14 +68,11 @@ for (const tool of modules.flat()) {
 
 export const findTool = (name: string): HelenTool | undefined => byName.get(name);
 
-/**
- * What an outside agent may use on /api/agent/v1: tools that only look, minus the ones that hand over secrets.
- * Everything else it asks for becomes a proposal for Eneko, never something it runs itself.
- */
-const AGENT_NEVER = new Set(['contrasena']);
-export const agentAllowed = (tool: HelenTool): boolean => Boolean(tool.readOnly) && !tool.approvedOnly && !AGENT_NEVER.has(tool.name);
-export const agentTools = (ctx: ToolContext): Array<{ name: string; description: string }> =>
-  [...byName.values()].filter((tool) => agentAllowed(tool) && (tool.when?.(ctx) ?? true)).map(({ name, description }) => ({ name, description }));
+/** What an outside agent finds here. What each one may do without asking him is in `agentTools.ts`. */
+export const agentTools = (ctx: ToolContext): ToolCard[] => {
+  const off = new Set(readFeatures(ctx).filter((feature) => feature.off).map(({ id }) => id));
+  return [...byName.values()].filter((tool) => mayAsk(tool) && !off.has(featureOf(tool.name)?.id as never) && !away(ctx, ownerOf(tool.name)) && (tool.when?.({ ...ctx, live: true }) ?? true)).map(cardOf);
+};
 export const toolNames = (): string[] => [...byName.keys()];
 
 /** What the model is told it can do right now. */
@@ -82,7 +81,7 @@ export function toolDeclarations(ctx: ToolContext): Array<{ name: string; descri
   return [...byName.values()]
     .filter((tool) => {
       const feature = featureOf(tool.name);
-      return !tool.approvedOnly && !(feature && off.has(feature.id)) && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)) && (!ctx.agent || agentAllowed(tool));
+      return !tool.approvedOnly && !(feature && off.has(feature.id)) && (tool.when?.(ctx) ?? true) && !away(ctx, ownerOf(tool.name)) && (!ctx.agent || mayAsk(tool));
     })
     .map(({ name, description, parameters }) => ({ name, description, parameters }));
 }
@@ -93,15 +92,16 @@ export async function runTool(name: string, args: unknown, ctx: ToolContext): Pr
   // Turned off says so plainly, even when the tool would not be offered for these words anyway.
   const off = tool && featureOf(tool.name);
   if (off && isOff(ctx, off.id)) return failed(off.whenOff);
-  if (!tool || tool.approvedOnly || !(tool.when?.(ctx) ?? true)) {
+  if (!tool || tool.approvedOnly || !(tool.when?.(ctx.agent ? { ...ctx, live: true } : ctx) ?? true)) {
     await crashed(ctx, { tool: name, args }, new Error(`No existe la herramienta ${name}.`));
     return failed(`No existe la herramienta ${name}.`);
   }
   // Heard in the live voice, or read in a photo or a mail: it is neither written nor looked for anywhere.
   const secret = secretInside(args);
-  if (secret) return secretCard(secret, ctx);
-  // An outside agent never writes by itself: what it wants done waits for Eneko's yes, like any other proposal.
-  if (ctx.agent && !agentAllowed(tool)) {
+  if (secret) return ctx.agent ? failed('Ahí va una contraseña o una clave. Eso no pasa por aquí: que la ponga Eneko.') : secretCard(secret, ctx);
+  // An outside agent only looks, or writes what he can take back if its key says so. The rest waits for Eneko's yes.
+  if (ctx.agent && !mayAsk(tool)) return failed('Eso no lo hace ningún agente: solo Eneko.');
+  if (ctx.agent && !onlyLooks(tool, args) && !mayWrite(tool, args, ctx.agent)) {
     const detail = inWords(tool.name, args ?? {});
     return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: args ?? {} } } };
   }
@@ -144,9 +144,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
     | 'profesor'
     | undefined;
   if (persona && readPersonas(ctx).find(({ id }) => id === persona)?.off)
-    return failed(
-      `${persona === 'coach' ? 'el coach, tu coach' : persona === 'profesor' ? 'la profesora, tu profesora' : 'la nutricionista, tu nutricionista'} está apagada. Puedes encenderla en Control, en Equipo.`,
-    );
+    return failed(`${{ coach: 'El coach está apagado. Puedes encenderlo', profesor: 'La profesora está apagada. Puedes encenderla', nutricionista: 'La nutricionista está apagada. Puedes encenderla' }[persona]} en Control, en Equipo.`);
   const out = away(ctx, who);
   if (out) return failed(`${nameOf(who!)} está ${out}, así que ahora no se puede. Lo demás sigue igual.`);
   let check = checks.get(tool.name);
@@ -157,28 +155,29 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   // A secret in the arguments never runs, not even with his yes: it goes to the card he fills in himself.
   const secret = secretInside(parsed.data);
   if (secret) return secretCard(secret, ctx);
-  // His permission levels (15) and the gentle stop (71), only where he set them.
+  // His permission levels (15) and the gentle stop (71), only where he set them. Looking is never asked.
+  const looks = onlyLooks(tool, parsed.data);
   const gate = approved || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
   if (gate && 'block' in gate) return failed(gate.block);
-  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate ? gate.ask : null));
+  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate && !looks ? gate.ask : null));
   // The security supervisor (lote 10) reviews every action before it runs, approved ones too:
   // fixed rules first, the AI only for the doubtful. Demo has no data of his, so it is not reviewed.
   if (!ctx.demo) {
     const args = (parsed.data ?? {}) as Record<string, unknown>;
-    const kind = kindOf(tool.name, args, tool.readOnly);
+    const kind = kindOf(tool.name, args, looks);
     const functionId = TOOL_FUNCTION[tool.name];
     const permisos = readPermisos(ctx.docs);
     const verdict = await supervise(ctx, {
       tool: tool.name,
       kind,
-      actor: 'helen',
+      // What an agent says is never his words.
+      ...(ctx.agent ? { actor: 'agente_externo' as const, actorId: ctx.agent.keyId } : { actor: 'helen' as const, hisWords: ctx.said }),
       args,
       readOnly: tool.readOnly,
       approvedByEneko: approved,
-      hisWords: ctx.said,
       othersRead: ctx.others.read,
       level: functionId ? permisos.levels?.[functionId] : undefined,
-      paused: Boolean(permisos.paused && functionId),
+      paused: Boolean(permisos.paused && (functionId || ctx.agent)),
       spendEuros: spendOf(kind, args),
     });
     if (verdict.decision === 'denegar') return failed(verdict.why);

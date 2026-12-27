@@ -20,7 +20,7 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
   { id: 'dinero', name: 'Dinero', does: 'Tus cuentas: ventas, deudas, gastos y ahorros', tools: ['finanzas', 'suscripciones', 'ahorro', 'factura_internet', 'seguro_coche'] },
   { id: 'estudio', name: 'Estudio', does: 'El plan de estudio, los cuadernos y la biblioteca', tools: ['plan_estudio', 'plan_estudio_ok', 'cuadernos', 'cuadernos_borrar_ok', 'biblioteca', 'notas', 'apuntes', 'profesora', 'crucigrama_diario', 'quiz_personalidad'] },
   { id: 'calle', name: 'Calle', does: 'El tiempo, los sitios y los viajes', tools: ['el_tiempo', 'al_llegar', 'viaje', 'sitios', 'salir', 'viajes_buscar', 'itinerario', 'novedades_locales'] },
-  { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'vigilar_web', 'tarea_periodica', 'tarea_periodica_ok', 'clonar_web'] },
+  { id: 'ordenadores', name: 'Ordenadores', does: 'Tus ordenadores, tus IA, tus repositorios y las webs que vigila', tools: ['ordenador', 'estado_ia', 'sesion_ia', 'sesion_ia_ok', 'encargar_ia', 'encargar_ia_ok', 'cancelar_ia', 'preferencias_ia', 'preferencias_ia_ok', 'revisar_repos', 'revisar_repos_ok', 'vigilar_web', 'tarea_periodica', 'tarea_periodica_ok', 'clonar_web'] },
 ];
 
 /** What belongs to nobody is hers: it goes straight to her and cannot be turned off. */

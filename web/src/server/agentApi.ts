@@ -97,7 +97,7 @@ async function spend({ ctx, key }: Agent): Promise<{ limit: number; remaining: n
 
 /** One bounded turn: read-only tools, writes to his inbox, no history and no approving anything. */
 async function runTurn({ ctx, key }: Agent, text: string, timeZone?: string, signal?: AbortSignal) {
-  const heard = await hear({ request: { text }, store: ctx.store, channel: 'agent', timeZone, signal, agent: { keyId: key.id, name: key.name } });
+  const heard = await hear({ request: { text }, store: ctx.store, channel: 'agent', timeZone, signal, agent: ctx.agent });
   return {
     text: heard.text,
     ...(heard.cards?.length ? { cards: heard.cards } : {}),
@@ -156,7 +156,8 @@ export const agentRoutes = (later: Later) => ({
       ok: true,
       version: 'v1',
       agent: { name: mine.key.name, scopes: mine.scopes, expiresAt: mine.key.expiresAt },
-      tools: mine.scopes.includes('tools:read') ? agentTools(mine.ctx).map(({ name }) => name) : [],
+      /** The ones that answer without asking him. */
+      tools: mine.scopes.includes('tools:read') ? agentTools(mine.ctx).filter(({ looks }) => looks === true || looks.length).map(({ name }) => name) : [],
       limits: { textMaxChars: 2000, requestsPerMinute: 120, budget: budgetNow(mine) },
     });
   }),

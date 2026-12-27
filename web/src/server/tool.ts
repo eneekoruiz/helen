@@ -73,8 +73,8 @@ export interface ToolContext {
   readonly saidAt?: Date;
   readonly timeZone: string;
   readonly channel: Channel;
-  /** Set only on /api/agent/v1: an outside agent with a scoped key. Read-only tools; writes become proposals. */
-  readonly agent?: { keyId: string; name: string };
+  /** Set only when an outside agent asks, with its own key and the permissions he gave it. What it may do without his yes is in `agentTools.ts`. */
+  readonly agent?: { keyId: string; name: string; scopes: readonly string[] };
   /** The agent that asked for this, once he has said yes to it: so that it is written down as its idea and not as his. */
   readonly behalf?: string;
   /** His own words in this turn, '' when nobody is talking (a scheduled run, a message from the PC). */

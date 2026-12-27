@@ -15,8 +15,8 @@ export function mentions(ctx: ToolContext, words: RegExp): boolean {
   return words.test(fold([...before.map((turn) => turn.text), ctx.said].join(' ')));
 }
 
-/** For `asks`: she has been reading what others write, and he has not asked for this in his own words. */
-export const notHis = (ctx: ToolContext, words: RegExp): boolean => ctx.others.read && !words.test(fold(ctx.said));
+/** For `asks`: she has been reading what others write, and he has not asked for this in his own words. An agent's are never his. */
+export const notHis = (ctx: ToolContext, words: RegExp): boolean => ctx.others.read && (Boolean(ctx.agent) || !words.test(fold(ctx.said)));
 
 /** Text that came from a web page or another person, safe to repeat: one line, no links, short. */
 export const plain = (text: string, max = 200): string =>

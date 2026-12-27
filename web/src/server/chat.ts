@@ -43,7 +43,7 @@ export interface Talk {
   /** Runs something once he already has his answer. */
   later?: (job: () => Promise<void>) => void;
   /** Set only for /api/agent/v1: read-only tools, writes become proposals, and the agent can never say his yes. */
-  agent?: { keyId: string; name: string };
+  agent?: Context['agent'];
 }
 
 /** The messages being answered right now, by account and id. */
@@ -118,7 +118,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   const answered = channel === 'agent' ? null : findPending(doc, request.confirm, said, ctx);
   // «Vale, hazlo», right after a mail: what the mail wanted is still in the air. And a photo or a PDF may be from anybody.
   const before = doc.turns.at(-1);
-  ctx.others.read = Boolean(request.files?.length || (before?.theirs && now.getTime() - Date.parse(before.at) < 10 * MINUTE));
+  ctx.others.read = Boolean(agent || request.files?.length || (before?.theirs && now.getTime() - Date.parse(before.at) < 10 * MINUTE));
   const at = (saidAt ?? now).toISOString();
   const label = answered && (answered.ok ? answered.pending.confirm : answered.pending.cancel);
   const user: Turn = { id: request.id ?? newId(), at, channel, role: 'user', text: channel === 'cron' ? '' : (guarded?.kept ?? said) || label || '', ...(request.files?.length ? { files: request.files.map(({ name }) => name.slice(0, 120)) } : {}) };

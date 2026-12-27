@@ -33,6 +33,8 @@ export const AGENT_SCOPES: AgentScope[] = [
   'keys:renew',
   'sessions:monitor',
   'sessions:respond',
+  'tools:write',
+  'devices:control',
 ];
 /** Model turns an agent key may spend in a day unless he says otherwise when making it. */
 export const AGENT_DAILY_BUDGET = 50;
@@ -277,12 +279,14 @@ export const readAgentKey = (token: string): string | null => readSigned(token, 
 export function agentKeyProblem(
   key: Key | undefined,
   now: Date,
+  /** The server can come in with his own account, so the session the key carries is not needed. */
+  covered = false,
 ): 'unknown' | 'revoked' | 'expired' | 'service_revoked' | 'service_expired' | 'replaced' | 'unconfirmed' | null {
   if (!key || key.kind !== 'agent') return 'unknown';
   if (key.revokedAt) return 'revoked';
   if (!key.expiresAt || Date.parse(key.expiresAt) <= now.getTime()) return 'expired';
   if (key.service?.revokedAt) return 'service_revoked';
-  if (key.service && Date.parse(key.service.expiresAt) <= now.getTime()) return 'service_expired';
+  if (!covered && key.service && Date.parse(key.service.expiresAt) <= now.getTime()) return 'service_expired';
   // Replaced and its grace ran out without the successor confirming (or confirming revoked it above).
   if (key.replacedBy && key.graceUntil && Date.parse(key.graceUntil) <= now.getTime()) return 'replaced';
   // A renewed key nobody ever used dies on its own at the end of the grace window.

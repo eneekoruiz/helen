@@ -30,7 +30,9 @@ export type CapabilityScope =
   | 'gallery:review'
   | 'keys:renew'
   | 'sessions:monitor'
-  | 'sessions:respond';
+  | 'sessions:respond'
+  | 'tools:write'
+  | 'devices:control';
 
 export interface Capability {
   id: string;

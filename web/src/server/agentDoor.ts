@@ -11,6 +11,7 @@ import { CAPABILITIES, capError, type CapabilityScope } from './capabilities.ts'
 import { createContext, type Context } from './context.ts';
 import { StoreDocs } from './docs.ts';
 import { env } from './env.ts';
+import { record } from './history.ts';
 import { ApiError, limit } from './http.ts';
 import { agentKeyProblem, agentServiceToken, confirmRenewal, listKeys, NO_KEYS, readAgentKey, readKey, type AgentScope, type Key } from './keys.ts';
 import { isPaused, readPermisos } from './permisos.ts';
@@ -67,7 +68,8 @@ async function keyed(token: string): Promise<{ store: RemoteStore; key: Key; sea
   const docs = new StoreDocs(store);
   const key = listKeys(docs).find((one) => one.id === id);
   const now = new Date();
-  const problem = agentKeyProblem(key, now);
+  // Its own session lasts a month. When the server has his, the key goes on until its date.
+  const problem = agentKeyProblem(key, now, env.channels);
   if (problem === 'service_revoked' || problem === 'service_expired') throw new ApiError(503, 'recordatorios', PROBLEMS[problem], { retry: false });
   if (problem || !key) throw signedOut(PROBLEMS[problem ?? 'unknown']);
   if (!key.lastUsedAt || now.getTime() - Date.parse(key.lastUsedAt) > 60_000)
@@ -97,7 +99,7 @@ export async function caller(req: Request, scope?: AgentScope, { agentOnly = fal
   const owner = !key;
   limit(`agent ${key?.id ?? 'owner'}`, 120, 60);
   const actor = key ? `agente:${key.id}` : 'eneko';
-  const ctx = createContext(store, key ? { channel: 'agent', agent: { keyId: key.id, name: key.name } } : {});
+  const ctx = createContext(store, key ? { channel: 'agent', agent: { keyId: key.id, name: key.name, scopes: key.scopes ?? [] } } : {});
   const mine: Caller = { ctx, owner, actor, scopes: key ? (key.scopes ?? []) : CAPABILITIES.map((one) => one.scope), key, sealedService };
   if (!scope || owner) return mine;
   if (!mine.scopes.includes(scope)) {
@@ -131,6 +133,9 @@ export async function supervised(mine: Caller, tool: string, scope: CapabilitySc
   if (verdict.decision === 'preguntar') throw capError(409, 'approval_required', verdict.why, { supervisor: verdict.code });
   throw capError(verdict.code === 'limite_diario' ? 429 : 403, verdict.code === 'secreto_en_argumentos' ? 'secret_refused' : verdict.code === 'limite_diario' ? 'limit_exceeded' : 'scope_required', verdict.why, { supervisor: verdict.code });
 }
+
+/** What an agent changes by itself he sees in his history, with its name, and can take back. */
+export const written = async ({ ctx, owner, key }: Caller): Promise<void> => void (owner || (await record(ctx, 'agente', { head: key!.name })));
 
 /** Who asks, for the inbox of what waits for his yes. */
 export const asker = ({ key }: Caller): { id: string; name: string } => ({ id: key!.id, name: key!.person ?? key!.name });
