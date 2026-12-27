@@ -49,7 +49,7 @@ import {
   type RankedOffer,
   type RouteLearn,
 } from '../lib/hogar.ts';
-import { allergenWarning, watchedIn } from '../lib/cuerpo.ts';
+import { allergenWarning, watchedIn } from '../lib/alimentos.ts';
 import type { RecipeSummary } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { addProposal, readCuerpo } from './cuerpo.ts';
@@ -337,7 +337,8 @@ export async function compareShopping(
 ): Promise<{ ranked: RankedOffer[]; winner?: RankedOffer; proposal?: string; warning?: string }> {
   const doc = readHogar(ctx.docs);
   const watched = readCuerpo(ctx.docs).allergens ?? [];
-  const blocked = offers.flatMap((offer) => watchedIn(`${offer.what} ${offer.brand ?? ''}`, watched).map(({ word }) => word));
+  // What only usually has it goes with its warning: it depends on the brand, and the label says so.
+  const blocked = offers.flatMap((offer) => watchedIn(`${offer.what} ${offer.brand ?? ''}`, watched).filter(({ sure }) => sure).map(({ word }) => word));
   const ranked = compareOffers(offers, doc.likes ?? [], blocked);
   const winner = ranked.find((offer) => !offer.blocked && !offer.disliked);
   if (!winner) return { ranked, warning: 'Todas llevan algo de lo que vigilas o una marca que no te gustó: no te propongo ninguna.' };

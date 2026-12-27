@@ -22,7 +22,7 @@ export default function Today({ onPlan }: { onPlan(): void }) {
   const router = useRouter();
   const now = useNow();
   const { day } = eatenAt(now, zone());
-  const { ate, plan, slots, noted } = lookOne(day, state!, zone());
+  const { ate, plan, slots, noted, blank } = lookOne(day, state!, zone());
   const full = Math.max(ate.kcal, plan?.kcal ?? 0);
   const cuerpo = state!.cuerpo;
   const water = cuerpo?.water.find((one) => one.day === day)?.ml ?? 0;
@@ -49,6 +49,7 @@ export default function Today({ onPlan }: { onPlan(): void }) {
             {plan.protein > 0 && (
               <small>
                 {Math.round(ate.protein)} de {Math.round(plan.protein)} g de proteína
+                {blank > 0 && `, sin contar ${blank === 1 ? 'algo que no la tiene apuntada' : `${blank} cosas que no la tienen apuntada`}`}
               </small>
             )}
           </div>

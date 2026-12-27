@@ -1,5 +1,5 @@
 /**
- * Nutritionist and coach, the sums: allergens, home measures, substitutions checked by arithmetic, plate
+ * Nutritionist and coach, the sums: substitutions checked by arithmetic, plate
  * estimates, progression, alternatives, the muscle map, sleep debt, calorie proposals, the weekly menu,
  * recipes read from a page and the guided workout. Pure and shared by server and screens, so the guided
  * workout can run on the phone without connection and say the same as the server.
@@ -9,6 +9,7 @@
  * change by itself, and illness, medication, allergies, injuries or odd symptoms go to the doctor.
  */
 import type { BodyPrefs, Diet, GuidedExercise, GuidedSession, HealthDay, Meal, MealPart, Moment, RecipeSummary, UsualDish, WatchedAllergen } from './contract.ts';
+import { allergenWarning, watchedIn } from './alimentos.ts';
 import { MOMENTS, ORDER, weekday } from './diet.ts';
 
 /** Lowercase without accents, for matching words however they were typed or dictated. */
@@ -28,12 +29,16 @@ const has = (text: string, words: string[]): string | undefined => {
 
 // ---------------------------------------------------------------- health limit
 
+/** What cannot wait: it is not a question of diets. */
+const URGENT = /\b(?:dolor (?:en el |de )?pecho|me duele el pecho|(?:falta|no me llega) (?:de |el )?aire|no puedo respirar|me ahogo|(?:me he|me acabo de) (?:desmay|marear? y ca)|anafila|se me (?:hincha|esta hinchando|ha hinchado) (?:la |el )?(?:cara|labio|lengua|garganta|boca))/;
+/** Eating almost nothing, or getting rid of what has been eaten, is not adjusted: it is looked after. */
+const EATING = /\b(?:(?:no (?:he )?|sin )com(?:o|ido|er)(?: nada)? (?:desde hace|en|durante|hace) (?:\d+|dos|tres|cuatro|cinco|varios|muchos) dias|(?:\d+|dos|tres|cuatro|cinco|varios) dias (?:sin comer|de ayuno|en ayunas)|ayuno de (?:\d+|dos|tres|cuatro|cinco|varios) dias|(?:me provoco|provocarme) (?:el )?vomit|vomit\w* (?:lo que|despues de) com|laxantes? para (?:adelgazar|perder)|(?:me doy|tengo) atracones|perder (?:[3-9]|\d\d) (?:kilos|kg) (?:en|a la) (?:una |1 )?semana)/;
 const HEALTH: Array<[RegExp, string]> = [
-  [/\b(enferm|fiebre|infeccion|virus|gripe|covid|vomit|diarrea|mareo|desmay|dolor (en el )?pecho|falta de aire|palpitacion|sangr|hinchazon|erupcion|urticaria)/, 'síntomas'],
-  [/\b(medicament|medicina|pastilla|antibiotico|insulina|antidepresivo|ansiolitico|tratamiento medico)/, 'medicación'],
-  [/\b(lesion|esguince|tendinitis|rotura|fractura|dolor (en|de) (la |el )?(rodilla|hombro|espalda|codo|muneca|tobillo|cadera)|me duele)/, 'una lesión o un dolor'],
-  [/\b(alergia|alergico|celiaco|intolerancia (grave|severa)|anafilax)/, 'una alergia'],
-  [/\b(embaraz|lactancia|diabetes|hipertension|colesterol alto|tiroides|anemia|depresion|trastorno aliment)/, 'una condición de salud'],
+  [/\b(enferm|fiebre|infeccion|virus|gripe|covid|vomit|diarrea|mareo|mareado|desmay|palpitacion|sangr|hinchazon|erupcion|urticaria)/, 'síntomas'],
+  [/\b(medicament|medicina|medicacion|pastilla|antibiotico|insulina|metformina|antidepresivo|ansiolitico|sintrom|anticoagulante|warfarina|corticoide|tratamiento medico)/, 'medicación'],
+  [/\b(lesion|esguince|tendinitis|rotura|fractura|contractura|dolor (en|de) (la |el )?(rodilla|hombro|espalda|codo|muneca|tobillo|cadera|cuello)|me duele)/, 'una lesión o un dolor'],
+  [/\b(alergia|alergico|alergica|celiac|intolerancia (grave|severa))/, 'una alergia'],
+  [/\b(embaraz|lactancia|diabet|prediabet|hipertens|colesterol alto|tiroid|anemia|insuficiencia renal|problemas? de rinon|trastorno aliment|anorexi|bulimi|depresion)/, 'una condición de salud'],
 ];
 
 /**
@@ -41,84 +46,11 @@ const HEALTH: Array<[RegExp, string]> = [
  * doctor instead. Watching an allergen he names is fine; changing his plan because of one is not.
  */
 export function healthLimit(text: string): string | null {
-  const found = HEALTH.find(([words]) => words.test(plain(text)));
+  const said = plain(text);
+  if (URGENT.test(said)) return 'Eso no es cosa de la dieta ni del entreno. Si te está pasando ahora, llama al 112.';
+  if (EATING.test(said)) return 'Con eso no te ajusto nada: comer casi nada o echar lo que comes te hace daño, aunque ahora no lo notes. Cuéntaselo a alguien de confianza y a tu médico, y si hoy te encuentras mal, llama al 112. Si quieres, lo hablamos.';
+  const found = HEALTH.find(([words]) => words.test(said));
   return found ? `Ahí hay ${found[1]} de por medio: no te ajusto la dieta ni el entreno por eso. Dilo claro a tu médico o a tu nutricionista y que lo decidan ellos; yo sigo llevando la cuenta de lo que me digas.` : null;
-}
-
-// ---------------------------------------------------------------- allergens (60)
-
-/** The fourteen of the EU label, with the words they hide behind in Spanish. Our own list. */
-export const ALLERGENS: Record<string, string[]> = {
-  gluten: ['gluten', 'trigo', 'cebada', 'centeno', 'avena', 'harina', 'pan', 'pasta', 'pizza', 'galletas', 'bizcocho', 'rebozado', 'cerveza', 'cuscus', 'bulgur', 'espelta', 'kamut', 'seitan'],
-  crustaceos: ['crustaceo', 'gamba', 'langostino', 'cigala', 'cangrejo', 'buey de mar', 'nécora', 'necora', 'percebe', 'carabinero'],
-  huevo: ['huevo', 'tortilla', 'mayonesa', 'merengue', 'flan', 'natillas', 'rebozado', 'pasta al huevo'],
-  pescado: ['pescado', 'merluza', 'salmon', 'atun', 'bacalao', 'sardina', 'anchoa', 'boqueron', 'lubina', 'dorada', 'rape', 'gallo', 'trucha', 'caballa', 'surimi'],
-  cacahuete: ['cacahuete', 'mani', 'mantequilla de cacahuete'],
-  soja: ['soja', 'tofu', 'edamame', 'salsa de soja', 'tempeh', 'miso'],
-  leche: ['leche', 'queso', 'yogur', 'mantequilla', 'nata', 'crema de leche', 'helado', 'cuajada', 'requeson', 'kefir', 'lactosa', 'suero de leche', 'bechamel'],
-  'frutos secos': ['frutos secos', 'almendra', 'nuez', 'nueces', 'avellana', 'anacardo', 'pistacho', 'pinon', 'pinones', 'castana', 'macadamia', 'pecana', 'praline', 'turron'],
-  apio: ['apio'],
-  mostaza: ['mostaza'],
-  sesamo: ['sesamo', 'tahini', 'ajonjoli', 'hummus'],
-  sulfitos: ['sulfito', 'vino', 'vinagre de vino', 'fruta desecada', 'orejones'],
-  altramuces: ['altramuz', 'altramuces', 'chochos'],
-  moluscos: ['molusco', 'mejillon', 'almeja', 'berberecho', 'ostra', 'calamar', 'pulpo', 'sepia', 'chipiron', 'vieira', 'navaja', 'caracol'],
-};
-
-/** "Leche de avena" is not milk; "sin gluten" is the opposite of a warning. */
-const NOT_MILK = /\bleche de (avena|almendra|soja|arroz|coco|avellana)\b/g;
-const NEGATED = (text: string, word: string): boolean => new RegExp(`\\bsin ${plain(word)}\\b|\\bno contiene ${plain(word)}\\b|\\blibre de ${plain(word)}\\b`).test(plain(text));
-
-/** Which known allergens a text mentions, with the word that gave it away. */
-export function allergensIn(text: string): Array<{ allergen: string; word: string }> {
-  const clean = plain(text).replace(NOT_MILK, 'bebida vegetal');
-  return Object.entries(ALLERGENS).flatMap(([allergen, words]) => {
-    const word = has(clean, words);
-    return word && !NEGATED(clean, allergen) && !NEGATED(clean, word) ? [{ allergen, word }] : [];
-  });
-}
-
-/** The watched ones a text touches: his own names first, then the catalogue behind them. */
-export function watchedIn(text: string, watched: WatchedAllergen[]): Array<{ name: string; word: string }> {
-  const found = allergensIn(text);
-  return watched.flatMap(({ name }) => {
-    const key = plain(name);
-    const hit = found.find(({ allergen }) => plain(allergen) === key) ?? (has(text, [name]) && !NEGATED(text, name) ? { allergen: name, word: name } : undefined);
-    return hit ? [{ name, word: hit.word }] : [];
-  });
-}
-
-export const allergenWarning = (hits: Array<{ name: string; word: string }>): string =>
-  hits.length ? `Ojo con ${hits.map(({ name, word }) => (plain(name) === plain(word) ? name : `${name} (pone «${word}»)`)).join(', ')}: es de los que me pediste vigilar.` : '';
-
-// ---------------------------------------------------------------- home measures (96)
-
-export const MEASURES = { spoonG: 15, teaspoonG: 5, glassMl: 200, handfulG: 30 } as const;
-const fraction = (value: number): string => {
-  const whole = Math.floor(value);
-  const rest = value - whole;
-  const part = rest < 0.2 ? '' : rest < 0.4 ? '¼' : rest < 0.65 ? '½' : rest < 0.9 ? '¾' : '';
-  return part ? `${whole || ''}${part}` : String(Math.round(value));
-};
-
-/** "80 g" the way he can serve it without a scale: spoons, handfuls or a glass, as he has them set. */
-export function homeMeasure(grams: number, prefs: BodyPrefs = {}, liquid = false): string {
-  const spoon = prefs.spoonG || MEASURES.spoonG;
-  const glass = prefs.glassMl || MEASURES.glassMl;
-  const handful = prefs.handfulG || MEASURES.handfulG;
-  if (liquid) return grams >= glass / 2 ? `${fraction(grams / glass)} vaso${grams >= glass * 1.4 ? 's' : ''}` : `${fraction(grams / spoon)} cucharadas`;
-  if (grams <= spoon * 3) return `${fraction(grams / spoon)} cucharada${grams > spoon * 1.4 ? 's' : ''}`;
-  if (grams <= handful * 4) return `${fraction(grams / handful)} puñado${grams > handful * 1.4 ? 's' : ''}`;
-  return `${fraction(grams / glass)} vaso${grams >= glass * 1.4 ? 's' : ''}`;
-}
-
-/** The grams in a dish, with their home measure beside them: "arroz (80 g, unos 2½ puñados)". */
-export function withHomeMeasures(text: string, prefs: BodyPrefs = {}): string {
-  return text.replace(/(\d+(?:[.,]\d+)?)\s*(g|gr|gramos|ml)\b/gi, (all, amount: string, unit: string) => {
-    const value = Number(amount.replace(',', '.'));
-    if (!value || value > 2000) return all;
-    return `${all} (${homeMeasure(value, prefs, plain(unit) === 'ml')})`;
-  });
 }
 
 // ---------------------------------------------------------------- substitutions checked by arithmetic (98)
@@ -135,7 +67,7 @@ export interface Substitution {
   grams?: number;
   kcal: number;
   protein?: number;
-  /** True only when the sums say so: kcal within 10% and protein within 20% (or 5 g). */
+  /** True only when the sums say so: the same kcal and the protein within 20% (or 5 g). Without the protein of both, nobody knows. */
   equivalent: boolean;
   why: string;
 }
@@ -147,19 +79,21 @@ export interface Substitution {
 export function substitution(from: Nutrients, to: Nutrients): Substitution {
   if (!from.kcal || !to.kcal) return { kcal: to.kcal || 0, equivalent: false, why: 'Sin las kcal de los dos no puedo comprobar que sean equivalentes: te lo dejo como idea, no como cambio hecho.' };
   const grams = from.grams && to.grams ? Math.round((to.grams * from.kcal) / to.kcal) : undefined;
-  const ratio = from.kcal / to.kcal;
-  const protein = to.protein === undefined ? undefined : Math.round(to.protein * ratio);
-  const proteinOk = from.protein === undefined || protein === undefined || Math.abs(protein - from.protein) <= Math.max(5, from.protein * 0.2);
-  const equivalent = proteinOk;
+  const protein = to.protein === undefined ? undefined : Math.round((to.protein * from.kcal) / to.kcal);
+  const known = from.protein !== undefined && protein !== undefined;
+  const equivalent = known && Math.abs(protein - from.protein!) <= Math.max(5, from.protein! * 0.2);
   const amount = grams ? `${grams} g` : 'la cantidad que sume lo mismo';
+  const kcal = Math.round(from.kcal);
   return {
     ...(grams ? { grams } : {}),
-    kcal: Math.round(from.kcal),
+    kcal,
     ...(protein === undefined ? {} : { protein }),
     equivalent,
     why: equivalent
-      ? `Con ${amount} sumas unas ${Math.round(from.kcal)} kcal${protein === undefined || from.protein === undefined ? '' : ` y ${protein} g de proteína, cerca de los ${from.protein} g de antes`}: equivalente según las cuentas.`
-      : `Para igualar las kcal harían falta ${amount}, pero la proteína quedaría en ${protein} g frente a ${from.protein} g: no es equivalente, es otro plato.`,
+      ? `Con ${amount} sumas unas ${kcal} kcal y ${protein} g de proteína, cerca de los ${from.protein} g de antes: equivalente según las cuentas.`
+      : known
+        ? `Para igualar las kcal harían falta ${amount}, pero la proteína quedaría en ${protein} g frente a ${from.protein} g: no es equivalente, es otro plato.`
+        : `Con ${amount} sumas las mismas ${kcal} kcal, pero no sé la proteína de ${from.protein === undefined && protein === undefined ? 'ninguno de los dos' : from.protein === undefined ? 'lo de antes' : 'lo nuevo'}: no te digo que sea equivalente.`,
   };
 }
 
@@ -167,6 +101,8 @@ export function substitution(from: Nutrients, to: Nutrients): Substitution {
 
 export interface Estimate extends Nutrients {
   parts: MealPart[];
+  /** Some of the parts do not say their protein: there is at least that much. */
+  partial?: true;
   /** The honest range of an estimate by eye: ±15%. */
   low: number;
   high: number;
@@ -175,8 +111,11 @@ export interface Estimate extends Nutrients {
 /** A plate broken down part by part, oil and sauces included when he says them. Always an estimate. */
 export function estimate(parts: MealPart[]): Estimate {
   const sum = (field: 'kcal' | 'protein' | 'carbs' | 'fat') => Math.round(parts.reduce((total, part) => total + (part[field] ?? 0), 0));
+  /** Not said is not zero. */
+  const known = (field: 'protein' | 'carbs' | 'fat') => (parts.some((part) => part[field] !== undefined) ? { [field]: sum(field) } : {});
   const kcal = sum('kcal');
-  return { parts, kcal, protein: sum('protein'), carbs: sum('carbs'), fat: sum('fat'), low: Math.round(kcal * 0.85), high: Math.round(kcal * 1.15) };
+  const partial = parts.some((part) => part.kcal && part.protein === undefined);
+  return { parts, kcal, ...known('protein'), ...known('carbs'), ...known('fat'), ...(partial ? { partial: true as const } : {}), low: Math.round(kcal * 0.85), high: Math.round(kcal * 1.15) };
 }
 
 /** What a label says per 100 g, for what he actually eats. The label is read by the model; the sum is here. */
@@ -427,9 +366,9 @@ export function recommendMenu(options: MenuOption[], input: { leftKcal?: number;
       const hits = watchedIn(option.name, watched);
       const fits = input.leftKcal === undefined || option.kcal <= input.leftKcal * 1.15;
       const protein = option.protein ?? 0;
-      const score = (hits.length ? -1000 : 0) + (fits ? 100 : -Math.abs(option.kcal - (input.leftKcal ?? option.kcal)) / 10) + protein;
+      const score = (hits.some(({ sure }) => sure) ? -1000 : hits.length ? -500 : 0) + (fits ? 100 : -Math.abs(option.kcal - (input.leftKcal ?? option.kcal)) / 10) + protein;
       const why = hits.length
-        ? `Ojo: ${allergenWarning(hits)}`
+        ? allergenWarning(hits)
         : `${option.kcal ? `Unas ${option.kcal} kcal` : 'Sin cifra clara'}${protein ? ` y ${protein} g de proteína` : ''}${input.leftKcal !== undefined ? (fits ? ', entra en lo que te queda hoy' : `, se pasa de las ${input.leftKcal} kcal que te quedan`) : ''}. Estimación de carta, no de báscula.`;
       return { ...option, why, allergens: hits.map(({ name }) => name), score };
     })

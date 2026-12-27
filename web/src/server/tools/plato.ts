@@ -4,7 +4,8 @@
  * cannot see them, shows the estimate as an estimate, and only his yes writes it and redoes the day.
  */
 import type { Meal, MealPart, Moment } from '../../lib/contract.ts';
-import { allergenWarning, estimate, fromLabel, healthLimit, learnUsual, recommendMenu, usualDishes, watchedIn } from '../../lib/cuerpo.ts';
+import { allergenWarning, watchedIn } from '../../lib/alimentos.ts';
+import { estimate, fromLabel, healthLimit, learnUsual, recommendMenu, usualDishes } from '../../lib/cuerpo.ts';
 import { about, eatenAt, lookOne, MOMENTS, soFar } from '../../lib/diet.ts';
 import { listed } from '../../lib/money.ts';
 import { own } from '../context.ts';
@@ -84,7 +85,7 @@ async function propose(args: Args, ctx: ToolContext): Promise<ToolOutcome> {
     parts,
   };
   const breakdown = parts.map((part) => `${part.name}${part.amount ? ` (${part.amount})` : ''}, unas ${about(part.kcal)} kcal`).join('; ');
-  const detail = `Estimación, no cifra exacta: ${breakdown}. En total, unas ${about(total.kcal)} kcal (entre ${about(total.low)} y ${about(total.high)}) y ${total.protein} g de proteína${args.aceite_salsas ? `, contando ${args.aceite_salsas}` : ''}.`;
+  const detail = `Estimación, no cifra exacta: ${breakdown}. En total, unas ${about(total.kcal)} kcal (entre ${about(total.low)} y ${about(total.high)})${total.protein === undefined ? '' : ` y ${total.partial ? 'al menos ' : ''}${total.protein} g de proteína`}${args.aceite_salsas ? `, contando ${args.aceite_salsas}` : ''}.`;
   return confirm(meal, detail, ctx);
 }
 

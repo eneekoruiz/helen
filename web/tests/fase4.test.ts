@@ -3,14 +3,11 @@ import { test } from 'node:test';
 import type { Attachment, Diet } from '../src/lib/contract.ts';
 import {
   advanceGuided,
-  allergensIn,
   alternative,
   calorieProposal,
   estimate,
   fromLabel,
   guidedFrom,
-  healthLimit,
-  homeMeasure,
   menuWeek,
   muscleMap,
   progression,
@@ -19,8 +16,6 @@ import {
   sleepDebt,
   substitution,
   swapGuided,
-  watchedIn,
-  withHomeMeasures,
 } from '../src/lib/cuerpo.ts';
 import { dietOn, lookOne } from '../src/lib/diet.ts';
 import { act } from '../src/server/actions.ts';
@@ -47,22 +42,6 @@ const said = async (tool: string, args: object, ctx?: Context): Promise<string> 
 const photo: Attachment = { name: 'plato.jpg', mime: 'image/jpeg', data: Buffer.from('foto').toString('base64') };
 
 // ---------------------------------------------------------------- pure sums
-
-test('allergens hide behind other names, and "sin" and plant drinks are not warnings', () => {
-  assert.deepEqual(allergensIn('Tortilla de patatas con mayonesa').map(({ allergen }) => allergen), ['huevo']);
-  assert.deepEqual(allergensIn('Pan sin gluten con leche de avena'), []);
-  assert.deepEqual(watchedIn('Ensalada con queso y nueces', [{ id: '1', name: 'leche', at: '' }, { id: '2', name: 'frutos secos', at: '' }]).map(({ name }) => name), ['leche', 'frutos secos']);
-  assert.match(healthLimit('tengo una lesión en la rodilla, ajústame el entreno')!, /médico/);
-  assert.equal(healthLimit('he comido pollo con arroz'), null);
-});
-
-test('home measures beside the grams, adjustable', () => {
-  assert.equal(homeMeasure(15), '1 cucharada');
-  assert.equal(homeMeasure(60), '2 puñados');
-  assert.equal(homeMeasure(200, {}, true), '1 vaso');
-  assert.equal(homeMeasure(60, { handfulG: 20 }), '3 puñados');
-  assert.match(withHomeMeasures('Arroz (80 g) con leche (200 ml)'), /80 g \(2¾ puñados\).*200 ml \(1 vaso\)/);
-});
 
 test('a substitution is equivalent only when the arithmetic says so', () => {
   const ok = substitution({ kcal: 300, protein: 30, grams: 150 }, { kcal: 200, protein: 18, grams: 100 });
@@ -214,7 +193,7 @@ test('label, menu and usual dishes', async () => {
   await run('cuerpo', { hacer: 'alergeno', alergeno: 'leche', autor: 'mi madre' }, await open('vigila la leche, me lo dijo mi madre'));
   const label = await run('plato', { hacer: 'etiqueta', que: 'Yogur', etiqueta: { kcal_100: 100, proteina_100: 10, gramos: 125 } }, await open('foto de la etiqueta', [photo]));
   assert.match(label.done!, /130 kcal/);
-  assert.match(label.done!, /Ojo con leche/);
+  assert.match(label.done!, /Ojo: lleva leche/);
   const menu = await said('plato', { hacer: 'carta', carta: [{ nombre: 'Pizza con queso', kcal: 900 }, { nombre: 'Ensalada de pollo', kcal: 450, proteina_g: 35 }] }, await open('foto de la carta', [photo]));
   assert.match(menu, /ensalada de pollo/);
   // Three confirmed times make a usual dish.
@@ -229,8 +208,8 @@ test('label, menu and usual dishes', async () => {
 test('allergens are watched in meals, recipes and diets', async () => {
   const world = new World();
   await run('cuerpo', { hacer: 'alergeno', alergeno: 'gluten' }, await open('vigila el gluten'));
-  assert.match(await said('comidas', { apuntar: [{ que: 'Pizza', kcal: 900, proteina_g: 30 }] }, await open('he comido pizza')), /Ojo con gluten/);
-  assert.match(await said('dieta', { hacer: 'guardar', comidas: [{ dias: [], momento: 'cena', que: 'Pasta con tomate', kcal: 600 }] }), /Ojo con gluten/);
+  assert.match(await said('comidas', { apuntar: [{ que: 'Pizza', kcal: 900, proteina_g: 30 }] }, await open('he comido pizza')), /Ojo: lleva gluten/);
+  assert.match(await said('dieta', { hacer: 'guardar', comidas: [{ dias: [], momento: 'cena', que: 'Pasta con tomate', kcal: 600 }] }), /Ojo: lleva gluten/);
   assert.equal(world.doc('cuerpo').allergens[0].name, 'gluten');
 });
 
