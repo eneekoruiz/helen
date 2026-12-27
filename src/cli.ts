@@ -23,8 +23,8 @@ process.on("uncaughtException", (err) => {
 // Native MCP clients need only the protocol server, not the interactive CLI,
 // module registry and menus. Keep full argument validation for other invocations.
 if (process.argv.length === 3 && process.argv[2] === "mcp") {
-  const { startMcpServer } = await import("./core/mcp.js");
-  startMcpServer(process.stdin, process.stdout);
+  const { startMcpServer, serverPolicy } = await import("./core/mcp.js");
+  startMcpServer(process.stdin, process.stdout, serverPolicy());
 } else {
   await runCli();
 }

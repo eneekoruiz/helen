@@ -194,4 +194,44 @@ describe("installAgentPreset", () => {
       "helen_status",
     );
   });
+
+  it("starts the installed MCP server inside its limits", () => {
+    installAgentPreset({ cwd: tmp, agents: ["codex"] });
+    const cliPath = JSON.parse(
+      fs
+        .readFileSync(path.join(tmp, ".codex/config.toml"), "utf8")
+        .match(/^args = \[(".*?"), "mcp"\]$/m)![1],
+    ) as string;
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "helen-outside-"));
+    try {
+      const call = (id: number, name: string, args: object) =>
+        JSON.stringify({
+          jsonrpc: "2.0",
+          id,
+          method: "tools/call",
+          params: { name, arguments: args },
+        });
+      const child = spawnSync(process.execPath, [cliPath, "mcp"], {
+        cwd: tmp,
+        env: {
+          ...process.env,
+          HELEN_HOME: path.join(tmp, "home"),
+          HELEN_MCP_SCOPES: "leer",
+        },
+        input: `${call(1, "helen_status", { cwd: outside })}\n${call(2, "helen_memory_add", { text: "una nota" })}\n`,
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      const said = child.stdout
+        .trim()
+        .split(/\r?\n/)
+        .map((line) => JSON.parse(line) as { id: number })
+        .sort((a, b) => a.id - b.id)
+        .map((reply) => JSON.stringify(reply));
+      expect(said[0]).toContain("outside the directories");
+      expect(said[1]).toContain('lacks the \\"escribir\\" scope');
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
 });
