@@ -1,4 +1,5 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
+import type { Look } from '../lib/cara.ts';
 import { createHash } from 'node:crypto';
 import type { AgentPolicy, Automation, Contact, Diet, Errand, Fact, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { tellEntry } from '../lib/logs.ts';
@@ -113,6 +114,8 @@ export interface SettingsDoc {
   gone?: string[];
   timers: Timer[];
   policy: AgentPolicy;
+  /** Which face she has. Without it, the usual one. */
+  look?: Look;
   quiet?: Quiet;
   /** How hard his computers may work, when he has set it by hand. */
   perf?: import('../lib/bunker.ts').PerfMode;

@@ -9,6 +9,7 @@ import { newId } from './crypto.ts';
 import { modeOf } from './emergency.ts';
 import { readLogs, saveLog } from './logs.ts';
 import { isOff } from './switches.ts';
+import { ownerOf } from './team.ts';
 import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 import { fold } from './when.ts';
@@ -51,6 +52,17 @@ export function readPersonas(ctx: { docs: Docs }): Persona[] {
   });
 }
 export const personaOf = (ctx: { docs: Docs }, id: PersonaId): Persona => readPersonas(ctx).find((one) => one.id === id)!;
+
+/** Whose each tool is. What he eats is the nutritionist's and the gym, the coach's. */
+const personaBy = (tool: string): PersonaId | undefined => {
+  const owner = ownerOf(tool);
+  return owner === 'cuerpo' ? (tool === 'entreno' || tool === 'cuerpo' ? 'coach' : 'nutricionista') : owner === 'estudio' ? 'profesor' : owner;
+};
+/** Which of them answers when she uses those tools, the last one that is somebody's. Nobody, when he has turned that one off. */
+export function speaks(ctx: { docs: Docs }, tools: string[]): { who?: PersonaId } {
+  const who = tools.flatMap((tool) => personaBy(tool) ?? []).at(-1);
+  return who && !personaOf(ctx, who).off ? { who } : {};
+}
 
 export async function setPersona(ctx: { docs: Docs }, id: string, change: { off?: boolean; name?: string }): Promise<Persona> {
   if (!PERSONAS.some((persona) => persona.id === id)) throw new ToolError('Esa especialista no existe.');

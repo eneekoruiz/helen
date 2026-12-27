@@ -36,7 +36,7 @@ import { readLives } from './extras/lives.ts';
 import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
-import { readQuiet, readSettings } from './settings.ts';
+import { FACTORY, readQuiet, readSettings } from './settings.ts';
 import { balanceOf } from './balance.ts';
 import { often } from './frecuentes.ts';
 import { publicPlaces, readSpots } from './spots.ts';
@@ -192,6 +192,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     features: readFeatures(ctx),
     quiet: readQuiet(docs),
     quietSent: quietSent(ctx),
+    ...((look) => (look ? { look } : {}))(docs.read('settings', FACTORY).look),
     status: await buildStatus(ctx),
     backups: readBackups(docs),
     relevo: relevoState(ctx),

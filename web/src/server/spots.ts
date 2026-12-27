@@ -159,8 +159,9 @@ const LONGEST_HOME = 36 * HOUR;
 
 export interface Presence {
   where: 'casa' | 'fuera' | 'desconocida';
-  /** The one of his places where he is, if it is one of them. */
+  /** The one of his places where he is, if it is one of them, and what kind it is. */
   place?: string;
+  type?: SpotType;
   since?: string;
 }
 /** Where he is now, as far as his phone has told. What is not known is said to be so. */
@@ -175,7 +176,7 @@ export function presence(ctx: Pick<ToolContext, 'docs' | 'now'>): Presence {
     return ctx.now.getTime() - Date.parse(last.out) < DAY && spots.some(({ type }) => type === 'casa') ? { where: 'fuera', since: last.out } : { where: 'desconocida' };
   }
   if (ctx.now.getTime() - Date.parse(last.in) > (home ? LONGEST_HOME : LONGEST)) return { where: 'desconocida' };
-  return { where: home ? 'casa' : 'fuera', ...(spot ? { place: spot.name } : {}), since: last.in };
+  return { where: home ? 'casa' : 'fuera', ...(spot ? { place: spot.name, type: spot.type } : {}), since: last.in };
 }
 
 // ---------------------------------------------------------------- what comes from his phone

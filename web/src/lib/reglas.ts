@@ -5,6 +5,8 @@
  * what has to be said now, with what is known now. What is not known is never taken for granted.
  */
 
+import type { SpotType } from './contract.ts';
+
 export const RULE_IDS = ['lavadora', 'quieto', 'cierre', 'horarios'] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 export type Who = 'helen' | 'muse';
@@ -220,7 +222,11 @@ export interface ReglasView {
   laundry?: { state: 'lavando' | 'por_tender' | 'otra_vez'; endsAt: string; id: string };
   /** Minutes without moving, or null when nobody is looking. */
   still: number | null;
-  him: { where: Place; place?: string; since?: string };
+  him: { where: Place; place?: string; type?: SpotType; since?: string };
+  /** The first time he has moved this morning. */
+  woke?: string;
+  /** The face that goes with the moment, for the two assistants to have the same one. */
+  face: { who: string; why?: string };
   hours: PlaceHours[];
   changes: Change[];
 }

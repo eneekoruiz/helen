@@ -1,4 +1,5 @@
 /** What Helen does by herself and how far she can go: routines, timers and who gets the work. */
+import type { Look } from '../lib/cara.ts';
 import type { AgentPolicy, Automation, Timer } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import type { Quiet, SettingsDoc } from './docs.ts';
@@ -109,6 +110,7 @@ export async function startTimer(docs: Docs, minutes: number, label: string, now
 export const stopTimer = async (docs: Docs, id: string): Promise<void> =>
   void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, timers: doc.timers.filter((timer) => timer.id !== id) })));
 
+export const setLook = async (docs: Docs, look: Look): Promise<void> => void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, look })));
 export const setPolicy = async (docs: Docs, policy: AgentPolicy): Promise<void> => void (await docs.update('settings', FACTORY, (doc) => ({ ...doc, policy })));
 
 // ---------------------------------------------------------------- quiet hours

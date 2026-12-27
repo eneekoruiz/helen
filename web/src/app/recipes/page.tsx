@@ -49,6 +49,9 @@ export default function FoodPage() {
     const asked = TABS.find((name) => `#${name.toLowerCase().replaceAll(' ', '-')}` === decodeURIComponent(window.location.hash));
     if (asked) setTab(asked);
   }, []);
+  const ready = state !== null;
+  // It gives back a promise in the newest browsers, and React would take it for a way to undo it.
+  useEffect(() => void document.getElementById(`tab-${tab}`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }), [tab, ready]);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
   const download = async () => {
     const now = new Date();
@@ -63,10 +66,7 @@ export default function FoodPage() {
       <h1>Comida</h1>
       <div className="tabs tabs--snug" role="tablist" aria-label="Apartados de Comida">
         {TABS.map((name) => (
-          <button key={name} type="button" role="tab" id={`tab-${name}`} aria-selected={name === tab} aria-controls="panel" onClick={(event) => {
-              setTab(name);
-              event.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-            }}>
+          <button key={name} type="button" role="tab" id={`tab-${name}`} aria-selected={name === tab} aria-controls="panel" onClick={() => setTab(name)}>
             {name}
           </button>
         ))}

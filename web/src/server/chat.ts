@@ -9,7 +9,7 @@ import { arrivedAt, intentsFor } from './extras/index.ts';
 import { advanceDemo } from './gestiones/index.ts';
 import { ask as askModel, transcribe } from './gemini.ts';
 import { ApiError } from './http.ts';
-import { noteTopics } from './equipo.ts';
+import { noteTopics, speaks } from './equipo.ts';
 import { judge, type Deed } from './lessons.ts';
 import { stepOf, traceOf } from './failures.ts';
 import { afterTurn, modelFailed } from './verify.ts';
@@ -174,6 +174,7 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   turn.text = reply.text.trim();
   if (reply.cards.length) turn.cards = reply.cards;
   if (ctx.others.now) turn.theirs = true;
+  Object.assign(turn, speaks(ctx, (reply.steps ?? []).map(({ tool }) => tool)));
   // What an outside agent says is not his conversation: only what it cost is kept, and what it wants done goes to his inbox.
   if (agent) {
     await ctx.docs.update('chat', NO_CHAT, (doc) => ({ ...doc, usage: spentToday(doc, ctx, reply.tokens) }), true);
@@ -247,7 +248,7 @@ async function* approved(pending: Pending, reply: Reply, ctx: Context, signal?: 
   });
   if (!mine) return yield* say(reply, 'Eso ya está en marcha.');
   const status = findTool(pending.run.tool)?.status;
-  if (status) yield { type: 'status', label: status };
+  if (status) yield { type: 'status', label: status, ...speaks(ctx, [pending.run.tool]) };
   const outcome = await runApproved(pending.run, ctx);
   (reply.steps ??= []).push(stepOf(pending.run.tool, pending.run.args, outcome.result));
   yield* show(reply, outcome.cards);

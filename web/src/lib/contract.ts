@@ -1005,6 +1005,8 @@ export interface Turn {
   files?: string[];
   /** To answer it she read something that other people had written. */
   theirs?: true;
+  /** The specialist that has answered, if it was one of them. */
+  who?: import('./equipo.ts').PersonaId;
 }
 
 // ---------------------------------------------------------------- HTTP
@@ -1037,7 +1039,7 @@ export interface ChatRequest {
 export type ChatEvent =
   | { type: 'heard'; text: string }
   /** What she is doing, to show while there are no words yet: "Mirando tus tareas". */
-  | { type: 'status'; label: string }
+  | { type: 'status'; label: string; who?: import('./equipo.ts').PersonaId }
   | { type: 'text'; delta: string }
   | { type: 'card'; card: Card }
   | { type: 'ask'; ask: Proposal }
@@ -1513,6 +1515,8 @@ export interface HelenState {
   features?: FeatureState[];
   quiet?: QuietConfig;
   quietSent?: number;
+  /** Which face she has, if he has chosen one. */
+  look?: import('./cara.ts').Look;
   status?: StatusLine[];
   backups?: BackupMeta[];
   relevo?: RelevoState;
@@ -1538,6 +1542,7 @@ export type ActionRequest =
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
   | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo'; on: boolean }
+  | { action: 'setLook'; look: import('./cara.ts').Look }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'relevo'; do: 'configurar' | 'exportar' | 'listar' | 'importar'; folderId?: string; id?: string; confirm?: boolean }

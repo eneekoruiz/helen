@@ -462,6 +462,254 @@ audio {
   height: 136%;
 }
 
+/* One of her animals: the drawing already comes framed. */
+.stage__animal {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: arrive 0.4s var(--ease);
+}
+
+.animal {
+  display: block;
+}
+
+.animal__body {
+  transform-origin: 50% 100%;
+  animation: breathe 2.6s ease-in-out infinite alternate;
+}
+
+.animal__eyes,
+.animal__ear,
+.animal__arm,
+.animal__talk,
+.animal__beak,
+.animal__ring {
+  transform-box: fill-box;
+}
+
+.animal__eyes {
+  transform-origin: 50% 50%;
+  animation: blink 5.4s linear infinite;
+}
+
+.animal__ear {
+  transform-origin: 60% 100%;
+  animation: twitch 7.3s ease-in-out infinite;
+}
+
+.animal__arm {
+  transform-origin: 0 100%;
+  animation: sway 2.2s ease-in-out infinite alternate;
+}
+
+.animal__arm--left {
+  transform-origin: 100% 100%;
+  animation-delay: -1.3s;
+}
+
+.animal__talk,
+.animal__beak {
+  transform-origin: 50% 0;
+  animation: talk 0.19s ease-in-out infinite alternate;
+}
+
+.animal__ring {
+  transform-origin: 50% 80%;
+  animation: ring 2.8s linear infinite;
+}
+
+.animal[data-mood='happy'] .animal__body {
+  animation: hop 0.42s ease-in-out 4 alternate;
+}
+
+.animal[data-mood='surprised'] .animal__body {
+  animation: hop 0.18s ease-out 2 alternate;
+}
+
+.animal[data-mood='sleeping'] .animal__body {
+  animation-duration: 4s;
+}
+
+.animal[data-still] * {
+  animation: none;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12%) scale(0.9);
+  }
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.012, 1.028);
+  }
+}
+
+@keyframes blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+
+  97.5% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes twitch {
+  0%,
+  90%,
+  100% {
+    transform: none;
+  }
+
+  93%,
+  97% {
+    transform: rotate(-9deg);
+  }
+
+  95% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-4deg);
+  }
+
+  to {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes talk {
+  from {
+    transform: scaleY(0.45);
+  }
+
+  to {
+    transform: scaleY(1.15);
+  }
+}
+
+@keyframes ring {
+  0%,
+  22%,
+  100% {
+    transform: none;
+  }
+
+  3%,
+  9%,
+  15% {
+    transform: rotate(-7deg);
+  }
+
+  6%,
+  12%,
+  18% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes hop {
+  to {
+    transform: translateY(-5%) scale(0.99, 1.03);
+  }
+}
+
+/* Choosing her face. */
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 14px 8px;
+}
+
+.faces__one {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.faces__photo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  overflow: clip;
+  border-radius: 50%;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  background: radial-gradient(90% 75% at 50% 42%, #7d9bfa, transparent 70%), linear-gradient(#2f50da, #1d37b4);
+  transition: outline-color 0.2s var(--ease);
+}
+
+.faces__photo > .animal {
+  width: 100%;
+  height: 100%;
+}
+
+.faces__photo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+
+.faces__one:has(:checked) {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.faces__one:has(:checked) .faces__photo {
+  outline-color: var(--ink);
+}
+
+.faces__one:has(:focus-visible) .faces__photo {
+  outline: 3px dashed var(--ink);
+}
+
+.faces__small,
+.turn__who .animal {
+  flex: none;
+  border-radius: 50%;
+  background: var(--wash);
+}
+
+.faces__small {
+  width: 44px;
+  height: 44px;
+}
+
+/* A specialist answers. */
+.turn__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 -2px;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.turn__who .animal {
+  width: 30px;
+  height: 30px;
+}
+
 /* Blue and turning while she is on something; yellow and still when it is for him. */
 .face__photo::after {
   content: '';
@@ -1829,6 +2077,11 @@ select {
 
 .plain li > label.switch {
   flex: 1;
+}
+
+a.plain__open {
+  color: inherit;
+  text-decoration: none;
 }
 
 .plain a:not([class]) {

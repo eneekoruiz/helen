@@ -8,12 +8,14 @@ import { ChevronDown, Paperclip, Sparkles } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import { toApprove } from '@/lib/ahora';
+import { OF_PERSONA } from '@/lib/cara';
 import type { Waiting } from '@/lib/client/shelf';
 import type { Card, Channel, Turn } from '@/lib/contract';
 import { clock, dayName, daysFrom } from '@/lib/dates';
 import { greet, suggestions } from '@/lib/greeting';
 
 import { ApprovalCard } from './Approvals';
+import Animal from './Animal';
 import CardView, { Ask } from './Cards';
 import Signups from './control/Signups';
 import { useData, useTalk } from './HelenProvider';
@@ -73,6 +75,8 @@ interface Exchange {
   cards: Card[];
   /** Her turn, once it is kept. */
   answer?: string;
+  /** The specialist that answers. */
+  who?: Turn['who'];
 }
 
 function exchanges(turns: Turn[]): Exchange[] {
@@ -80,22 +84,34 @@ function exchanges(turns: Turn[]): Exchange[] {
   for (const turn of turns) {
     const open = list.at(-1);
     if (turn.role === 'user') list.push({ id: turn.id, at: turn.at, channel: turn.channel, said: turn.text, files: turn.files, text: '', cards: [] });
-    else if (open && !open.text && open.said !== undefined) Object.assign(open, { answer: turn.id, text: turn.text, cards: turn.cards ?? [] });
-    else list.push({ id: turn.id, answer: turn.id, at: turn.at, channel: turn.channel, text: turn.text, cards: turn.cards ?? [] });
+    else if (open && !open.text && open.said !== undefined) Object.assign(open, { answer: turn.id, text: turn.text, cards: turn.cards ?? [], who: turn.who });
+    else list.push({ id: turn.id, answer: turn.id, at: turn.at, channel: turn.channel, text: turn.text, cards: turn.cards ?? [], who: turn.who });
   }
   return list;
+}
+
+/** Who answers, when it is not her: by its role and with its own face. */
+function Speaker({ who }: { who: NonNullable<Turn['who']> }) {
+  const { state } = useData();
+  const name = state?.equipo?.personas.find(({ id }) => id === who)?.name;
+  return name ? (
+    <p className="turn__who">
+      {state?.look?.who !== 'helen' && <Animal who={OF_PERSONA[who]} still />}
+      {name}
+    </p>
+  ) : null;
 }
 
 /** A draft he is retouching stays as he has it while the rest of the conversation is updated. */
 const cardKey = (card: Card, index: number) => (card.kind === 'draft' ? `${card.draft.id} ${card.draft.status}` : index);
 
 function ExchangeView({ exchange }: { exchange: Exchange }) {
-  const { said, files, text, status, cards, channel, at } = exchange;
+  const { said, files, text, status, cards, channel, at, who } = exchange;
   const from = FROM[channel];
   return (
     <div className="turn">
       {(said || files?.length) && <Said key={said} text={said ?? ''} files={files} />}
-      <span className="sr">Helen: </span>
+      {who ? <Speaker who={who} /> : <span className="sr">Helen: </span>}
       {text ? (
         <div className="words">
           <Words text={text} />

@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { BookOpen, ChevronDown, Dumbbell, House, Laptop, Mail, MapPin, Plus, Users, WalletCards, type LucideIcon } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
+import { OF_PERSONA } from '@/lib/cara';
 import { MODE_NAMES, type LifeModeKind } from '@/lib/equipo';
 import type { FeatureState, HelenState, HistoryLine, Specialist, Teammate } from '@/lib/contract';
 import { ago, clock } from '@/lib/dates';
 import { capital } from '@/lib/diet';
 
+import Animal from '../Animal';
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
 
@@ -105,6 +107,7 @@ function Personas({ state }: { state: HelenState }) {
         <ul className="plain" aria-label="Especialistas del equipo">
           {equipo.personas.map((persona) => (
             <li key={persona.id}>
+              <Animal who={OF_PERSONA[persona.id]} still className="faces__small" />
               <span className="plain__two">
                 {persona.name}
                 <small>{persona.personality}</small>

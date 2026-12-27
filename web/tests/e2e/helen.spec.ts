@@ -1199,3 +1199,33 @@ test('the tablet says aloud what is for its room, and what sounds in another one
   await page.reload();
   await expect(page.getByText('Está en cocina.')).toBeVisible();
 });
+
+test('she has the face he chooses, and the specialist who answers signs with its own', async ({ page }) => {
+  const now = new Date().toISOString();
+  const turns = [{ id: 'u', at: now, channel: 'web', role: 'user', text: '¿Cuánto me deben?' }, { id: 'h', at: now, channel: 'web', role: 'helen', text: 'Te deben 30 €.', who: 'dinero' }];
+  const state = { ...base(), turns, equipo: { ...base().equipo, personas: [{ id: 'dinero', name: 'Gerente', role: 'gerente', area: 'dinero', personality: 'Preciso.', voice: { description: '', rate: 1, pitch: 1 } }] } };
+  const server = await open(page, { state });
+  await expect(page.locator('.turn__who')).toHaveText('Gerente');
+  await expect(page.locator('.face .stage__animal')).toBeVisible();
+  await page.goto('/settings#cara');
+  await page.getByText('Búho', { exact: true }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'setLook', look: { who: 'buho', faces: 'normal', off: [] } });
+  await page.getByText('La que toque').click();
+  await page.getByRole('switch', { name: /^En la calle/ }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'setLook', look: { who: 'momento', faces: 'normal', off: ['calle'] } });
+  await page.getByRole('button', { name: 'Pocas' }).click();
+  expect(server.actions.at(-1)).toMatchObject({ look: { faces: 'pocas' } });
+});
+
+test('a place he goes to again and again gets a name with one tap', async ({ page }) => {
+  const server = await open(page, { state: { ...base(), balance: { things: [], steps: 8000, hours: 6 }, places: { spots: [], often: [{ id: '43.1000,-2.1000', lat: 43.1, lon: -2.1, days: 4, minutes: 75, last: new Date().toISOString(), type: 'otro' }] } } }, '/settings#sitios');
+  await expect(page.getByText('4 días, 1 h cada vez. Verlo en el mapa')).toBeVisible();
+  await page.getByRole('button', { name: 'Guardarlo' }).click();
+  const form = page.getByRole('dialog', { name: 'Nuevo sitio' });
+  await form.getByLabel('Cómo lo llamas').fill('gimnasio');
+  await form.getByLabel('Qué es').selectOption('Deporte');
+  await form.getByRole('button', { name: 'Guardar' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'saveSpot', spot: { name: 'gimnasio', type: 'deporte', radius: 150, lat: 43.1, lon: -2.1 } });
+  await page.getByRole('button', { name: 'No me preguntes por este sitio' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'often', id: '43.1000,-2.1000' });
+});

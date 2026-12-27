@@ -28,6 +28,8 @@ export interface Live {
   status: string;
   text: string;
   cards: Card[];
+  /** The specialist that is on it. */
+  who?: Turn['who'];
 }
 
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -439,7 +441,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
             const heard = hide(event.text, message.id);
             words = heard?.covered ?? event.text;
             update({ said: heard?.kept ?? words, status: '' });
-          } else if (event.type === 'status') update({ status: event.label });
+          } else if (event.type === 'status') update({ status: event.label, ...(event.who ? { who: event.who } : {}) });
           else if (event.type === 'text') {
             update({ text: current.text + event.delta, status: '' });
             aloud()?.say(event.delta);

@@ -1,4 +1,5 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
+import { ANIMALS, FACES, MOMENT_IDS } from '../lib/cara.ts';
 import { NUDGES, type Nudge } from '../lib/nudges.ts';
 import { RULE_IDS } from '../lib/reglas.ts';
 import { moveLives, NO_LIVES } from './extras/lives.ts';
@@ -51,7 +52,7 @@ import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggest
 import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
 import { SEEN_MAX, type MirrorOp } from '../lib/appleMirror.ts';
 import { appleResult, appleRound, appleSeen, setAppleMirror, syncAppleMirror } from './appleMirror.ts';
-import { setQuiet } from './settings.ts';
+import { setLook, setQuiet } from './settings.ts';
 import { makeBackup, readBackups, restoreBackup } from './backup.ts';
 import { exportRelevo, importRelevo, listRelevo, relevoState, setRelevoFolder } from './relevo.ts';
 import type { BackupMeta, RelevoPackage, RelevoState } from '../lib/contract.ts';
@@ -364,6 +365,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('suggestions') }),
   z.object({ action: z.literal('suggestion'), do: z.enum(['apuntar', 'estado', 'borrar']), id: id.optional(), text: z.string().trim().min(2).max(400).optional(), status: z.enum(SUGGESTION_STATUSES).optional() }),
   z.object({ action: z.literal('feature'), id: z.enum(FEATURES.map(({ id }) => id)), on: z.boolean() }),
+  z.object({ action: z.literal('setLook'), look: z.object({ who: z.enum(['momento', 'helen', ...ANIMALS]), faces: z.enum(FACES), off: z.array(z.enum(MOMENT_IDS)).max(MOMENT_IDS.length) }) }),
   z.object({ action: z.literal('setQuiet'), quiet: z.object({ from: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), max: z.int().min(0).max(500).optional() }) }),
   z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
   z.object({ action: z.literal('relevo'), do: z.enum(['configurar', 'exportar', 'listar', 'importar']), folderId: z.string().trim().max(200).optional(), id: id.optional(), confirm: z.boolean().optional() }),
@@ -674,6 +676,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'feature':
       if (request.id === 'apple_espejo') { await setAppleMirror(ctx, request.on); if (request.on) await syncAppleMirror(ctx); return; }
       return setFeature(ctx, request.id as FeatureId, request.on);
+    case 'setLook':
+      return setLook(docs, request.look);
     case 'setQuiet':
       return void (await setQuiet(docs, request.quiet));
     case 'backup': {

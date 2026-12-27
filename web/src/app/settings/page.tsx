@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-import { Bell, Brain, CircleUser, ContactRound, LockKeyhole, MapPin, MessageCircle, Plug, Smartphone, Trash, Volume2 } from 'lucide-react';
+import { Bell, Brain, CircleUser, ContactRound, LockKeyhole, MapPin, MessageCircle, Plug, Smartphone, Smile, Trash, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { GuestKeys, MuseLink, type Key } from '@/components/AgentKeys';
+import Cara from '@/components/Cara';
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
 import Details from '@/components/Details';
@@ -21,6 +22,7 @@ import Security from '@/components/Security';
 import Spots from '@/components/Spots';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
+import { ANIMAL_NAMES, LOOK } from '@/lib/cara';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
 import { ago } from '@/lib/dates';
 import { DETAILS } from '@/lib/details';
@@ -477,12 +479,14 @@ export default function SettingsPage() {
   const { features, signedIn } = session;
   const app = signedIn ? window.HelenApp : undefined;
   const { quiet, details, people, places, balance } = state ?? {};
+  const look = state?.look ?? LOOK;
   const spots = places?.spots.length ?? 0;
   const on = [features.google === 'connected' && 'Google', features.channels && 'Siri', features.telegram && 'Telegram', features.alexa && 'Echo', state?.muse?.on && 'Muse'].filter((name): name is string => Boolean(name));
   const groups: Array<{ title: string; parts: Part[] }> = [
     {
       title: 'Cómo te habla',
       parts: [
+        { id: 'cara', label: 'Su cara', Icon: Smile, tint: '#e25a4b', text: look.who === 'momento' ? 'Cambia según el momento' : look.who === 'helen' ? 'Helen en 3D' : ANIMAL_NAMES[look.who] },
         { id: 'voz', label: 'Voz', Icon: Volume2, tint: '#cf3d78', text: voice.on ? 'Habla en voz alta' : 'Solo escribe' },
         {
           id: 'avisos',
@@ -516,6 +520,7 @@ export default function SettingsPage() {
   return (
     <Sections title="Ajustes" groups={groups}>
       {(id) => {
+        if (id === 'cara') return <Cara />;
         if (id === 'voz') return <VoiceSettings live={features.live} />;
         if (id === 'avisos')
           return (

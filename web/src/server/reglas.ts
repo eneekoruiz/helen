@@ -4,6 +4,7 @@
  * hours of his gym, from its own web page.
  */
 import { createHash } from 'node:crypto';
+import { faceFor, LOOK, placeOfHim } from '../lib/cara.ts';
 import { capital } from '../lib/diet.ts';
 import {
   fitting,
@@ -36,6 +37,7 @@ import { sayWorkout } from './gym.ts';
 import { asleep } from './notices.ts';
 import { recordSpend } from './permisos.ts';
 import { presence, readSpots, type Visit } from './spots.ts';
+import { FACTORY } from './settings.ts';
 import { likeness } from './tasks.ts';
 import { addDays, DAY, dayOf, HOUR, instant, MINUTE, sayDay, wall } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -48,6 +50,8 @@ export interface ReglasDoc {
   /** What it takes, to not ask him each time. */
   minutes?: number;
   move?: Move;
+  /** The first time he has moved this morning. */
+  woke?: string;
   hours?: PlaceHours[];
   changes?: Change[];
 }
@@ -149,12 +153,16 @@ async function tickLaundry(ctx: Context): Promise<void> {
 // ---------------------------------------------------------------- sitting too long
 
 /** Somebody has looked: he has moved at `at`, or he has been still since then. `local`: his phone tells him by itself. */
-export async function moved(ctx: Around, at: Date, local = false): Promise<void> {
+export async function moved(ctx: Around & Pick<ToolContext, 'timeZone'>, at: Date, local = false): Promise<void> {
   const time = new Date(Math.min(at.getTime(), ctx.now.getTime())).toISOString();
+  const { hh } = wall(new Date(time), ctx.timeZone);
   await edit(ctx, (doc) => {
-    const last = doc.move && doc.move.last > time ? doc.move.last : time;
+    const before = doc.move?.last;
+    // Hours without moving since last night, or since he got up in the middle of it.
+    const woke = before && hh >= 5 && hh < 12 && Date.parse(time) - Date.parse(before) >= 3 * HOUR && Date.parse(before) < instant(dayOf(time, ctx.timeZone), 5, 0, ctx.timeZone).getTime();
+    const last = before && before > time ? before : time;
     const { local: _, ...move } = doc.move ?? {};
-    return { ...doc, move: { ...move, last, seenAt: ctx.now.toISOString(), ...(local ? { local: true as const } : {}) } };
+    return { ...doc, ...(woke ? { woke: time } : {}), move: { ...move, last, seenAt: ctx.now.toISOString(), ...(local ? { local: true as const } : {}) } };
   });
 }
 
@@ -348,15 +356,19 @@ export function reglasNext(ctx: Context): number[] {
   ];
 }
 
-export function reglasView(ctx: Around): ReglasView {
+export function reglasView(ctx: Around & Pick<ToolContext, 'timeZone'>): ReglasView {
   const doc = readReglas(ctx.docs);
+  const him = presence(ctx);
+  const { woke } = doc;
   const { laundry, move } = doc;
   const still = move ? stillFor(move, ctx.now) : null;
   return {
     rules: RULES.map(({ id, name, does, params }) => ({ id, name, does, on: !doc.rules?.[id]?.off, by: doc.rules?.[id]?.by ?? 'helen', params: params.map((param) => ({ ...param, value: valuesOf(id, doc.rules?.[id])[param.id]! })) })),
     ...(laundry ? { laundry: { id: laundry.id, endsAt: laundry.endsAt, state: laundry.late ? ('otra_vez' as const) : Date.parse(laundry.endsAt) > ctx.now.getTime() ? ('lavando' as const) : ('por_tender' as const) } } : {}),
     still: still === null ? null : Math.floor(still / MINUTE),
-    him: presence(ctx),
+    him,
+    ...(woke ? { woke } : {}),
+    face: faceFor({ ...LOOK, off: ctx.docs.read('settings', FACTORY).look?.off ?? [] }, { hour: wall(ctx.now, ctx.timeZone).hh, at: placeOfHim(him), ...(woke ? { awake: (ctx.now.getTime() - Date.parse(woke)) / MINUTE } : {}) }),
     hours: doc.hours ?? [],
     changes: (doc.changes ?? []).toReversed().slice(0, 30),
   };
