@@ -1,6 +1,6 @@
 /** His AI agents: how they are doing on each computer, and new work for them. */
 import type { AgentName, AgentPolicy, AgentSession, PcState, SessionDo } from '../../lib/contract.ts';
-import { how, inTurn, progress, yours } from '../../lib/sessions.ts';
+import { how, inTurn, progress, turnOf, yours } from '../../lib/sessions.ts';
 import { own, type Context } from '../context.ts';
 import { AGENTS, chooseAgent, quotaOf, type Purpose } from '../devices.ts';
 import { answerSession } from '../sessions.ts';
@@ -85,7 +85,7 @@ export const iaTools: HelenTool[] = [
       const session = meant(ctx, cual, waiting.length && !cual ? yours : can[hacer]);
       const name = `${AGENTS[session.agent]}${session.project ? `, en ${session.project}` : ''}`;
       if (hacer === 'cerrar' || hacer === 'denegar') {
-        await answerSession(ctx, session.id, hacer);
+        await answerSession(ctx, session.id, hacer, '', turnOf(session));
         return { result: { ok: true }, done: DOES[hacer](name) };
       }
       if (hacer === 'contestar' && !texto?.trim()) throw new ToolError('Falta qué le digo. Pregúntaselo.');
@@ -97,8 +97,7 @@ export const iaTools: HelenTool[] = [
           detail: hacer === 'permitir' ? session.ask : hacer === 'seguir' ? `${session.goal}${progress(session) ? `\n${progress(session)}` : ''}` : `${session.why === 'question' && session.ask ? `${session.ask}\n` : ''}«${texto!.trim()}»`,
           confirm: hacer === 'permitir' ? 'Permitir' : hacer === 'seguir' ? 'Que siga' : 'Díselo',
           cancel: 'No',
-          run: { tool: 'sesion_ia_ok', args: { id: session.id, hacer, ...(texto ? { texto } : {}) } },
-          // Later it may be asking for something else.
+          run: { tool: 'sesion_ia_ok', args: { id: session.id, hacer, turno: turnOf(session), ...(texto ? { texto } : {}) } },
           minutes: 30,
         },
       };
@@ -108,9 +107,9 @@ export const iaTools: HelenTool[] = [
     name: 'sesion_ia_ok',
     description: 'Lo que ha aprobado decirle a una de sus IA.',
     approvedOnly: true,
-    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir'] }, texto: { type: 'string' } }, required: ['id', 'hacer'] },
-    async run({ id, hacer, texto }: { id: string; hacer: SessionDo; texto?: string }, context) {
-      const session = await answerSession(own(context), id, hacer, texto);
+    parameters: { type: 'object', properties: { id: { type: 'string' }, hacer: { type: 'string', enum: ['seguir', 'contestar', 'permitir'] }, texto: { type: 'string' }, turno: { type: 'string' } }, required: ['id', 'hacer', 'turno'] },
+    async run({ id, hacer, texto, turno }: { id: string; hacer: SessionDo; texto?: string; turno: string }, context) {
+      const session = await answerSession(own(context), id, hacer, texto, turno);
       return { result: { ok: true }, done: DOES[hacer](AGENTS[session.agent]) };
     },
   },

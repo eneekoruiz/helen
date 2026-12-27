@@ -206,7 +206,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
   z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
-  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional() }),
+  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional() }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
   z.object({
@@ -748,7 +748,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
     case 'session':
-      return void (await answerSession(ctx, request.id, request.do, request.text));
+      return void (await answerSession(ctx, request.id, request.do, request.text, request.turn));
     case 'lookAtMail':
       return { count: (await lookAtMail(ctx, true))?.fresh.length ?? 0 };
     case 'unwatch':

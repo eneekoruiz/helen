@@ -1,5 +1,6 @@
 /** How his conversations with the AIs are, said the same on the screen, in the notices and by voice. */
 import type { AgentName, AgentSession, SessionDo, SessionWhy } from './contract.ts';
+import { hashText } from './iniciativa.ts';
 
 export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
 
@@ -30,6 +31,9 @@ export const inTurn = (sessions: AgentSession[]): AgentSession[] => {
 
 /** "Lleva 3 de 8. Sigue: probarlo". */
 export const progress = ({ left }: AgentSession): string => (left?.total ? `Lleva ${left.done} de ${left.total}.${left.next ? ` Sigue: ${left.next}` : ''}` : '');
+
+/** What he is looking at when he answers: this permission, or these words. A minute later it may be asking for something else. */
+export const turnOf = ({ permission, why, goal, ask, last }: AgentSession): string => permission ?? hashText([why, goal, ask, last].join('\n'));
 
 /** What he can do with it from here, in order. Answering with his own words goes apart. */
 export function moves(session: AgentSession): Array<{ do: SessionDo; label: string; text?: string }> {

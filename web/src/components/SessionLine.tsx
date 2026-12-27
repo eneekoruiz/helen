@@ -7,7 +7,7 @@ import { Check, CirclePause, Hourglass, LoaderCircle, MessageCircle, Send, Shiel
 import { useNow } from '@/hooks/useNow';
 import type { AgentSession, HelenState, SessionDo } from '@/lib/contract';
 import { ago, when } from '@/lib/dates';
-import { AGENTS, canAnswer, how, moves, progress, yours } from '@/lib/sessions';
+import { AGENTS, canAnswer, how, moves, progress, turnOf, yours } from '@/lib/sessions';
 
 import { useData } from './HelenProvider';
 
@@ -36,7 +36,7 @@ export default function SessionLine({ session }: { session: AgentSession }) {
   const [writing, setWriting] = useState(false);
   const { id, agent, project, goal, why, ask, last, state, sent, permission, resetsAt, updatedAt } = session;
   const Icon = iconOf(session);
-  const does = (what: SessionDo, text?: string) => act({ action: 'session', id, do: what, ...(text ? { text } : {}) }, after(id, what));
+  const does = (what: SessionDo, text?: string) => act({ action: 'session', id, do: what, turn: turnOf(session), ...(text ? { text } : {}) }, after(id, what));
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = String(new FormData(event.currentTarget).get('text')).trim();

@@ -1506,7 +1506,8 @@ export type ActionRequest =
   | { action: 'emergency'; listId: string; active: boolean }
   | { action: 'cancelAgent'; id: string }
   /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */
-  | { action: 'session'; id: string; do: SessionDo; text?: string }
+  /** `turn`: what he was looking at (`turnOf`). Without it, or with another one, nothing is answered. */
+  | { action: 'session'; id: string; do: SessionDo; text?: string; turn?: string }
   | { action: 'cancelErrand'; id: string }
   /** Something of his mail: what he has decided, or «reabrir» to think again. */
   | { action: 'matter'; id: string; do: MatterDo | 'reabrir' }

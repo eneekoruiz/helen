@@ -3,7 +3,7 @@
  * hears about it. The computer only tells how they are; what he has closed or answered is kept here.
  */
 import type { AgentSession, AgentTask, PcState, SessionDo, SessionWhy } from '../lib/contract.ts';
-import { moves, progress, WHY } from '../lib/sessions.ts';
+import { moves, progress, turnOf, WHY } from '../lib/sessions.ts';
 import { classifySession } from '../lib/permisos.ts';
 import type { Context } from './context.ts';
 import { AGENTS } from './devices.ts';
@@ -12,7 +12,7 @@ import { env } from './env.ts';
 import { NO_NUDGES } from './notices.ts';
 import { FACTORY } from './settings.ts';
 import { DAY, MINUTE, sayWhen } from './time.ts';
-import { ToolError, type Notice } from './tool.ts';
+import { ToolError, type NewPcJob, type Notice } from './tool.ts';
 
 type Notes = NonNullable<PcDoc['sessions']>;
 
@@ -52,33 +52,55 @@ export const ofTask = ({ agent, goal }: AgentSession, task: Pick<AgentTask, 'age
 
 const GO_ON = 'Sigue por donde lo dejaste hasta terminarlo. Si algo te impide seguir, dímelo al final.';
 
-/** What he says to one of them from a button, or with his words. */
-export async function answerSession(ctx: Context, id: string, what: SessionDo, text = ''): Promise<AgentSession> {
+/**
+ * What he says to one of them from a button, or with his words. `turn` is what he had in front of him (`turnOf`): a
+ * button pressed late never approves or answers what it asks for now.
+ */
+export async function answerSession(ctx: Context, id: string, what: SessionDo, text = '', turn?: string): Promise<AgentSession> {
   const device = ctx.pc.state().find(({ sessions }) => sessions.some((session) => session.id === id));
   const session = device?.sessions.find((one) => one.id === id);
   if (!device || !session) throw new ToolError('Esa conversación ya no está.');
   const at = ctx.now.toISOString();
-  const note = (change: Partial<Notes[number]>) => ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, sessions: [...(doc.sessions ?? []).filter((one) => one.id !== id), { ...doc.sessions?.find((one) => one.id === id), id, at, ...change }].slice(-80) }));
+  /** Keeps it unless he has already answered this turn from somewhere else: then it is false. */
+  const note = async (change: Partial<Notes[number]>): Promise<boolean> => {
+    let first = true;
+    await ctx.docs.update('pc', NO_PC, (doc) => {
+      const old = doc.sessions?.find((one) => one.id === id);
+      first = !(change.sent && old?.sent && session.updatedAt <= old.sent);
+      return first ? { ...doc, sessions: [...(doc.sessions ?? []).filter((one) => one.id !== id), { ...old, id, at, ...change }].slice(-80) } : doc;
+    });
+    return first;
+  };
   if (what === 'cerrar') {
     await note({ closed: at });
     return session;
   }
-  if (session.sent) throw new ToolError('Ya le has contestado: sale en un minuto.');
+  const already = 'Ya le has contestado: sale en un minuto.';
+  if (session.sent) throw new ToolError(already);
   if (session.why === 'disconnected') throw new ToolError(`${device.name} está desconectado: no sé cómo está esa conversación y no lo adivino. Cuando vuelva el ordenador, lo miro otra vez.`);
   if (session.why === 'unclear') throw new ToolError('No está claro cómo está esa conversación, así que no adivino un permiso ni una respuesta. Mírala en el ordenador o ciérrala aquí.');
+  if (turn !== turnOf(session)) throw new ToolError('Eso era de antes: ahora está en otra cosa. No le he dicho nada; míralo y contéstale otra vez.');
+  let job: NewPcJob;
   if (what === 'permitir' || what === 'denegar') {
     if (!session.permission) throw new ToolError(`Ese permiso solo se puede dar en ${device.name}.`);
     if (!device.online) throw new ToolError(`${device.name} no contesta ahora mismo.`);
-    await ctx.pc.enqueue({ kind: 'permission', request: session.permission, allow: what === 'permitir' }, { device: device.id, tell: true });
+    job = { kind: 'permission', request: session.permission, allow: what === 'permitir' };
   } else {
     if (session.agent === 'antigravity') throw new ToolError('Con Antigravity no se puede seguir desde aquí: solo en el ordenador.');
     if (session.state === 'working') throw new ToolError('Está trabajando: espera a que termine.');
     if (session.why === 'permission') throw new ToolError(`Está esperando un permiso${session.permission ? ': dáselo o dile que no' : ` en ${device.name}`}.`);
     if (what === 'contestar' && !text.trim()) throw new ToolError('Falta qué le digo.');
     const goal = what === 'seguir' ? GO_ON : session.ask && session.why === 'question' ? `A «${session.ask}» contesto: ${text.trim()}` : `Contesto: ${text.trim()}`;
-    await ctx.pc.enqueue({ kind: 'queue', agent: session.agent, goal: goal.slice(0, 1990), project: session.project, runAt: session.why === 'quota' ? 'quota' : at, resume: session.id }, { device: device.id });
+    job = { kind: 'queue', agent: session.agent, goal: goal.slice(0, 1990), project: session.project, runAt: session.why === 'quota' ? 'quota' : at, resume: session.id };
   }
-  await note({ sent: at });
+  // From the phone and from the computer at the same time, only one of them goes out.
+  if (!(await note({ sent: at }))) throw new ToolError(already);
+  try {
+    await ctx.pc.enqueue(job, { device: device.id, ...(job.kind === 'permission' ? { tell: true } : {}) });
+  } catch (error) {
+    await note({ sent: undefined });
+    throw error;
+  }
   return { ...session, sent: at };
 }
 
@@ -142,7 +164,7 @@ function notice(ctx: Context, { device, session }: News): Notice {
     title: `${name} ${WHY[why!]}`,
     text: `${where}${text}`.trim().slice(0, 900),
     buttons: [
-      ...moves(session).filter((move) => why !== 'done' || move.do !== 'cerrar').slice(0, 5).map(({ do: what, label, text }) => ({ label, act: { action: 'session' as const, id, do: what, ...(text ? { text } : {}) } })),
+      ...moves(session).filter((move) => why !== 'done' || move.do !== 'cerrar').slice(0, 5).map(({ do: what, label, text }) => ({ label, act: { action: 'session' as const, id, do: what, turn: turnOf(session), ...(text ? { text } : {}) } })),
       ...(env.address ? [{ label: 'Verlo', url: `${env.address}/control#ia` }] : []),
     ],
     sensitive: true,
