@@ -1670,7 +1670,7 @@ export type ActionRequest =
   | { action: 'alarmSnooze' | 'alarmStop' | 'alarmDrop'; id: string }
   | { action: 'stationAdd'; name: string; kind: 'radio' | 'podcast'; url: string }
   | { action: 'stationPlay'; name: string }
-  | { action: 'deviceRegister'; name: string; room: string; kind: 'pc' | 'tablet' | 'movil' | 'altavoz'; kiosk?: boolean }
+  | { action: 'deviceRegister'; id?: string; name: string; room: string; kind: 'pc' | 'tablet' | 'movil' | 'altavoz'; kiosk?: boolean }
   | { action: 'intercomHeard'; deviceId: string }
   | { action: 'rainWatch'; on: boolean }
   | { action: 'bookPosition'; id: string; positionSec: number }

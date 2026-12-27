@@ -18,6 +18,7 @@ import { figure, readSpots } from './spots.ts';
 import { readUni } from './uni.ts';
 import { readErrands, isOpen } from './gestiones/store.ts';
 import { waiting } from './inbox.ts';
+import { recordSpend } from './permisos.ts';
 import { readTrips } from './trips.ts';
 import { isOff } from './switches.ts';
 import { addDays, dayOf, sayDay, weekdayOf } from './time.ts';
@@ -122,13 +123,14 @@ export async function runDebate(ctx: Context, topic: string, who?: [PersonaId, P
   let told: { posturas?: Array<{ postura?: string; razon?: string }>; acuerdo?: string; decision?: string } = {};
   if (env.geminiKey) {
     try {
-      const { text } = await ask({
+      const { text, tokens } = await ask({
         light: true,
         think: true,
         json: SHAPE,
         system: `Dos especialistas de un equipo debaten sobre el mismo contexto compartido. Cada una defiende su papel sin inventar datos. Si hay enfermedad, medicación, alergias, lesiones o síntomas, la decisión es decirlo claro y mandar al médico. Lo que dijo una persona real manda sobre lo que proponga el equipo. Devuelve posturas en el orden dado, acuerdo y decision prudente que él puede cambiar.`,
         contents: [{ role: 'user', parts: [{ text: JSON.stringify({ tema: clean, especialistas: personas.map(({ name, role, personality }) => ({ nombre: name, papel: role, personalidad: personality })), objetivos_trimestre: goals, modo: mode?.kind ?? 'normal', lo_que_sabe_de_el: facts }) }] }],
       });
+      await recordSpend(ctx, tokens);
       told = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
     } catch {
       // Without a real answer there is no debate: what each one would say is not made up from its role.

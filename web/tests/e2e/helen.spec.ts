@@ -1167,3 +1167,35 @@ test('connects Muse with what he lets her do, and the key never goes in the word
   await expect(words).toContainText('/api/mcp');
   await expect(words).not.toContainText('hln_');
 });
+
+test('the tablet says aloud what is for its room, and what sounds in another one does not sound here', async ({ page }) => {
+  await page.addInitScript(() => {
+    const said: string[] = [];
+    Object.assign(window, { said });
+    window.speechSynthesis.speak = (utterance) => void said.push(utterance.text);
+  });
+  const at = day(0);
+  const to = (toDeviceId: string, toRoom: string, text: string) => ({ id: text, from: 'Eneko', toDeviceId, toRoom, kind: 'texto' as const, text, at });
+  const altavoz = {
+    playback: { id: 'p', kind: 'radio', title: 'Radio Ejemplo', source: 'pc', room: 'Salón', state: 'sonando', positionSec: 0, url: 'https://radio.example/vivo', updatedAt: at },
+    stations: [],
+    alarms: [],
+    devices: [{ id: 'c', name: 'Tablet cocina', room: 'cocina', kind: 'tablet' }],
+    inbox: [to('c', 'cocina', 'Ven a comer'), to('s', 'salón', 'Baja la música')],
+    sleepSounds: [],
+    books: [],
+    rainWatch: false,
+    limits: [],
+  };
+  const server = await open(page, { state: { ...base(), altavoz: altavoz as never } }, '/tablet');
+  await page.getByRole('button', { name: 'Cocina' }).click();
+  await expect(page.getByText('Ven a comer')).toBeVisible();
+  await expect(page.getByText('Baja la música')).toHaveCount(0);
+  await expect(page.getByText('Radio Ejemplo suena en Salón.')).toBeVisible();
+  await expect(page.locator('audio')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual(['Mensaje de Eneko: Ven a comer']);
+  await page.getByRole('button', { name: 'Oído' }).click();
+  await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'intercomHeard', deviceId: 'c' });
+  await page.reload();
+  await expect(page.getByText('Está en cocina.')).toBeVisible();
+});

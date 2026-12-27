@@ -40,7 +40,7 @@ const ANSWER = {
 };
 
 /** What the shared conversation document also remembers for the live voice. */
-type LiveDoc = ChatDoc & {
+export type LiveDoc = ChatDoc & {
   live?: {
     day?: string;
     /** Seconds of today already spent. */

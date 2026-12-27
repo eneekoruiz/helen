@@ -1,25 +1,30 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-
 import { BookOpen, Minus, Plus, ScanBarcode, Utensils } from 'lucide-react';
 
+import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
 import { usualDishes } from '@/lib/cuerpo';
 import { dayName } from '@/lib/dates';
 import { about, eatenAt, lookOne } from '@/lib/diet';
 
-import { useData, useTalk } from '../HelenProvider';
+import { useData } from '../HelenProvider';
 import QuickAdd from '../QuickAdd';
 import Tally from '../Tally';
 import Attach from './Attach';
 import Day from './Day';
 import { zone } from './MealForm';
 
+/** What he drinks from. */
+const GLASSES = [
+  { ml: 250, name: 'Un vaso' },
+  { ml: 500, name: 'Una botella' },
+  { ml: 1000, name: 'Un litro' },
+];
+
 export default function Today({ onPlan }: { onPlan(): void }) {
   const { state, act } = useData();
-  const { send } = useTalk();
-  const router = useRouter();
+  const ask = useAsk();
   const now = useNow();
   const { day } = eatenAt(now, zone());
   const { ate, plan, slots, noted, blank } = lookOne(day, state!, zone());
@@ -56,9 +61,9 @@ export default function Today({ onPlan }: { onPlan(): void }) {
         )}
         <QuickAdd label="Apuntar otra cosa que has comido" placeholder="Dos huevos y una tostada" say={(text) => `He comido ${text}`} />
         <div className="tiles">
-        <Attach label="Con una foto del plato" tile={{ name: 'Foto del plato', Icon: Utensils }} say="Esto me lo he comido: desglósalo, pregúntame por el aceite y las salsas si no se ven, y no lo apuntes hasta que te diga que sí" />
-        <Attach label="Foto de una etiqueta" tile={{ name: 'Una etiqueta', Icon: ScanBarcode }} say="Lee esta etiqueta y dime cuánto suma lo que me como; no lo apuntes hasta que te diga que sí" />
-        <Attach label="Foto de la carta" tile={{ name: 'La carta', Icon: BookOpen }} say="Esta es la carta: dime qué me entra mejor hoy, mirando mis alérgenos" />
+          <Attach label="Con una foto del plato" tile={{ name: 'Foto del plato', Icon: Utensils }} say="Esto me lo he comido: desglósalo, pregúntame por el aceite y las salsas si no se ven, y no lo apuntes hasta que te diga que sí" />
+          <Attach label="Foto de una etiqueta" tile={{ name: 'Una etiqueta', Icon: ScanBarcode }} say="Lee esta etiqueta y dime cuánto suma lo que me como; no lo apuntes hasta que te diga que sí" />
+          <Attach label="Foto de la carta" tile={{ name: 'La carta', Icon: BookOpen }} say="Esta es la carta: dime qué me entra mejor hoy, mirando mis alérgenos" />
         </div>
         {usual.length > 0 && (
           <div className="chips">
@@ -67,10 +72,7 @@ export default function Today({ onPlan }: { onPlan(): void }) {
                 key={dish.id}
                 type="button"
                 className="chip"
-                onClick={() => {
-                  router.push('/');
-                  void send({ text: `He comido mi habitual: ${dish.name}` });
-                }}
+                onClick={() => ask(`He comido mi habitual: ${dish.name}`)}
               >
                 {dish.name}
               </button>
@@ -85,15 +87,17 @@ export default function Today({ onPlan }: { onPlan(): void }) {
             {(water / 1000).toLocaleString('es-ES')} de {(waterGoal / 1000).toLocaleString('es-ES')} litros
           </p>
         </div>
-        <div className="step">
-          <button type="button" className="icon" aria-label="Quitar un vaso" disabled={water === 0} onClick={() => setWater(Math.max(0, water - 250))}>
+        <div className="fill__track" aria-hidden="true">
+          <span className="fill__bar" style={{ width: `${Math.min(100, (water / waterGoal) * 100)}%` }} />
+        </div>
+        <div className="chips">
+          {GLASSES.map(({ ml, name }) => (
+            <button key={ml} type="button" className="chip" onClick={() => setWater(Math.min(10_000, water + ml))}>
+              <Plus aria-hidden="true" /> {name}
+            </button>
+          ))}
+          <button type="button" className="chip" aria-label="Quitar un vaso" disabled={water === 0} onClick={() => setWater(Math.max(0, water - GLASSES[0]!.ml))}>
             <Minus aria-hidden="true" />
-          </button>
-          <div className="fill__track" aria-hidden="true">
-            <span className="fill__bar" style={{ width: `${Math.min(100, (water / waterGoal) * 100)}%` }} />
-          </div>
-          <button type="button" className="icon" aria-label="Un vaso (250 ml)" onClick={() => setWater(Math.min(10_000, water + 250))}>
-            <Plus aria-hidden="true" />
           </button>
         </div>
       </section>
@@ -107,9 +111,9 @@ export default function Today({ onPlan }: { onPlan(): void }) {
                   {name}
                   <small>{dayName(`${on}T12:00:00`, now)}</small>
                 </span>
-                <span>
+                <button type="button" className="link" aria-label={`Cómo va: ${name}`} onClick={() => ask(`¿Cómo va mi ${name.toLowerCase()} desde hace un año?`)}>
                   {value.toLocaleString('es-ES')} {unit}
-                </span>
+                </button>
               </li>
             ))}
           </ul>

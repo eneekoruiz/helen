@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 
 import { useNow } from '@/hooks/useNow';
+import { aloud, hush } from '@/lib/client/aloud';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { ago, dayName } from '@/lib/dates';
 import { kitchenSay, validBarcode } from '@/lib/hogar';
@@ -51,7 +52,7 @@ export default function Casa({ state }: { state: HelenState }) {
   useEffect(
     () => () => {
       stream.current?.getTracks().forEach((track) => track.stop());
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      hush();
     },
     [],
   );
@@ -94,23 +95,17 @@ export default function Casa({ state }: { state: HelenState }) {
 
   /** The radio (29): piece after piece with the device voice, without stopping. */
   const playRadio = () => {
-    if (!('speechSynthesis' in window)) {
+    hush();
+    const lines = view.news.script;
+    if (!lines.map((line, i) => aloud(line, i === lines.length - 1 ? () => setRadio('parada') : undefined)).every(Boolean)) {
       toast.error('Este navegador no lee en voz alta.');
       return;
     }
-    window.speechSynthesis.cancel();
     setRadio('leyendo');
-    const lines = view.news.script;
-    lines.forEach((line, index) => {
-      const utterance = new SpeechSynthesisUtterance(line);
-      utterance.lang = 'es-ES';
-      if (index === lines.length - 1) utterance.onend = () => setRadio('parada');
-      window.speechSynthesis.speak(utterance);
-    });
     void send({ action: 'newsHeard' }, 'Radio en marcha.');
   };
   const stopRadio = () => {
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    hush();
     setRadio('parada');
   };
 
@@ -133,7 +128,7 @@ export default function Casa({ state }: { state: HelenState }) {
       else if (what === 'atras') setStep((at) => Math.max(1, at - 1));
       else if (what === 'temporizador' && steps[step - 1]?.timerMinutes)
         void send({ action: 'startTimer', minutes: steps[step - 1]!.timerMinutes!, label: view.kitchen?.recipe ?? 'cocina' }, 'Temporizador puesto.');
-      else if (what === 'repite' && 'speechSynthesis' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(steps[step - 1]?.text ?? ''));
+      else if (what === 'repite') aloud(steps[step - 1]?.text ?? '');
     };
     recognition.start();
     toast('Te escucho: di «siguiente», «repite» o «temporizador».');

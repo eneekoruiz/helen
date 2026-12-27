@@ -414,7 +414,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['alarmSnooze', 'alarmStop', 'alarmDrop']), id }),
   z.object({ action: z.literal('stationAdd'), name, kind: z.enum(['radio', 'podcast']), url: z.string().trim().min(8).max(600) }),
   z.object({ action: z.literal('stationPlay'), name }),
-  z.object({ action: z.literal('deviceRegister'), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
+  z.object({ action: z.literal('deviceRegister'), id: id.optional(), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
   z.object({ action: z.literal('intercomHeard'), deviceId: id }),
   z.object({ action: z.literal('rainWatch'), on: z.boolean() }),
   z.object({ action: z.literal('bookPosition'), id, positionSec: z.number().min(0).max(10_000_000) }),

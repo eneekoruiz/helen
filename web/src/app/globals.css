@@ -659,10 +659,6 @@ audio {
   border-radius: 21px;
 }
 
-.turn__from::first-letter {
-  text-transform: uppercase;
-}
-
 /* His, on the right and in a bubble. Hers, straight on the paper. */
 .said {
   align-self: end;
@@ -978,13 +974,6 @@ p a:not(.chip, .button) {
   text-underline-offset: 3px;
 }
 
-.link--quiet {
-  align-self: start;
-  color: var(--soft);
-  font-size: 15px;
-  font-weight: 400;
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -1096,10 +1085,6 @@ p a:not(.chip, .button) {
 
 .seg button::first-letter {
   text-transform: uppercase;
-}
-
-.seg--wide {
-  display: flex;
 }
 
 /* More and less of something, with how much there is in the middle. */
@@ -2912,6 +2897,27 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* What he has drunk each day: a full bar is a day with all of it. */
+.drops {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 64px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.drops span {
+  flex: 1;
+  min-width: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--ink);
+  opacity: 0.4;
+}
+
+.drops [data-full] {
+  opacity: 1;
 }
 
 .fill__track {

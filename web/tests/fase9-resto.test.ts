@@ -293,12 +293,15 @@ test('point 53: what she did today, what it cost, monthly cap without invented e
   assert.equal(view.overCap, true);
   assert.equal(view.todayEuros, null, 'no price, no euros');
   assert.equal(spendView([{ day: '2026-12-22', tokens: 2_000_000 }], '2026-12-22', 0, 0.5).todayEuros, 1);
-  new World();
-  const ctx = await open();
-  await recordSpend(ctx, 123_456);
+  const world = new World();
+  const day = '2026-12-22';
+  // What is talked and what she spends by herself are different, and both count.
+  world.list('user_preferences_helen_chat', '', { helen: { turns: [], usage: { day, tokens: 1_000, history: [{ day: '2026-12-21', tokens: 500 }, { day, tokens: 900 }] }, live: { day, seconds: 720 } } });
+  await recordSpend(await open(), 123_000);
+  await recordSpend(await open(), 456);
   await setCap(await open(), 100_000);
   const report = todayReport(await open());
-  assert.match(report.text, /123\.456 tokens.*tope/);
+  assert.match(report.text, /124\.456 tokens .*, y 12 min de voz en directo, que van aparte\. Del mes: 124\.956 de 100\.000/);
   const out = await runTool('permisos', { hacer: 'hoy' }, await open());
   assert.match(String(out.done), /tokens/);
   assert.equal(permisosView(await open()).spend.overCap, true);

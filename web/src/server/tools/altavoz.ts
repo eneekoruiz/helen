@@ -170,7 +170,7 @@ export const altavozTools: HelenTool[] = [
         }
         case 'intercomunicador': {
           const out = await intercom(ctx, { to: args.habitacion ?? args.nombre ?? '', text: args.texto ?? args.que ?? '', kind: args.tipo === 'voz' ? 'voz' : 'texto' });
-          return { result: { destino: out.device }, done: `Dicho en ${out.device.room} (${out.device.name}).` };
+          return { result: { destino: out.device }, done: `Mandado a ${out.device.name}, en ${out.device.room}. Lo dice en voz alta en medio minuto como mucho, si tiene mi pantalla abierta.` };
         }
         case 'dispositivo': {
           const device = await registerDevice(ctx, {

@@ -6,27 +6,19 @@ import { toast } from 'sonner';
 
 import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
+import { aloud, hush } from '@/lib/client/aloud';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { dayName } from '@/lib/dates';
 import { FURNITURE_KINDS, isoProject, LOCAL_KINDS, QUIZ_PROFILES, type Furniture, type QuizProfile, type RoomPlan } from '@/lib/ideasC';
-import { pickVoice } from '@/lib/speech';
 
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
 
 /** For fun and for him: the crossword and the test of the day, a podcast, his room, the web he likes and what is new nearby. */
 
-function speak(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voice = pickVoice(window.speechSynthesis.getVoices(), null);
-  utterance.lang = voice?.lang ?? 'es-ES';
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
-}
-const stopSpeaking = () => {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+const speak = (text: string) => {
+  hush();
+  aloud(text);
 };
 
 export default function IdeasC({ state }: { state: HelenState }) {
@@ -239,7 +231,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
                 <button type="button" className="chip" onClick={() => speak(episode.script.join(' '))}>
                   Escuchar
                 </button>
-                <button type="button" className="chip" onClick={stopSpeaking}>
+                <button type="button" className="chip" onClick={hush}>
                   Parar
                 </button>
                 <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', do: 'escuchado' }, 'Apuntado como escuchado.')}>

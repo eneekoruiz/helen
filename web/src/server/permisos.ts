@@ -27,6 +27,7 @@ import { newId } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { openOnes, readFailures } from './failures.ts';
 import { readHistory } from './history.ts';
+import type { LiveDoc } from './live.ts';
 import { readSuggestions } from './suggestions.ts';
 import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -107,18 +108,20 @@ export const levelWords = (ctx: ToolContext, id: string): Level => levelOf(readP
 
 // ---------------------------------------------------------------- 53: spend and cap
 
-/** Every turn's tokens land in the month ledger, so «cuánto ha costado» adds up. */
+/** What she spends out of the conversation, which keeps its own count: calls, watches, files, debates, the supervisor. */
 export async function recordSpend(ctx: Pick<ToolContext, 'docs' | 'now' | 'timeZone'>, tokens: number): Promise<void> {
   if (!tokens || tokens <= 0) return;
   const day = dayOf(ctx.now, ctx.timeZone);
   try {
-    await edit(ctx, (doc) => {
-      const days = [...(doc.days ?? [])];
-      const found = days.find((one) => one.day === day);
-      if (found) found.tokens += tokens;
-      else days.push({ day, tokens });
-      return { ...doc, days: days.filter((one) => one.day >= day.slice(0, 8) + '01' || one.day > day).slice(-62) };
-    });
+    await ctx.docs.update(
+      'permisos',
+      NO_PERMISOS,
+      (doc) => {
+        const before = (doc.days ?? []).find((one) => one.day === day)?.tokens ?? 0;
+        return { ...doc, days: [...(doc.days ?? []).filter((one) => one.day !== day && one.day >= `${day.slice(0, 8)}01`), { day, tokens: before + tokens }] };
+      },
+      true,
+    );
   } catch {
     // The ledger never breaks a turn.
   }
@@ -138,11 +141,9 @@ export function spendOf(ctx: ToolContext) {
   const doc = readPermisos(ctx.docs);
   const today = dayOf(ctx.now, ctx.timeZone);
   const chat = ctx.docs.read('chat', NO_CHAT).usage;
-  const byDay = new Map<string, number>();
-  for (const one of [...(doc.days ?? []), ...(chat.history ?? [])]) byDay.set(one.day, Math.max(byDay.get(one.day) ?? 0, one.tokens));
-  if (chat.day === today) byDay.set(today, Math.max(byDay.get(today) ?? 0, chat.tokens));
-  const days = [...byDay].map(([day, tokens]) => ({ day, tokens }));
-  return spendView(days, today, doc.capTokens ?? 0, doc.eurosPerMillion);
+  // Today's figure of the conversation is newer than the one in its history.
+  const talked = [...(chat.history ?? []).filter(({ day }) => day !== chat.day), { day: chat.day, tokens: chat.tokens }];
+  return spendView([...talked, ...(doc.days ?? [])], today, doc.capTokens ?? 0, doc.eurosPerMillion);
 }
 
 /** Over his monthly cap she drops to the cheap model and says so once. */
@@ -172,8 +173,11 @@ export function todayReport(ctx: ToolContext): { done: string[]; spend: ReturnTy
     .map(({ what, by, undone }) => `${what}${by === 'sola' ? ' (sola)' : ''}${undone ? ' (deshecho)' : ''}`);
   const spend = spendOf(ctx);
   const cost = spend.todayEuros !== null ? `, unos ${String(spend.todayEuros).replace('.', ',')} € según tu precio` : ' (sin precio puesto no invento los euros)';
+  const { live } = ctx.docs.read<LiveDoc>('chat', NO_CHAT);
+  const minutes = live?.day === today ? Math.round((live.seconds ?? 0) / 60) : 0;
+  const voice = minutes ? `, y ${minutes} min de voz en directo, que van aparte` : '';
   const cap = spend.capTokens ? ` Del mes: ${spend.monthTokens.toLocaleString('es-ES')} de ${spend.capTokens.toLocaleString('es-ES')} tokens de tu tope${spend.overCap ? ', alcanzado: voy con el modelo barato' : ''}.` : ` Del mes: ${spend.monthTokens.toLocaleString('es-ES')} tokens, sin tope puesto.`;
-  const text = `${done.length ? `Hoy he hecho: ${done.slice(0, 8).join('; ')}.` : 'Hoy todavía no he cambiado nada tuyo.'} Me ha costado ${spend.todayTokens.toLocaleString('es-ES')} tokens${cost}.${cap}`;
+  const text = `${done.length ? `Hoy he hecho: ${done.slice(0, 8).join('; ')}.` : 'Hoy todavía no he cambiado nada tuyo.'} Me ha costado ${spend.todayTokens.toLocaleString('es-ES')} tokens${cost}${voice}.${cap}`;
   return { done, spend, text };
 }
 

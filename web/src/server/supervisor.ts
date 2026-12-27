@@ -22,6 +22,7 @@ import {
 } from '../lib/supervisor.ts';
 import { newId } from './crypto.ts';
 import { ask } from './gemini.ts';
+import { recordSpend } from './permisos.ts';
 import { isOff, setFeature } from './switches.ts';
 import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -111,8 +112,8 @@ const SHAPE = {
  * other people's text is in front of her and the argument names, never their
  * values: the doubt is about the shape of the action, not its contents.
  */
-const askModel: Reviewer = async (action, rules) => {
-  const { text } = await ask({
+const askModel = (ctx: ToolContext): Reviewer => async (action, rules) => {
+  const { text, tokens } = await ask({
     light: true,
     json: SHAPE,
     system:
@@ -135,6 +136,7 @@ const askModel: Reviewer = async (action, rules) => {
       },
     ],
   });
+  await recordSpend(ctx, tokens);
   return text;
 };
 
@@ -166,7 +168,7 @@ export async function supervise(ctx: ToolContext, action: SupervisedAction, revi
       final = { decision: 'preguntar', code: 'dudoso_sin_ia', why: `${rules.why} La capa de IA del supervisor está apagada, así que te lo pregunto a ti.` };
     } else {
       try {
-        const verdict: AiVerdict = parseAiVerdict(await (reviewer ?? aiReviewer.current ?? askModel)(whole, rules));
+        const verdict: AiVerdict = parseAiVerdict(await (reviewer ?? aiReviewer.current ?? askModel(ctx))(whole, rules));
         ai = verdict;
         final = applyAiVerdict(whole, verdict);
       } catch {
