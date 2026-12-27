@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AgentSession, PcReport } from '../src/lib/contract.ts';
+import { nextMorning, waits } from '../src/lib/ahora.ts';
+import type { AgentSession, HelenState, PcReport } from '../src/lib/contract.ts';
 import { needsHim } from '../src/lib/greeting.ts';
 import { how, inTurn, moves, turnOf } from '../src/lib/sessions.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
@@ -264,4 +265,27 @@ test('his computers roar when he is out and are quiet while he sleeps, and each 
   const sent = world.doc('pc').jobs.length;
   await watch(10 * 60 + 1);
   assert.equal(world.doc('pc').jobs.filter(({ action }: any) => action === 'power').length, sent, 'nothing new to say');
+});
+
+test('what he leaves for later does not count until the morning, and comes back if it asks for something new', async () => {
+  const waiting = (id: string, until: string) => ({ id, by: 'Muse', question: `¿${id}?`, confirm: 'Sí', cancel: 'No', at: NOW.toISOString(), until, status: 'pending' as const });
+  const asks = session({ state: 'waiting', why: 'question', ask: '¿Uso la rama nueva?' });
+  const state = (now: Date, later = {}, ask = asks) => ({ approvals: [waiting('a', at(60).toISOString())], errands: [], devices: [{ sessions: [ask], tasks: [] }], later }) as unknown as HelenState;
+  const all = waits(state(NOW), NOW);
+  assert.deepEqual([all.now.length, all.later.length], [2, 0]);
+  const id = all.now[1]!.id;
+  const left = { [id]: nextMorning(NOW).toISOString() };
+  assert.deepEqual([needsHim(state(NOW, left), NOW), waits(state(NOW, left), NOW).later.length], [1, 1]);
+  assert.equal(needsHim(state(NOW, left, { ...asks, ask: '¿Y borro la vieja?' }), NOW), 2, 'another question is another thing');
+  const tomorrow = new Date(nextMorning(NOW).getTime() + 1000);
+  assert.equal(needsHim(state(tomorrow, left), tomorrow), 1, 'it is there again, and what expired is not');
+
+  new World();
+  const kept = async (minutes: number) => (await buildState(await ctx(minutes, ''))).later;
+  await act(actionSchema.parse({ action: 'later', id: 'x 1', until: at(600).toISOString() }), await ctx(0, ''));
+  assert.deepEqual(await kept(1), { 'x 1': at(600).toISOString() });
+  assert.equal(await kept(601), undefined);
+  await act(actionSchema.parse({ action: 'later', id: 'x 1' }), await ctx(2, ''));
+  assert.equal(await kept(3), undefined);
+  await assert.rejects(act(actionSchema.parse({ action: 'later', id: 'x 1', until: at(60 * 24 * 30).toISOString() }), await ctx(4, '')), /una semana/);
 });

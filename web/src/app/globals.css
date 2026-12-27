@@ -624,6 +624,14 @@ audio {
   }
 }
 
+/* What waits for him, with a way out that is not deciding now. */
+.wait > .link {
+  display: block;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding-inline: 12px;
+}
+
 /* Choosing her face. */
 .faces {
   display: grid;

@@ -134,6 +134,16 @@ export function readQuiet(docs: Docs): Quiet {
   };
 }
 
+/** What he has left for another time, and until when. */
+const NO_LATER: { until: Record<string, string> } = { until: {} };
+const alive = (until: Record<string, string>, now: Date) => Object.entries(until).filter(([, at]) => Date.parse(at) > now.getTime());
+export const readLater = (docs: Docs, now: Date): Record<string, string> => Object.fromEntries(alive(docs.read('later', NO_LATER).until, now));
+/** Without `until`, it waits again. A week at most: this is not a way to lose things. */
+export async function leaveFor(docs: Docs, now: Date, id: string, until?: string): Promise<void> {
+  if (until && Date.parse(until) - now.getTime() > 7 * DAY) throw new ToolError('Como mucho, una semana.');
+  await docs.update('later', NO_LATER, (doc) => ({ until: Object.fromEntries([...alive(doc.until, now).filter(([key]) => key !== id), ...(until ? [[id, until] as const] : [])].slice(-200)) }), true);
+}
+
 export async function setQuiet(docs: Docs, quiet: Quiet): Promise<Quiet> {
   if (!CLOCK.test(quiet?.from ?? '') || !CLOCK.test(quiet?.to ?? '')) throw new ToolError('Las horas tranquilas van como 23:00 y 08:00.');
   const max = cleanMax(quiet.max);

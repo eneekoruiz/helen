@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import { createContext } from '../src/server/context.ts';
 import { setLifeMode } from '../src/server/equipo.ts';
 import { lifts } from '../src/server/gym.ts';
+import { houseTool } from '../src/server/extras/house.ts';
 import { hereBody, takeIn } from '../src/server/hereRoute.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
-import { reglasNext, setRule } from '../src/server/reglas.ts';
+import { endLaundry, reglasNext, setRule, startLaundry } from '../src/server/reglas.ts';
 import { runMeeting } from '../src/server/reunion.ts';
+import { saveSpot } from '../src/server/spots.ts';
 import { tick } from '../src/server/tick.ts';
 import { NOW, token, World } from './fakes.ts';
 
@@ -90,4 +92,47 @@ test('the weekly meeting asks about what is empty instead of taking it as not do
   ]);
   await setLifeMode(await open(), 'vacaciones');
   assert.deepEqual((await runMeeting(await open())).lines, []);
+});
+
+test('as he gets home: one notice with what can be done there, the washing machine in it, once a day and only after being out', async () => {
+  const world = gym({});
+  await saveSpot(await open(), { name: 'casa', type: 'casa', radius: 150 });
+  world.list('limpieza', 'Limpieza');
+  world.add('Fregar el suelo', { categoryId: 'limpieza', cycle_id: 'cycle_month', completionHistory: [Date.parse('2026-11-20T10:00:00Z')] });
+  await houseTool.run({ hacer: 'cada', que: 'regar las plantas', cada_dias: 3 }, await open(-5 * DAY));
+  await tells(-8 * 60, { que: 'llego', sitio: 'casa' });
+  await startLaundry(await open(-60), 45);
+  // Out for ten minutes: that is not getting home.
+  await tells(-50, { que: 'salgo', sitio: 'casa' });
+  await tells(-40, { que: 'llego', sitio: 'casa' });
+  assert.equal(last(world), undefined);
+  await tells(-30, { que: 'salgo', sitio: 'casa' });
+  await tells(50, { que: 'llego', sitio: 'casa' });
+  assert.equal(last(world), 'Ya estás en casa\nEn un rato te quitas esto de encima:\n– Tender la lavadora\n– Regar las plantas\n– Fregar el suelo');
+  const told = world.messages.length;
+  await tick(await open(55));
+  assert.equal(world.messages.length, told, 'the washing machine does not come again on its own');
+  await tick(await open(85));
+  assert.match(last(world)!, /¿Has tendido ya\?/, 'but it insists as always');
+  // Once a day.
+  await endLaundry(await open(88));
+  await tells(90, { que: 'salgo', sitio: 'casa' });
+  await tells(200, { que: 'llego', sitio: 'casa' });
+  assert.match(last(world)!, /¿Has tendido ya\?/);
+});
+
+test('with nothing else to do at home, the washing machine goes on telling itself, and a bad day is left alone', async () => {
+  const world = gym({});
+  await saveSpot(await open(), { name: 'casa', type: 'casa', radius: 150 });
+  await tells(-300, { que: 'llego', sitio: 'casa' });
+  await startLaundry(await open(-200), 60);
+  await tells(-190, { que: 'salgo', sitio: 'casa' });
+  await tells(-60, { que: 'llego', sitio: 'casa' });
+  assert.match(last(world)!, /^La lavadora\nYa estás en casa: acabó hace 1 h 20 min/);
+  await endLaundry(await open(-59));
+  await houseTool.run({ hacer: 'cada', que: 'regar las plantas', cada_dias: 3 }, await open(-5 * DAY));
+  await setLifeMode(await open(-50), 'dia_malo');
+  await tells(-50, { que: 'salgo', sitio: 'casa' });
+  await tells(30, { que: 'llego', sitio: 'casa' });
+  assert.match(last(world)!, /^La lavadora/);
 });

@@ -33,8 +33,8 @@ Reparto (`web/src/lib/routing.ts`): Muse, lo conectado a internet; Helen, tu vid
 | Casa por Alexa | no | Nadie | Haría falta otra skill. El Echo sirve para hablarle |
 | Alarmas | con requisito | Helen, por avisos y ordenadores | La que no puede fallar, en el reloj del móvil |
 | «Oye Helen» | con requisito | Tablet o web abierta, o Windows | Con el móvil bloqueado, no |
-| Decidir de una vez lo que espera | de verdad | Helen: «Por decidir» junta permisos, preguntas de tus IA, gestiones y correos | De cinco en cinco, lo que caduca primero |
-| Modos por contexto (examen, casa, calle, noche, rescate) | en parte | Helen: exámenes, viaje, enfermo, silencio de noche, avisos por lugar, pasar una IA parada a otra | Al entrar en casa solo se junta la lavadora |
+| Decidir de una vez lo que espera | de verdad | Helen: «Por decidir» junta permisos, preguntas de tus IA, gestiones y correos | De cinco en cinco, lo que caduca primero. «Luego» lo deja para las ocho de la mañana |
+| Modos por contexto (examen, casa, calle, noche, rescate) | en parte | Helen: exámenes, viaje, enfermo, silencio de noche, avisos por lugar, pasar una IA parada a otra. Al llegar a casa, un solo aviso con la lavadora, lo de casa que toca y la limpieza | No hay un modo «calle» que junte recados cercanos, ni un bloque guiado paso a paso |
 | Ritmo del ordenador según estés o no | con requisito | Helen | El programa actualizado en ese ordenador |
 
 ## Lo que un iPhone deja, y lo que no

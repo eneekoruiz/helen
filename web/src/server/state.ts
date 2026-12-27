@@ -36,7 +36,7 @@ import { readLives } from './extras/lives.ts';
 import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
-import { FACTORY, readQuiet, readSettings } from './settings.ts';
+import { FACTORY, readLater, readQuiet, readSettings } from './settings.ts';
 import { balanceOf } from './balance.ts';
 import { often } from './frecuentes.ts';
 import { publicPlaces, readSpots } from './spots.ts';
@@ -71,6 +71,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const devices = ctx.pc.state();
   const bunker = bunkerView(docs);
   const clips = pullClips(docs, now);
+  const later = readLater(docs, now);
 
   const open = tasks.all().filter((task) => !task.done);
   const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
@@ -145,6 +146,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     perf: perfNow(ctx),
     ...(bunker ? { bunker } : {}),
     ...(clips.length ? { clips } : {}),
+    ...(Object.keys(later).length ? { later } : {}),
     muse: museLink(ctx),
     reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),

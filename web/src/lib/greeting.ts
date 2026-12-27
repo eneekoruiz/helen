@@ -1,7 +1,6 @@
-import { toApprove } from './ahora.ts';
+import { waits } from './ahora.ts';
 import type { Card, HelenState, TaskItem, Turn } from './contract.ts';
 import { clock, dayKey, dayName, daysFrom } from './dates.ts';
-import { pressing } from './matters.ts';
 import { people } from './money.ts';
 import { yours } from './sessions.ts';
 
@@ -64,10 +63,7 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
 }
 
 /** Things waiting for a decision of his: what his agents ask for, errands, mails that cannot wait and blocked jobs. */
-export function needsHim(state: HelenState, now = new Date()): number {
-  const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter(yours).length, 0);
-  return toApprove(state, now).length + state.errands.filter((errand) => errand.status === 'needs_you').length + (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).length + agents;
-}
+export const needsHim = (state: HelenState, now = new Date()): number => waits(state, now).now.length;
 
 /** "limpiar" for the cleaning list; any other list keeps its name. */
 export const undone = (plan: { list: string }) => (/limpi/i.test(plan.list) ? 'limpiar' : `tocar «${plan.list}»`);

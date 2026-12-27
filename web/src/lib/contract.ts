@@ -1466,6 +1466,8 @@ export interface HelenState {
   perf?: { manual: import('./bunker.ts').PerfSwitch; mode: import('./bunker.ts').PerfMode; why: string };
   /** How his AI conversations were the last time something changed, ready to paste wherever he goes on. */
   bunker?: { at: string; sessions: number; brief: string };
+  /** What he has left for later, and until when it does not count as waiting. */
+  later?: Record<string, string>;
   /** What he, or Muse, has just left to take from another device. */
   clips?: import('./bunker.ts').ClipItem[];
   /** Whether Muse comes with her key, and when she last did. */
@@ -1584,6 +1586,8 @@ export type ActionRequest =
   | { action: 'apple'; seen?: import('./appleMirror.ts').AppleSeen[]; results?: Array<{ opId: string; appleId?: string; error?: string }> }
   /** How hard his computers may work: `auto` leaves it to where he is and the hour. */
   | { action: 'perf'; mode: import('./bunker.ts').PerfSwitch }
+  /** One of the things that wait for him: not now. Without `until`, it waits again. */
+  | { action: 'later'; id: string; until?: string }
   /** The clipboard that all his devices share: what to leave in it, or which one to take out. */
   | { action: 'clip'; text: string }
   | { action: 'dropClip'; id: string }

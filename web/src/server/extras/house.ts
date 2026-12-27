@@ -1,6 +1,7 @@
 /** His home: what has to be done every so often, which bin it is today, what he has lent and the models of his things. */
 import type { Context } from '../context.ts';
 import { newId } from '../crypto.ts';
+import { readReglas } from '../reglas.ts';
 import { addDays, dayOf, daysBetween, instant, wall, HOUR } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { fold } from '../when.ts';
@@ -150,7 +151,8 @@ export async function tickHouse(ctx: Context): Promise<void> {
 
   const clock = wall(now, timeZone).hh;
   if (clock < 10 || clock >= 21) return;
-  if (isOn(ctx, 'chores'))
+  // Told together as he got home, they do not come one by one as well.
+  if (isOn(ctx, 'chores') && readReglas(ctx.docs).homed !== today)
     for (const { id, what, every, last } of chores)
       if (every && last && daysBetween(last, today) >= every)
         await ctx.notify({ id: `chore-${id}-${last}`, title: 'En casa', text: `Toca ${what}: hace ${daysBetween(last, today)} días.`, buttons: [{ label: 'Hecho', act: { action: 'settleHouse', id } }, { label: 'Déjalo' }] });

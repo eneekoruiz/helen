@@ -1,13 +1,13 @@
 /**
- * The notices that depend on where he is: the washing machine, sitting too long, his gym when he leaves it and the days
- * it opens other hours.
+ * The notices that depend on where he is: the washing machine, what there is to do as he gets home, sitting too long, his
+ * gym when he leaves it and the days it opens other hours.
  * He shares them with Muse, so each one says who gives it, and what one of the two changes the other gets to know. Pure:
  * what has to be said now, with what is known now. What is not known is never taken for granted.
  */
 
 import type { SpotType } from './contract.ts';
 
-export const RULE_IDS = ['lavadora', 'quieto', 'cierre', 'horarios'] as const;
+export const RULE_IDS = ['lavadora', 'casa', 'quieto', 'cierre', 'horarios'] as const;
 export type RuleId = (typeof RULE_IDS)[number];
 export type Who = 'helen' | 'muse';
 
@@ -35,6 +35,12 @@ export const RULES: readonly Rule[] = [
       { id: 'fuera', name: 'Si sigues fuera, proponer pedírselo a alguien cada', unit: 'min', value: 60, min: 30, max: 240 },
       { id: 'olor', name: 'Hay que volver a ponerla a las', unit: 'h', value: 4, min: 2, max: 12 },
     ],
+  },
+  {
+    id: 'casa',
+    name: 'Al llegar a casa',
+    does: 'Junta en un solo aviso lo que puedes hacer allí en un rato: la lavadora, lo de casa que toca y lo primero de la limpieza. Una vez al día, y nunca de noche.',
+    params: [{ id: 'fuera', name: 'Si has estado fuera al menos', unit: 'min', value: 60, min: 15, max: 480 }],
   },
   {
     id: 'quieto',

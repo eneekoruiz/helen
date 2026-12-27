@@ -53,7 +53,7 @@ import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggest
 import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
 import { SEEN_MAX, type MirrorOp } from '../lib/appleMirror.ts';
 import { appleResult, appleRound, appleSeen, setAppleMirror, syncAppleMirror } from './appleMirror.ts';
-import { setLook, setQuiet } from './settings.ts';
+import { leaveFor, setLook, setQuiet } from './settings.ts';
 import { makeBackup, readBackups, restoreBackup } from './backup.ts';
 import { exportRelevo, importRelevo, listRelevo, relevoState, setRelevoFolder } from './relevo.ts';
 import type { BackupMeta, RelevoPackage, RelevoState } from '../lib/contract.ts';
@@ -198,6 +198,7 @@ export const actionSchema = z.discriminatedUnion('action', [
     seen: z.array(appleSeen).max(SEEN_MAX).optional(),
     results: z.array(appleResult).max(100).optional(),
   }),
+  z.object({ action: z.literal('later'), id: z.string().min(1).max(200), until: z.iso.datetime().optional() }),
   z.object({ action: z.literal('clip'), text: z.string().trim().min(1).max(4000) }),
   z.object({ action: z.literal('dropClip'), id: z.string().max(80) }),
   z.object({ action: z.literal('perf'), mode: z.enum(['auto', 'pleno', 'equilibrado', 'silencioso']) }),
@@ -720,6 +721,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await answerSession(ctx, request.id, request.do, request.text, request.turn, request.to));
     case 'apple':
       return { ops: await appleRound(ctx, request) };
+    case 'later':
+      return leaveFor(docs, now, request.id, request.until);
     case 'clip':
       return void (await pushClip(docs, { id: newId(), text: request.text, from: 'Tú', at: now.toISOString() }));
     case 'dropClip':

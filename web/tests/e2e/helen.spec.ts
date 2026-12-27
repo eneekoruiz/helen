@@ -1233,3 +1233,16 @@ test('a place he goes to again and again gets a name with one tap', async ({ pag
   await page.getByRole('button', { name: 'No me preguntes por este sitio' }).click();
   expect(server.actions.at(-1)).toEqual({ action: 'often', id: '43.1000,-2.1000' });
 });
+
+test('what waits for him can wait until the morning, and what would be lost by then cannot', async ({ page }) => {
+  const at = new Date().toISOString();
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+  const wants = (id: string, question: string, until: string) => ({ id, by: 'Muse', question, confirm: 'Sí', cancel: 'No', at, until, status: 'pending' as const });
+  const server = await open(page, { state: { ...base(), approvals: [wants('a', '¿Enciendo la estufa?', hours(1)), wants('b', '¿Borro la lista vieja?', hours(48))] } }, '/control#aprobar');
+  const [soon, calm] = [page.locator('.wait').filter({ hasText: 'estufa' }), page.locator('.wait').filter({ hasText: 'lista vieja' })];
+  await expect(calm.getByRole('button', { name: 'Luego' })).toBeVisible();
+  await expect(soon.getByRole('button', { name: 'Luego' })).toHaveCount(0);
+  await calm.getByRole('button', { name: 'Luego' }).click();
+  expect(server.actions.at(-1)).toMatchObject({ action: 'later', id: 'b' });
+  expect(new Date((server.actions.at(-1) as { until: string }).until).getHours()).toBe(8);
+});

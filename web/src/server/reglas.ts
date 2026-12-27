@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { faceFor, LOOK, placeOfHim } from '../lib/cara.ts';
+import type { ActionRequest } from '../lib/contract.ts';
 import { capital } from '../lib/diet.ts';
 import {
   fitting,
@@ -30,8 +31,11 @@ import {
 } from '../lib/reglas.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { readPage, readPdf } from './extras/page.ts';
+import { emergencyPlan } from './emergency.ts';
 import { env } from './env.ts';
+import { lifeMode } from './equipo.ts';
+import { houseOf, isOn } from './extras/details.ts';
+import { readPage, readPdf } from './extras/page.ts';
 import { ask, type Part } from './gemini.ts';
 import { sayWorkout } from './gym.ts';
 import { asleep } from './notices.ts';
@@ -39,12 +43,14 @@ import { recordSpend } from './permisos.ts';
 import { presence, readSpots, type Visit } from './spots.ts';
 import { FACTORY } from './settings.ts';
 import { likeness } from './tasks.ts';
-import { addDays, DAY, dayOf, HOUR, instant, MINUTE, sayDay, wall } from './time.ts';
+import { addDays, DAY, dayOf, daysBetween, HOUR, instant, MINUTE, sayDay, wall } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export interface ReglasDoc {
   rules?: Partial<Record<RuleId, RuleState>>;
   laundry?: Laundry;
+  /** The last day he was told what there was to do as he got home. */
+  homed?: string;
   /** The last visit to the gym that has been closed: when he got there. */
   closed?: string;
   /** What it takes, to not ask him each time. */
@@ -62,7 +68,7 @@ const edit = (ctx: Pick<ToolContext, 'docs'>, change: (doc: ReglasDoc) => Reglas
 const KEEP = 60;
 
 /** She gives it: it is on and it is not one of Muse's. */
-const mine = (doc: ReglasDoc, id: RuleId): boolean => !doc.rules?.[id]?.off && doc.rules?.[id]?.by !== 'muse';
+const mine = (doc: Pick<ReglasDoc, 'rules'>, id: RuleId): boolean => !doc.rules?.[id]?.off && doc.rules?.[id]?.by !== 'muse';
 
 // ---------------------------------------------------------------- how he has each one, and what the other has to know
 
@@ -147,6 +153,53 @@ async function tickLaundry(ctx: Context): Promise<void> {
     text: says.text,
     buttons: [{ label: says.next.late ? 'La he vuelto a poner' : 'Ya está tendida', act: { action: 'laundry', do: says.next.late ? 'puesta' : 'tendida' } }, ...(says.next.late ? [{ label: 'Ya está tendida', act: { action: 'laundry' as const, do: 'tendida' as const } }] : [])],
     loud: (says.next.times ?? 0) <= 2 && !says.next.late,
+  });
+}
+
+// ---------------------------------------------------------------- as he gets home
+
+/** In front of a longer list he would start none. */
+const SEVERAL = 3;
+/** What can be done there in a while, the most urgent first, each with the tap that ticks it off. */
+function atHome(ctx: Context, { laundry, rules }: ReglasDoc): Array<{ what: string; label: string; act: ActionRequest; wash?: true }> {
+  const today = dayOf(ctx.now, ctx.timeZone);
+  const plan = emergencyPlan(ctx.store, ctx.tasks, ctx.now, ctx.timeZone);
+  const washed = laundry && !laundry.late && Date.parse(laundry.endsAt) <= ctx.now.getTime() && mine({ rules }, 'lavadora');
+  return [
+    ...(washed ? [{ what: 'Tender la lavadora', label: 'Ya está tendida', act: { action: 'laundry' as const, do: 'tendida' as const }, wash: true as const }] : []),
+    ...(isOn(ctx, 'chores') ? houseOf(ctx).chores : []).filter(({ every, last }) => every && last && daysBetween(last, today) >= every).map(({ id, what }) => ({ what: capital(what), label: `${capital(what)}: hecho`, act: { action: 'settleHouse' as const, id } })),
+    ...(plan?.stage ? plan.essentials : []).filter(({ done }) => !done).slice(0, 1).map(({ id, title }) => ({ what: title, label: `${title}: hecho`, act: { action: 'complete' as const, id } })),
+  ].slice(0, SEVERAL);
+}
+
+/** One notice as he comes in from being out, and the washing machine goes in it instead of on its own. Alone, it already has its own. */
+async function tickArrival(ctx: Context): Promise<void> {
+  const doc = readReglas(ctx.docs);
+  const today = dayOf(ctx.now, ctx.timeZone);
+  const { where, since } = presence(ctx);
+  if (where !== 'casa' || !since || doc.homed === today || !mine(doc, 'casa') || asleep(ctx) || ['enfermo', 'dia_malo'].includes(lifeMode(ctx)?.kind ?? '')) return;
+  const { spots, visits } = readSpots(ctx);
+  const homes = spots.filter(({ type }) => type === 'casa').map(({ id }) => id);
+  const left = visits.flatMap(({ spot, out }) => (out && out <= since && homes.includes(spot) ? [Date.parse(out)] : []));
+  const { fuera } = valuesOf('casa', doc.rules?.casa);
+  // Just now, and after a while out. When he left is not known: nothing is said.
+  if (ctx.now.getTime() - Date.parse(since) > 30 * MINUTE || !left.length || Date.parse(since) - Math.max(...left) < fuera! * MINUTE) return;
+  const things = atHome(ctx, doc);
+  if (!things.some(({ wash }) => !wash)) return;
+  let first = false;
+  await edit(ctx, (now) => {
+    first = now.homed !== today;
+    const { laundry } = now;
+    const told = things.some(({ wash }) => wash) && laundry ? { laundry: { ...laundry, toldAt: ctx.now.toISOString(), times: (laundry.times ?? 0) + 1 } } : {};
+    return first ? { ...now, homed: today, ...told } : now;
+  });
+  if (!first) return;
+  await ctx.notify({
+    id: `casa-${today}`,
+    title: 'Ya estás en casa',
+    text: `${things.length > 1 ? 'En un rato te quitas esto de encima' : 'Hoy toca'}:\n${things.map(({ what }) => `– ${what}`).join('\n')}`,
+    buttons: things.map(({ label, act }) => ({ label, act })),
+    fleeting: true,
   });
 }
 
@@ -336,6 +389,8 @@ export async function tickHours(ctx: Context): Promise<void | false> {
 // ---------------------------------------------------------------- the clock and the view
 
 export async function tickReglas(ctx: Context): Promise<void> {
+  // Before the washing machine: it may take it in.
+  await tickArrival(ctx);
   await tickLaundry(ctx);
   await tickStill(ctx);
   await tickClosing(ctx);

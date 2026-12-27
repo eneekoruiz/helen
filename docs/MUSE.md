@@ -48,7 +48,7 @@ Si una se queda sin cupo, Control → «IA» → «Si una se queda sin cupo» de
 
 ## Avisos que comparten
 
-La lavadora, levantarte, el cierre del gimnasio y su horario tienen dueño: Helen o Muse, nunca las dos. Se elige en Control → «Avisos por lugar», y lo que cambia una lo recibe la otra para copiarlo. Con ellos va la cara que toca en cada momento, para que las dos pongan la misma.
+La lavadora, lo que toca al llegar a casa, levantarte, el cierre del gimnasio y su horario tienen dueño: Helen o Muse, nunca las dos. Se elige en Control → «Avisos por lugar», y lo que cambia una lo recibe la otra para copiarlo. Con ellos va la cara que toca en cada momento, para que las dos pongan la misma.
 
 ## Lo que Muse tiene que saber
 
