@@ -61,7 +61,7 @@ enum Reminders {
         return one
     }
 
-    /// Every list he has, and every reminder still pending in them.
+    /// Every list he has, every reminder still pending in them and, apart, the ones ticked off in the last month.
     static func list() async throws -> [String: Any] {
         try await ready()
         let lists = store.calendars(for: .reminder).map { list -> [String: Any] in
@@ -83,22 +83,37 @@ enum Reminders {
             case (nil, nil): return (a.title ?? "") < (b.title ?? "")
             }
         }
-        return ["lists": lists, "reminders": sorted.map(shape)]
+        let done: [EKReminder] = await withCheckedContinuation { back in
+            let predicate = store.predicateForCompletedReminders(withCompletionDateStarting: .now.addingTimeInterval(-30 * 86_400), ending: .now, calendars: nil)
+            store.fetchReminders(matching: predicate) { back.resume(returning: $0 ?? []) }
+        }
+        return ["lists": lists, "reminders": sorted.map(shape), "done": done.map(shape)]
     }
 
-    static func create(title: String, listId: String?, due: Date?, allDay: Bool, notes: String?) async throws -> [String: Any] {
-        try await ready(writing: true)
-        let reminder = EKReminder(eventStore: store)
+    /// The list hers go to, so that they do not get mixed with his. Where his account does not let her make it, the usual one.
+    private static func list(named name: String) -> EKCalendar? {
+        if let one = store.calendars(for: .reminder).first(where: { $0.title == name && $0.allowsContentModifications }) { return one }
+        guard let source = store.defaultCalendarForNewReminders()?.source else { return nil }
+        let new = EKCalendar(for: .reminder, eventStore: store)
+        new.title = name
+        new.source = source
+        return (try? store.saveCalendar(new, commit: true)) == nil ? nil : new
+    }
+
+    /// The one with that id as it is told, or a new one when there is none.
+    static func save(id: String?, title: String, list name: String?, due: Date?, allDay: Bool, notes: String?, priority: Int) async throws -> [String: Any] {
+        try await ready(writing: id == nil)
+        let old = id.flatMap { store.calendarItem(withIdentifier: $0) as? EKReminder }
+        let reminder = old ?? EKReminder(eventStore: store)
+        if old == nil { reminder.calendar = name.flatMap(list(named:)) ?? store.defaultCalendarForNewReminders() }
+        guard reminder.calendar != nil else { throw Refusal.failed }
         reminder.title = title
         reminder.notes = notes
-        reminder.calendar = listId.flatMap { store.calendar(withIdentifier: $0) } ?? store.defaultCalendarForNewReminders()
-        guard reminder.calendar != nil else { throw Refusal.failed }
-        if let due {
-            reminder.dueDateComponents = Calendar.current.dateComponents(
-                allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: due)
-            // With an hour, it rings at that hour; all-day ones stay quiet.
-            if !allDay { reminder.addAlarm(EKAlarm(absoluteDate: due)) }
-        }
+        reminder.priority = priority
+        reminder.alarms = nil
+        reminder.dueDateComponents = due.map { Calendar.current.dateComponents(allDay ? [.year, .month, .day] : [.year, .month, .day, .hour, .minute], from: $0) }
+        // With an hour, it rings at that hour; all-day ones stay quiet.
+        if let due, !allDay { reminder.addAlarm(EKAlarm(absoluteDate: due)) }
         try store.save(reminder, commit: true)
         return shape(reminder)
     }

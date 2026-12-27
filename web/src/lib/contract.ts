@@ -1550,6 +1550,8 @@ export type ActionRequest =
   /** A conversation of his with an AI: to go on, to answer it, to give permission or to put it away. */
   /** `turn`: what he was looking at (`turnOf`). Without it, or with another one, nothing is answered. */
   | { action: 'session'; id: string; do: SessionDo; text?: string; turn?: string; /** With `mover`: where it goes on, and with which one. */ to?: { device?: string; agent?: AgentName } }
+  /** A round with Apple's Reminders of his iPhone: what there is in them, or how what was asked for has gone. */
+  | { action: 'apple'; seen?: import('./appleMirror.ts').AppleSeen[]; results?: Array<{ opId: string; appleId?: string; error?: string }> }
   /** How hard his computers may work: `auto` leaves it to where he is and the hour. */
   | { action: 'perf'; mode: import('./bunker.ts').PerfSwitch }
   /** The washing machine: in, and how long it takes, or already hung. */

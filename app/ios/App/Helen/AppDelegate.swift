@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         Reports.shared.wake()
         Places.shared.wake()
+        Moves.shared.wake()
         return true
     }
 

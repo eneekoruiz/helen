@@ -16,6 +16,8 @@ declare global {
     waiting: number;
     places: HelenAppSwitch;
     steps?: HelenAppSwitch;
+    /** iPhone: how long he has been still. `part` counts only with the app open. */
+    moves?: HelenAppSwitch;
     /** iPhone: they ring with the app closed. */
     timers?: HelenAppSwitch;
     /** iPhone: «pregúntale a Helen». */
@@ -78,18 +80,21 @@ declare global {
     };
     status(): Promise<HelenAppStatus>;
     /** Asks him for the permission if it is missing. */
-    turn(what: 'places' | 'steps' | 'timers' | 'siri' | 'car' | 'reminders' | 'health' | 'home', on: boolean): Promise<HelenAppStatus>;
+    turn(what: 'places' | 'steps' | 'moves' | 'timers' | 'siri' | 'car' | 'reminders' | 'health' | 'home', on: boolean): Promise<HelenAppStatus>;
     /** One of /api/devices. The app keeps it where a page cannot read it. */
     setKey(key: string): Promise<void>;
     /** The places it says when he gets to. */
     watch(places: Array<{ id: string; name: string; lat: number; lon: number; radius: number }>): Promise<void>;
     /** iPhone: the timers there are now, in place of the ones there were. `at`: milliseconds. */
     ring(timers: Array<{ id: string; label: string; at: number }>): Promise<void>;
+    /** iPhone, newer apps only: when to tell him that he has been sitting too long. Without `rings` it only counts. */
+    still?(how: { minutes: number; from: number; to: number; rings: boolean }): Promise<void>;
     /** iPhone, newer apps only: his Apple Reminders. Fails with code `off` or `denied`. */
     reminders?: {
-      list(): Promise<{ lists: HelenReminderList[]; reminders: HelenReminder[] }>;
-      /** `due`: milliseconds. With an hour it also rings at that hour. */
-      create(what: { title: string; listId?: string; due?: number; allDay?: boolean; notes?: string }): Promise<HelenReminder>;
+      /** `done`: the ones ticked off in the last month. An older app does not bring them. */
+      list(): Promise<{ lists: HelenReminderList[]; reminders: HelenReminder[]; done?: HelenReminder[] }>;
+      /** The one with that `id`, or a new one in the list called `list`. `due`: milliseconds. With an hour it also rings at that hour. */
+      save(what: { id?: string; title: string; list?: string; due?: number; allDay?: boolean; notes?: string; priority?: number }): Promise<HelenReminder>;
       complete(id: string): Promise<HelenReminder>;
       remove(id: string): Promise<{ id: string; deleted: boolean }>;
     };

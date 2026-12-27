@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { toast } from 'sonner';
 
+import type { MirrorOp } from '@/lib/appleMirror';
 import type { Failure } from '@/lib/failures';
 import type { Suggestion } from '@/lib/suggestions';
 import type { BackupMeta, RelevoPackage, RelevoState } from '@/lib/contract';
@@ -48,6 +49,7 @@ export interface Problem {
 
 /** What a button did. queued: it is on its way, a computer has to do it. */
 export interface Done {
+  ops?: MirrorOp[];
   leave?: { left: boolean; url: string };
   queued?: boolean;
   recap?: Recap;

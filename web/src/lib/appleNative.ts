@@ -5,13 +5,13 @@
  * Nothing here invents an empty list when the bridge is missing.
  */
 
-export type AppleNative<T> = { available: true; data: T } | { available: false; why: string };
+export type AppleNative<T> = { available: true; data: T } | { available: false; why: string; /** What the phone said, when it was the phone. */ code?: string };
 
 const NO_APP = 'Esto solo lo puede hacer la app de Helen en tu iPhone, y aquí no está: ni la web ni el PC pueden tocar Recordatorios, Salud o Casa de Apple.';
 const OLD_APP = 'La app de Helen de tu iPhone es anterior a este puente: hay que compilarla e instalarla de nuevo para que lo traiga.';
 
 type Group = 'reminders' | 'health' | 'home';
-type Method = { reminders: 'list' | 'create' | 'complete' | 'remove'; health: 'summary'; home: 'list' | 'set' };
+type Method = { reminders: 'list' | 'save' | 'complete' | 'remove'; health: 'summary'; home: 'list' | 'set' };
 
 /** The native call itself, or the reason there is none to make. */
 function bridge<G extends Group>(group: G, method: Method[G]): ((...args: never[]) => Promise<unknown>) | { why: string } {
@@ -22,12 +22,12 @@ function bridge<G extends Group>(group: G, method: Method[G]): ((...args: never[
   return fn as (...args: never[]) => Promise<unknown>;
 }
 
+const codeOf = (error: unknown): string | undefined => (error as { code?: string } | null)?.code ?? (error as { message?: string } | null)?.message;
+
 /** What the phone said when it could not: its code, in her words. */
-function refusal(group: Group, error: unknown): string {
-  const code = (error as { code?: string; message?: string } | null)?.code
-    ?? (error as { message?: string } | null)?.message;
+function refusal(group: Group, code?: string): string {
   const what = { reminders: 'los Recordatorios de Apple', health: 'Salud', home: 'Casa' }[group];
-  if (code === 'off') return `El interruptor de ${what} está apagado en la app del iPhone: enciéndelo en Control y te lo pide iOS ahí mismo.`;
+  if (code === 'off') return `El interruptor de ${what} está apagado en la app del iPhone: enciéndelo en Ajustes, App del móvil, y te lo pide iOS ahí mismo.`;
   if (code === 'denied') return `iOS no ha dado permiso para ${what}: se cambia en Ajustes del iPhone, en la app de Helen.`;
   if (code === 'missing') return 'Eso ya no está en tu iPhone: puede que lo hayas borrado o completado desde Recordatorios o Casa.';
   if (group === 'home') return 'Casa no ha respondido: HomeKit solo contesta en tu red de casa o a través de un concentrador, y fuera de casa puede fallar.';
@@ -40,17 +40,18 @@ async function call<T>(group: Group, method: Method[Group], ...args: unknown[]):
   try {
     return { available: true, data: (await (fn as (...a: unknown[]) => Promise<unknown>)(...args)) as T };
   } catch (error) {
-    return { available: false, why: refusal(group, error) };
+    const code = codeOf(error);
+    return { available: false, why: refusal(group, code), ...(code ? { code } : {}) };
   }
 }
 
 /** His Apple lists and everything still pending in them. */
 export const appleReminders = () =>
-  call<{ lists: HelenReminderList[]; reminders: HelenReminder[] }>('reminders', 'list');
+  call<{ lists: HelenReminderList[]; reminders: HelenReminder[]; done?: HelenReminder[] }>('reminders', 'list');
 
-/** `due`: milliseconds. With an hour it also rings at that hour. */
-export const appleReminderCreate = (what: { title: string; listId?: string; due?: number; allDay?: boolean; notes?: string }) =>
-  call<HelenReminder>('reminders', 'create', what);
+/** `due`: milliseconds. With an hour it also rings at that hour. With the `id` of one that is there it changes it. */
+export const appleReminderSave = (what: { id?: string; title: string; list?: string; due?: number; allDay?: boolean; notes?: string; priority?: number }) =>
+  call<HelenReminder>('reminders', 'save', what);
 
 export const appleReminderComplete = (id: string) => call<HelenReminder>('reminders', 'complete', id);
 

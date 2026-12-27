@@ -5,13 +5,16 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { toast } from 'sonner';
 
-import { keepInStep, leaveApp, turn, type What } from '@/lib/client/phone';
+import { mirrorReminders, tellHealth } from '@/lib/client/apple';
+import { keepInStep, leaveApp, turn, type Step, type What } from '@/lib/client/phone';
+import type { HelenState } from '@/lib/contract';
 
 import { useData } from './HelenProvider';
 
 const DOES: Record<What, { name: string; does: string }> = {
   places: { name: 'Mis sitios', does: 'Apunta cuándo llegas a los que tienes guardados y cuándo te vas, y por dónde andas, con la app cerrada. Casi no gasta batería.' },
   steps: { name: 'Mis pasos', does: 'Le cuenta los de cada día.' },
+  moves: { name: 'Si me muevo', does: 'Cuenta cuánto llevas sin moverte, estés donde estés, y te dice que te levantes aunque no haya conexión. Es lo que más batería gasta.' },
   siri: { name: 'Siri', does: 'Di «Oye Siri, pregúntale a Helen» y háblale. Te contesta en voz alta sin abrir nada.' },
   timers: { name: 'Temporizadores', does: 'Suenan a su hora con la app cerrada y sin conexión.' },
   health: { name: 'Salud', does: 'Le cuenta tus pasos, tu sueño, tu pulso y tu peso cuando la abres. Allí no escribe nada.' },
@@ -26,13 +29,37 @@ const ALLOWED: Record<HelenAppSwitch['allowed'], string> = {
   no: 'Sin permiso. Se lo das en los ajustes del móvil.',
 };
 
+/** What the app has to know of her: his places, his timers and when to tell him to get up. */
+function stepOf(state: HelenState): Step {
+  const rule = state.reglas?.rules.find(({ id }) => id === 'quieto');
+  const value = (id: string) => rule?.params.find((param) => param.id === id)?.value ?? 0;
+  return { spots: state.places?.spots ?? [], timers: state.timers, ...(rule ? { still: { minutes: value('minutos'), from: value('desde'), to: value('hasta'), rings: rule.on && rule.by === 'helen' } } : {}) };
+}
+
 /** Tells the app what has changed in her. `blue`: she is at the top of the page. */
 export function InStep({ blue }: { blue: boolean }) {
-  const { session, state } = useData();
-  const now = session?.signedIn && !session.locked && state ? JSON.stringify({ spots: state.places?.spots ?? [], timers: state.timers }) : null;
+  const { session, state, act } = useData();
+  const now = session?.signedIn && !session.locked && state ? JSON.stringify(stepOf(state)) : null;
   useEffect(() => {
     if (window.HelenApp && now) void keepInStep(window.HelenApp, JSON.parse(now)).catch(() => undefined);
   }, [now]);
+  const ready = now !== null;
+  const mirror = Boolean(state?.appleMirror?.on);
+  // Each time he opens her: what the app cannot do with the page closed.
+  useEffect(() => {
+    const app = window.HelenApp;
+    if (!ready || app?.phone !== 'ios') return;
+    const look = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const { health, reminders } = await app.status();
+      if (health?.on) await tellHealth();
+      if (reminders?.on && mirror) await mirrorReminders(act);
+    };
+    const go = () => void look().catch(() => undefined);
+    go();
+    document.addEventListener('visibilitychange', go);
+    return () => document.removeEventListener('visibilitychange', go);
+  }, [ready, mirror, act]);
   useEffect(() => void window.HelenApp?.bars(blue).catch(() => undefined), [blue]);
   return null;
 }
@@ -61,7 +88,7 @@ function Car({ app, id, show }: { app: HelenApp; id?: string; show(status: Helen
 }
 
 export default function MobileApp({ app }: { app: HelenApp }) {
-  const { state } = useData();
+  const { state, act } = useData();
   const [status, setStatus] = useState<HelenAppStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -84,7 +111,9 @@ export default function MobileApp({ app }: { app: HelenApp }) {
     setStatus({ ...status, [what]: { ...status[what]!, on } });
     try {
       setStatus(await turn(app, what, on));
-      if (what === 'timers' && on && state) await keepInStep(app, { spots: state.places?.spots ?? [], timers: state.timers });
+      if ((what === 'timers' || what === 'moves') && on && state) await keepInStep(app, stepOf(state));
+      // The mirror is hers and the permission is of the phone: one switch for both.
+      if (what === 'reminders') await act({ action: 'feature', id: 'apple_espejo', on });
     } catch (error) {
       toast.error(error instanceof Error && error.message !== 'failed' ? error.message : 'El móvil no ha querido. Prueba otra vez.');
       look();

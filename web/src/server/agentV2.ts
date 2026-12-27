@@ -15,7 +15,8 @@ import { z } from 'zod';
 import { asker, caller, supervised, written, type Caller } from './agentDoor.ts';
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
-import { appleMirrorView } from './appleMirror.ts';
+import { SEEN_MAX } from '../lib/appleMirror.ts';
+import { appleMirrorView, appleResult, appleRound, appleSeen } from './appleMirror.ts';
 import { bunkerView, deviceHeartbeats, pullClips, pushClip } from './bunker.ts';
 import { CAPABILITIES, capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
@@ -142,6 +143,14 @@ export const agentV2Routes = {
       conversaciones: { esperan: sessionsView(mine.ctx).filter(({ state }) => state === 'esperando').length },
       pendienteDeSuSi: readApprovals(mine.ctx, mine.key?.id).filter(({ status }) => status === 'pending').length,
     });
+  }),
+
+  /** A round with Apple's Reminders for whoever can touch them, like Muse with his iPhone: tells what there is and gets what to do. */
+  localApple: route(async (req: Request) => {
+    const mine = await caller(req, 'local:write');
+    const body = await readJson(req, z.object({ seen: z.array(appleSeen).max(SEEN_MAX).optional(), results: z.array(appleResult).max(100).optional() }).strict(), 1_000_000);
+    await supervised(mine, 'local.apple', 'local:write', { vistos: body.seen?.length ?? 0, resultados: body.results?.length ?? 0 });
+    return json({ ok: true, ops: await appleRound(mine.ctx, body) });
   }),
 
   localClipboardPull: route(async (req: Request) => {

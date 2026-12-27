@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { classifyCapture, mirrors, planMirror, reconcile, type MirrorTask } from '../src/lib/appleMirror.ts';
-import { applyAppleReport, appleMirrorView, confirmAppleOps, setAppleMirror, syncAppleMirror } from '../src/server/appleMirror.ts';
+import { classifyCapture, mirrors, planMirror, reconcile, whatCounts, type AppleSeen, type MirrorTask } from '../src/lib/appleMirror.ts';
+import { applyAppleReport, appleMirrorView, appleRound, confirmAppleOps, setAppleMirror, syncAppleMirror } from '../src/server/appleMirror.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { NOW, token, World } from './fakes.ts';
@@ -63,10 +63,10 @@ test('espejo: reconciliar distingue espejo, captura y huérfano; clasificar mand
   assert.equal(classifyCapture({ appleId: 'x', title: 'Press banca', listName: 'Gimnasio' }, lists).listId, 'inbox');
 });
 
-async function open(world: World): Promise<Context> {
+async function open(world: World, now = NOW): Promise<Context> {
   const store = new RemoteStore(token());
   await store.load();
-  return createContext(store, { now: NOW, channel: 'web', timeZone: 'Europe/Madrid', said: '' });
+  return createContext(store, { now, channel: 'web', timeZone: 'Europe/Madrid', said: '' });
 }
 
 test('espejo: apagado no encola nada; encendido encola, Helen confirma con ID y no se duplica', async () => {
@@ -95,7 +95,7 @@ test('espejo: apagado no encola nada; encendido encola, Helen confirma con ID y 
   assert.equal((await syncAppleMirror(ctx)).length, 0, 'espejado y sin cambios: nada que hacer');
 });
 
-test('espejo: completar en Apple completa en Helen, la captura entra clasificada una sola vez y editar en Apple pierde', async () => {
+test('espejo: completar en Apple completa en Helen, la captura entra clasificada una sola vez y si lo cambian los dos manda Helen', async () => {
   const world = new World();
   world.list('eventos', 'Eventos', { listType: 'events' });
   world.list('compras', 'Compra');
@@ -123,22 +123,162 @@ test('espejo: completar en Apple completa en Helen, la captura entra clasificada
   assert.equal(repeat.captured.length, 0);
   assert.equal([...world.tasks.values()].filter((t) => t.title === 'Comprar leche').length, 1);
 
-  // Editado en Apple: manda Helen, queda conflicto visible y se reescribe el espejo.
+  // Editado en Apple y también en Helen: manda Helen, queda conflicto visible y se reescribe el espejo.
   const examen = world.add('Examen', { categoryId: 'eventos', dueDate: '2026-12-24T09:00:00.000Z' });
   await ctx.store.load();
   const queue = await syncAppleMirror(ctx);
   const createExamen = queue.find((op) => op.taskId === examen)!;
   await confirmAppleOps(ctx, [{ opId: createExamen.id, appleId: 'apple-9' }]);
+  await ctx.tasks.change(examen, { title: 'Examen final' });
   const edited = await applyAppleReport(ctx, {
     seen: [{ appleId: 'apple-9', title: 'Examen cambiado en Apple', notes: `helen:${examen}`, due: '2026-12-24T09:00:00.000Z' }],
   });
   assert.equal(edited.conflicts, 1);
-  assert.equal(world.titled('Examen')?.title, 'Examen');
+  assert.ok(world.titled('Examen final'));
   assert.ok(appleMirrorView(ctx).conflicts.length >= 1);
   assert.ok(appleMirrorView(ctx).queue.some((op) => op.op === 'actualizar' && op.taskId === examen));
 
   // Borrado en Apple: la tarea sigue en Helen y deja de espejarse.
   await applyAppleReport(ctx, { seen: [], gone: ['apple-9'] });
-  assert.ok(world.titled('Examen'));
+  assert.ok(world.titled('Examen final'));
   assert.equal((await syncAppleMirror(ctx)).filter((op) => op.taskId === examen && op.op === 'crear').length, 0);
+});
+
+/** What the app does in his iPhone: his reminders, and each thing that Helen asks for done in them. */
+class Phone {
+  all: Array<AppleSeen & { completed: boolean }> = [];
+  private next = 1;
+  ctx: Context;
+  constructor(ctx: Context) {
+    this.ctx = ctx;
+  }
+  write(title: string, extra: Partial<AppleSeen> = {}): string {
+    const appleId = `iphone-${this.next++}`;
+    this.all.push({ appleId, title, due: null, allDay: false, completed: false, ...extra });
+    return appleId;
+  }
+  /** `drops`: the connection goes before he can tell how it went. */
+  async round({ drops = false } = {}): Promise<string[]> {
+    const ops = await appleRound(this.ctx, { seen: this.all.map((one) => ({ ...one })) });
+    const results = ops.map(({ id, op, appleId, payload }) => {
+      const there = this.all.find((one) => one.appleId === appleId);
+      if (op === 'borrar') this.all = this.all.filter((one) => one !== there);
+      if (op === 'completar' && there) there.completed = true;
+      if (op === 'borrar' || op === 'completar') return { opId: id };
+      const { title, notes, due, allDay } = payload!;
+      if (!there) return { opId: id, appleId: this.write(title, { notes, due, allDay }) };
+      Object.assign(there, { title, notes, due, allDay });
+      return { opId: id, appleId };
+    });
+    if (results.length && !drops) await appleRound(this.ctx, { results });
+    return ops.map(({ op }) => op);
+  }
+  titles = () => this.all.filter(({ completed }) => !completed).map(({ title }) => title);
+}
+
+async function mirrored(world: World) {
+  world.list('eventos', 'Eventos', { listType: 'events' });
+  world.list('compras', 'Compra');
+  const ctx = await open(world);
+  await setAppleMirror(ctx, true);
+  return { ctx, phone: new Phone(ctx) };
+}
+
+test('espejo con el iPhone: lo que ya tenía allí no entra, lo que escribe después sí, y se queda quieto cuando todo coincide', async () => {
+  const world = new World();
+  world.add('Dentista', { categoryId: 'eventos', dueDate: '2026-12-23T09:00:00.000Z' });
+  const { phone } = await mirrored(world);
+  phone.write('Regar las plantas');
+  assert.deepEqual(await phone.round(), ['crear']);
+  assert.deepEqual(phone.titles(), ['Regar las plantas', 'Dentista']);
+  assert.equal(world.titled('Regar las plantas'), undefined);
+  phone.write('Cita con el banco', { due: '2026-12-29T10:00:00.000Z' });
+  phone.write('Comprar pilas');
+  assert.deepEqual(await phone.round(), ['completar', 'actualizar'], 'la compra pasa a Helen y la cita se queda sonando, ya con su marca');
+  assert.equal(world.titled('Cita con el banco')?.dueDate, '2026-12-29T10:00:00.000Z');
+  assert.equal(world.titled('Comprar pilas')?.categoryId, 'compras');
+  assert.deepEqual(phone.titles(), ['Regar las plantas', 'Dentista', 'Cita con el banco']);
+  assert.deepEqual(await phone.round(), [], 'nada que hacer');
+});
+
+test('espejo con el iPhone: si cambia la hora allí, cambia en Helen; y lo que cambia Helen no parece cambiado por él', async () => {
+  const world = new World();
+  const id = world.add('Dentista', { categoryId: 'eventos', dueDate: '2026-12-23T09:00:00.000Z' });
+  const { ctx, phone } = await mirrored(world);
+  await phone.round();
+  phone.all[0]!.due = '2026-12-23T11:30:00.000Z';
+  await phone.round();
+  assert.equal(world.tasks.get(id)?.dueDate, '2026-12-23T11:30:00.000Z');
+  await ctx.tasks.change(id, { title: 'Dentista con Ana' });
+  await phone.round();
+  assert.deepEqual(phone.titles(), ['Dentista con Ana']);
+  assert.deepEqual(appleMirrorView(ctx).conflicts, []);
+});
+
+test('espejo con el iPhone: completar allí algo que se repite vale una vez, y la siguiente suena en otro', async () => {
+  const world = new World();
+  const id = world.add('Pagar el alquiler', { categoryId: 'eventos', dueDate: '2026-12-23T09:00:00.000Z', cycle_id: 'cycle_weekly' });
+  const { phone } = await mirrored(world);
+  await phone.round();
+  phone.all[0]!.completed = true;
+  await phone.round();
+  const next = world.tasks.get(id)!.dueDate;
+  assert.equal(next, '2026-12-30T09:00:00.000Z');
+  assert.deepEqual([await phone.round(), phone.titles()], [[], []], 'esta semana ya está');
+  phone.ctx = await open(world, new Date('2026-12-29T09:00:00.000Z'));
+  assert.deepEqual(await phone.round(), ['crear']);
+  for (let again = 0; again < 3; again++) assert.deepEqual(await phone.round(), []);
+  assert.deepEqual([world.tasks.get(id)!.dueDate, phone.titles()], [next, ['Pagar el alquiler']], 'el que completó sigue allí y no vuelve a contar');
+});
+
+test('espejo con el iPhone: si se corta antes de contarlo no lo escribe dos veces, y lo que borra allí deja de sonar', async () => {
+  const world = new World();
+  world.add('Dentista', { categoryId: 'eventos', dueDate: '2026-12-23T09:00:00.000Z' });
+  const { phone } = await mirrored(world);
+  await phone.round({ drops: true });
+  await phone.round();
+  await phone.round();
+  assert.deepEqual(phone.titles(), ['Dentista']);
+  phone.all = [];
+  assert.deepEqual(await phone.round(), []);
+  assert.ok(world.titled('Dentista'), 'en Helen sigue');
+});
+
+test('espejo con el iPhone: una copia que cambia es suya, y muchos de golpe no entran', async () => {
+  const world = new World();
+  world.add('Dentista', { categoryId: 'eventos', dueDate: '2026-12-23T09:00:00.000Z' });
+  const { ctx, phone } = await mirrored(world);
+  await phone.round();
+  const [mirror] = phone.all;
+  phone.write('Dentista de mi madre', { notes: mirror!.notes, due: '2026-12-30T09:00:00.000Z' });
+  phone.write('Dentista', { notes: mirror!.notes, due: mirror!.due });
+  await phone.round();
+  assert.ok(world.titled('Dentista de mi madre'));
+  assert.deepEqual(phone.titles(), ['Dentista', 'Dentista de mi madre']);
+  const before = world.tasks.size;
+  for (let i = 0; i < 40; i++) phone.write(`Viejo ${i}`);
+  await phone.round();
+  assert.equal(world.tasks.size, before);
+  assert.match(appleMirrorView(ctx).conflicts[0]!.what, /40 recordatorios de golpe/);
+  assert.deepEqual(await phone.round(), []);
+});
+
+test('espejo con el iPhone: de todo el día vale el día esté donde esté, y las listas que puede compartir no se tocan', async () => {
+  const world = new World();
+  const id = world.add('Fianza', { categoryId: 'eventos', dueDate: '2026-12-22T23:00:00.000Z' });
+  const { phone } = await mirrored(world);
+  await phone.round();
+  phone.all[0]!.due = '2026-12-23T17:00:00.000Z';
+  assert.deepEqual(await phone.round(), []);
+  assert.equal(world.tasks.get(id)!.dueDate, '2026-12-22T23:00:00.000Z');
+
+  const lists = [
+    { id: 'l1', title: 'Recordatorios', source: 'iCloud', writable: true, isDefault: true },
+    { id: 'l2', title: 'Casa con mamá', source: 'iCloud', writable: true, isDefault: false },
+    { id: 'l3', title: 'Helen', source: 'iCloud', writable: true, isDefault: false },
+  ];
+  const one = (id: string, listId: string, extra = {}) => ({ id, title: id, listId, list: listId, priority: 0, completed: false, ...extra });
+  const seen = whatCounts({ lists, reminders: [one('a', 'l1'), one('b', 'l2'), one('c', 'l2', { notes: 'helen:t1' }), one('d', 'l3')], done: [one('e', 'l1', { completed: true, due: Date.parse('2026-12-22T23:00:00.000Z'), allDay: true })] });
+  assert.deepEqual(seen.map(({ appleId }) => appleId), ['a', 'c', 'd', 'e']);
+  assert.equal(seen.at(-1)!.due, '2026-12-23T11:00:00.000Z');
 });

@@ -47,7 +47,8 @@ import { setMate, TEAM } from './team.ts';
 import { forgetSuggestion, readSuggestions, setSuggestionStatus, suggest } from './suggestions.ts';
 import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggestions.ts';
 import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
-import { setAppleMirror, syncAppleMirror } from './appleMirror.ts';
+import { SEEN_MAX, type MirrorOp } from '../lib/appleMirror.ts';
+import { appleResult, appleRound, appleSeen, setAppleMirror, syncAppleMirror } from './appleMirror.ts';
 import { setQuiet } from './settings.ts';
 import { makeBackup, readBackups, restoreBackup } from './backup.ts';
 import { exportRelevo, importRelevo, listRelevo, relevoState, setRelevoFolder } from './relevo.ts';
@@ -188,6 +189,11 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
   z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar', 'mover']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional(), to: z.object({ device: z.string().max(80).optional(), agent: z.enum(['claude', 'codex', 'antigravity']).optional() }).optional() }),
+  z.object({
+    action: z.literal('apple'),
+    seen: z.array(appleSeen).max(SEEN_MAX).optional(),
+    results: z.array(appleResult).max(100).optional(),
+  }),
   z.object({ action: z.literal('perf'), mode: z.enum(['auto', 'pleno', 'equilibrado', 'silencioso']) }),
   z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
   z.object({ action: z.literal('laundry'), do: z.enum(['puesta', 'tendida']), minutes: z.int().min(5).max(360).optional() }),
@@ -530,6 +536,8 @@ const _same: (request: ActionRequest) => z.input<typeof actionSchema> = (request
 void _same;
 
 export interface Done {
+  /** What his iPhone has to do in Apple's Reminders. */
+  ops?: MirrorOp[];
   items?: TaskItem[];
   /** On its way, but a computer still has to do it. */
   queued?: true;
@@ -700,6 +708,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return askAgain(ctx, request.id);
     case 'session':
       return void (await answerSession(ctx, request.id, request.do, request.text, request.turn, request.to));
+    case 'apple':
+      return { ops: await appleRound(ctx, request) };
     case 'perf':
       return void (await setPerf(ctx, request.mode));
     case 'laundry':

@@ -7,6 +7,7 @@
  * request stands on its own, so it speaks both the current protocol (2026-07-28) and the ones that open with `initialize`.
  */
 import { z } from 'zod';
+import { SEEN_MAX } from '../lib/appleMirror.ts';
 import { agentRoutes } from './agentApi.ts';
 import { asker, caller, written, type Caller } from './agentDoor.ts';
 import { agentV2Routes as v2 } from './agentV2.ts';
@@ -54,7 +55,6 @@ const to = (req: Request, path: string, body?: object, headers: Record<string, s
 const id = (value: unknown) => ({ params: Promise.resolve({ id: String(value ?? '') }) });
 const given = (args: Record<string, unknown>) => Object.fromEntries(Object.entries(args).filter(([, value]) => value !== undefined));
 const v1 = agentRoutes(() => undefined);
-
 
 const TOOLS: Record<string, Tool> = {
   estado: {
@@ -135,6 +135,16 @@ const TOOLS: Record<string, Tool> = {
       if (hacer === 'contar') return v2.changeRule(to(req, '/x', given({ what: que ?? '', why: por_que })), undefined);
       return v2.answerRule(to(req, '/x', given({ status: hacer === 'hecho' ? 'aplicado' : 'no_aplica', note: que })), id(cambio));
     },
+  },
+  espejo_apple: {
+    title: 'Espejo con los Recordatorios de Apple',
+    description: 'Solo si tú puedes leer y tocar los Recordatorios de su iPhone y él ha encendido el espejo. Primero manda en «vistos» todos los de su lista por defecto y los de la lista «Helen», también los completados del último mes; los de otras listas, no, que pueden ser compartidas. Te contesta «ops»: haz cada una allí (crear, actualizar, completar o borrar, con las notas tal cual) y vuelve a llamar con «resultados», una por op, con el appleId que haya quedado.',
+    scope: 'local:write',
+    input: object({
+      vistos: { type: 'array', maxItems: SEEN_MAX, items: object({ appleId: text('Su id en Apple', 200), title: text('', 1000), notes: text('', 5000), due: text('Fecha y hora ISO con zona', 40), allDay: { type: 'boolean' }, completed: { type: 'boolean' }, listName: text('Su lista', 200), priority: { type: 'number' } }, 'appleId', 'title') },
+      resultados: { type: 'array', maxItems: 100, items: object({ opId: text('', 80), appleId: text('El que ha quedado allí', 200), error: text('Si no ha podido ser', 300) }, 'opId') },
+    }),
+    run: ({ vistos, resultados }, req) => v2.localApple(to(req, '/x', given({ seen: vistos, results: resultados })), undefined),
   },
   senal: {
     title: 'Contar dónde está o si se mueve',

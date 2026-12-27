@@ -420,7 +420,12 @@ function claudeSession(
                   state: "working",
                   ...(left ? { left } : {}),
                   ...(waiting.length && quiet > LONG_MS
-                    ? { doing: describeTool(waiting[0]!.tool, waiting[0]!.input) }
+                    ? {
+                        doing: describeTool(
+                          waiting[0]!.tool,
+                          waiting[0]!.input,
+                        ),
+                      }
                     : {}),
                 }
               : { state: "stopped", why: "half", ...(left ? { left } : {}) };
