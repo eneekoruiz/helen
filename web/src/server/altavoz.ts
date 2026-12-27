@@ -10,8 +10,8 @@
  */
 import {
   ALTA_LIMITS,
-  alarmAfterRing,
-  alarmDue,
+  alarmNext,
+  alarmStopped,
   bookingStep,
   cleanStreamUrl,
   findDevice,
@@ -41,9 +41,10 @@ import {
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { cityOf, forecast } from './extras/weather.ts';
+import { nextRun } from './settings.ts';
 import { spotifyConfigured, spotifyPlayback } from './spotify.ts';
 import { isOff } from './switches.ts';
-import { clock, dayOf } from './time.ts';
+import { clock, dayOf, MINUTE } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export interface AltavozDoc {
@@ -250,13 +251,17 @@ export async function tickRain(ctx: Context): Promise<void> {
 
 // ---------------------------------------------------------------- 84: alarms
 
+/** The next time his wall clock shows the hour of one that repeats. */
+const again = ({ at, days }: Pick<Alarm, 'at' | 'days'>, { now, timeZone }: ToolContext): string => nextRun({ on: true, at: clock(new Date(at), timeZone), days }, now, timeZone)!;
+
 export async function addAlarm(ctx: ToolContext, input: { label: string; at: string; days?: number[]; snoozeMinutes?: number }): Promise<Alarm> {
   if (Number.isNaN(Date.parse(input.at))) throw new ToolError('No entiendo a qué hora es la alarma.');
+  const days = [...new Set((input.days ?? []).filter((day) => day >= 1 && day <= 7))].sort();
   const alarm: Alarm = {
     id: newId(),
     label: clean(input.label) || 'Alarma',
-    at: new Date(input.at).toISOString(),
-    days: [...new Set((input.days ?? []).filter((day) => day >= 1 && day <= 7))].sort(),
+    at: days.length ? again({ at: input.at, days }, ctx) : new Date(input.at).toISOString(),
+    days,
     snoozeMinutes: Math.min(60, Math.max(1, Math.round(input.snoozeMinutes ?? 10))),
     state: 'pendiente',
   };
@@ -278,13 +283,14 @@ export async function snoozeAlarm(ctx: ToolContext, idOrWords: string, minutes?:
   return found;
 }
 
-export async function stopAlarm(ctx: ToolContext, idOrWords: string): Promise<Alarm> {
+/** `forGood`: he no longer wants it. Otherwise only the ring he is hearing ends. */
+export async function stopAlarm(ctx: ToolContext, idOrWords: string, forGood = false): Promise<Alarm> {
   let found: Alarm | undefined;
   await edit(ctx, (doc) => {
     const alarms = doc.alarms ?? [];
     found = alarms.find((one) => one.id === idOrWords) ?? alarms.filter((one) => one.state !== 'hecha' && plain(one.label).includes(plain(idOrWords))).at(-1);
     if (!found) return doc;
-    const next = alarmAfterRing(found, ctx.now);
+    const next = alarmStopped(found, forGood);
     found = next;
     return { ...doc, alarms: alarms.map((one) => (one.id === next.id ? next : one)) };
   });
@@ -292,16 +298,27 @@ export async function stopAlarm(ctx: ToolContext, idOrWords: string): Promise<Al
   return found;
 }
 
+/** When the next one rings, to be there on time. */
+export function nextAlarm(ctx: ToolContext): number | null {
+  if (isOff(ctx, 'altavoz')) return null;
+  const all = (readAlta(ctx.docs).alarms ?? []).flatMap((alarm) => alarmNext(alarm) ?? []);
+  return all.length ? Math.min(...all) : null;
+}
+
 /** Part of the heartbeat: alarms ring through notices and computers, with snooze buttons. */
 export async function tickAlarms(ctx: Context): Promise<void> {
   if (isOff(ctx, 'altavoz')) return;
-  const due = (readAlta(ctx.docs).alarms ?? []).filter((alarm) => alarmDue(alarm, ctx.now));
+  const now = ctx.now.getTime();
+  const due = (readAlta(ctx.docs).alarms ?? []).filter((alarm) => (alarmNext(alarm) ?? Infinity) <= now);
   for (const alarm of due) {
-    await edit(ctx, (doc) => ({ ...doc, alarms: (doc.alarms ?? []).map((one) => (one.id === alarm.id ? { ...one, state: 'sonando' as const, rungAt: ctx.now.toISOString() } : one)) }));
-    const text = `${alarm.label}: son las ${clock(ctx.now, ctx.timeZone)}. Una alarma que no puede fallar va en el reloj del móvil; esta suena por avisos y ordenadores.`;
+    const ringing = ({ snoozedUntil: _, ...one }: Alarm): Alarm => ({ ...one, state: 'sonando', rungAt: ctx.now.toISOString(), ...(one.days.length ? { at: again(one, ctx) } : {}) });
+    await edit(ctx, (doc) => ({ ...doc, alarms: (doc.alarms ?? []).map((one) => (one.id === alarm.id ? ringing(one) : one)) }));
+    const at = alarmNext(alarm)!;
+    const late = now - at >= 2 * MINUTE;
+    const text = `${alarm.label}: ${late ? `era a las ${clock(at, ctx.timeZone)} y son` : 'son'} las ${clock(ctx.now, ctx.timeZone)}.${alarm.snoozedUntil ? '' : ' Una alarma que no puede fallar va en el reloj del móvil; esta suena por avisos y ordenadores.'}`;
     for (const { id, online, can } of ctx.pc.state()) if (online && can.includes('notify')) await ctx.pc.enqueue({ kind: 'do', action: 'notify', arg: text }, { device: id });
     await ctx.notify({
-      id: `alarma-${alarm.id}-${alarm.snoozedUntil ?? alarm.at}`,
+      id: `alarma-${alarm.id}-${new Date(at).toISOString()}`,
       title: 'Alarma',
       text,
       loud: true,

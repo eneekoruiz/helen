@@ -7,6 +7,7 @@
  */
 import { quickAnswer } from '../../lib/altavoz.ts';
 import type { Card } from '../../lib/contract.ts';
+import { listed } from '../../lib/money.ts';
 import { FUNCTIONS } from '../../lib/permisos.ts';
 import {
   addAlarm,
@@ -44,10 +45,11 @@ import { callable, findContact, isMobile } from '../gestiones/contacts.ts';
 import { addErrand, newErrand } from '../gestiones/store.ts';
 import { makeDraft, sendDraft } from '../google/send.ts';
 import { handoffPending, pendingItems, permisosView, setCap, setLevel, testForFailure, todayReport } from '../permisos.ts';
-import { clock } from '../time.ts';
+import { clock, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
 import { understandWhen } from '../when.ts';
 import { moment } from './tareas.ts';
+import { DAYS } from './vida.ts';
 
 const text = (max = 300) => ({ type: 'string', maxLength: max });
 const euros = (cents?: number) => (cents === undefined ? '' : `, ${String(cents / 100).replace('.', ',')} €`);
@@ -56,7 +58,7 @@ export const altavozTools: HelenTool[] = [
   {
     name: 'altavoz',
     description:
-      'Todo lo que hace Alexa (81–91, 93). musica: poner/pausar/seguir/saltar/anterior/parar/volumen/ver, por artista o ambiente, fuente pc/spotify/helen; Spotify necesita Premium y su OAuth, si no va por el ordenador o a la cola de Helen. radio/podcast: poner una emisora o pódcast configurado, o añadirlo con su dirección pública. alarma: poner con nombre y hora, posponer (snooze), parar, ver; recordatorio va en apuntar. rutina_voz: crear/encender/apagar una rutina con frase disparadora, o dispararla. aviso_todos: aviso en todos los dispositivos. intercomunicador: mensaje de texto o voz a una habitación registrada. dispositivo: registrar tablet/PC/móvil por habitación (kiosco: pantalla fija). pasar_musica: traspasar lo que suena a otra habitación. dormir: sonido para dormir generado en el aparato, cuento o audiolibro de su biblioteca, añadir audiolibro. lluvia: aviso autónomo si va a llover, encender/apagar. voz_quien: perfiles de voz opt-in con consentimiento y quién habla según puntuaciones del aparato; sin huella en el servidor. respuesta_rapida: cuentas, porcentajes y conversiones sin modelo. Despertarla diciendo Helen: tablet o web abierta y enchufada, o el Windows de siempre; con el móvil bloqueado no puede.',
+      'Todo lo que hace Alexa (81–91, 93). musica: poner/pausar/seguir/saltar/anterior/parar/volumen/ver, por artista o ambiente, fuente pc/spotify/helen; Spotify necesita Premium y su OAuth, si no va por el ordenador o a la cola de Helen. radio/podcast: poner una emisora o pódcast configurado, o añadirlo con su dirección pública. alarma: poner con nombre, hora y días si se repite; posponer (snooze), parar (la que suena), quitar (para siempre), ver; recordatorio va en apuntar. rutina_voz: crear/encender/apagar una rutina con frase disparadora, o dispararla. aviso_todos: aviso en todos los dispositivos. intercomunicador: mensaje de texto o voz a una habitación registrada. dispositivo: registrar tablet/PC/móvil por habitación (kiosco: pantalla fija). pasar_musica: traspasar lo que suena a otra habitación. dormir: sonido para dormir generado en el aparato, cuento o audiolibro de su biblioteca, añadir audiolibro. lluvia: aviso autónomo si va a llover, encender/apagar. voz_quien: perfiles de voz opt-in con consentimiento y quién habla según puntuaciones del aparato; sin huella en el servidor. respuesta_rapida: cuentas, porcentajes y conversiones sin modelo. Despertarla diciendo Helen: tablet o web abierta y enchufada, o el Windows de siempre; con el móvil bloqueado no puede.',
     status: 'Con el altavoz',
     when: (ctx) =>
       mentions(
@@ -79,6 +81,7 @@ export const altavozTools: HelenTool[] = [
         nombre: text(120),
         url: text(600),
         cuando: text(120),
+        dias: { type: 'array', items: { type: 'string', enum: DAYS }, description: 'Con alarma: los días que se repite. Sin esto suena una vez' },
         minutos: { type: 'integer', minimum: 1, maximum: 1440 },
         frase: text(120),
         orden: text(500),
@@ -149,15 +152,15 @@ export const altavozTools: HelenTool[] = [
             return { result: { pospuesta: alarm.label, hasta: alarm.snoozedUntil }, done: `Pospuesta ${alarm.snoozeMinutes} minutos: ${alarm.label} suena a las ${clock(new Date(alarm.snoozedUntil!), ctx.timeZone)}.` };
           }
           if (what === 'parar' || what === 'quitar') {
-            const alarm = await stopAlarm(ctx, args.nombre ?? '');
-            return { result: { parada: alarm.label }, done: `Alarma parada: ${alarm.label}.` };
+            const alarm = await stopAlarm(ctx, args.nombre ?? '', what === 'quitar');
+            return { result: { parada: alarm.label }, done: alarm.state === 'hecha' ? `Alarma quitada: ${alarm.label}.` : `Alarma parada: ${alarm.label}. Vuelve a sonar ${sayWhen(alarm.at, false, ctx.now, ctx.timeZone)}.` };
           }
           if (!args.cuando) throw new ToolError('¿A qué hora? «Alarma a las 7 para entrenar».');
           const when = moment(args.cuando, ctx);
-          const alarm = await addAlarm(ctx, { label: args.nombre ?? 'Alarma', at: when.at.toISOString(), snoozeMinutes: args.minutos });
+          const alarm = await addAlarm(ctx, { label: args.nombre ?? 'Alarma', at: when.at.toISOString(), days: args.dias?.map((day: string) => DAYS.indexOf(day) + 1), snoozeMinutes: args.minutos });
           return {
             result: { alarma: alarm },
-            done: `Alarma «${alarm.label}» a las ${clock(new Date(alarm.at), ctx.timeZone)}, con posponer de ${alarm.snoozeMinutes} minutos. Suena por avisos y ordenadores; la que no puede fallar va en el reloj del móvil.`,
+            done: `Alarma «${alarm.label}» ${sayWhen(alarm.at, false, ctx.now, ctx.timeZone)}${alarm.days.length ? ` y luego ${alarm.days.length === 7 ? 'cada día' : `cada ${listed(alarm.days.map((day) => DAYS[day - 1]!))}`}` : ''}, con posponer de ${alarm.snoozeMinutes} minutos. Suena por avisos y ordenadores; la que no puede fallar va en el reloj del móvil.`,
           };
         }
         case 'rutina_voz': {
@@ -251,6 +254,7 @@ export const altavozTools: HelenTool[] = [
         que: text(200),
         donde: text(160),
         cuando: text(120),
+        dias: { type: 'array', items: { type: 'string', enum: DAYS }, description: 'Con alarma: los días que se repite. Sin esto suena una vez' },
         personas: { type: 'integer', minimum: 1, maximum: 50 },
         precio_euros: { type: 'number', minimum: 0 },
         id: text(80),

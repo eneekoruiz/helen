@@ -36,7 +36,7 @@ import { syncAppleMirror } from './appleMirror.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
 import { tickPantry } from './hogar.ts';
-import { tickAlarms, tickRain } from './altavoz.ts';
+import { nextAlarm, tickAlarms, tickRain } from './altavoz.ts';
 import { isPaused, tickCap } from './permisos.ts';
 import { tickIdeas } from './ideas.ts';
 import { tickIdeasB } from './ideasB.ts';
@@ -166,10 +166,10 @@ export function nextBeat(ctx: Context): number {
   return Math.min(now.getTime() + REST, settled(docs.read('pc', NO_PC).jobs, ctx.pc.state()), ...coming);
 }
 
-/** When the next timer rings, to be there on time. */
+/** When the next timer or alarm rings, to be there on time. */
 export function nextTimer(ctx: Context): number | null {
-  const ends = ctx.docs.read('settings', FACTORY).timers.map(({ endsAt }) => Date.parse(endsAt));
-  return ends.length ? Math.min(...ends) : null;
+  const next = Math.min(nextAlarm(ctx) ?? Infinity, ...ctx.docs.read('settings', FACTORY).timers.map(({ endsAt }) => Date.parse(endsAt)));
+  return Number.isFinite(next) ? next : null;
 }
 
 async function timers(ctx: Context): Promise<void> {

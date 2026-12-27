@@ -12,6 +12,9 @@
  * belongs to the phone clock, this one rings through notices and computers.
  */
 
+import { when } from './dates.ts';
+import { listed } from './money.ts';
+
 export const plain = (text: string): string =>
   text
     .toLowerCase()
@@ -147,7 +150,7 @@ export function rainChange(hours: RainHour[], now: Date, told: string[], thresho
 export interface Alarm {
   id: string;
   label: string;
-  /** ISO instant of the next ring. */
+  /** ISO instant of the next ring. One that repeats has here its next day as soon as it rings, so it never depends on his tap. */
   at: string;
   /** 1 Monday to 7 Sunday; empty: once. */
   days: number[];
@@ -157,9 +160,20 @@ export interface Alarm {
   rungAt?: string;
 }
 
-export const alarmDue = (alarm: Alarm, now: Date): boolean =>
-  (alarm.state === 'pendiente' && Date.parse(alarm.at) <= now.getTime()) ||
-  (alarm.state === 'pospuesta' && Boolean(alarm.snoozedUntil) && Date.parse(alarm.snoozedUntil!) <= now.getTime());
+/** When it rings next, or null: one that has rung waits for him, unless it repeats. */
+export function alarmNext({ state, at, days, snoozedUntil }: Alarm): number | null {
+  if (state === 'hecha') return null;
+  const all = [...(state === 'pendiente' || days.length ? [at] : []), ...(state === 'pospuesta' && snoozedUntil ? [snoozedUntil] : [])].map((iso) => Date.parse(iso));
+  return all.length ? Math.min(...all) : null;
+}
+
+const WEEK = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
+/** «mañana, 7:00 · cada lunes y jueves». */
+export const alarmSays = (alarm: Alarm, now: Date): string =>
+  [
+    alarm.state === 'sonando' && !alarm.days.length ? 'ha sonado' : when(alarm.state === 'pospuesta' ? alarm.snoozedUntil! : alarm.at, false, now),
+    alarm.days.length === 7 ? 'cada día' : alarm.days.length ? `los ${listed(alarm.days.map((day) => WEEK[day - 1]!))}` : '',
+  ].filter(Boolean).join(' · ');
 
 /** Snooze moves the ring, it does not cancel the alarm. */
 export function snooze(alarm: Alarm, now: Date, minutes = alarm.snoozeMinutes): Alarm {
@@ -167,16 +181,10 @@ export function snooze(alarm: Alarm, now: Date, minutes = alarm.snoozeMinutes): 
   return { ...alarm, state: 'pospuesta', snoozeMinutes: wait, snoozedUntil: new Date(now.getTime() + wait * 60_000).toISOString() };
 }
 
-/** After ringing: a repeating alarm moves to its next day, a single one is done. */
-export function alarmAfterRing(alarm: Alarm, now: Date): Alarm {
-  if (!alarm.days.length) return { ...alarm, state: 'hecha', rungAt: now.toISOString(), snoozedUntil: undefined };
-  const at = new Date(alarm.at);
-  for (let ahead = 1; ahead <= 8; ahead += 1) {
-    const next = new Date(at.getTime() + ahead * 86_400_000);
-    const weekday = ((next.getUTCDay() + 6) % 7) + 1;
-    if (alarm.days.includes(weekday) && next > now) return { ...alarm, state: 'pendiente', at: next.toISOString(), rungAt: now.toISOString(), snoozedUntil: undefined };
-  }
-  return { ...alarm, state: 'hecha', rungAt: now.toISOString(), snoozedUntil: undefined };
+/** He is up: this ring ends. One that repeats stays for its next day; `forGood` takes it away. */
+export function alarmStopped({ snoozedUntil: _, ...alarm }: Alarm, forGood = false): Alarm {
+  const ringing = alarm.state === 'sonando' || alarm.state === 'pospuesta';
+  return { ...alarm, state: ringing && alarm.days.length && !forGood ? 'pendiente' : 'hecha' };
 }
 
 // ---------------------------------------------------------------- 86: voice routines

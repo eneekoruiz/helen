@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { useData, useTalk } from '@/components/HelenProvider';
+import { alarmSays } from '@/lib/altavoz';
 
 /**
  * The fixed tablet (85, 90): big clock, what sounds, alarms and the intercom,
@@ -94,13 +95,17 @@ export default function TabletPage() {
           <h2>Alarmas</h2>
           {view.alarms.map((alarm) => (
             <p key={alarm.id}>
-              <strong>{alarm.label}</strong> · {new Date(alarm.snoozedUntil ?? alarm.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}{' '}
-              <button type="button" className="chip" style={big} onClick={() => void act({ action: 'alarmSnooze', id: alarm.id }).then(() => refresh())}>
-                Posponer {alarm.snoozeMinutes} min
-              </button>{' '}
-              <button type="button" className="chip" style={big} onClick={() => void act({ action: 'alarmStop', id: alarm.id }).then(() => refresh())}>
-                Ya estoy
-              </button>
+              <strong>{alarm.label}</strong> · {alarmSays(alarm, now)}{' '}
+              {alarm.state === 'pendiente' ? null : (
+                <>
+                  <button type="button" className="chip" style={big} onClick={() => void act({ action: 'alarmSnooze', id: alarm.id }).then(() => refresh())}>
+                    Posponer {alarm.snoozeMinutes} min
+                  </button>{' '}
+                  <button type="button" className="chip" style={big} onClick={() => void act({ action: 'alarmStop', id: alarm.id }).then(() => refresh())}>
+                    Ya estoy
+                  </button>
+                </>
+              )}
             </p>
           ))}
         </section>

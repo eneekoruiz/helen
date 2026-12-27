@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  alarmAfterRing,
+  alarmStopped,
   cleanStreamUrl,
   findDevice,
   handover,
@@ -18,6 +18,7 @@ import { canAnswer, how, moves } from '../src/lib/sessions.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import {
   addAlarm,
+  nextAlarm,
   addBook,
   addStation,
   addVoiceProfile,
@@ -46,7 +47,7 @@ import { RemoteStore } from '../src/server/recordatorios.ts';
 import { spotifyAuthorizeUrl, spotifyPlayback } from '../src/server/spotify.ts';
 import { setFeature } from '../src/server/switches.ts';
 import { suggest } from '../src/server/suggestions.ts';
-import { tick } from '../src/server/tick.ts';
+import { nextBeat, tick } from '../src/server/tick.ts';
 import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { NOW, token, World } from './fakes.ts';
 
@@ -152,11 +153,12 @@ test('point 83: rain warns once when it becomes likely, and the switch stops it'
 
 // ---------------------------------------------------------------- 84: alarms
 
-test('point 84: named alarms with snooze, repeating alarms move on, reminders stay tasks', async () => {
+test('point 84: named alarms with snooze, and a reminder stays a task', async () => {
   const alarm: Alarm = { id: 'a', label: 'Entrenar', at: '2026-12-23T06:00:00.000Z', days: [3], snoozeMinutes: 10, state: 'pendiente' };
   assert.equal(snooze(alarm, NOW).snoozedUntil, new Date(NOW.getTime() + 600_000).toISOString());
-  assert.equal(alarmAfterRing(alarm, NOW).state, 'pendiente');
-  assert.equal(alarmAfterRing({ ...alarm, days: [] }, NOW).state, 'hecha');
+  assert.equal(alarmStopped({ ...alarm, state: 'sonando' }).state, 'pendiente', 'one that repeats stays for its next day');
+  assert.equal(alarmStopped({ ...alarm, state: 'sonando', days: [] }).state, 'hecha');
+  assert.equal(alarmStopped({ ...alarm, state: 'sonando' }, true).state, 'hecha', 'and it can be taken away');
 
   const world = new World();
   telegram(world);
@@ -168,6 +170,39 @@ test('point 84: named alarms with snooze, repeating alarms move on, reminders st
   assert.equal(pospuesta.state, 'pospuesta');
   const out = await runTool('altavoz', { hacer: 'alarma', que: 'ver' }, await open());
   assert.match(String(out.done), /Pasta/);
+});
+
+test('point 84: the next look is there on time for an alarm, and for one put off', async () => {
+  new World();
+  const ring = new Date(NOW.getTime() + 7 * 60_000);
+  const { id } = await addAlarm(await open(), { label: 'Tren', at: ring.toISOString() });
+  assert.equal(nextBeat(await open()), ring.getTime());
+  await tickAlarms(await open(undefined, ring));
+  await snoozeAlarm(await open(undefined, ring), id, 5);
+  assert.equal(nextBeat(await open(undefined, ring)), ring.getTime() + 5 * 60_000);
+});
+
+test('point 84: one that repeats rings every day at the hour of his clock, even if he never answers it', async () => {
+  const world = new World();
+  telegram(world);
+  const said = 'ponme una alarma de lunes a viernes';
+  // Friday: the clocks change on Sunday.
+  const friday = new Date('2027-03-26T06:00:00Z');
+  const out = await runTool('altavoz', { hacer: 'alarma', nombre: 'Clase', cuando: '2027-03-29 07:15', dias: ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'] }, await open(said, friday));
+  assert.match(String(out.done), /«Clase» hoy a las 7:15 y luego cada lunes, martes, miercoles, jueves y viernes/);
+  const rung: string[] = [];
+  for (let at = friday.getTime(); at < Date.parse('2027-03-31T00:00:00Z'); at += 15 * 60_000) {
+    const before = world.messages.length;
+    await tickAlarms(await open(said, new Date(at)));
+    if (world.messages.length > before) rung.push(new Date(at).toISOString());
+  }
+  assert.deepEqual(rung, ['2027-03-26T06:15:00.000Z', '2027-03-29T05:15:00.000Z', '2027-03-30T05:15:00.000Z']);
+  // Out of time, it says so.
+  await tickAlarms(await open(said, new Date('2027-03-31T07:00:00Z')));
+  assert.match(world.messages.at(-1)!.text, /era a las 7:15 y son las 9:00/);
+  assert.match(String((await runTool('altavoz', { hacer: 'alarma', que: 'parar', nombre: 'clase' }, await open(said, new Date('2027-03-31T07:01:00Z')))).done), /Vuelve a sonar mañana a las 7:15/);
+  assert.match(String((await runTool('altavoz', { hacer: 'alarma', que: 'quitar', nombre: 'clase' }, await open(said, new Date('2027-03-31T07:02:00Z')))).done), /Alarma quitada/);
+  assert.equal(nextAlarm(await open(said, new Date('2027-03-31T07:03:00Z'))), null);
 });
 
 // ---------------------------------------------------------------- 85/86/90: wake, routines, kiosk handover

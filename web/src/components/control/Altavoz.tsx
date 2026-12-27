@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { useNow } from '@/hooks/useNow';
+import { alarmSays } from '@/lib/altavoz';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 
 import { useData } from '../HelenProvider';
@@ -17,6 +19,7 @@ import { useData } from '../HelenProvider';
  */
 export default function Altavoz({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const now = useNow();
   const view = state.altavoz;
   const permisos = state.permisos;
   const [stationName, setStationName] = useState('');
@@ -152,14 +155,21 @@ export default function Altavoz({ state }: { state: HelenState }) {
           {view.alarms.map((alarm) => (
             <li key={alarm.id}>
               <p>
-                <strong>{alarm.label}</strong> · {new Date(alarm.snoozedUntil ?? alarm.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} · {alarm.state}
+                <strong>{alarm.label}</strong> · {alarmSays(alarm, now)}
               </p>
               <p>
-                <button type="button" className="chip" style={big} onClick={() => void send({ action: 'alarmSnooze', id: alarm.id }, 'Pospuesta.')}>
-                  Posponer {alarm.snoozeMinutes} min
-                </button>{' '}
-                <button type="button" className="chip" style={big} onClick={() => void send({ action: 'alarmStop', id: alarm.id }, 'Alarma parada.')}>
-                  Ya estoy
+                {alarm.state === 'pendiente' ? null : (
+                  <>
+                    <button type="button" className="chip" style={big} onClick={() => void send({ action: 'alarmSnooze', id: alarm.id }, 'Pospuesta.')}>
+                      Posponer {alarm.snoozeMinutes} min
+                    </button>{' '}
+                    <button type="button" className="chip" style={big} onClick={() => void send({ action: 'alarmStop', id: alarm.id }, 'Alarma parada.')}>
+                      Ya estoy
+                    </button>{' '}
+                  </>
+                )}
+                <button type="button" className="chip" style={big} aria-label={`Quitar la alarma ${alarm.label}`} onClick={() => void send({ action: 'alarmDrop', id: alarm.id }, 'Alarma quitada.')}>
+                  Quitar
                 </button>
               </p>
             </li>

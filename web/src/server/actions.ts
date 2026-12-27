@@ -417,7 +417,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('guestAdd'), name }),
   z.object({ action: z.literal('guestRevoke'), id }),
   z.object({ action: z.literal('homeAssistantUrl'), url: z.string().trim().max(300) }),
-  z.object({ action: z.enum(['alarmSnooze', 'alarmStop']), id }),
+  z.object({ action: z.enum(['alarmSnooze', 'alarmStop', 'alarmDrop']), id }),
   z.object({ action: z.literal('stationAdd'), name, kind: z.enum(['radio', 'podcast']), url: z.string().trim().min(8).max(600) }),
   z.object({ action: z.literal('stationPlay'), name }),
   z.object({ action: z.literal('deviceRegister'), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
@@ -961,7 +961,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'alarmSnooze':
       return void (await snoozeAlarm(ctx, request.id));
     case 'alarmStop':
-      return void (await stopAlarm(ctx, request.id));
+    case 'alarmDrop':
+      return void (await stopAlarm(ctx, request.id, request.action === 'alarmDrop'));
     case 'stationAdd':
       return void (await addStation(ctx, request));
     case 'stationPlay':

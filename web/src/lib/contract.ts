@@ -1611,7 +1611,7 @@ export type ActionRequest =
   | { action: 'guestRevoke'; id: string }
   | { action: 'homeAssistantUrl'; url: string }
   /** Phase 9 + rest of phase 1 buttons: speaker, alarms, devices, levels, cap, pause, pending. */
-  | { action: 'alarmSnooze' | 'alarmStop'; id: string }
+  | { action: 'alarmSnooze' | 'alarmStop' | 'alarmDrop'; id: string }
   | { action: 'stationAdd'; name: string; kind: 'radio' | 'podcast'; url: string }
   | { action: 'stationPlay'; name: string }
   | { action: 'deviceRegister'; name: string; room: string; kind: 'pc' | 'tablet' | 'movil' | 'altavoz'; kiosk?: boolean }
