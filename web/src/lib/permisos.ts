@@ -211,28 +211,30 @@ export interface FailureLike {
 const quoted = (text: string): string => JSON.stringify(text.replace(/\s+/g, ' ').trim().slice(0, 200));
 
 /**
- * The regression test for a mended failure, ready to review and paste into
- * `web/tests/`. It uses invented data only: his words stay out unless the
- * failure already kept a dry-run phrase, and even then it is the phrase, not
- * his data. She generates it; a person or Helen reviews it before it lands.
+ * The regression test for a mended failure, ready for `web/tests/`: the model has to have the tool at hand with that
+ * sentence. The repository is public, so his words never go in it: `said` is an invented sentence that means the same,
+ * and until somebody writes one the test does not pass.
  */
-export function failureTest(failure: FailureLike): string {
+export function failureTest(failure: FailureLike, said = ''): string {
   const code = `F-${failure.n}`;
-  const said = failure.test?.said ?? 'frase inventada que reproduce el fallo';
   const want = failure.test?.want ?? (failure.tool ? [{ tool: failure.tool, main: [] }] : []);
-  const checks = want.length
-    ? want.map(({ tool, hacer }) => `  assert.ok(tools.includes(${quoted(tool)}), ${quoted(`tiene que usar ${tool}${hacer ? ` (${hacer})` : ''}`)});`).join('\n')
-    : '  assert.ok(tools.length > 0, \'tiene que usar alguna herramienta\');';
   return [
-    `// Regresión de ${code}: ${failure.what.replace(/\s+/g, ' ').slice(0, 140)}`,
-    `// Generada al arreglar el fallo (punto 26); revísala antes de guardarla. Datos inventados.`,
+    `// Regresión de ${code}. Con una frase y datos inventados: el repositorio es público.`,
     `import assert from 'node:assert/strict';`,
     `import { test } from 'node:test';`,
+    `import { createContext } from '../src/server/context.ts';`,
+    `import { RemoteStore } from '../src/server/recordatorios.ts';`,
+    `import { toolDeclarations } from '../src/server/tools/index.ts';`,
+    `import { NOW, token, World } from './fakes.ts';`,
     ``,
-    `test(${quoted(`${code} no vuelve: ${failure.what.slice(0, 80)}`)}, async () => {`,
+    `test('${code} no vuelve', async () => {`,
+    `  new World();`,
     `  const said = ${quoted(said)};`,
-    `  const tools = await toolsFor(said); // el arnés de web/tests: qué herramientas pide con esa frase`,
-    checks,
+    `  assert.ok(said, 'escribe una frase inventada que signifique lo mismo');`,
+    `  const store = new RemoteStore(token());`,
+    `  await store.load();`,
+    `  const tools = toolDeclarations(createContext(store, { now: NOW, timeZone: 'Europe/Madrid', said })).map(({ name }) => name);`,
+    ...(want.length ? [...new Set(want.map(({ tool }) => tool))].map((tool) => `  assert.ok(tools.includes(${quoted(tool)}), ${quoted(`con esa frase tiene que tener a mano ${tool}`)});`) : [`  assert.ok(tools.length > 0);`]),
     `});`,
     ``,
   ].join('\n');

@@ -2,16 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
-import { docId } from '../src/server/docs.ts';
+import { docId, NO_PC } from '../src/server/docs.ts';
 import { equipoView, lifeMode, noteTopics, pausing, PERSONAS, readPersonas, setLifeMode, setPersona } from '../src/server/equipo.ts';
 import { byPrecedence, rankOf, supersede } from '../src/server/facts.ts';
-import { note, whyAnswer } from '../src/server/failures.ts';
+import { note, readFailures, setStatus, whyAnswer } from '../src/server/failures.ts';
 import { ask, chain, fallbackProvider, MODEL_INFO, needsOf } from '../src/server/gemini.ts';
 import { judge, readCorrections, readProcedures, undoCorrection } from '../src/server/lessons.ts';
-import { diagnose, nightShift } from '../src/server/noche.ts';
+import { nightShift } from '../src/server/noche.ts';
 import { situation } from '../src/server/prompt.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { runDebate, runMeeting } from '../src/server/reunion.ts';
+import { suggest } from '../src/server/suggestions.ts';
 import { setFeature } from '../src/server/switches.ts';
 import { runTool } from '../src/server/tools/index.ts';
 import { NOW, say, token, World } from './fakes.ts';
@@ -22,26 +23,61 @@ async function open(now = NOW, said = ''): Promise<Context> {
   return createContext(store, { now, said, timeZone: 'Europe/Madrid' });
 }
 const NIGHT = new Date('2026-12-23T02:10:00Z'); // 3:10 in Madrid
+const nextNight = (n: number) => new Date(NIGHT.getTime() + n * 86_400_000);
 
-test('47: the night shift diagnoses and leaves the job for Helen, never applying code', async () => {
+test('47: the night shift writes down what is known of each failure, once a night, and says nothing it has not done', async () => {
   const w = new World();
-  const ctx = await open(NIGHT);
-  await note(ctx, { kind: 'herramienta', what: 'Ha fallado al usar Dinero.', key: 'finanzas x', tool: 'finanzas', why: 'un error que no esperaba' });
-  await nightShift(await open(NIGHT));
+  await note(await open(NIGHT), { kind: 'herramienta', what: 'Ha fallado al usar Dinero.', key: 'finanzas x', tool: 'finanzas', why: 'un error que no esperaba' });
+  for (const night of [NIGHT, NIGHT, nextNight(1), nextNight(2), nextNight(3)]) await nightShift(await open(night));
   const failure = w.doc('failures').list[0];
-  assert.equal(failure.night.attempts, 1);
-  assert.match(failure.night.diagnosis, /Encargo|Arreglo para Helen/);
-  assert.match(diagnose({ ...failure, count: 5 }, 3), /Tras 3 intentos/);
-  const suggestions = w.doc('suggestions').list;
-  assert.equal(suggestions.length, 1);
-  assert.match(suggestions[0].text, /Encargo para Helen \(programadora\)/);
+  assert.match(failure.night.diagnosis, /falla la herramienta finanzas; un error que no esperaba.*PR sin fusionar/);
+  assert.doesNotMatch(failure.night.diagnosis, /noches|intento/, 'nobody has tried to mend it');
+  assert.equal(failure.night.tries, undefined);
   assert.equal(failure.status, 'abierto', 'not closed, not handed to a computer');
-  // Once a night, and off means off.
-  await nightShift(await open(NIGHT));
-  assert.equal(w.doc('failures').list[0].night.attempts, 1);
+  assert.equal(w.doc('suggestions'), undefined, 'his ideas are his');
+  const { at } = failure.night;
   await setFeature(await open(), 'noche', false);
-  await nightShift(await open(new Date('2026-12-24T02:10:00Z')));
-  assert.equal(w.doc('failures').list[0].night.attempts, 1);
+  await nightShift(await open(nextNight(4)));
+  assert.equal(w.doc('failures').list[0].night.at, at, 'off means off');
+});
+
+test('47: with his permission the worst one goes to an AI with quota to spare, one a night and three nights at most', async () => {
+  const w = new World();
+  const jobs = () => (w.doc('pc')?.jobs ?? []).filter(({ kind }: { kind: string }) => kind === 'queue');
+  const connect = async (at: Date, usedPercent = 10) => {
+    const report = { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: ['helen'], tasks: [], sessions: [], quotas: [{ agent: 'codex' as const, window: 'semana', usedPercent, resetsAt: null }] };
+    await (await open(at)).docs.update('pc', NO_PC, (doc) => ({ ...doc, devices: { torre: { at: at.toISOString(), report } } }));
+  };
+  await note(await open(NIGHT), { kind: 'herramienta', what: 'Uno.', key: 'uno', tool: 'finanzas' });
+  for (let i = 0; i < 3; i += 1) await note(await open(NIGHT), { kind: 'herramienta', what: 'El que más.', key: 'otro', tool: 'altavoz' });
+  await connect(NIGHT);
+  await nightShift(await open(NIGHT));
+  assert.equal(jobs().length, 0, 'he has not said yes');
+
+  await act(actionSchema.parse({ action: 'failure', do: 'proyecto', project: 'helen', nights: true }), await open());
+  await connect(nextNight(1), 95);
+  await nightShift(await open(nextNight(1)));
+  assert.equal(jobs().length, 0, 'what little is left is for the day');
+  for (let n = 2; n <= 6; n += 1) {
+    await connect(nextNight(n));
+    await nightShift(await open(nextNight(n)));
+    // Every time it comes back.
+    const ctx = await open(nextNight(n));
+    await setStatus(ctx, readFailures(ctx.docs).list.filter(({ what }) => /que más/.test(what)).map(({ id }) => id), 'vuelto');
+  }
+  const about = jobs().map(({ agent, goal, project }: { agent: string; goal: string; project: string }) => [agent, project, /El que más/.test(goal) ? 'otro' : 'uno']);
+  assert.deepEqual(about, [['codex', 'helen', 'otro'], ['codex', 'helen', 'otro'], ['codex', 'helen', 'otro'], ['codex', 'helen', 'uno']]);
+  assert.match(w.doc('failures').list.find(({ what }: { what: string }) => /que más/.test(what)).night.diagnosis, /Se lo he pasado 3 noches a tus IA y sigue abierto/);
+});
+
+test('an idea of his that is still pending never goes by itself', async () => {
+  const w = new World();
+  const ctx = await open();
+  await suggest(ctx, { text: 'Que la tablet enseñe el tiempo', from: 'eneko' });
+  for (let i = 0; i < 130; i += 1) await suggest(await open(new Date(NOW.getTime() + i * 60_000)), { text: `Una idea suya ${i}`, from: 'ellen' });
+  const { list } = w.doc('suggestions');
+  assert.equal(list.length, 100);
+  assert.ok(list.some(({ text }: { text: string }) => text === 'Que la tablet enseñe el tiempo'));
 });
 
 test('32: the cheapest capable model first, by measured capability and cost', () => {

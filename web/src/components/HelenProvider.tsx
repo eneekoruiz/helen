@@ -64,6 +64,7 @@ export interface Done {
   relevo?: RelevoState;
   relevoPackages?: RelevoPackage[];
   project?: string;
+  nights?: boolean;
   code?: string;
   /** The line of the history that takes it back. */
   undo?: string;

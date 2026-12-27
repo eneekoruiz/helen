@@ -15,6 +15,7 @@ import { alone, asBefore, asks, NO_LESSONS, principal, readLessons, type Call } 
 import { telegram } from './telegramApi.ts';
 import { usedToday, type Reply } from './think.ts';
 import { DAY, dayOf, HOUR, MINUTE, wall } from './time.ts';
+import { findTool } from './tools/index.ts';
 
 const version = (): string => process.env.NEXT_PUBLIC_VERSION ?? '';
 const log = (what: string, error: unknown) => console.error(`[helen] ${what}:`, redact(error instanceof Error ? error.message : 'unknown'));
@@ -71,6 +72,7 @@ async function judge(ctx: Context, turn: string, slip?: Reply['slip']): Promise<
   const signal = detectFailure(now.said, {
     hasPreviousAnswer: Boolean(before?.said),
     previousAskedQuestion: Boolean(before?.asked),
+    redid: Boolean(before && [before, now].every(({ steps }) => steps.some(({ tool, ok }) => ok && !findTool(tool)?.readOnly))),
     minutesSincePrevious: since / 60_000,
   });
   if (before?.said && (undid || shouldRecord(signal)) && !now.steps.some(({ tool }) => tool === 'fallo')) {

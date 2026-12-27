@@ -472,7 +472,7 @@ export const altavozTools: HelenTool[] = [
         }
         case 'prueba': {
           const made = testForFailure(ctx, args.codigo ?? '');
-          return { result: { codigo: made.code, prueba: made.test }, done: `Prueba generada para ${made.code}, lista para revisar antes de guardarla en web/tests. No la escribo en el repo yo sola.` };
+          return { result: { codigo: made.code, prueba: made.test }, done: `Prueba para ${made.code}. Falta una frase inventada que signifique lo mismo: el repositorio es público y tus palabras no van ahí. No la escribo en el repo yo sola.` };
         }
         case 'coach': {
           const view = permisosView(ctx);

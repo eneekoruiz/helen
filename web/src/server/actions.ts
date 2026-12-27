@@ -26,7 +26,7 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
-import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus, whyAnswer } from './failures.ts';
+import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setNights, setProject, setStatus, whyAnswer } from './failures.ts';
 import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { forgetLesson, forgetWords, readCorrections, readLessons, undoCorrection } from './lessons.ts';
@@ -371,7 +371,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('setQuiet'), quiet: z.object({ from: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), max: z.int().min(0).max(500).optional() }) }),
   z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
   z.object({ action: z.literal('relevo'), do: z.enum(['configurar', 'exportar', 'listar', 'importar']), folderId: z.string().trim().max(200).optional(), id: id.optional(), confirm: z.boolean().optional() }),
-  z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
+  z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional(), nights: z.boolean().optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({ action: z.literal('water'), day: z.iso.date(), ml: z.int().min(0).max(10_000) }),
   z.object({ action: z.literal('bodyProposal'), id, do: z.enum(['aceptar', 'descartar']) }),
@@ -601,6 +601,7 @@ export interface Done {
   relevo?: RelevoState;
   relevoPackages?: RelevoPackage[];
   project?: string;
+  nights?: boolean;
   /** To write in the computer that joins. */
   code?: string;
   /** Out of a mailing list, or where he has to do it himself. */
@@ -615,17 +616,20 @@ const undidAtOnce = (ctx: Context, said: string) =>
   note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice con «${clean(said, 80)}».`, key: said, said, did: ctx.docs.read('chat', NO_CHAT).trace?.findLast((one) => one.said === clean(said, 300))?.steps });
 
 const mistakes = ({ docs }: Context): Done => {
-  const { list, project } = readFailures(docs);
-  return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}) };
+  const { list, project, nights } = readFailures(docs);
+  return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}), ...(nights ? { nights } : {}) };
 };
 
 /** The buttons of her mistakes. They answer how they are left. */
-async function onFailure(ctx: Context, { do: what, id, turn, note: wanted, status, project }: Extract<Action, { action: 'failure' }>): Promise<Done> {
+async function onFailure(ctx: Context, { do: what, id, turn, note: wanted, status, project, nights }: Extract<Action, { action: 'failure' }>): Promise<Done> {
   let count: number | undefined;
   if (what === 'apuntar') await complain(ctx, { turn, note: wanted });
   else if (what === 'estado' && id && status) await setStatus(ctx, [id], status);
   else if (what === 'borrar') await forgetFailures(ctx.docs, id);
-  else if (what === 'proyecto') await setProject(ctx.docs, project ?? '');
+  else if (what === 'proyecto') {
+    await setProject(ctx.docs, project ?? '');
+    await setNights(ctx.docs, Boolean(project && nights));
+  }
   else if (what === 'pasar') count = await hand(ctx, id);
   return { ...mistakes(ctx), ...(count ? { count, queued: true as const } : {}) };
 }

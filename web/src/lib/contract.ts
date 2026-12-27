@@ -1476,7 +1476,7 @@ export type ActionRequest =
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'relevo'; do: 'configurar' | 'exportar' | 'listar' | 'importar'; folderId?: string; id?: string; confirm?: boolean }
-  | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string }
+  | { action: 'failure'; do: 'apuntar' | 'estado' | 'borrar' | 'pasar' | 'proyecto'; id?: string; turn?: string; note?: string; status?: import('./failures.ts').FailureStatus; project?: string; /** With `proyecto`: one of his AIs may mend one of them each night. */ nights?: boolean }
   | { action: 'nudge'; id: import('./nudges.ts').Nudge; on: boolean }
   | { action: 'normal'; key: string }
   | { action: 'complete' | 'reopen' | 'delete' | 'restore'; id: string }

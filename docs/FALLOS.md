@@ -27,7 +27,7 @@ Abierto → En ello (pasado a una IA) → Por comprobar (hay versión nueva) →
 
 ## Para la IA que lo arregla
 
-El encargo sale solo cuando él toca «Pasárselo a Claude», al proyecto que elija en Ajustes, «Fallos». También puede copiar el informe.
+El encargo sale cuando él toca «Pasárselo a Claude», o de noche si lo ha permitido, al proyecto que elija en Ajustes, «Fallos». También puede copiar el informe.
 
 1. **Lee el informe.** «Qué esperaba» es lo que tenía que pasar; «Qué hizo», las herramientas y sus valores; «Frase para probar», la entrada y lo que debía pedir.
 2. **Reprodúcelo** con una prueba en `web/tests` (`World` de `tests/fakes.ts` finge Recordatorios y el modelo). Con datos inventados.
@@ -39,8 +39,12 @@ El fallo no lo cierras tú: al desplegarse pasa a «Por comprobar» y Helen lo c
 
 ## Sugerencias
 
-Las ideas de mejora, suyas y de Helen, van en otro registro (`suggestions`, herramienta `sugerencia`, Control, «Sugerencias»): cada una guarda de quién es (`eneko` o `ellen`), su estado (pendiente, hecha o descartada) y cuántas veces se ha dicho. La misma idea repetida mientras está pendiente se junta con un contador en vez de duplicarse. Como mucho 100; al llenarse salen primero las hechas y descartadas más viejas. Se limpian igual que los fallos: nada de contraseñas ni números de tarjeta.
+Las ideas de mejora, suyas y de Helen, van en otro registro (`suggestions`, herramienta `sugerencia`, Control, «Sugerencias»): cada una guarda de quién es (`eneko` o `ellen`), su estado (pendiente, hecha o descartada) y cuántas veces se ha dicho. La misma idea repetida mientras está pendiente se junta con un contador en vez de duplicarse. Como mucho 100; al llenarse salen primero las hechas y descartadas más viejas y luego las de Helen. Una idea tuya pendiente no se va nunca sola. Se limpian igual que los fallos: nada de contraseñas ni números de tarjeta.
 
 ## Turno de noche (punto 47)
 
-Entre las 3 y las 5, si queda presupuesto del día, Helen prepara el diagnóstico de hasta tres fallos abiertos (causa probable, dónde mirar y qué prueba lo demuestra), cuenta los intentos y deja el encargo para Helen, la programadora externa, en Sugerencias. Tras tres intentos sin cerrarse, el diagnóstico lo dice claro y pide revisar el diseño o preguntar. Helen nunca aplica código sola ni pasa el encargo a un ordenador: eso sigue necesitando tu toque en «Pasárselo a Claude». Se apaga en Control, Funciones, «Turno de noche».
+Entre las 3 y las 5, Helen escribe en cada fallo abierto (tres como mucho) lo que sabe de él: causa probable, dónde mirar y qué prueba lo demuestra. No usa el modelo y no toca Sugerencias.
+
+En Ajustes, «Fallos», puedes encender «Que lo arregle de noche». Entonces le pasa el fallo que más se repite a la IA que tenga cupo de sobra, uno por noche y solo si hay un ordenador encendido. Es el mismo encargo que el del botón: una rama y una PR que nadie fusiona. Solo cuentan como intento las noches en que lo ha pasado de verdad, y a la tercera para y lo dice.
+
+Se apaga en Control, Funciones, «Turno de noche».

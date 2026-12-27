@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   alarmStopped,
   cleanStreamUrl,
@@ -409,8 +412,21 @@ test('points 100, 2 and 26: Coach inventoried, pending handed to Helen, test per
   const handed = await handoffPending(await open());
   assert.equal(handed.items.length, 2);
   const made = testForFailure(await open(), pending.find(({ kind }) => kind === 'fallo')!.code);
-  assert.match(made.test, /Datos inventados.*altavoz/s);
-  assert.match(failureTest({ n: 7, what: 'Algo', tool: 'altavoz' }), /F-7 no vuelve/);
+  assert.match(made.test, /altavoz/);
+  assert.doesNotMatch(made.test, /pon música|Falló con una frase/, 'his words do not go to a public repository');
+});
+
+test('point 26: the test it writes for a failure runs, and needs an invented sentence', () => {
+  const file = new URL(`./.generada-${process.pid}.test.ts`, import.meta.url);
+  const passes = (said: string): boolean => {
+    writeFileSync(file, failureTest({ n: 7, what: 'Algo', tool: 'altavoz' }, said));
+    return spawnSync(process.execPath, ['--test', fileURLToPath(file)], { env: { ...process.env, NODE_TEST_CONTEXT: undefined } }).status === 0;
+  };
+  try {
+    assert.deepEqual(['', 'dame los buenos días', 'pon música tranquila'].map(passes), [false, false, true]);
+  } finally {
+    rmSync(file, { force: true });
+  }
 });
 
 // ---------------------------------------------------------------- switches and actions

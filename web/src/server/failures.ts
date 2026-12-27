@@ -3,6 +3,7 @@
  * asks the model; what does is in `verify.ts`. See docs/FALLOS.md.
  */
 import { createHash } from 'node:crypto';
+import type { AgentName } from '../lib/contract.ts';
 import { code, report, type Failure, type FailureKind, type FailureStatus, type Step } from '../lib/failures.ts';
 import { newId } from './crypto.ts';
 import { NO_CHAT, NO_PC, type Trace } from './docs.ts';
@@ -28,8 +29,9 @@ export interface FailuresDoc {
   night?: string;
   /** The last day she looked for what breaks without anyone noticing, and whether Google was connected then. */
   review?: string;
-  /** The last day the night shift prepared diagnoses. */
+  /** The last day the night shift prepared diagnoses, and whether he lets it hand one to his AIs. */
   nightShift?: string;
+  nights?: true;
   google?: true;
   /** Reasons asked of the model today. */
   ai?: { day: string; n: number };
@@ -287,15 +289,16 @@ export async function setStatus(ctx: Pick<ToolContext, 'docs' | 'now'>, ids: str
 export const forgetFailures = async (docs: Docs, id?: string): Promise<void> => void (await change(docs, (list) => (id ? list.filter((one) => one.id !== id) : [])));
 /** He wants the conversation forgotten: his words go, and the mistakes stay. */
 export const forgetTalk = async (docs: Docs): Promise<void> => void (await change(docs, (list) => list.map(({ said: _s, wanted: _w, test: _t, awaits: _a, ...one }) => ({ ...one, convo: [], did: one.did.map((step) => ({ ...step, args: '' })), what: one.what.replace(/«.*»/, '«…»') }))));
+export const setNights = async (docs: Docs, on: boolean): Promise<void> => void (await docs.update('failures', NO_FAILURES, (doc) => ({ ...doc, nights: on || undefined })));
 export const setProject = async (docs: Docs, project: string): Promise<void> => void (await docs.update('failures', NO_FAILURES, (doc) => ({ ...doc, project: project || undefined })));
 
 /** What the computers take as a goal. */
 const GOAL = 2000;
 const ORDER =
-  'Arregla estos fallos de Helen, mi asistente. Para cada uno: reprodúcelo con una prueba, arréglalo, abre una PR y no la fusiones. El repositorio es público y abajo va mi conversación: nada de eso sale a GitHub ni a ningún otro sitio. La prueba usa datos inventados. Cómo leer un informe: docs/FALLOS.md.';
+  'Arregla estos fallos de Helen, mi asistente. Para cada uno: reprodúcelo con una prueba, arréglalo, abre una PR y no la fusiones; si ya hay una abierta para ese fallo, sigue en ella. El repositorio es público y abajo va mi conversación: nada de eso sale a GitHub ni a ningún otro sitio. La prueba usa datos inventados. Cómo leer un informe: docs/FALLOS.md.';
 
-/** The full report as a job for Claude on his computer. Only his tap gets here. */
-export async function hand(ctx: Pick<ToolContext, 'docs' | 'now'> & { pc: { state(): unknown[]; enqueue(job: NewPcJob, options?: { tell?: boolean }): Promise<string> } }, id?: string): Promise<number> {
+/** The full report as a job for one of his AIs on his computer: his tap, or the night shift if he lets it. */
+export async function hand(ctx: Pick<ToolContext, 'docs' | 'now'> & { pc: { state(): unknown[]; enqueue(job: NewPcJob, options?: { tell?: boolean }): Promise<string> } }, id?: string, agent: AgentName = 'claude'): Promise<number> {
   const { list, project } = readFailures(ctx.docs);
   const mine = id ? list.filter((one) => one.id === id) : openOnes(list).filter(({ status }) => status !== 'en_ello').toReversed();
   if (!mine.length) throw new ToolError(id ? 'Ese fallo ya no está.' : 'No hay fallos abiertos que pasarle.');
@@ -309,7 +312,7 @@ export async function hand(ctx: Pick<ToolContext, 'docs' | 'now'> & { pc: { stat
     goal = next.slice(0, GOAL);
     sent.push(one.id);
   }
-  await ctx.pc.enqueue({ kind: 'queue', agent: 'claude', goal, project, runAt: ctx.now.toISOString() }, { tell: true });
+  await ctx.pc.enqueue({ kind: 'queue', agent, goal, project, runAt: ctx.now.toISOString() }, { tell: true });
   await setStatus(ctx, sent, 'en_ello');
   return sent.length;
 }
