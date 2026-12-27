@@ -18,6 +18,9 @@ const DOES: Record<What, { name: string; does: string }> = {
   reminders: { name: 'Recordatorios de Apple', does: 'Lo urgente y lo que tiene hora suena también en los del iPhone, y lo que apuntas allí con Siri entra aquí.' },
   home: { name: 'Casa de Apple', does: 'Enciende y apaga desde Control lo que tengas en la app Casa.' },
   car: { name: 'Dónde dejo el coche', does: 'Al apagarlo se va su Bluetooth, y guarda dónde estás.' },
+  reminders: { name: 'Recordatorios de Apple', does: 'Lee y apunta en tus listas de Apple, para que suenen con el aviso del sistema. Solo en la app del iPhone.' },
+  health: { name: 'Salud', does: 'Lee pasos, sueño, pulso y peso de Salud. Solo lectura, y lo que no compartas no sale.' },
+  home: { name: 'Casa', does: 'Enciende y apaga lo de HomeKit. Solo responde en tu red de casa o a través de un concentrador.' },
 };
 const ALLOWED: Record<HelenAppSwitch['allowed'], string> = {
   yes: 'Con permiso.',
