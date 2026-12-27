@@ -235,15 +235,42 @@ test('points 21 and 61: tablet taps, opening and freezing recalculate expiry, lo
 test('point 23: barcodes are checked and the own catalogue learns products', async () => {
   new World();
   const ctx = await open();
-  assert.equal(validBarcode('8412345678907'), true);
-  assert.equal(validBarcode('8412345678908'), false, 'check digit catches a misread');
-  await saveProduct(ctx, { barcode: '8412345678907', name: 'Leche entera', brand: 'DeCasa', amount: 1, unit: 'l' });
-  assert.equal(productOf(ctx, '8412345678907')!.name, 'Leche entera');
+  // Real ones, of the three lengths there are: EAN-13, UPC-A and EAN-8.
+  for (const code of ['4006381333931', '5901234123457', '036000291452', '96385074', '73513537']) assert.equal(validBarcode(code), true, code);
+  for (const code of ['4006381333937', '5901234123450', '036000291453', '96385070']) assert.equal(validBarcode(code), false, `${code}: the check digit catches a misread`);
+  await saveProduct(ctx, { barcode: '8412345678905', name: 'Leche entera', brand: 'DeCasa', amount: 1, unit: 'l' });
+  assert.equal(productOf(ctx, '8412345678905')!.name, 'Leche entera');
   await assert.rejects(saveProduct(ctx, { barcode: '123', name: 'Nada' }), /no cuadra/);
-  const out = await runTool('despensa', { hacer: 'codigo', codigo: '8412345678907' }, ctx);
+  const out = await runTool('despensa', { hacer: 'codigo', codigo: '8412345678905' }, ctx);
   assert.match(String(out.done), /Leche entera/);
-  const unknown = await runTool('despensa', { hacer: 'codigo', codigo: '4006381333937' }, ctx);
+  const unknown = await runTool('despensa', { hacer: 'codigo', codigo: '4006381333931' }, ctx);
   assert.match(String(unknown.done), /no está en tu catálogo/);
+});
+
+test('points 18 and 20: a pack counts whole and the price kept is the one of a unit', () => {
+  const read = (...lines: string[]) => parseTicket(lines.join('\n')).map(({ what, cents, amount, unit }) => [what, cents, amount, unit]);
+  assert.deepEqual(read('AGUA 6X1,5L 2,10', '2 x HUEVOS 12UD 1,20 2,40', 'CEREALES 500G 2,00'), [
+    ['Agua', 210, 9, 'l'],
+    ['Huevos', 120, 12, 'ud'],
+    ['Cereales', 200, 500, 'g'],
+  ]);
+  // Mercadona puts first how many, and the price of one before the whole.
+  assert.deepEqual(read('1 BOLSA PLASTICO 0,15', '2 LECHE SEMI 6X1L 5,04 10,08', '1 PIZZA 3 QUESOS 2,30', 'TOTAL 12,53'), [
+    ['Bolsa plastico', 15, undefined, undefined],
+    ['Leche semi', 504, 6, 'l'],
+    ['Pizza 3 quesos', 230, undefined, undefined],
+  ]);
+});
+
+test('point 74: the timer of each step is what the recipe says', () => {
+  const minutes = (step: string) => kitchenSteps(step)[0]!.timerMinutes;
+  const said: Array<[string, number | undefined]> = [
+    ['Hornea 1 hora y media', 90], ['Hornea una hora y media a 180 grados', 90], ['Hornea 1,5 horas', 90], ['Deja 1 h 20 a fuego lento', 80], ['Asa 1h30', 90],
+    ['Deja reposar media hora', 30], ['Tres cuartos de hora en el horno', 45], ['Hora y cuarto en el horno', 75], ['Cuece 10-12 minutos', 10],
+    ['Hornea 1 hora y deja reposar 10 minutos', 60], ['Precalienta a 180 grados y hornea 20 min', 20], ['Hornea 1 hora 180 grados', 60],
+    ['Reposa 12 horas en la nevera', 720], ['30 segundos en el micro', undefined], ['Añade 2 huevos y mezcla', undefined],
+  ];
+  assert.deepEqual(said.map(([step]) => [step, minutes(step)]), said);
 });
 
 // ---------------------------------------------------------------- 31: Home Assistant

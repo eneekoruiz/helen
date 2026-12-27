@@ -363,35 +363,42 @@ export function priceStats(points: PricePoint[], what?: string): PriceStats {
 
 export interface TicketLine {
   what: string;
+  /** Of one, also when he bought several. */
   cents: number;
+  /** Everything in one of them: six bottles of a litre are 6 l. */
   amount?: number;
   unit?: string;
 }
 
 /**
- * The lines of a ticket, from the text the model read in the photo (18/20):
- * «LECHE ENTERA 1L 0,95», «2 x HUEVOS 12UD 2,40». Totals, taxes and the shop's
- * own lines are not products. Nothing here guesses a price that is not written.
+ * The lines of a ticket, from the text the model read in the photo (18/20): «LECHE ENTERA 1L 0,95», «AGUA 6X1,5L 2,10»,
+ * «2 x HUEVOS 12UD 1,20 2,40», where the last price is the one of the line. Totals, taxes and the shop's own lines are
+ * not products. Nothing here guesses a price that is not written.
  */
 export function parseTicket(text: string): TicketLine[] {
   const skip = /^(total|subtotal|iva|base|cuota|cambio|efectivo|tarjeta|visa|mastercard|bizum|gracias|ticket|factura|fecha|hora|caja|articulos|unidades|descuento total)/;
-  const lines: TicketLine[] = [];
-  for (const raw of text.split('\n')) {
+  const PRICE = /\s(\d{1,4})[.,](\d{2})\s*(?:€|eur)?\s*$/i;
+  const SIZE = /(?:(\d{1,3})\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|gr?|ml|cl|l|uds?|unidades)\b/i;
+  const read = text.split('\n').flatMap((raw) => {
     const line = raw.replace(/\s+/g, ' ').trim();
-    if (line.length < 4 || skip.test(plain(line))) continue;
-    const price = /(\d{1,4})[.,](\d{2})\s*(?:€|eur)?\s*$/.exec(line);
-    if (!price) continue;
-    const cents = Number(price[1]) * 100 + Number(price[2]);
-    if (!cents || cents > 100_000) continue;
-    let name = line.slice(0, price.index).trim().replace(/[-–—:]+$/, '').trim();
-    const times = /^(\d{1,2})\s*[x×]\s*/i.exec(name);
+    const price = PRICE.exec(line);
+    return !price || skip.test(plain(line)) ? [] : [{ name: line.slice(0, price.index).trim(), cents: Number(price[1]) * 100 + Number(price[2]) }];
+  });
+  // In some shops every line begins with how many: «2 LECHE ENTERA». In the others that number is of the name: «7 CEREALES».
+  const counted = read.length > 0 && read.filter(({ name }) => /^\d{1,2} \D/.test(name)).length > read.length / 2;
+  const lines: TicketLine[] = [];
+  for (const { name: said, cents: whole } of read) {
+    if (!whole || whole > 100_000) continue;
+    let name = said;
+    const each = PRICE.exec(name);
+    if (each) name = name.slice(0, each.index).trim();
+    const times = /^(\d{1,2})\s*[x×]\s*(?=\D)/i.exec(name) ?? (counted || each ? /^(\d{1,2}) (?=\S)/.exec(name) : null);
     if (times) name = name.slice(times[0].length).trim();
-    const size = /(\d+(?:[.,]\d+)?)\s*(kg|g|gr|l|ml|cl|ud|uds|unidades)\b/i.exec(name);
-    const amount = size ? Number(size[1]!.replace(',', '.')) : undefined;
-    const unit = size ? plain(size[2]!).replace(/^uds?$/, 'ud') : undefined;
-    name = name.replace(/\b\d+(?:[.,]\d+)?\s*(kg|g|gr|l|ml|cl|ud|uds|unidades)\b/i, '').replace(/\s+/g, ' ').trim();
+    const size = SIZE.exec(name);
+    const amount = size ? Number(size[1] ?? 1) * Number(size[2]!.replace(',', '.')) : 0;
+    name = name.replace(SIZE, '').replace(/[-–—:]+$/, '').replace(/\s+/g, ' ').trim();
     if (name.length < 2 || !/[a-záéíóúñ]/i.test(name)) continue;
-    lines.push({ what: name.charAt(0).toUpperCase() + name.slice(1).toLowerCase(), cents, ...(amount ? { amount, unit } : {}) });
+    lines.push({ what: name.charAt(0).toUpperCase() + name.slice(1).toLowerCase(), cents: Math.round(whole / Math.max(1, Number(times?.[1] ?? 1))), ...(amount ? { amount: Math.round(amount * 1000) / 1000, unit: plain(size![3]!).replace(/^uds?$/, 'ud') } : {}) });
   }
   return lines.slice(0, 60);
 }
@@ -414,7 +421,8 @@ export function validBarcode(code: string): boolean {
   if (!/^\d+$/.test(digits) || ![8, 12, 13].includes(digits.length)) return false;
   const body = digits.slice(0, -1).split('').map(Number);
   const check = Number(digits.at(-1));
-  const sum = body.reduce((total, digit, index) => total + digit * ((body.length - index) % 2 === 0 ? 3 : 1), 0);
+  // From the right, the first one counts three times, the next one once, and so on.
+  const sum = body.reduce((total, digit, index) => total + digit * ((body.length - index) % 2 ? 3 : 1), 0);
   return (10 - (sum % 10)) % 10 === check;
 }
 export const cleanBarcode = (code: string): string => code.replace(/[\s-]/g, '');
@@ -477,6 +485,24 @@ export interface KitchenStep {
   timerMinutes?: number;
 }
 
+/** «1 hora y media», «10-12 minutos», «tres cuartos de hora»: the first wait there, in minutes. Of a range, the short one: he looks at it before it burns. */
+function waitIn(step: string): number | undefined {
+  const words = step
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\bmedia hora\b/g, '30 minutos')
+    .replace(/\btres cuartos de hora\b/g, '45 minutos')
+    .replace(/\bcuarto de hora\b/g, '15 minutos')
+    .replace(/\bpar de (?=horas|minutos)/g, '2 ')
+    .replace(/\bun[ao]? (?=\d|hora\b|minuto\b)/g, (_, at: number, all: string) => (/^una? \d/.test(all.slice(at)) ? '' : '1 '));
+  const found = /(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|a|o)\s*\d+(?:[.,]\d+)?)?\s*(h(?:oras?)?|m(?:in(?:utos?)?)?)(?![a-z])(?:\s*y?\s*(media|cuarto|[0-5]?\d(?=\s*m(?:in(?:utos?)?)?\b)|[0-5]\d(?!\d|\s*(?:grados|[º°%]|k?g|gr|m?l)\b)))?/.exec(words.replace(/(?<!\d\s*)\bhora y (?=media|cuarto)/g, '1 hora y '));
+  if (!found) return undefined;
+  const hours = found[2]!.startsWith('h');
+  const more = !hours ? 0 : found[3] === 'media' ? 30 : found[3] === 'cuarto' ? 15 : Number(found[3] ?? 0);
+  return Number(found[1]!.replace(',', '.')) * (hours ? 60 : 1) + more;
+}
+
 /** A recipe in big steps, with the waits found so a timer can be started hands-free. */
 export function kitchenSteps(instructions: string): KitchenStep[] {
   const raw = instructions
@@ -485,9 +511,8 @@ export function kitchenSteps(instructions: string): KitchenStep[] {
     .filter((step) => step.length > 2);
   const steps = raw.length ? raw : [instructions.trim()].filter(Boolean);
   return steps.slice(0, 30).map((text) => {
-    const wait = /(\d+(?:[.,]\d+)?)\s*(minutos?|min|horas?|h)\b/i.exec(plain(text));
-    const minutes = wait ? Number(wait[1]!.replace(',', '.')) * (/^h/.test(wait[2]!) ? 60 : 1) : undefined;
-    return { text, ...(minutes && minutes >= 1 && minutes <= 600 ? { timerMinutes: Math.round(minutes) } : {}) };
+    const minutes = waitIn(text);
+    return { text, ...(minutes && minutes >= 1 && minutes <= 1440 ? { timerMinutes: Math.round(minutes) } : {}) };
   });
 }
 
