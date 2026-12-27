@@ -1126,6 +1126,7 @@ test('a conversation without quota goes on with another of his AIs, and what can
 test('the washing machine, who gives each notice, and what Muse has changed', async ({ page }) => {
   const reglas: ReglasView = {
     him: { where: 'casa', since: day(0) },
+    face: { who: 'pulpo' },
     still: 42,
     laundry: { id: 'l', state: 'por_tender', endsAt: new Date(Date.now() - 40 * 60_000).toISOString() },
     rules: RULES.map((rule) => ({ ...rule, on: true, by: 'helen' as const })),
@@ -1202,8 +1203,11 @@ test('the tablet says aloud what is for its room, and what sounds in another one
 
 test('she has the face he chooses, and the specialist who answers signs with its own', async ({ page }) => {
   const now = new Date().toISOString();
-  const turns = [{ id: 'u', at: now, channel: 'web', role: 'user', text: '¿Cuánto me deben?' }, { id: 'h', at: now, channel: 'web', role: 'helen', text: 'Te deben 30 €.', who: 'dinero' }];
-  const state = { ...base(), turns, equipo: { ...base().equipo, personas: [{ id: 'dinero', name: 'Gerente', role: 'gerente', area: 'dinero', personality: 'Preciso.', voice: { description: '', rate: 1, pitch: 1 } }] } };
+  const state: HelenState = {
+    ...base(),
+    turns: [{ id: 'u', at: now, channel: 'web', role: 'user', text: '¿Cuánto me deben?' }, { id: 'h', at: now, channel: 'web', role: 'helen', text: 'Te deben 30 €.', who: 'dinero' }],
+    equipo: { personas: [{ id: 'dinero', name: 'Gerente', role: 'gerente', area: 'dinero', personality: 'Preciso.', voice: { description: '', rate: 1, pitch: 1 } }], own: [], goals: [], quarter: '2026-T4', mode: null, debates: [], proposals: [] },
+  };
   const server = await open(page, { state });
   await expect(page.locator('.turn__who')).toHaveText('Gerente');
   await expect(page.locator('.face .stage__animal')).toBeVisible();
