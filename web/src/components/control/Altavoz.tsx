@@ -11,11 +11,9 @@ import type { ActionRequest, HelenState } from '@/lib/contract';
 import { useData } from '../HelenProvider';
 
 /**
- * Phase 9 and the rest of phase 1 in Control: music source and session,
- * radio/podcast player, alarms with snooze, room devices and the intercom
- * inbox, sleep sounds generated in the browser, audiobooks, bookings,
- * voice profiles, permission levels, today's cost and cap, the gentle stop
- * and the pending handed to Helen. The fixed tablet lives at /tablet.
+ * Phase 9 and the rest of phase 1 in Control: what sounds, radio and podcasts, alarms with snooze, room devices and the
+ * intercom, sleep sounds generated in the browser, audiobooks, permission levels, today's cost and cap, and the gentle
+ * stop. The fixed tablet lives at /tablet.
  */
 export default function Altavoz({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
@@ -97,15 +95,6 @@ export default function Altavoz({ state }: { state: HelenState }) {
   return (
     <section>
       <h2>Altavoz y música</h2>
-      <p>
-        Fuente:{' '}
-        {(['pc', 'spotify', 'helen'] as const).map((source) => (
-          <button key={source} type="button" className="chip" aria-pressed={view.source === source} onClick={() => void send({ action: 'musicSource', source }, `Fuente: ${source}.`)}>
-            {source === 'pc' ? 'Ordenador' : source === 'spotify' ? 'Spotify' : 'Helen'}
-          </button>
-        ))}{' '}
-        <small>{view.spotify.premiumNote}</small>
-      </p>
       {playback ? (
         <p>
           <strong>{playback.state === 'sonando' ? 'Suena' : 'En pausa'}:</strong> {playback.title}
@@ -118,7 +107,7 @@ export default function Altavoz({ state }: { state: HelenState }) {
           ) : null}
         </p>
       ) : (
-        <p className="empty">No suena nada. Dime «pon música tranquila» o elige una emisora.</p>
+        <p className="empty">No suena nada. Elige una emisora, o dime «sigue» para darle al play en el ordenador.</p>
       )}
 
       <h2>Radio y pódcast</h2>
@@ -253,26 +242,6 @@ export default function Altavoz({ state }: { state: HelenState }) {
         <p className="empty">Sin audiolibros ni cuentos guardados: dime «añade el audiolibro X con esta dirección».</p>
       )}
 
-      <h2>Reservas</h2>
-      {view.bookings.length ? (
-        <ul className="plain">
-          {view.bookings.map((booking) => (
-            <li key={booking.id}>
-              <strong>{booking.what}</strong>
-              {booking.where ? ` · ${booking.where}` : ''}
-              {booking.when ? ` · ${booking.when}` : ''} · {booking.status} · pagar nunca sola
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Sin reservas preparadas. Helen propone, tú confirmas, y pagar nunca lo hace sola.</p>
-      )}
-
-      <h2>Quién habla</h2>
-      <p>
-        {view.voiceProfiles.length ? `Perfiles con consentimiento: ${view.voiceProfiles.map(({ name }) => name).join(', ')}.` : 'Sin perfiles de voz.'} Es opt-in y local: en el servidor no se guarda ninguna huella de voz; si no está claro quién habla, pregunta.
-      </p>
-
       <h2>Permisos por niveles</h2>
       <ul className="plain">
         {permisos.functions.map((rule) => (
@@ -287,7 +256,7 @@ export default function Altavoz({ state }: { state: HelenState }) {
         ))}
       </ul>
       <p>
-        <small>Gastar, pagar, reservar y llamar preguntan siempre, también en «sola».</small>
+        <small>Gastar, pagar y llamar preguntan siempre, también en «sola».</small>
       </p>
 
       <h2>Hoy y gasto</h2>
@@ -327,19 +296,6 @@ export default function Altavoz({ state }: { state: HelenState }) {
           </button>
         )}{' '}
         <small>Pausa reversible sin contraseña; el cierre de seguridad sigue en Ajustes.</small>
-      </p>
-
-      <h2>Pendientes con Helen</h2>
-      <p>
-        {permisos.pending.length ? `${permisos.pending.length} pendientes: ${permisos.pending.map(({ code }) => code).join(', ')}.` : 'Sin fallos ni sugerencias pendientes.'}{' '}
-        {permisos.pending.length ? (
-          <button type="button" className="chip" onClick={() => void send({ action: 'handoffPending' }, 'Pendientes en la cola de Helen.')}>
-            Pasárselos a Helen
-          </button>
-        ) : null}
-      </p>
-      <p>
-        <small>{permisos.coach.note}</small>
       </p>
 
       <h2>Límites, claros</h2>

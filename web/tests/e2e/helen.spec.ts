@@ -432,26 +432,26 @@ test('decides about his mail from Control, and what he marks is done alone from 
   expect(server.asked[0]!.text).toBe('Contesta al correo de Nerea: Te pregunta si vienes el jueves');
 });
 
-test('WhatsApp is Helen de Muse\'s: no section to link it here, and a draft only opens', async ({ page }) => {
+test('WhatsApp is Muse\'s: it is told in what comes later, and a draft only opens', async ({ page }) => {
   const draft: Draft = { id: 'd1', via: 'whatsapp', to: '+34600000102', toName: 'Leire', body: 'Perdona, te escucho ahora', link: 'https://wa.me/34600000102?text=Perdona', direct: false, status: 'draft' };
   const server = await open(page, { state: { ...base(), turns: [{ id: 't1', at: day(0), role: 'helen', channel: 'web', text: 'Te lo dejo preparado.', cards: [{ kind: 'draft', draft }] }] } }, '/');
   const card = page.getByRole('form', { name: 'WhatsApp preparado, sin enviar' });
-  await expect(card).toContainText('Sin enviar: lo abres ya escrito o se lo encargas a Helen de Muse');
+  await expect(card).toContainText('Sin enviar: ábrelo y lo mandas tú.');
   await expect(card.getByRole('link', { name: 'Abrir en WhatsApp' })).toHaveAttribute('href', /wa\.me\/34600000102/);
   await expect(card.getByRole('button', { name: 'Enviar' })).toHaveCount(0);
   expect(server.actions).toEqual([]);
 
-  await page.goto('/control');
-  await expect(page.getByRole('navigation', { name: 'Apartados de Control' }).getByRole('link', { name: /WhatsApp/ })).toHaveCount(0);
+  await page.goto('/control#gestiones');
+  await expect(page.getByRole('heading', { name: 'Próximamente' })).toBeVisible();
+  await expect(page.getByText('Leer y mandar WhatsApp')).toBeVisible();
   await page.goto('/settings');
-  await expect(page.getByText('Lo hace Helen de Muse')).toBeVisible();
   await expect(page.getByText(/assistant whatsapp start|vincula.*WhatsApp/i)).toHaveCount(0);
 });
 
 test('answers his AIs from the phone: a permission, a question with his words, and puts one away', async ({ page }) => {
   const talk = (id: string, extra: Partial<AgentSession>): AgentSession => ({ id, agent: 'claude', project: 'helen', goal: `Encargo ${id}`, state: 'waiting', last: 'Listo.', updatedAt: day(0), ...extra });
   const sessions = [talk('a', { why: 'done' }), talk('b', { why: 'question', ask: '¿Postgres o SQLite?', options: ['Postgres', 'SQLite'] }), talk('c', { why: 'permission', ask: 'Ejecutar: npm install', permission: 'p' })];
-  const device: PcState = { id: 'torre', name: 'Torre', kind: 'sobremesa', at: day(0), online: true, repos: [], tasks: [], sessions, quotas: [], projects: ['helen'], can: [], tools: [] };
+  const device: PcState = { id: 'torre', name: 'Torre', kind: 'sobremesa', at: day(0), online: true, repos: [], tasks: [], sessions, quotas: [], projects: ['helen'], can: [] };
   const server = await open(page, { state: { ...base(), devices: [device] } }, '/control#ia');
   await expect(page.getByRole('link', { name: 'Control (2 por atender)' })).toBeVisible();
   const line = (id: string) => page.getByRole('listitem').filter({ hasText: `Encargo ${id}` });

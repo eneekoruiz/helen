@@ -56,7 +56,6 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
             ideas.triage.important.length ? `${ideas.triage.important.length} correo importante` : 'Panel y periódico de hoy',
             ideas.subscriptions.length ? `${ideas.subscriptions.length} suscripciones` : '',
             ideas.drops.some(({ worth }) => worth) ? 'una bajada reclamable' : '',
-            ideasB?.flightWatches.some(({ status, done }) => !done && (status === 'retrasado' || status === 'cancelado')) ? 'un vuelo con cambios' : '',
             ideasB?.habits.some(({ plan }) => plan.status === 'activo') ? 'hábito en marcha' : '',
             ideasB?.savings.length ? 'objetivo de ahorro' : '',
             ideasC && !ideasC.crossword.progress?.doneAt ? 'crucigrama de hoy' : '',

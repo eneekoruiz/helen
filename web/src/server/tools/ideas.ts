@@ -1,23 +1,18 @@
 /**
- * Ideas A by voice and chat (lote 7): subscriptions, triage and day plan,
- * comparator with reviews, style and look book, price drop watching, memory
- * import, personal panel and morning newspaper. Cancelling, buying and
- * claiming always ask first and end in Helen's queue or in his hands; Helen
- * never pays, cancels or claims alone, and never invents a price or a review.
+ * Ideas A by voice and chat (lote 7): subscriptions, triage and day plan, comparator with reviews, style and look book,
+ * price drops, memory import, personal panel and morning newspaper. Helen never pays, cancels or claims, and never invents
+ * a price or a review.
  */
 import { euros } from '../../lib/ideas.ts';
 import { own } from '../context.ts';
-import { mentions } from '../extras/shared.ts';
+import { link, mentions } from '../extras/shared.ts';
 import {
   addGarment,
-  addSource,
   cancelSubscription,
   claimDrop,
   closeWatch,
   compareAndSave,
-  delegateComparison,
-  delegatePriceCheck,
-  delegatePurchase,
+  checkPrices,
   ideasView,
   keepSubscription,
   markCancelled,
@@ -44,12 +39,12 @@ export const ideasTools: HelenTool[] = [
   {
     name: 'suscripciones',
     description:
-      'Suscripciones olvidadas: ver detecta en el correo (renovaciones, pruebas, facturas) y en sus cuentas (fijos y cargos repetidos) qué paga, cuánto al año y señales de olvidada, sin afirmar que lo esté. queda: la marca como querida. cancelar: propone cancelarla y pide su sí; con el sí va a la cola de Helen (via helen) o queda propuesta con la página del servicio para que lo haga él (via yo). ya_cancelada: solo cuando él dice que ya la canceló. Nunca cancela sola ni entra con su contraseña.',
+      'Suscripciones olvidadas: ver detecta en el correo (renovaciones, pruebas, facturas) y en sus cuentas (fijos y cargos repetidos) qué paga, cuánto al año y señales de olvidada, sin afirmar que lo esté. queda: la marca como querida. cancelar: le das la página donde la cancela él. ya_cancelada: solo cuando él dice que ya la canceló. Tú no la cancelas ni entras con su contraseña.',
     status: 'Mirando tus suscripciones',
     when: (ctx) => mentions(ctx, /suscripcion|suscripciones|renueva|renovacion|prueba gratis|que estoy pagando|cancelar (?:netflix|spotify|la suscripcion|el plan)/),
     parameters: {
       type: 'object',
-      properties: { hacer: { type: 'string', enum: ['ver', 'queda', 'cancelar', 'ya_cancelada'] }, cual: text(120), via: { type: 'string', enum: ['helen', 'yo'] } },
+      properties: { hacer: { type: 'string', enum: ['ver', 'queda', 'cancelar', 'ya_cancelada'] }, cual: text(120) },
       required: ['hacer'],
     },
     async run(args: Record<string, any>, context) {
@@ -60,7 +55,7 @@ export const ideasTools: HelenTool[] = [
         return {
           result: { suscripciones: list, total_ano: euros(year), ojo: ctx.google !== 'connected' ? 'Google sin conectar: solo salen de tus cuentas, no del correo.' : undefined },
           done: list.length
-            ? `Pagas ${list.length} suscripciones detectadas, ${euros(year)} al año: ${list.slice(0, 6).map((one) => `${one.who}${one.cents !== undefined ? ` ${euros(one.cents)}/${one.period}` : ''}${one.signals.length ? ` (${one.signals[0]})` : ''}`).join('; ')}. Dime cuál cancelamos y te pido el sí antes de nada.`
+            ? `Pagas ${list.length} suscripciones detectadas, ${euros(year)} al año: ${list.slice(0, 6).map((one) => `${one.who}${one.cents !== undefined ? ` ${euros(one.cents)}/${one.period}` : ''}${one.signals.length ? ` (${one.signals[0]})` : ''}`).join('; ')}. Dime cuál quieres cancelar y te doy la página.`
             : 'No detecto suscripciones en tu correo ni en tus cuentas. Si Google no está conectado, el correo no se lee.',
         };
       }
@@ -76,30 +71,8 @@ export const ideasTools: HelenTool[] = [
       }
       const one = subscriptionsOf(ctx).find((item) => item.id === cual || item.who.toLowerCase().includes(cual.toLowerCase()));
       if (!one) throw new ToolError(`No encuentro la suscripción «${cual}» entre las detectadas.`);
-      const via = args.via === 'yo' ? 'yo' : 'helen';
-      return {
-        result: { propuesta: one, falta_su_si: true },
-        ask: {
-          question: `¿Cancelo ${one.who}${one.annualCents ? ` y te ahorras ${euros(one.annualCents)} al año` : ''}?`,
-          detail:
-            via === 'helen'
-              ? 'Se lo dejo a Helen en su cola. Si el servicio pide tu contraseña, un código o pagar, parará y te preguntará. No consta cancelada hasta confirmarlo.'
-              : 'Te dejo la página del servicio para cancelarla tú con tu cuenta; yo no entro con tu contraseña.',
-          confirm: 'Sí, cancélala',
-          cancel: 'No, se queda',
-          run: { tool: 'suscripciones_ok', args: { id: one.id, via } },
-        },
-      };
-    },
-  },
-  {
-    name: 'suscripciones_ok',
-    description: 'Cancela la suscripción que él aprobó, delegando en Helen o dejándola propuesta para él. Nunca entra con su contraseña.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { id: text(120), via: { type: 'string', enum: ['helen', 'yo'] } }, required: ['id', 'via'] },
-    async run({ id, via }: { id: string; via: 'helen' | 'yo' }, context) {
-      const out = await cancelSubscription(own(context), id, via);
-      return { result: { suscripcion: out.subscription }, done: out.done };
+      const out = await cancelSubscription(ctx, one.id);
+      return { result: { suscripcion: out.subscription }, done: out.done, ...link(`Cancelar ${one.who}`, one.link) };
     },
   },
   {
@@ -129,19 +102,14 @@ export const ideasTools: HelenTool[] = [
   {
     name: 'comparador',
     description:
-      'Mejor versión al mejor precio con reseñas. buscar: encarga a Helen buscar ofertas con reseñas y su fuente (no compra). comparar: ofertas que ya tienes (tienda, precio, envío, tamaño, reseñas con fuente); ordena por total con envío, €/unidad y reseñas ponderadas, y nombra la más barata y la mejor relación calidad-precio. fuente: configura una tienda/fuente con su dirección pública de búsqueda con {q}, sin credenciales. comprar: propone comprar una oferta guardada y pide su sí; con el sí va a Helen parando antes de pagar si el total cambia. Nunca paga sola ni inventa precios o reseñas. Para el súper, especialista_compra.',
+      'Mejor versión al mejor precio con reseñas. Primero busca ofertas de verdad con buscar_en_internet (tienda, precio, enlace, reseñas) o usa las que traiga él, y luego comparar: ordena por total con envío, €/unidad y reseñas ponderadas, y nombra la más barata y la mejor relación calidad-precio. Un precio sin fuente no entra. No compra. Para el súper, especialista_compra.',
     status: 'Comparando precios y reseñas',
     when: (ctx) => mentions(ctx, /mejor precio|comparar|comparador|resenas|que (?:auriculares|movil|portatil|zapatillas|reloj)|comprar (?:unos|unas|un|una)|ofertas de/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['buscar', 'comparar', 'fuente', 'comprar', 'ver'] },
+        hacer: { type: 'string', enum: ['comparar', 'ver'] },
         que: text(200),
-        presupuesto_euros: money,
-        fuente: text(80),
-        url_busqueda: text(600),
-        comparacion: text(120),
-        oferta: text(120),
         ofertas: {
           type: 'array',
           maxItems: 20,
@@ -171,31 +139,7 @@ export const ideasTools: HelenTool[] = [
       const ctx = own(context);
       if (args.hacer === 'ver') {
         const view = await ideasView(ctx);
-        return { result: { fuentes: view.sources, comparaciones: view.comparisons.map(({ id, what, at, ranked }) => ({ id, que: what, cuando: at, mejor: ranked[0] && { producto: ranked[0].what, tienda: ranked[0].shop, total: euros(ranked[0].totalCents), porque: ranked[0].why, resenas: ranked[0].review.text } })) } };
-      }
-      if (args.hacer === 'fuente') {
-        const source = await addSource(ctx, { name: String(args.fuente ?? args.que ?? ''), searchUrl: args.url_busqueda });
-        return { result: { fuente: source }, done: `Fuente guardada: ${source.name}${source.searchUrl ? ` (${source.searchUrl})` : ''}. La usaré al encargar comparaciones a Helen.` };
-      }
-      if (args.hacer === 'buscar') {
-        const done = await delegateComparison(ctx, String(args.que ?? ''), args.presupuesto_euros);
-        return { result: { hecho: done }, done };
-      }
-      if (args.hacer === 'comprar') {
-        const comparisons = readIdeas(ctx).comparisons ?? [];
-        const comparison = comparisons.find(({ id }) => id === args.comparacion) ?? comparisons.at(-1);
-        if (!comparison) throw new ToolError('No hay ninguna comparación guardada. Primero busca o compara ofertas.');
-        const offer = comparison.ranked.find(({ id }) => id === args.oferta) ?? comparison.ranked[0]!;
-        return {
-          result: { propuesta: offer, falta_su_si: true },
-          ask: {
-            question: `¿Compro ${offer.what}${offer.brand ? ` de ${offer.brand}` : ''} en ${offer.shop} por ${euros(offer.totalCents)} con envío?`,
-            detail: `Se lo dejo a Helen en su cola. ${offer.review.text} Si el total cambia al pagar, parará y te pedirá el sí con el total exacto: nunca paga sola un total distinto.`,
-            confirm: 'Sí, cómpralo',
-            cancel: 'No',
-            run: { tool: 'comparador_ok', args: { comparacion: comparison.id, oferta: offer.id } },
-          },
-        };
+        return { result: { comparaciones: view.comparisons.map(({ id, what, at, ranked }) => ({ id, que: what, cuando: at, mejor: ranked[0] && { producto: ranked[0].what, tienda: ranked[0].shop, total: euros(ranked[0].totalCents), porque: ranked[0].why, resenas: ranked[0].review.text } })) } };
       }
       const offers = (args.ofertas ?? []).map((offer: any) => ({
         what: offer.que ?? args.que ?? '',
@@ -219,18 +163,9 @@ export const ideasTools: HelenTool[] = [
           comparacion: id,
           ordenadas: ranked.map((one) => ({ id: one.id, producto: one.what, marca: one.brand, tienda: one.shop, total: euros(one.totalCents), por_unidad: one.unitCents !== undefined ? `${euros(one.unitCents)}/${one.per}` : undefined, porque: one.why, resenas: one.review.text, url: one.url })),
         },
-        done: `La mejor relación calidad-precio: ${best.what}${best.brand ? ` de ${best.brand}` : ''} en ${best.shop}, ${euros(best.totalCents)} con envío. ${best.review.text}${cheapest !== best ? ` La más barata es ${cheapest.what} en ${cheapest.shop} por ${euros(cheapest.totalCents)}.` : ''} No compro nada sin tu sí.`,
+        done: `La mejor relación calidad-precio: ${best.what}${best.brand ? ` de ${best.brand}` : ''} en ${best.shop}, ${euros(best.totalCents)} con envío. ${best.review.text}${cheapest !== best ? ` La más barata es ${cheapest.what} en ${cheapest.shop} por ${euros(cheapest.totalCents)}.` : ''} Comprar, lo haces tú en la tienda.`,
+        ...link(`Ver en ${best.shop}`, best.url),
       };
-    },
-  },
-  {
-    name: 'comparador_ok',
-    description: 'Compra la oferta que él aprobó delegando en Helen, parando antes de pagar si el total cambia.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { comparacion: text(120), oferta: text(120) }, required: ['comparacion'] },
-    async run({ comparacion, oferta }: { comparacion: string; oferta?: string }, context) {
-      const done = await delegatePurchase(own(context), comparacion, oferta);
-      return { result: { hecho: done }, done };
     },
   },
   {
@@ -303,7 +238,7 @@ export const ideasTools: HelenTool[] = [
   {
     name: 'vigilancia_precios',
     description:
-      'Vigilar bajadas de precio de compras ya hechas y proponer reclamar la diferencia. vigilar: apunta una compra (qué, tienda, cuánto pagó, cuándo, plazo de reclamación si se sabe). precio_ahora: apunta el precio actual que él o Helen han visto; Helen no entra en tiendas con su cuenta. revisar: encarga a Helen revisar los precios vigilados. reclamar: propone reclamar la diferencia y pide su sí; con el sí va a Helen o le deja el texto para enviarlo él. ya_reclamada/cerrar: estado. Nunca reclama sola.',
+      'Vigilar bajadas de precio de compras ya hechas y proponer reclamar la diferencia. vigilar: apunta una compra (qué, tienda, cuánto pagó, cuándo, plazo de reclamación si se sabe). Con el enlace del producto (url) miras el precio cada día tú sola; sin él, precio_ahora apunta el que diga. revisar: mira ahora los que tienen enlace. reclamar: le das el texto para mandarlo él. ya_reclamada/cerrar: estado.',
     status: 'Vigilando precios',
     when: (ctx) => mentions(ctx, /bajado de precio|bajada de precio|reclamar|vigila.*precio|precio.*(?:bajo|bajado)|ajuste de precio/),
     parameters: {
@@ -317,7 +252,6 @@ export const ideasTools: HelenTool[] = [
         dia_compra: text(10),
         url: text(1000),
         plazo_dias: { type: 'integer', minimum: 1, maximum: 365 },
-        via: { type: 'string', enum: ['helen', 'yo'] },
       },
       required: ['hacer'],
     },
@@ -334,11 +268,17 @@ export const ideasTools: HelenTool[] = [
       }
       if (args.hacer === 'vigilar') {
         const watch = await watchPrice(ctx, { what: String(args.que ?? ''), shop: String(args.tienda ?? ''), paidEuros: Number(args.pague_euros), boughtDay: args.dia_compra, url: args.url, claimDays: args.plazo_dias });
-        return { result: { vigilancia: watch }, done: `Vigilando ${watch.what} en ${watch.shop}: pagaste ${euros(watch.paidCents)} el ${watch.boughtDay}. Si baja dentro de ${watch.claimDays ?? 30} días, te propongo reclamar la diferencia.` };
+        return { result: { vigilancia: watch }, done: `Vigilando ${watch.what} en ${watch.shop}: pagaste ${euros(watch.paidCents)} el ${watch.boughtDay}. ${watch.url ? `Miro la página cada día y, si baja dentro de ${watch.claimDays ?? 30} días, te aviso para reclamar la diferencia.` : 'Pásame el enlace del producto y lo miro cada día; sin él, dime tú el precio cuando lo veas.'}` };
       }
       if (args.hacer === 'revisar') {
-        const done = await delegatePriceCheck(ctx);
-        return { result: { hecho: done }, done };
+        const { seen, lost, noPage } = await checkPrices(ctx);
+        if (!seen.length && !lost.length && !noPage.length) throw new ToolError('No hay precios vigilados que revisar.');
+        const done = [
+          ...seen.map((one) => `${one.what}: ${euros(one.currentCents!)}${one.currentCents! < one.paidCents ? `, ${euros(one.paidCents - one.currentCents!)} menos que lo que pagaste` : ''}.`),
+          ...lost.map((one) => `${one.what}: ${one.problem}`),
+          ...(noPage.length ? [`Sin enlace no puedo mirar ${noPage.map(({ what }) => what).join(', ')}: pásamelo o dime el precio.`] : []),
+        ].join(' ');
+        return { result: { vistos: seen, sin_leer: lost }, done };
       }
       const que = String(args.que ?? '');
       if (!que) throw new ToolError('¿De qué compra?');
@@ -347,7 +287,7 @@ export const ideasTools: HelenTool[] = [
         return {
           result: { vigilancia: watch, bajada: claim ? { porque: claim.why, compensa: claim.worth } : null },
           done: claim
-            ? `${watch.what} bajó a ${euros(watch.currentCents!)}: ${claim.why}.${claim.worth ? ' Dime «reclama» y te pido el sí antes de nada.' : ''}`
+            ? `${watch.what} bajó a ${euros(watch.currentCents!)}: ${claim.why}.${claim.worth ? ' Dime «reclama» y te preparo el texto.' : ''}`
             : `${watch.what} sigue a ${euros(watch.currentCents!)} o más: sin bajada que reclamar.`,
         };
       }
@@ -359,30 +299,7 @@ export const ideasTools: HelenTool[] = [
         const watch = await closeWatch(ctx, que);
         return { result: { vigilancia: watch }, done: `Dejo de vigilar ${watch.what}.` };
       }
-      const view = await ideasView(ctx);
-      const claim = view.drops.find(({ watch }) => watch.id === que || watch.what.toLowerCase().includes(que.toLowerCase()));
-      if (!claim) throw new ToolError(`«${que}» no tiene una bajada apuntada que reclamar. Primero apunta el precio de ahora o encarga la revisión a Helen.`);
-      if (!claim.worth) throw new ToolError(`No compensa reclamar: ${claim.why}.`);
-      const via = args.via === 'yo' ? 'yo' : 'helen';
-      return {
-        result: { propuesta: { que: claim.watch.what, diferencia: euros(claim.dropCents), porque: claim.why }, falta_su_si: true },
-        ask: {
-          question: `¿Reclamo a ${claim.watch.shop} los ${euros(claim.dropCents)} de diferencia de ${claim.watch.what}?`,
-          detail: via === 'helen' ? 'Se lo dejo a Helen en su cola con el texto preparado. Si la tienda pide tu contraseña o datos que no tiene, parará y te preguntará.' : 'Te dejo el texto preparado para enviarlo tú a la tienda.',
-          confirm: 'Sí, reclama',
-          cancel: 'No',
-          run: { tool: 'vigilancia_precios_ok', args: { id: claim.watch.id, via } },
-        },
-      };
-    },
-  },
-  {
-    name: 'vigilancia_precios_ok',
-    description: 'Reclama la diferencia que él aprobó, delegando en Helen o dejándole el texto. Nunca reclama sin su sí.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { id: text(120), via: { type: 'string', enum: ['helen', 'yo'] } }, required: ['id', 'via'] },
-    async run({ id, via }: { id: string; via: 'helen' | 'yo' }, context) {
-      const out = await claimDrop(own(context), id, via);
+      const out = await claimDrop(ctx, que);
       return { result: { vigilancia: out.watch, texto: out.draft }, done: out.done };
     },
   },

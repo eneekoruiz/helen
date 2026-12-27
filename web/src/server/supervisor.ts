@@ -55,16 +55,8 @@ export async function setSupervisorLimits(ctx: Pick<ToolContext, 'docs'>, limits
 
 /** The `_ok` tools are the ones that actually do it, after his yes; the rest prepare, propose or read. */
 const EXECUTES: Record<string, ActionKind> = {
-  reserva_ok: 'reservar',
-  viajes_buscar_ok: 'reservar',
   pedir_cita_ok: 'reservar',
-  suscripciones_ok: 'cancelar',
   contacto_voz_ok: 'llamar',
-  resumen_instagram_ok: 'publicar',
-  comparador_ok: 'gastar',
-  factura_internet_ok: 'gastar',
-  seguro_coche_ok: 'gastar',
-  llenar_carro_ok: 'gastar',
   responder_gestion_ok: 'enviar',
   cuadernos_borrar_ok: 'borrar',
   borrar_tareas_ok: 'borrar',
@@ -76,7 +68,7 @@ export function kindOf(tool: string, args: Record<string, unknown>, readOnly = f
   // Safety tools are in no function and no pause: closing, pausing, resuming and undoing always work.
   if (['cerrar_todo', 'parar_todo', 'reanudar_todo', 'deshacer'].includes(tool)) return 'leer';
   if (tool === 'supervisor') return args.hacer === 'ver' ? 'leer' : 'supervisor';
-  if (tool === 'permisos') return args.hacer === 'nivel' || args.hacer === 'tope' ? 'permisos' : args.hacer === 'pasar_a_helen' ? 'escribir' : 'leer';
+  if (tool === 'permisos') return args.hacer === 'nivel' || args.hacer === 'tope' ? 'permisos' : 'leer';
   if (tool === 'contrasena') return 'leer'; // the card he fills in himself; she never sees the value
   // Tools that both look and change things say which with `hacer`: looking is reading.
   if (typeof args.hacer === 'string' && /^(ver|buscar|leer|comparar|que_toca|progreso|hoy|pendientes|coach|prueba)$/.test(args.hacer)) return 'leer';

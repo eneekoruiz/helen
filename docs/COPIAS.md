@@ -3,7 +3,7 @@
 Dos cosas distintas:
 
 - **La exportación completa** (`GET /api/export`, botón «Descargar exportación completa» en el panel): un archivo
-  `ellen-export-AAAA-MM-DD.json` con todo lo tuyo, legible. Es la copia que vive **fuera** de Recordatorios: guárdala
+  `helen-export-AAAA-MM-DD.json` con todo lo tuyo, legible. Es la copia que vive **fuera** de Recordatorios: guárdala
   donde guardas tus papeles importantes.
 - **Las copias automáticas**: Helen guarda una al día (y las que hagas a mano con «Hacer copia ahora»), las tres
   últimas, en el documento oculto `backup` de tu cuenta de Recordatorios, comprimidas. Si tienes el cifrado activado,

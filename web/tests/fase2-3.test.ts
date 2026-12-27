@@ -74,7 +74,7 @@ test('an idea of his that is still pending never goes by itself', async () => {
   const w = new World();
   const ctx = await open();
   await suggest(ctx, { text: 'Que la tablet enseñe el tiempo', from: 'eneko' });
-  for (let i = 0; i < 130; i += 1) await suggest(await open(new Date(NOW.getTime() + i * 60_000)), { text: `Una idea suya ${i}`, from: 'ellen' });
+  for (let i = 0; i < 130; i += 1) await suggest(await open(new Date(NOW.getTime() + i * 60_000)), { text: `Una idea suya ${i}`, from: 'helen' });
   const { list } = w.doc('suggestions');
   assert.equal(list.length, 100);
   assert.ok(list.some(({ text }: { text: string }) => text === 'Que la tablet enseñe el tiempo'));

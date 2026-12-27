@@ -8,7 +8,6 @@ import { canonical } from './crypto.ts';
 import { AGENTS, chooseDevice, share } from './devices.ts';
 import { NO_CHAT, NO_PC, type PcDoc, type StoredJob } from './docs.ts';
 import { noticeIntents } from './extras/index.ts';
-import { handleErrandResult } from './gestiones/index.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
 import { RemoteStore } from './recordatorios.ts';
@@ -44,9 +43,7 @@ const reportSchema = z.object({
   quotas: list(z.object({ agent, window: text(30), usedPercent: percent.nullable(), resetsAt: iso.nullable() }), 12),
   projects: list(z.string().max(260), 100),
   can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']), 12),
-  // An older computer may still offer the retired WhatsApp tool: it is dropped, the rest counts.
-  tools: list(z.enum(['browse']), 2),
-  results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional(), basket: z.any().optional() }), 50),
+  results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional() }), 50),
 });
 
 /** `later` runs the clock once the computer has its answer: it only waits fifteen seconds. */
@@ -77,6 +74,8 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
 });
 
 const FINAL = new Set<AgentTask['status']>(['done', 'failed']);
+/** Kinds of job an older version may have left waiting. */
+const GONE = new Set<string>(['whatsapp', 'browse']);
 
 /**
  * Takes in a report: closes what has finished, shares out what waits and says when to come back.
@@ -99,10 +98,10 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     closed.length = 0;
     const before = doc.devices[id];
     const asked = new Set(doc.asked);
-    // Jobs of the retired WhatsApp link never go out now: they are dropped and he is told, once.
+    // Jobs of what Muse does now (WhatsApp, the browser) never go out from here: they are dropped and he is told, once.
     legacy.length = 0;
-    legacy.push(...doc.jobs.filter((job) => (job.kind as string) === 'whatsapp'));
-    let jobs = doc.jobs.filter((job) => (job.kind as string) !== 'whatsapp').flatMap((job): StoredJob[] => {
+    legacy.push(...doc.jobs.filter(({ kind }) => GONE.has(kind)));
+    let jobs = doc.jobs.filter(({ kind }) => !GONE.has(kind)).flatMap((job): StoredJob[] => {
       const result = results.find((item) => item.job === job.id);
       if (!result) return [job];
       if (result.taskId && job.kind === 'queue' && result.ok) asked.add(result.taskId);
@@ -133,14 +132,11 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     return quiet && sessions === doc.sessions && JSON.stringify(doc.jobs) === JSON.stringify(jobs) ? doc : next;
   });
 
-  const errands = results.filter(({ job }) => closed.some((item) => item.job.id === job && item.job.kind === 'browse'));
-  const cut = unsure.filter((job) => job.kind === 'browse');
-  await handleErrandResult([...errands, ...cut.map((job) => ({ job: job.id, ok: false, message: 'El ordenador se apagó a medias y no sé si llegó a hacerlo.' }))], ctx);
   for (const job of legacy)
     await ctx.notify({
       id: `job-${job.id}`,
-      title: 'Tu WhatsApp no ha salido',
-      text: 'Esperaba a un ordenador y ya no se envía desde aquí: WhatsApp lo lleva Helen de Muse. El texto sigue en la conversación, por si quieres encargárselo o abrirlo tú.',
+      title: 'Un encargo se ha quedado sin hacer',
+      text: `${(job.kind as string) === 'whatsapp' ? 'Tu WhatsApp' : 'Lo que ibas a hacer en una web'} esperaba a un ordenador, y ya no se hace desde aquí: eso lo hace Muse. Pídeselo a ella.`,
       sensitive: true,
     });
   for (const { agent, project, goal } of over) await noticeIntents({ type: 'agent_done', agent: AGENTS[agent], project, goal }, ctx);
@@ -153,8 +149,8 @@ const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell
 /** The load moves all the time and says nothing new. */
 const same = ({ load: _, ...a }: PcReport, { load: __, ...b }: PcReport): boolean => canonical(a) === canonical(b);
 /** What may call for doing something. The rest (quotas, repositories, the last words of a conversation) is only to look at. */
-const matters = ({ device, version, share, lan, projects, can, tools, tasks = [], sessions = [] }: PcReport): string =>
-  canonical({ device, version, share, lan, projects, can, tools, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
+const matters = ({ device, version, share, lan, projects, can, tasks = [], sessions = [] }: PcReport): string =>
+  canonical({ device, version, share, lan, projects, can, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
 const alike = (a: PcReport, b: PcReport): boolean => matters(a) === matters(b);
 
 function peers(ctx: Context, id: string): PcReply['peers'] {
@@ -177,9 +173,7 @@ function pace(ctx: Context): number {
 /** He hears about what he was waiting for, and about nothing else. */
 async function tell(ctx: Context, news: { closed: Array<{ job: StoredJob; ok: boolean; message?: string }>; unsure: StoredJob[]; late: StoredJob[]; finished: AgentTask[] }): Promise<void> {
   const name = (id?: string) => ctx.pc.state().find((state) => state.id === id)?.name ?? 'El ordenador';
-  // The browser belongs to Gestiones, which tells him itself.
   for (const { job, ok, message } of news.closed) {
-    if (job.kind === 'browse') continue;
     if (ok && !(job.tell && message)) continue;
     const title = job.kind === 'queue' ? `Encargo a ${AGENTS[job.agent]}` : name(job.device);
     await ctx.notify({ id: `job-${job.id}`, title, text: message ?? 'No ha podido hacerlo.', sensitive: true });

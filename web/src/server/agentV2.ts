@@ -57,8 +57,6 @@ import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
 import { dietOn } from '../lib/diet.ts';
 import { dayOf } from './time.ts';
 import { deviceHeartbeats } from './bunker.ts';
-import { delegateToHelen } from './permisos.ts';
-import { runBrowser, runTerminal, sandboxStatus } from './sandbox.ts';
 
 interface Caller {
   ctx: Context;
@@ -244,15 +242,6 @@ export const agentV2Routes = {
     return json({ ok: true, clips: pullClips(mine.ctx.docs, mine.ctx.now) });
   }),
 
-  /** Delegate an errand to Helen de Muse through the real queue. */
-  localDelegate: route(async (req: Request) => {
-    const mine = await caller(req, 'jobs:write');
-    const body = await readJson(req, z.object({ what: z.string().trim().min(1).max(2000) }));
-    await supervised(mine, 'local.delegate', 'jobs:write', { length: body.what.length });
-    const item = await delegateToHelen(mine.ctx, body.what);
-    return json({ ok: true, item });
-  }),
-
   localClipboard: route(async (req: Request) => {
     const mine = await caller(req, 'local:write');
     const body = await readJson(req, z.object({ text: z.string().trim().min(1).max(4000), from: z.string().max(60).default('claude') }));
@@ -268,50 +257,6 @@ export const agentV2Routes = {
     await supervised(mine, 'local.queue.answer', 'jobs:write', { id: body.id });
     const item = await answerHelenQueue(mine.ctx, body.id, body);
     return json({ ok: true, item });
-  }),
-
-  /**
-   * Terminal sandbox: only ever on the runner (or this machine with
-   * HELEN_SANDBOX=runner). In Vercel without a runner it answers
-   * «próximamente» with the cost; it never executes in serverless.
-   */
-  localTerminal: route(async (req: Request) => {
-    const mine = await caller(req, 'local:write');
-    const body = await readJson(req, z.object({ command: z.string().trim().min(1).max(2000) }), 4096);
-    // Supervisor sees the binary name only, never the full command text.
-    await supervised(mine, 'local.terminal', 'local:write', { bin: body.command.split(/\s+/)[0] });
-    const result = await runTerminal(body.command);
-    await auditJob(mine.ctx.docs, mine.actor, 'local:terminal', result.ok, mine.ctx.now);
-    if (!result.ok)
-      throw capError(result.status === 'proximamente' ? 501 : result.status === 'rechazado' ? 400 : 502, result.status === 'rechazado' ? 'validation_failed' : 'adapter_unavailable', result.why, { status: result.status });
-    return json(result);
-  }),
-
-  /**
-   * Browser: `leer` is the free cloud reader (local:read); goto/click/texto
-   * need the runner and local:write, public domains, no Eneko credentials.
-   */
-  localBrowser: route(async (req: Request) => {
-    const body = await readJson(
-      req,
-      z.object({
-        action: z.enum(['leer', 'goto', 'click', 'texto']).default('leer'),
-        url: z.string().trim().min(1).max(2000),
-        selector: z.string().max(300).optional(),
-        text: z.string().max(1000).optional(),
-      }),
-      8192,
-    );
-    const scope: CapabilityScope = body.action === 'leer' ? 'local:read' : 'local:write';
-    const mine = await caller(req, scope);
-    let host = '';
-    try { host = new URL(body.url).hostname; } catch { /* runBrowser rejects it below */ }
-    await supervised(mine, 'local.browser', scope, { action: body.action, host });
-    const result = await runBrowser(body);
-    await auditJob(mine.ctx.docs, mine.actor, 'local:browser', result.ok, mine.ctx.now);
-    if (!result.ok)
-      throw capError(result.status === 'proximamente' ? 501 : result.status === 'rechazado' ? 400 : 502, result.status === 'rechazado' ? 'validation_failed' : 'adapter_unavailable', result.why, { status: result.status });
-    return json(result);
   }),
 
   /**
@@ -383,18 +328,10 @@ export const agentV2Routes = {
       version: 'v2',
       actor: mine.actor,
       scopes: [...new Set(mine.scopes)],
-      capabilities: CAPABILITIES.map((one) => {
-        if (one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !ha.ready) return { ...one, available: false, unavailableReason: ha.reason };
-        // Terminal/clicks flip to available only when a runner is really configured.
-        const sandbox = sandboxStatus();
-        if (one.id === 'local.terminal' && sandbox.terminal.available) return { ...one, available: true, status: 'de_verdad' as const, unavailableReason: undefined };
-        if (one.id === 'local.browser.click' && sandbox.browserClick.available) return { ...one, available: true, status: 'de_verdad' as const, unavailableReason: undefined };
-        return one;
-      }),
+      capabilities: CAPABILITIES.map((one) => (one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !ha.ready ? { ...one, available: false, unavailableReason: ha.reason } : one)),
       adapters: {
         home_assistant: ha,
         alexa: homeAdapters.alexa.available(mine.ctx),
-        sandbox: sandboxStatus(),
       },
     });
   }),
@@ -410,7 +347,6 @@ export const agentV2Routes = {
       at: mine.ctx.now.toISOString(),
       recordatorios: { reachable: true, serverTime: mine.ctx.store.data.serverTime || null, tasks: mine.ctx.tasks.all().length },
       jobs: { dueNow: due.length, claimed: jobs.filter((job) => job.status === 'claimed').length, failed: jobs.filter((job) => job.status === 'failed').length },
-      sandbox: sandboxStatus(),
       home: {
         home_assistant: homeAdapters.home_assistant.available(mine.ctx),
         alexa: homeAdapters.alexa.available(mine.ctx),

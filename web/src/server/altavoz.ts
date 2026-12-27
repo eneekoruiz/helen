@@ -1,18 +1,15 @@
 /**
- * Phase 9 on the server: one hidden document `altavoz` with the music source
- * and session (81), radio and podcast stations (82), the rain watch (83),
+ * Phase 9 on the server: one hidden document `altavoz` with the music
+ * session (81), radio and podcast stations (82), the rain watch (83),
  * alarms with snooze (84), voice routines (86), room devices, the intercom
- * and broadcasts (87/88/90), sleep sounds, stories and audiobooks (91),
- * bookings that never pay (92), voice profiles without biometrics (93) and
+ * and broadcasts (87/88/90), sleep sounds, stories and audiobooks (91) and
  * contact drafts (94). Everything switches off in Control → Funciones
- * («Altavoz y música», «Reservas», «Llamadas a contactos») without deleting
- * what she knows. Spending, paying, booking and calling always ask first.
+ * without deleting what she knows. Calling always asks first.
  */
 import {
   ALTA_LIMITS,
   alarmNext,
   alarmStopped,
-  bookingStep,
   cleanStreamUrl,
   findDevice,
   handover,
@@ -23,32 +20,26 @@ import {
   rainChange,
   SLEEP_SOUNDS,
   snooze,
-  whoSpeaks,
   type Alarm,
   type AltavozView,
   type BookItem,
-  type Booking,
   type ContactDraft,
   type IntercomMessage,
   type MusicDo,
-  type MusicSource,
   type Playback,
   type RoomDevice,
   type Station,
-  type VoiceProfile,
   type VoiceRoutine,
 } from '../lib/altavoz.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { cityOf, forecast } from './extras/weather.ts';
 import { nextRun } from './settings.ts';
-import { spotifyConfigured, spotifyPlayback } from './spotify.ts';
 import { isOff } from './switches.ts';
 import { clock, dayOf, MINUTE } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export interface AltavozDoc {
-  source?: MusicSource;
   playback?: Playback | null;
   stations?: Station[];
   alarms?: Alarm[];
@@ -56,8 +47,6 @@ export interface AltavozDoc {
   devices?: RoomDevice[];
   inbox?: IntercomMessage[];
   books?: BookItem[];
-  bookings?: Booking[];
-  voiceProfiles?: VoiceProfile[];
   drafts?: ContactDraft[];
   rainWatch?: boolean;
   rainTold?: string[];
@@ -74,11 +63,6 @@ const need = (text: string | undefined, question: string): string => {
 
 // ---------------------------------------------------------------- 81: music
 
-export async function setMusicSource(ctx: ToolContext, source: MusicSource): Promise<MusicSource> {
-  await edit(ctx, (doc) => ({ ...doc, source }));
-  return source;
-}
-
 export interface MusicOrder {
   do: MusicDo;
   title?: string;
@@ -86,81 +70,43 @@ export interface MusicOrder {
   mood?: string;
   room?: string;
   volume?: number;
-  source?: MusicSource;
 }
 
 /**
- * One music order. By computer: the media keys that already exist, so it
- * controls whatever sounds there; by artist or mood she cannot choose inside
- * another app, so that goes to Spotify (Premium, his OAuth) or to Helen's
- * queue as a delegation, said plainly. The session is kept either way, so
- * pause, skip and moving rooms know what sounds.
+ * One music order for whatever sounds on his computer: the media keys that already exist. Choosing an artist or a mood
+ * inside another application is not hers yet, and she says so instead of pretending that it sounds.
  */
-export async function music(ctx: Context, order: MusicOrder): Promise<{ done: string; playback: Playback | null; delegated?: string }> {
-  const doc = readAlta(ctx.docs);
-  const source = order.source ?? doc.source ?? 'pc';
-  const now = ctx.now;
-  let playback = doc.playback ?? null;
-  const save = async (next: Playback | null) => {
-    playback = next;
-    await edit(ctx, (stored) => ({ ...stored, source, playback: next }));
-  };
-  const device = order.room ? findDevice(doc.devices ?? [], order.room) : null;
-  if (device && 'unclear' in device) throw new ToolError(`¿En cuál? Hay: ${device.unclear.join(', ')}.`);
-  const room = device && 'device' in device ? device.device : undefined;
-
+export async function music(ctx: Context, order: MusicOrder): Promise<{ done: string; playback: Playback | null }> {
+  const { playback: before = null } = readAlta(ctx.docs);
+  const now = ctx.now.toISOString();
   if (order.do === 'ver')
-    return { done: playback ? `${playback.state === 'sonando' ? 'Suena' : 'En pausa'}: ${playback.title}${playback.room ? ` en ${playback.room}` : ''}.` : 'No suena nada ahora.', playback };
-
-  if (source === 'spotify') {
-    const out = await spotifyPlayback(order.do === 'poner' ? 'poner' : order.do === 'parar' ? 'pausar' : order.do, {
-      query: musicQuery(order),
-      volume: order.volume,
-    });
-    if (order.do === 'poner')
-      await save({ id: newId(), kind: 'musica', title: clean(order.title) || musicQuery(order), ...(order.artist ? { artist: clean(order.artist) } : {}), ...(order.mood ? { mood: clean(order.mood) } : {}), source, ...(room ? { deviceId: room.id, room: room.room } : {}), state: 'sonando', positionSec: 0, updatedAt: now.toISOString() });
-    else if (playback) await save({ ...playback, state: order.do === 'pausar' || order.do === 'parar' ? 'pausado' : 'sonando', updatedAt: now.toISOString() });
-    return { done: out.done, playback };
-  }
-
-  if (source === 'helen' || (order.do === 'poner' && (order.artist || order.mood || order.title) && !ctx.pc.state().some(({ online, can }) => online && can.includes('media')))) {
-    const what = `Pon música${musicQuery(order) ? `: ${musicQuery(order)}` : ''}${room ? ` en ${room.room}` : ''}. Helen no puede elegirla dentro de otra aplicación sin Spotify Premium conectado; hazlo tú con tus conectores y dile a Eneko qué suena.`;
-    const { delegateToHelen } = await import('./permisos.ts');
-    await delegateToHelen(ctx, what);
-    await save({ id: newId(), kind: 'musica', title: musicQuery(order) || 'Música', ...(order.artist ? { artist: clean(order.artist) } : {}), ...(order.mood ? { mood: clean(order.mood) } : {}), source: 'helen', ...(room ? { deviceId: room.id, room: room.room } : {}), state: 'pausado', positionSec: 0, updatedAt: now.toISOString() });
-    return { done: 'Se lo dejo a Helen en su cola: ella sí puede elegirla con sus conectores. Te aviso con lo que ponga.', playback, delegated: what };
-  }
-
-  // By computer: media keys and volume, the ones that already exist.
+    return { done: before && before.state !== 'parado' ? `${before.state === 'sonando' ? 'Suena' : 'En pausa'}: ${before.title}${before.room ? ` en ${before.room}` : ''}.` : 'No suena nada ahora.', playback: before };
   const target = ctx.pc.state().find(({ online, can }) => online && can.includes('media'));
-  if (!target && order.do !== 'parar') throw new ToolError('No hay ningún ordenador encendido que me deje tocar la música. Enciéndelo, conecta Spotify o déjaselo a Helen.');
-  const key = { poner: 'play', seguir: 'play', pausar: 'play', saltar: 'siguiente', anterior: 'anterior' } as const;
+  const asked = musicQuery(order);
+  if (order.do === 'poner' && asked)
+    throw new ToolError(`Elegir «${asked}» todavía no puedo: eso lo hace Muse con tu Spotify. ${target ? `Yo puedo darle al play a lo que tengas abierto en ${target.name} o ponerte una emisora.` : 'Yo puedo ponerte una emisora o un pódcast.'}`);
+  const save = async (next: Playback | null) => {
+    await edit(ctx, (doc) => ({ ...doc, playback: next }));
+    return next;
+  };
+  // What the page itself plays (radio, a book) stops without any computer.
+  if (before?.url && ['parar', 'pausar', 'seguir'].includes(order.do)) {
+    const playback = await save({ ...before, state: order.do === 'parar' ? 'parado' : order.do === 'pausar' ? 'pausado' : 'sonando', updatedAt: now });
+    return { done: order.do === 'seguir' ? `Sigue ${before.title}.` : order.do === 'pausar' ? `${before.title}, en pausa.` : `Quito ${before.title}.`, playback };
+  }
+  if (!target) throw new ToolError('No hay ningún ordenador encendido que me deje tocar la música.');
   if (order.do === 'volumen') {
     const volume = order.volume === undefined ? 'sube' : String(Math.min(100, Math.max(0, Math.round(order.volume))));
-    await ctx.pc.enqueue({ kind: 'do', action: 'volume', arg: volume }, { device: target!.id });
-    return { done: `Volumen ${volume === 'sube' ? 'más alto' : `al ${volume} %`} en ${target!.name}.`, playback };
+    await ctx.pc.enqueue({ kind: 'do', action: 'volume', arg: volume }, { device: target.id });
+    return { done: `Volumen ${volume === 'sube' ? 'más alto' : `al ${volume} %`} en ${target.name}.`, playback: before };
   }
-  if (order.do === 'parar') {
-    if (target && playback?.state === 'sonando') await ctx.pc.enqueue({ kind: 'do', action: 'media', arg: 'play' }, { device: target.id });
-    await save(playback ? { ...playback, state: 'parado', updatedAt: now.toISOString() } : null);
-    return { done: 'Música parada.', playback };
-  }
-  await ctx.pc.enqueue({ kind: 'do', action: 'media', arg: key[order.do] }, { device: target!.id });
-  if (order.do === 'poner')
-    await save({ id: newId(), kind: 'musica', title: musicQuery(order) || 'Lo que suene en el ordenador', ...(order.artist ? { artist: clean(order.artist) } : {}), ...(order.mood ? { mood: clean(order.mood) } : {}), source: 'pc', ...(room ? { deviceId: room.id, room: room.room } : {}), state: 'sonando', positionSec: 0, updatedAt: now.toISOString() });
-  else if (playback) await save({ ...playback, state: order.do === 'pausar' ? 'pausado' : 'sonando', updatedAt: now.toISOString() });
-  const done =
-    order.do === 'poner'
-      ? musicQuery(order)
-        ? `Le doy al play en ${target!.name}. Elegir «${musicQuery(order)}» dentro de otra aplicación no puedo sin Spotify: si no es eso, dímelo y se lo dejo a Helen.`
-        : `Música en marcha en ${target!.name}.`
-      : order.do === 'pausar'
-        ? `Pausada en ${target!.name}.`
-        : order.do === 'seguir'
-          ? `Sigue en ${target!.name}.`
-          : order.do === 'saltar'
-            ? 'Siguiente canción.'
-            : 'Canción anterior.';
+  const key = { poner: 'play', seguir: 'play', pausar: 'play', parar: 'play', saltar: 'siguiente', anterior: 'anterior' } as const;
+  // Play and pause are the same key: pressing it again for something already stopped would start it.
+  if ((order.do === 'parar' || order.do === 'pausar') && before && before.state !== 'sonando') return { done: 'Ya estaba parada.', playback: before };
+  await ctx.pc.enqueue({ kind: 'do', action: 'media', arg: key[order.do] }, { device: target.id });
+  const state = order.do === 'parar' ? 'parado' : order.do === 'pausar' ? 'pausado' : 'sonando';
+  const playback = await save({ ...(before && !before.url ? before : { id: newId(), kind: 'musica' as const, title: 'Lo que suene en el ordenador', source: 'pc' as const, positionSec: 0 }), state, updatedAt: now });
+  const done = { poner: `Le doy al play en ${target.name}.`, seguir: `Sigue en ${target.name}.`, pausar: `Pausada en ${target.name}.`, parar: `Parada en ${target.name}.`, saltar: 'Siguiente canción.', anterior: 'Canción anterior.' }[order.do];
   return { done, playback };
 }
 
@@ -470,72 +416,6 @@ export async function saveBookPosition(ctx: ToolContext, id: string, positionSec
   await edit(ctx, (doc) => ({ ...doc, books: (doc.books ?? []).map((one) => (one.id === id ? { ...one, positionSec: Math.max(0, Math.floor(positionSec) || 0) } : one)) }));
 }
 
-// ---------------------------------------------------------------- 92: bookings
-
-export async function proposeBooking(ctx: ToolContext, input: { what: string; where?: string; when?: string; people?: number; priceCents?: number; note?: string }): Promise<Booking> {
-  const booking: Booking = {
-    id: newId(),
-    what: need(input.what, '¿Qué reservo o compro?'),
-    ...(input.where ? { where: clean(input.where) } : {}),
-    ...(input.when ? { when: clean(input.when) } : {}),
-    ...(input.people ? { people: Math.min(50, Math.max(1, Math.round(input.people))) } : {}),
-    ...(input.priceCents !== undefined ? { priceCents: Math.max(0, Math.round(input.priceCents)) } : {}),
-    status: 'propuesta',
-    payment: 'nunca_sola',
-    ...(input.note ? { note: clean(input.note, 300) } : {}),
-    at: ctx.now.toISOString(),
-  };
-  await edit(ctx, (doc) => ({ ...doc, bookings: [...(doc.bookings ?? []), booking].slice(-40) }));
-  return booking;
-}
-
-/** Confirming or delegating needs his yes, checked by the ask flow; paying is never a step. */
-export async function stepBooking(ctx: Context, id: string, step: 'confirmar' | 'delegar' | 'cancelar' | 'hecha'): Promise<Booking> {
-  let found: Booking | undefined;
-  await edit(ctx, (doc) => ({
-    ...doc,
-    bookings: (doc.bookings ?? []).map((one) => {
-      if (one.id !== id) return one;
-      found = bookingStep(one, step, true);
-      return found;
-    }),
-  }));
-  if (!found) throw new ToolError('Esa reserva ya no está.');
-  if (step === 'delegar') {
-    const { delegateToHelen } = await import('./permisos.ts');
-    await delegateToHelen(
-      ctx,
-      `Reserva confirmada por Eneko, hazla tú con tus conectores y avísale: ${found.what}${found.where ? ` en ${found.where}` : ''}${found.when ? `, ${found.when}` : ''}${found.people ? `, para ${found.people}` : ''}. Si hay que pagar, para antes de pagar y pídele el sí con el total exacto: nunca pagues sola.`,
-    );
-  }
-  return found;
-}
-
-// ---------------------------------------------------------------- 93: who is speaking
-
-export async function addVoiceProfile(ctx: ToolContext, input: { name: string; consent: boolean; samples?: number }): Promise<VoiceProfile> {
-  if (!input.consent) throw new ToolError('Sin su consentimiento claro no guardo ningún perfil de voz. Es opt-in y la huella no sale del aparato.');
-  const profile: VoiceProfile = { id: newId(), name: need(input.name, '¿De quién es la voz?'), consentAt: ctx.now.toISOString(), samples: Math.max(0, Math.round(input.samples ?? 0)), enabled: true, localOnly: true };
-  await edit(ctx, (doc) => ({ ...doc, voiceProfiles: [...(doc.voiceProfiles ?? []).filter((one) => plain(one.name) !== plain(profile.name)), profile].slice(-12) }));
-  return profile;
-}
-
-export async function forgetVoiceProfile(ctx: ToolContext, name: string): Promise<boolean> {
-  let gone = false;
-  await edit(ctx, (doc) => {
-    const kept = (doc.voiceProfiles ?? []).filter((one) => plain(one.name) !== plain(name));
-    gone = kept.length !== (doc.voiceProfiles ?? []).length;
-    return { ...doc, voiceProfiles: kept };
-  });
-  return gone;
-}
-
-/** Scores come from the device; the server keeps no voiceprint, only the answer. */
-export function identifySpeaker(ctx: ToolContext, scores: Array<{ name: string; score: number }>): { name: string } | { unclear: true } {
-  const enabled = new Set((readAlta(ctx.docs).voiceProfiles ?? []).filter(({ enabled }) => enabled).map(({ name }) => plain(name)));
-  return whoSpeaks(scores.filter(({ name }) => enabled.has(plain(name))));
-}
-
 // ---------------------------------------------------------------- 94: call or write
 
 export async function draftContact(ctx: ToolContext, input: { contactName: string; via: ContactDraft['via']; text: string }): Promise<ContactDraft> {
@@ -563,11 +443,6 @@ export async function settleDraft(ctx: ToolContext, id: string, status: 'confirm
 export function altavozView(ctx: ToolContext): AltavozView {
   const doc = readAlta(ctx.docs);
   return {
-    source: doc.source ?? 'pc',
-    spotify: {
-      configured: spotifyConfigured(),
-      premiumNote: spotifyConfigured() ? 'Spotify conectado con tu OAuth; controlar la reproducción necesita Premium.' : 'Spotify sin conectar: necesita tu aplicación, tu OAuth oficial y Premium para reproducir dentro.',
-    },
     playback: doc.playback ?? null,
     stations: doc.stations ?? [],
     alarms: (doc.alarms ?? []).filter((one) => one.state !== 'hecha'),
@@ -576,8 +451,6 @@ export function altavozView(ctx: ToolContext): AltavozView {
     inbox: (doc.inbox ?? []).slice(-30).reverse(),
     sleepSounds: SLEEP_SOUNDS,
     books: doc.books ?? [],
-    bookings: (doc.bookings ?? []).slice(-20).reverse(),
-    voiceProfiles: doc.voiceProfiles ?? [],
     drafts: (doc.drafts ?? []).slice(-20).reverse(),
     rainWatch: doc.rainWatch !== false,
     limits: ALTA_LIMITS,

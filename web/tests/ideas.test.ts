@@ -16,11 +16,11 @@ import {
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { NO_MEMORY } from '../src/server/docs.ts';
+import { transport } from '../src/server/extras/page.ts';
 import { rankOf } from '../src/server/facts.ts';
 import { NO_HOGAR } from '../src/server/hogar.ts';
 import {
   addGarment,
-  addSource,
   chooseMemoryImport,
   ideasView,
   outfitsOf,
@@ -32,7 +32,6 @@ import {
   watchPrice,
 } from '../src/server/ideas.ts';
 import { NO_INBOX } from '../src/server/inbox.ts';
-import { NO_INICIATIVA } from '../src/server/iniciativa.ts';
 import { NO_MONEY } from '../src/server/money.ts';
 import { setLevel } from '../src/server/permisos.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
@@ -61,7 +60,6 @@ const matter = (patch: Partial<Matter>): Matter => ({
   ...patch,
 });
 const movement = (patch: Partial<Movement>): Movement => ({ id: 'v1', at: '2026-11-22T10:00:00Z', kind: 'gasto', total: 1199, who: 'Spotify', what: 'Spotify Premium', ...patch });
-const queue = async () => (await open()).docs.read('iniciativa', NO_INICIATIVA).helenQueue;
 
 async function seedMailAndMoney(ctx: Context): Promise<void> {
   await ctx.docs.update('inbox', NO_INBOX, () => ({
@@ -108,27 +106,18 @@ test('ideas: subscriptions from mail, fixed lines and repeated charges, with yea
   assert.equal(pure[0]?.status, 'detectada');
 });
 
-test('ideas: cancelling asks first, delegates to Helen with his yes and never says cancelled', async () => {
+test('ideas: she gives him the page where he cancels it, and it only counts as cancelled when he says so', async () => {
   new World();
-  const ctx = await open();
-  await seedMailAndMoney(ctx);
-  const asked = await runTool('suscripciones', { hacer: 'cancelar', cual: 'Netflix' }, await open());
-  assert.ok(asked.ask, 'asks before cancelling');
-  assert.equal((await queue()).length, 0, 'nothing delegated before his yes');
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(done.done!, /cola de Helen/);
-  assert.match(done.done!, /No consta cancelada/);
-  assert.equal((await queue()).length, 1);
-  assert.match((await queue())[0]!.what, /Cancela la suscripción.*Netflix/);
-  assert.match((await queue())[0]!.what, /no pagues nada/);
-  const view = await ideasView(await open());
-  assert.equal(view.subscriptions.find(({ who }) => who === 'Netflix')?.status, 'delegada_helen');
-  // His own way: the service page, and only his word marks it cancelled.
-  const own = await runTool('suscripciones', { hacer: 'cancelar', cual: 'Disney+', via: 'yo' }, await open());
-  const left = await runApproved(own.ask!.run, await open());
-  assert.match(left.done!, /no entro con tu contraseña|propuesta para cancelar/);
-  const marked = await runTool('suscripciones', { hacer: 'ya_cancelada', cual: 'Disney+' }, await open());
-  assert.match(marked.done!, /cancelada por ti/);
+  await seedMailAndMoney(await open());
+  const out = await runTool('suscripciones', { hacer: 'cancelar', cual: 'Netflix' }, await open());
+  assert.equal(out.ask, undefined, 'there is nothing to say yes to: he does it');
+  assert.match(out.done!, /se cancela en su página, con tu cuenta/);
+  assert.deepEqual(out.cards, [{ kind: 'link', label: 'Cancelar Netflix', href: 'https://www.netflix.com/account' }]);
+  const status = async (name: string) => (await ideasView(await open())).subscriptions.find(({ who }) => who === name)?.status;
+  assert.equal(await status('Netflix'), 'cancelar_propuesto');
+  assert.match((await runTool('suscripciones', { hacer: 'cancelar', cual: 'Disney+' }, await open())).done!, /no traía la página/);
+  await runTool('suscripciones', { hacer: 'ya_cancelada', cual: 'Netflix' }, await open());
+  assert.equal(await status('Netflix'), 'cancelada_por_el');
 });
 
 // ---------------------------------------------------------------- triage and day plan
@@ -167,7 +156,6 @@ const offer = (patch: Partial<ProductOffer>): ProductOffer => ({
   shop: 'Tienda A',
   cents: 8000,
   at: '2026-12-22T10:00:00Z',
-  from: 'dicho',
   ...patch,
 });
 
@@ -202,14 +190,8 @@ test('ideas: comparator names cheapest and best value, with delivered total and 
   assert.equal(byUnit.find(({ id }) => id === 'pequeno')?.unitCents, 1600);
 });
 
-test('ideas: searching delegates to Helen, buying asks first, sources carry no credentials', async () => {
+test('ideas: offers are compared with what they really cost, and buying is his', async () => {
   new World();
-  await assert.rejects(addSource(await open(), { name: 'Mala', searchUrl: 'https://user:pass@tienda.example/buscar?q={q}' }), /sin usuario ni contraseña/);
-  const source = await addSource(await open(), { name: 'Tienda Ejemplo', searchUrl: 'https://tienda.example/buscar?q={q}' });
-  assert.equal(source.name, 'Tienda Ejemplo');
-  const searched = await runTool('comparador', { hacer: 'buscar', que: 'auriculares con cancelación de ruido', presupuesto_euros: 120 }, await open());
-  assert.match(searched.done!, /cola de Helen/);
-  assert.match((await queue())[0]!.what, /No compres nada/);
   const compared = await runTool(
     'comparador',
     {
@@ -217,20 +199,15 @@ test('ideas: searching delegates to Helen, buying asks first, sources carry no c
       que: 'Auriculares X200',
       ofertas: [
         { tienda: 'Tienda A', euros: 60, envio_euros: 5, resenas: [{ fuente: 'ReseñasA', nota: 3.2, cuantas: 800 }] },
-        { tienda: 'Tienda B', euros: 75, garantia_meses: 36, resenas: [{ fuente: 'ReseñasB', nota: 4.8, cuantas: 2000 }] },
+        { tienda: 'Tienda B', euros: 75, url: 'https://b.example/x200', garantia_meses: 36, resenas: [{ fuente: 'ReseñasB', nota: 4.8, cuantas: 2000 }] },
       ],
     },
     await open(),
   );
   assert.match(compared.done!, /mejor relación calidad-precio/);
-  assert.match(compared.done!, /No compro nada sin tu sí/);
-  const asked = await runTool('comparador', { hacer: 'comprar' }, await open());
-  assert.ok(asked.ask, 'asks before buying');
-  const before = (await queue()).length;
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(done.done!, /cola de Helen/);
-  assert.equal((await queue()).length, before + 1);
-  assert.match((await queue()).at(-1)!.what, /total exacto/);
+  assert.match(compared.done!, /Comprar, lo haces tú en la tienda/);
+  assert.deepEqual(compared.cards, [{ kind: 'link', label: 'Ver en Tienda B', href: 'https://b.example/x200' }]);
+  assert.match(JSON.stringify((await runTool('comparador', { hacer: 'comparar', que: 'Nada', ofertas: [] }, await open())).result), /no se inventan/);
 });
 
 // ---------------------------------------------------------------- style
@@ -268,12 +245,35 @@ test('ideas: a price drop inside the window is a claim proposal; outside or tiny
   assert.match(late!.why, /fuera del plazo/);
   const tiny = dropClaim({ ...watch, currentCents: 19900 }, TODAY);
   assert.equal(tiny?.worth, false);
-  const asked = await runTool('vigilancia_precios', { hacer: 'reclamar', que: 'Monitor' }, await open());
-  assert.ok(asked.ask, 'asks before claiming');
-  assert.equal((await queue()).length, 0);
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(done.done!, /cola de Helen/);
-  assert.match((await queue())[0]!.what, /Reclama a Tienda Ejemplo/);
+  const claimed = await runTool('vigilancia_precios', { hacer: 'reclamar', que: 'Monitor' }, await open());
+  assert.match(claimed.done!, /Mándale esto a Tienda Ejemplo y dime «ya reclamé»: «.*devolverme la diferencia/);
+});
+
+test('ideas: she reads the page of what he bought once a day and tells him when it is worth claiming', async () => {
+  const world = new World();
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OWNER_ID: '7' });
+  const real = transport.get;
+  let read = 0;
+  const price = (euros: string | null) =>
+    (transport.get = async () => ((read += 1), { status: 200, headers: {}, body: Buffer.from(euros ? `<h1>Teclado mecánico</h1><script type="application/ld+json">{"@type":"Product","offers":{"price":"${euros}","priceCurrency":"EUR"}}</script>` : '<h1>Página nueva</h1>') }));
+  const day = (n: number) => new Date(NOW.getTime() + n * 86_400_000);
+  const watch = async (now: Date) => (await open(undefined, now)).docs.read('ideas', {} as { priceWatches: Array<{ currentCents?: number; status: string; problem?: string }> }).priceWatches[0]!;
+  try {
+    await watchPrice(await open(), { what: 'Teclado mecánico', shop: 'Tienda Ejemplo', paidEuros: 90, boughtDay: '2026-12-20', url: 'https://tienda.example/teclado' });
+    price('89.50');
+    await tickIdeas(await open());
+    await tickIdeas(await open());
+    assert.deepEqual([read, (await watch(NOW)).currentCents, world.messages.length], [1, 8950, 0], 'fifty cents are not worth a message');
+    price(null);
+    await tickIdeas(await open(undefined, day(1)));
+    assert.match((await watch(day(1))).problem!, /No encuentro el precio/);
+    price('70');
+    await tickIdeas(await open(undefined, day(2)));
+    assert.deepEqual([(await watch(day(2))).status, (await watch(day(2))).problem], ['bajada', undefined]);
+    assert.match(world.messages.at(-1)!.text, /Pagaste 90\s€ en Tienda Ejemplo y ahora está a 70\s€/);
+  } finally {
+    transport.get = real;
+  }
 });
 
 // ---------------------------------------------------------------- memory import
@@ -352,19 +352,14 @@ test('ideas: panel sums every area and the newspaper prints calendar, deliveries
   assert.match(paper.text, /SUSCRIPCIONES QUE SE RENUEVAN/);
 });
 
-test('ideas: morning tick refreshes panel and newspaper once, tells renewals and delegates stale price checks', async () => {
+test('ideas: morning tick refreshes panel and newspaper and tells renewals, once', async () => {
   new World();
-  const ctx = await open();
-  await seedMailAndMoney(ctx);
-  await watchPrice(await open(), { what: 'Teclado mecánico', shop: 'Tienda Ejemplo', paidEuros: 90, boughtDay: '2026-12-20' });
+  await seedMailAndMoney(await open());
   assert.equal(await tickIdeas(await open()), true);
   const doc = (await open()).docs.read('ideas', {} as { panelDay?: string; toldRenewals?: string[] });
   assert.equal(doc.panelDay, TODAY);
   assert.ok((doc.toldRenewals ?? []).length >= 1, 'renewal within 3 days told once');
-  assert.equal((await queue()).length, 1, 'stale price check delegated');
-  assert.match((await queue())[0]!.what, /Revisa el precio/);
   assert.equal(await tickIdeas(await open()), false, 'second tick the same day does nothing again');
-  assert.equal((await queue()).length, 1);
 });
 
 // ---------------------------------------------------------------- switches, levels and actions
@@ -384,9 +379,8 @@ test('ideas: each capacity has its switch; off hides and stops its tools', async
 test('ideas: permission level nunca on shopping blocks the comparator', async () => {
   new World();
   await setLevel(await open(), 'compra', 'nunca');
-  const refused = await runTool('comparador', { hacer: 'buscar', que: 'auriculares' }, await open());
+  const refused = await runTool('comparador', { hacer: 'ver' }, await open());
   assert.match((refused.result as { error: string }).error, /nunca/);
-  assert.equal((await queue()).length, 0);
 });
 
 test('ideas: Control actions validate and run: import, choose, subscription decision, refresh', async () => {

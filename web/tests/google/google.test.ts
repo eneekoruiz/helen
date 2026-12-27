@@ -194,13 +194,13 @@ test('recipients come from contacts or his mail, never invented; a WhatsApp draf
   const draft = card((await runTool('redactar_whatsapp', { para: 'marta', texto: 'Llego 5 min tarde' }, await context())).cards, 'draft').draft;
   assert.deepEqual([draft.to, draft.direct], ['+34600111222', false]);
   assert.equal(draft.link, 'https://wa.me/34600111222?text=Llego%205%20min%20tarde');
-  await assert.rejects(act({ action: 'send', draft }, await context()), /WhatsApp lo lleva Helen de Muse/);
+  await assert.rejects(act({ action: 'send', draft }, await context()), /no los mando yo/);
 
   // Not even an old computer still offering the retired tool gets it queued.
   google.world.list('user_preferences_helen_pc', 'pc', {
     helen: { devices: { casa: { at: NOW.toISOString(), report: { device: { id: 'casa', name: 'PC', kind: 'sobremesa' }, tools: ['whatsapp'] } } }, jobs: [] },
   });
-  await assert.rejects(act({ action: 'send', draft }, await context()), /WhatsApp lo lleva Helen de Muse/);
+  await assert.rejects(act({ action: 'send', draft }, await context()), /no los mando yo/);
   assert.deepEqual(google.world.doc('pc').jobs, []);
 });
 

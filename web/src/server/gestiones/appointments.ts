@@ -1,7 +1,8 @@
-/** Appointments and bookings: she calls within the slots he approved, and leaves the WhatsApp text written for Helen de Muse or for him. She never sends or reads WhatsApp herself. */
+/** Appointments and bookings: she calls within the slots he approved, and leaves the WhatsApp text for Muse, or written for him. She never sends or reads WhatsApp herself. */
 import type { Card, Contact, Slot } from '../../lib/contract.ts';
 import { NO_CONTACTS } from '../docs.ts';
 import { env } from '../env.ts';
+import { museLink, toMuse } from '../muse.ts';
 import { likeness } from '../tasks.ts';
 import { DAY, MINUTE } from '../time.ts';
 import { ToolError, understandWhen, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
@@ -21,12 +22,22 @@ const telLink = (contact: Contact, hint: string): Card => ({ kind: 'link', label
 const message = (reason: string, slots: Slot[], ctx: ToolContext): string =>
   `Hola, soy Helen, la asistente virtual de ${env.name}. Quería pedir cita para ${reason}. A él le viene bien ${saySlots(slots, ctx.now, ctx.timeZone)}. ¿Tenéis hueco?`;
 
-/** Delegates the WhatsApp to Helen de Muse through her real queue; never a PC command. */
-async function send(ctx: ToolContext, errand: Gestion, text: string): Promise<void> {
-  const { delegateToHelen } = await import('../permisos.ts');
-  const item = await delegateToHelen(ctx, `Manda este WhatsApp a ${errand.contact!.name} (${errand.contact!.phone}): «${text}» y apunta la respuesta en la gestión ${errand.id}.`);
-  await changeErrand(ctx.docs, errand.id, ctx.now, (e) => ({ status: 'waiting', detail: 'Encargado a Helen de Muse por WhatsApp. Esperando respuesta.', sent: e.sent + 1, jobs: [...e.jobs, item.id] }));
+/** Muse sends it when she is connected and brings the answer back. If not, it is left written for him to send. */
+async function send(ctx: ToolContext, errand: Gestion, text: string): Promise<{ byMuse: boolean }> {
+  if (!museLink(ctx).on) {
+    await changeErrand(ctx.docs, errand.id, ctx.now, () => ({ status: 'needs_you', detail: 'Mensaje escrito, sin enviar: ábrelo y mándalo. Cuando contesten, dime qué dicen y lo cierro.' }));
+    return { byMuse: false };
+  }
+  const { name, phone } = errand.contact!;
+  const item = await toMuse(ctx, `Manda este WhatsApp a ${name} (${phone}), tal cual: «${text}». Eneko ya ha dicho que sí. Cierra el encargo cuando contesten, con lo que digan.`, { errand: errand.id });
+  await changeErrand(ctx.docs, errand.id, ctx.now, (e) => ({ status: 'waiting', detail: 'Se lo he pasado a Muse para que lo mande. Te aviso cuando contesten.', sent: e.sent + 1, jobs: [...e.jobs, item.id] }));
+  return { byMuse: true };
 }
+/** What he says yes to, with the exact words. */
+const proposal = (ctx: ToolContext, name: string, text: string) =>
+  museLink(ctx).on
+    ? { question: `¿Le mando esto a ${name} por WhatsApp?`, detail: `«${text}» Lo manda Muse y te aviso cuando contesten.`, confirm: 'Sí, mándaselo' }
+    : { question: `¿Te dejo escrito esto para ${name}?`, detail: `«${text}» Se abre en WhatsApp y lo mandas tú con un toque.`, confirm: 'Sí, escríbelo' };
 
 // ---------------------------------------------------------------- asking for it
 
@@ -47,7 +58,7 @@ interface Approved {
 const requestTool: HelenTool<Wanted> = {
   name: 'pedir_cita',
   description:
-    'Pedir cita o reservar con alguien (dentista, peluquero, restaurante) por teléfono, o encargárselo por WhatsApp a Helen de Muse por su cola, en sus huecos libres. Le pide su sí antes; ella no envía ni lee WhatsApp.',
+    'Pedir cita con alguien que tiene en contactos (dentista, peluquero) en sus huecos libres: deja el WhatsApp escrito, que manda Muse si está conectada o él con un toque. Le pide su sí antes.',
   status: 'Preparando la cita',
   parameters: {
     type: 'object',
@@ -86,11 +97,7 @@ const requestTool: HelenTool<Wanted> = {
     const run = { tool: 'pedir_cita_ok', args: approved };
     const ask =
       via === 'whatsapp'
-        ? {
-            question: `¿Te dejo preparado esto para ${contact.name} por WhatsApp?`,
-            detail: `WhatsApp a ${contact.name} (${contact.phone}): «${message(reason, slots, ctx)}» Yo no lo envío: se lo encargo a Helen de Muse por la cola, o lo abres tú ya escrito con el botón si urge.`,
-            confirm: 'Sí, prepáralo',
-          }
+        ? proposal(ctx, `${contact.name} (${contact.phone})`, message(reason, slots, ctx))
         : {
             question: `¿Llamo a ${contact.name}?`,
             detail: `Llamada a ${contact.phone}: «${introduction({ reason, slots }, ctx)}» Si aceptan una hora dentro de eso, la cierro.`,
@@ -104,7 +111,7 @@ const slotSchema = { type: 'object', properties: { start: { type: 'string' }, en
 
 const requestOkTool: HelenTool<Approved> = {
   name: 'pedir_cita_ok',
-  description: 'Hace la petición de cita que él aprobó: llama, o se lo encarga a Helen de Muse por WhatsApp.',
+  description: 'Hace la petición de cita que él aprobó.',
   approvedOnly: true,
   status: 'Pidiendo la cita',
   parameters: {
@@ -136,10 +143,10 @@ const requestOkTool: HelenTool<Approved> = {
       else await placeCall(ctx, errand.id);
       return { result: { llamando: contact.name, te_aviso: 'cuando acabe' }, cards: [card()] };
     }
-    await send(ctx, errand, text);
+    const { byMuse } = await send(ctx, errand, text);
     return {
-      result: { mensaje: 'encargado a Helen de Muse por WhatsApp', delegado: 'helen-de-muse', preparado_sin_enviar: text, te_aviso: 'cuando contesten' },
-      cards: [card(), waLink(contact.phone!, text)],
+      result: byMuse ? { se_lo_he_pasado_a: 'Muse', te_aviso: 'cuando contesten' } : { escrito_sin_enviar: 'lo manda él con el botón' },
+      cards: byMuse ? [card()] : [card(), waLink(contact.phone!, text)],
     };
   },
 };
@@ -204,9 +211,7 @@ const followTool: HelenTool<Follow> = {
     return {
       result: { falta_su_si: true },
       ask: {
-        question: call ? `¿Vuelvo a llamar a ${errand.contact.name} para coger ${sayDate(when!.at, ctx)}?` : `¿Te dejo preparado esto para ${errand.contact.name} por WhatsApp?`,
-        ...(call ? {} : { detail: `«${text}» Yo no lo envío: se lo encargo a Helen de Muse por la cola, o lo abres tú ya escrito con el botón si urge.` }),
-        confirm: call ? 'Sí, llama' : 'Sí, prepáralo',
+        ...(call ? { question: `¿Vuelvo a llamar a ${errand.contact.name} para coger ${sayDate(when!.at, ctx)}?`, confirm: 'Sí, llama' } : proposal(ctx, errand.contact.name, text)),
         cancel: 'No',
         run: { tool: 'responder_gestion_ok', args: { id: errand.id, text, ...(accion === 'aceptar' ? { at: when!.at.toISOString() } : {}) } },
       },
@@ -216,7 +221,7 @@ const followTool: HelenTool<Follow> = {
 
 const followOkTool: HelenTool<{ id: string; text: string; at?: string }> = {
   name: 'responder_gestion_ok',
-  description: 'Hace lo que él aprobó: llama, o se lo encarga a Helen de Muse por WhatsApp.',
+  description: 'Hace lo que él aprobó con una gestión abierta.',
   approvedOnly: true,
   status: 'Contestando',
   parameters: { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' }, at: { type: 'string' } }, required: ['id', 'text'] },
@@ -233,18 +238,18 @@ const followOkTool: HelenTool<{ id: string; text: string; at?: string }> = {
       await placeCall(ctx, id);
       return { result: { llamando: errand.contact.name } };
     }
-    await send(ctx, errand, text);
+    const { byMuse } = await send(ctx, errand, text);
     if (start) await settle(ctx, id, start);
     return {
-      result: { encargado_a_helen: text, preparado_sin_enviar: text, delegado: 'helen-de-muse', ...(start ? { apuntada: sayDate(start, ctx) } : {}) },
-      cards: [waLink(errand.contact.phone, text)],
+      result: { ...(byMuse ? { se_lo_he_pasado_a: 'Muse' } : { escrito_sin_enviar: 'lo manda él con el botón' }), ...(start ? { apuntada: sayDate(start, ctx) } : {}) },
+      cards: byMuse ? [] : [waLink(errand.contact.phone, text)],
     };
   },
 };
 
 const listTool: HelenTool<object> = {
   name: 'ver_gestiones',
-  description: 'Cómo van las citas, mensajes, compras y encargos en la web que llevas por él.',
+  description: 'Cómo van las citas y los mensajes que llevas por él.',
   status: 'Mirando las gestiones',
   readOnly: true,
   theirs: () => true,

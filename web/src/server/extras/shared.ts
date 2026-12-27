@@ -1,4 +1,5 @@
 /** What the extra tools have in common. */
+import type { Card } from '../../lib/contract.ts';
 import { NO_CHAT } from '../docs.ts';
 import type { ToolContext } from '../tool.ts';
 import { fold } from '../when.ts';
@@ -20,3 +21,6 @@ export const notHis = (ctx: ToolContext, words: RegExp): boolean => ctx.others.r
 /** Text that came from a web page or another person, safe to repeat: one line, no links, short. */
 export const plain = (text: string, max = 200): string =>
   text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+
+/** For the answer of a tool: the page as something to tap, not as an address read aloud. */
+export const link = (label: string, href?: string): { cards?: Card[] } => (href ? { cards: [{ kind: 'link', label, href }] } : {});

@@ -339,11 +339,11 @@ export const especialistaCompraTool: HelenTool = {
       return {
         result: {
           comparadas: compared.ranked.map((offer) => ({ que: offer.what, marca: offer.brand, super: offer.shop, precio: euros(offer.cents), por: `${euros(offer.unitCents)}/${offer.per}`, porque: offer.why })),
-          ...(compared.proposal ? { propuesta_para_nerea: compared.proposal, nota: 'El cambio toca la dieta: queda como propuesta para que la nutricionista lo valide. No se aplica ni se compra nada.' } : {}),
+          ...(compared.proposal ? { propuesta_para_la_nutricionista: compared.proposal, nota: 'El cambio toca la dieta: queda como propuesta para que la nutricionista lo valide. No se aplica ni se compra nada.' } : {}),
           ...(compared.warning ? { ojo: compared.warning } : {}),
         },
         done: winner
-          ? `Lo que menos cuesta: ${winner.what}${winner.brand ? ` de ${winner.brand}` : ''}${winner.shop ? ` en ${winner.shop}` : ''}, ${euros(winner.cents)} (${euros(winner.unitCents)}/${winner.per}). ${winner.why.charAt(0).toUpperCase()}${winner.why.slice(1)}.${compared.proposal ? ' Como cambia lo que comes, se lo dejo a la nutricionista para que lo valide antes de tocar nada.' : ''} No compro nada sin tu sí.`
+          ? `Lo que menos cuesta: ${winner.what}${winner.brand ? ` de ${winner.brand}` : ''}${winner.shop ? ` en ${winner.shop}` : ''}, ${euros(winner.cents)} (${euros(winner.unitCents)}/${winner.per}). ${winner.why.charAt(0).toUpperCase()}${winner.why.slice(1)}.${compared.proposal ? ' Como cambia lo que comes, se lo dejo a la nutricionista para que lo valide antes de tocar nada.' : ''}`
           : compared.warning,
       };
     }

@@ -1,24 +1,20 @@
 /**
  * The rest of phase 1 on the server: permission levels per function (15),
  * what she did today and what it cost with his monthly cap (53), the gentle
- * stop everything and resume (71), pending failures and suggestions handed to
- * Helen without applying anything by herself (2), a generated test for every
- * mended failure (26) and the Coach inventory (100). One hidden document
- * `permisos`; the Helen queue itself is the one from phase 6.
+ * stop everything and resume (71), what is pending of her failures and his
+ * ideas (2), a generated test for every mended failure (26) and the Coach
+ * inventory (100). One hidden document `permisos`.
  */
 import { code as failureCode } from '../lib/failures.ts';
-import { DEFAULT_PERMISSIONS, type HelenQueueItem } from '../lib/iniciativa.ts';
 import {
   COACH_NOTE,
   decide,
   failureTest,
   FUNCTIONS,
-  handoffOrder,
   levelOf,
   PAUSES,
   spendView,
   type DaySpend,
-  type HelenHandoff,
   type Level,
   type Levels,
   type Pause,
@@ -43,7 +39,6 @@ export interface PermisosDoc {
   eurosPerMillion?: number;
   days?: DaySpend[];
   paused?: Pause | null;
-  handoffs?: HelenHandoff[];
   capTold?: string;
 }
 export const NO_PERMISOS: PermisosDoc = {};
@@ -61,9 +56,7 @@ export async function setLevel(ctx: ToolContext, id: string, level: Level): Prom
 /** Which permission function a tool belongs to, for the supervisor too. */
 export const TOOL_FUNCTION: Record<string, string> = {
   compra: 'compra',
-  llenar_carro: 'compra',
   especialista_compra: 'compra',
-  reserva: 'reservas',
   contacto_voz: 'llamadas',
   casa_conectada: 'casa',
   altavoz: 'musica',
@@ -80,14 +73,11 @@ export const TOOL_FUNCTION: Record<string, string> = {
   comparador: 'compra',
   vigilancia_precios: 'compra',
   importar_memoria: 'memoria',
-  viajes_buscar: 'reservas',
   ahorro: 'compra',
   factura_internet: 'compra',
   seguro_coche: 'compra',
-  juego_selfie: 'helen',
-  video_generado: 'helen',
-  resumen_instagram: 'helen',
-  clonar_web: 'helen',
+  clonar_web: 'repos',
+  pasar_a_muse: 'helen',
   habitacion_3d: 'casa',
   podcast_tema: 'musica',
   novedades_locales: 'avisos',
@@ -204,7 +194,7 @@ export async function resumeAll(ctx: ToolContext): Promise<boolean> {
   return Boolean(was);
 }
 
-// ---------------------------------------------------------------- 2: pending with Helen
+// ---------------------------------------------------------------- 2: what is pending
 
 export function pendingItems(ctx: ToolContext): PendingItem[] {
   const failures = openOnes(readFailures(ctx.docs).list).map((one) => ({
@@ -219,38 +209,6 @@ export function pendingItems(ctx: ToolContext): PendingItem[] {
     .list.filter(({ status }) => status === 'pendiente')
     .map((one) => ({ id: one.id, kind: 'sugerencia' as const, code: suggestionCode(one), text: one.text, status: one.status, at: one.last }));
   return [...failures, ...suggestions].sort((a, b) => b.at.localeCompare(a.at));
-}
-
-/** One order into Helen's queue (phase 6). Nothing is applied by Helen herself. */
-export async function delegateToHelen(ctx: ToolContext, what: string): Promise<HelenQueueItem> {
-  const item: HelenQueueItem = {
-    id: newId(),
-    what: what.slice(0, 2000),
-    permissions: { ...DEFAULT_PERMISSIONS, escribir: true, red: true, gastarPublicarLlamar: false },
-    at: ctx.now.toISOString(),
-    status: 'pendiente',
-  };
-  await ctx.docs.update('iniciativa', { watches: [] as never[], neverAsk: [] as never[], proposals: [] as never[], recurring: [] as never[], runs: [] as never[], helenQueue: [] as HelenQueueItem[], calls: [] as never[], debtTold: {} as Record<string, string> }, (doc) => ({
-    ...doc,
-    helenQueue: [...(doc.helenQueue ?? []), item].slice(-60),
-  }));
-  return item;
-}
-
-/** Hand the pending failures and suggestions to Helen, with his yes checked by the caller. */
-export async function handoffPending(ctx: Context, ids?: string[]): Promise<HelenHandoff> {
-  const items = pendingItems(ctx).filter((one) => !ids?.length || ids.includes(one.id) || ids.includes(one.code));
-  if (!items.length) throw new ToolError('No hay fallos ni sugerencias pendientes que pasarle a Helen.');
-  const handoff: HelenHandoff = { id: newId(), items: items.map(({ code }) => code), order: handoffOrder(items), status: 'pendiente', at: ctx.now.toISOString() };
-  await delegateToHelen(ctx, handoff.order);
-  await edit(ctx, (doc) => ({ ...doc, handoffs: [...(doc.handoffs ?? []), handoff].slice(-30) }));
-  await ctx.notify({
-    id: `pendientes-helen-${handoff.id}`,
-    title: 'Pendientes para Helen',
-    text: `Le he dejado ${items.length} pendientes (${handoff.items.join(', ')}) en su cola. Prepara la rama y las pruebas; nada se aplica ni se sube sin tu sí.`,
-    sensitive: true,
-  });
-  return handoff;
 }
 
 // ---------------------------------------------------------------- 26: generated test
@@ -273,7 +231,6 @@ export function permisosView(ctx: ToolContext): PermisosView {
     today: report.done,
     paused: doc.paused ?? null,
     pending: pendingItems(ctx),
-    handoffs: (doc.handoffs ?? []).slice(-10).reverse(),
     coach: { repo: 'eneekoruiz/coach', archived: true, note: COACH_NOTE },
   };
 }

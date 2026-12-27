@@ -50,7 +50,7 @@ export interface Subscription {
   /** Why it may be forgotten. Signals, never a verdict: he decides. */
   signals: string[];
   forgottenScore: number;
-  status: 'detectada' | 'queda' | 'cancelar_propuesto' | 'cancelada_por_el' | 'delegada_helen';
+  status: 'detectada' | 'queda' | 'cancelar_propuesto' | 'cancelada_por_el';
   decidedAt?: string;
 }
 
@@ -309,15 +309,6 @@ export function dayPlan(input: { today: string; matters: Matter[]; events: Calen
 
 // ---------------------------------------------------------------- best version at the best price, with reviews
 
-export interface ShopSource {
-  id: string;
-  name: string;
-  /** Public search address template with {q}, when he configures one. No credentials in it. */
-  searchUrl?: string;
-  note?: string;
-  at: string;
-}
-
 export interface ReviewSource {
   source: string;
   /** 0–5 as that source gives it. */
@@ -345,7 +336,6 @@ export interface ProductOffer {
   tags?: string[];
   reviews?: ReviewSource[];
   at: string;
-  from: 'dicho' | 'helen' | 'fuente';
 }
 
 export interface ReviewSummary {
@@ -526,7 +516,9 @@ export interface PriceWatch {
   claimDays?: number;
   currentCents?: number;
   checkedAt?: string;
-  status: 'vigilando' | 'bajada' | 'reclamacion_propuesta' | 'reclamada_por_el' | 'delegada_helen' | 'cerrada';
+  /** Why its page could not be read last time. */
+  problem?: string;
+  status: 'vigilando' | 'bajada' | 'reclamacion_propuesta' | 'reclamada_por_el' | 'cerrada';
   at: string;
 }
 
@@ -536,7 +528,7 @@ export interface DropClaim {
   daysLeft: number;
   worth: boolean;
   why: string;
-  /** The claim text, ready for him to send or for Helen with his yes. Never sent alone. */
+  /** The claim text, ready for him to send. */
   draft: string;
 }
 
@@ -711,7 +703,6 @@ export interface IdeasView {
   subscriptionsYearCents: number;
   triage: { important: TriageItem[]; waitingCount: number };
   plan: DayPlan;
-  sources: ShopSource[];
   comparisons: Array<{ id: string; what: string; at: string; ranked: RankedProduct[] }>;
   style: StyleProfile;
   garments: Garment[];

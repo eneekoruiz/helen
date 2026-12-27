@@ -42,8 +42,8 @@ export async function nightShift(ctx: Context): Promise<void> {
   });
   // An older version left these among his ideas, one more every night.
   const copies = /^Encargo para Helen \(programadora\): Diagnóstico de F-/;
-  if (ctx.docs.read('suggestions', NO_SUGGESTIONS).list.some(({ from, text }) => from === 'ellen' && copies.test(text)))
-    await ctx.docs.update('suggestions', NO_SUGGESTIONS, (doc) => ({ ...doc, list: doc.list.filter(({ from, text }) => from !== 'ellen' || !copies.test(text)) }));
+  if (ctx.docs.read('suggestions', NO_SUGGESTIONS).list.some(({ from, text }) => from !== 'eneko' && copies.test(text)))
+    await ctx.docs.update('suggestions', NO_SUGGESTIONS, (doc) => ({ ...doc, list: doc.list.filter(({ from, text }) => from === 'eneko' || !copies.test(text)) }));
   await repair(ctx, open);
 }
 

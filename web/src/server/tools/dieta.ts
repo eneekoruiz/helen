@@ -467,7 +467,7 @@ async function activate(args: Args, food: Food, ctx: ToolContext): Promise<ToolO
   return { result: { resumen: done, activa: saved.name }, done };
 }
 
-/** A diet of la nutricionista's own: written in her Drive folder and proposed. It never replaces the real plan alone. */
+/** A diet of the nutritionist of the team: written in her Drive folder and proposed. It never replaces the real plan alone. */
 async function proposeDiet(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
   const limit = healthLimit(ctx.said);
   if (limit) return { result: { limite_salud: limit }, done: limit };
@@ -482,7 +482,7 @@ async function proposeDiet(args: Args, food: Food, ctx: ToolContext): Promise<To
     meals,
     ...(args.notas?.trim() ? { notes: args.notas.trim().slice(0, 1000) } : {}),
     author: who,
-    authorKind: 'nerea',
+    authorKind: 'especialista',
     savedAt: ctx.now.toISOString(),
     source: 'propia',
   });

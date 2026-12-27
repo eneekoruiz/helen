@@ -1,7 +1,7 @@
 /**
  * «La próxima vez que hablemos del TFG, recuérdame…», «cuando termine Claude, avísame».
  * Matched by words, without the model. They expire in 90 days and never fire more than three times.
- * «Cuando conteste alguien» is not watched here: WhatsApp is Helen de Muse's.
+ * «Cuando conteste alguien» is not watched here: WhatsApp is Muse's.
  */
 import { newId } from '../crypto.ts';
 import { likeness, tokens } from '../tasks.ts';
@@ -87,7 +87,7 @@ export async function noticeIntents(event: ExtraEvent, ctx: ToolContext): Promis
 export async function addIntent(ctx: ToolContext, { on, about, remind, always }: { on: Intent['on']; about: string; remind?: string; always?: boolean }): Promise<Intent> {
   if (!about.trim() || !tokens(about).length) throw new ToolError('Falta de qué o de quién depende.');
   if (on === 'mensaje')
-    throw new ToolError('No puedo ver si contesta: WhatsApp lo lleva Helen de Muse. Encárgaselo a ella, o dime tú cuando conteste y te lo recuerdo entonces.');
+    throw new ToolError('No puedo ver si contesta: WhatsApp lo lleva Muse. Díselo a ella, o dime tú cuando conteste y te lo recuerdo entonces.');
   const intent: Intent = { id: newId(), on, about: about.trim(), remind: plain(remind ?? `Ya ha pasado: ${about}`, 300), createdAt: ctx.now.toISOString(), times: always ? MAX_TIMES : 1, fired: 0 };
   await ctx.docs.update('intents', NO_INTENTS, (doc) => {
     const kept = doc.intents.filter((i) => alive(i, ctx.now));
@@ -107,7 +107,7 @@ interface Args {
 
 export const intentTool: HelenTool<Args> = {
   name: 'cuando_pase',
-  description: 'Recordatorios sin fecha, ligados a algo que pase: «la próxima vez que hablemos del TFG…», «cuando termine Claude, avísame». «Cuando conteste alguien» no se puede vigilar aquí (WhatsApp lo lleva Helen de Muse): dilo y ofrécele encargárselo a ella. Con fecha, apuntar.',
+  description: 'Recordatorios sin fecha, ligados a algo que pase: «la próxima vez que hablemos del TFG…», «cuando termine Claude, avísame». «Cuando conteste alguien» no se puede vigilar aquí: WhatsApp lo lleva Muse. Con fecha, apuntar.',
   status: 'Apuntándolo para entonces',
   asks: ({ hacer, de, recordar }, ctx) => (hacer === 'apuntar' && notHis(ctx, /cuando|proxima vez|en cuanto|recuerd|avis/) ? `Cuando pase lo de «${de ?? ''}», recordarte: «${recordar ?? ''}».` : null),
   when: (ctx) => mentions(ctx, /cuando|proxima vez|en cuanto|si (?:hablamos|contesta|escribe)/) || liveIntents(ctx).length > 0,
@@ -115,7 +115,7 @@ export const intentTool: HelenTool<Args> = {
     type: 'object',
     properties: {
       hacer: { type: 'string', enum: ['apuntar', 'ver', 'quitar'] },
-      al: { type: 'string', enum: ['tema', 'ia', 'mensaje'], description: 'tema: al hablar de ello; ia: al terminar un agente; mensaje: no se puede vigilar aquí (WhatsApp es de Helen de Muse)' },
+      al: { type: 'string', enum: ['tema', 'ia', 'mensaje'], description: 'tema: al hablar de ello; ia: al terminar un agente; mensaje: no se puede vigilar aquí, WhatsApp es de Muse' },
       de: { type: 'string', maxLength: 60, description: 'El tema (una o dos palabras), el agente o proyecto, o la persona' },
       recordar: { type: 'string', maxLength: 300, description: 'Lo que hay que decirle entonces' },
       cada_vez: { type: 'boolean', description: 'Solo si dice que cada vez: hasta tres' },

@@ -1,15 +1,10 @@
 /**
- * Phase 9, «todo lo que hace Alexa», the sums and the rules: music, radio and
- * podcasts, rain warnings, alarms with snooze, voice routines, notices to
- * every device, the intercom, quick answers, the fixed tablet, sleep sounds,
- * stories and audiobooks, bookings that never pay by herself, who is speaking
- * and calling or writing to a contact. Pure: no network, no clock of its own.
+ * Phase 9, «todo lo que hace Alexa», the sums and the rules: the computer's music, radio and podcasts, rain warnings,
+ * alarms with snooze, voice routines, notices to every device, the intercom, quick answers, the fixed tablet, sleep
+ * sounds, stories and audiobooks, and writing to a contact. Pure: no network, no clock of its own.
  *
- * Honest limits, said wherever they bite: Spotify playback control needs
- * Premium and his own OAuth (the token lives only in the server environment,
- * never in a document); continuous listening only works with the tablet page
- * open and plugged in, never with a locked phone; an alarm that must not fail
- * belongs to the phone clock, this one rings through notices and computers.
+ * Honest limits, said wherever they bite: continuous listening only works with the tablet page open and plugged in, never
+ * with a locked phone; an alarm that must not fail belongs to the phone clock, this one rings through notices and computers.
  */
 
 import { when } from './dates.ts';
@@ -26,7 +21,8 @@ export const plain = (text: string): string =>
 
 // ---------------------------------------------------------------- 81: music
 
-export type MusicSource = 'pc' | 'spotify' | 'helen' | 'radio';
+/** By the computer, or an address the page itself plays. */
+export type MusicSource = 'pc' | 'radio';
 export type PlayKind = 'musica' | 'radio' | 'podcast' | 'sonido' | 'audiolibro' | 'cuento';
 
 export interface Playback {
@@ -50,7 +46,7 @@ export type MusicDo = 'poner' | 'pausar' | 'seguir' | 'saltar' | 'anterior' | 'p
 
 export const MOODS = ['tranquilo', 'concentrarse', 'entrenar', 'fiesta', 'dormir', 'cocinar', 'conducir'] as const;
 
-/** The search words for Spotify or for Helen: artist and mood, never invented. */
+/** What he asked to hear, in his words. */
 export function musicQuery(input: { artist?: string; mood?: string; title?: string }): string {
   return [input.title, input.artist, input.mood && MOODS.includes(input.mood as (typeof MOODS)[number]) ? `música para ${input.mood}` : input.mood]
     .map((part) => part?.trim())
@@ -333,53 +329,6 @@ export interface BookItem {
   addedAt: string;
 }
 
-// ---------------------------------------------------------------- 92: bookings and shopping, never paying
-
-export interface Booking {
-  id: string;
-  what: string;
-  where?: string;
-  when?: string;
-  people?: number;
-  priceCents?: number;
-  status: 'propuesta' | 'confirmada' | 'delegada_helen' | 'cancelada' | 'hecha';
-  /** Written down so nobody mistakes it: she never pays, the last step is his. */
-  payment: 'nunca_sola';
-  note?: string;
-  at: string;
-}
-
-/** A booking only moves with his yes; paying is never a step she can take. */
-export function bookingStep(booking: Booking, step: 'confirmar' | 'delegar' | 'cancelar' | 'hecha', hisYes: boolean): Booking {
-  if (step !== 'cancelar' && !hisYes) return booking;
-  const status = { confirmar: 'confirmada', delegar: 'delegada_helen', cancelar: 'cancelada', hecha: 'hecha' } as const;
-  return { ...booking, status: status[step], payment: 'nunca_sola' };
-}
-
-// ---------------------------------------------------------------- 93: who is speaking
-
-export interface VoiceProfile {
-  id: string;
-  name: string;
-  /** Opt-in, with the day he or she said yes. The voiceprint itself never leaves the device. */
-  consentAt: string;
-  samples: number;
-  enabled: boolean;
-  localOnly: true;
-}
-
-/**
- * Who is speaking, from scores the device worked out locally. Only a clear
- * winner counts; anything close is «no claro» and she asks, she does not guess.
- * No biometric template is stored on the server: profiles keep name and consent.
- */
-export function whoSpeaks(scores: Array<{ name: string; score: number }>): { name: string } | { unclear: true } {
-  const sorted = [...scores].filter(({ score }) => Number.isFinite(score)).sort((a, b) => b.score - a.score);
-  const [top, second] = sorted;
-  if (!top || top.score < 0.85 || (second && top.score - second.score < 0.15)) return { unclear: true };
-  return { name: top.name };
-}
-
 // ---------------------------------------------------------------- 94: call or write to a contact
 
 export interface ContactDraft {
@@ -397,8 +346,6 @@ export const draftReady = (draft: ContactDraft): boolean => draft.status === 'bo
 // ---------------------------------------------------------------- the view
 
 export interface AltavozView {
-  source: MusicSource;
-  spotify: { configured: boolean; premiumNote: string };
   playback: Playback | null;
   stations: Station[];
   alarms: Alarm[];
@@ -407,18 +354,13 @@ export interface AltavozView {
   inbox: IntercomMessage[];
   sleepSounds: SleepSound[];
   books: BookItem[];
-  bookings: Booking[];
-  voiceProfiles: VoiceProfile[];
   drafts: ContactDraft[];
   rainWatch: boolean;
   limits: string[];
 }
 
 export const ALTA_LIMITS = [
-  'Spotify dentro de Helen necesita Premium y tu OAuth oficial; sin eso, la música va por tu ordenador o se la dejo a Helen en su cola.',
   'Escuchar «Helen» sin tocar solo va con la tablet o la web abierta y enchufada; con el móvil bloqueado no puede.',
   'Una alarma que no puede fallar va en el reloj del móvil; las de Helen suenan por avisos y ordenadores.',
   'El intercomunicador llega a los dispositivos registrados; sin un aparato en la habitación no hay altavoz que suene.',
-  'Reconocer quién habla es opt-in y local: en el servidor no se guarda ninguna huella de voz.',
-  'Reservar y comprar: Helen prepara y propone, tú confirmas, y pagar nunca lo hace sola.',
 ];

@@ -80,7 +80,7 @@ test('which agent: by his quota, sparing Claude in the maintenance', () => {
 
 test('which computer: the one that is on, can do it and is less busy', () => {
   const now = new Date();
-  const state = (name: string, extra: Partial<PcState> = {}): PcState => ({ id: name, name, kind: 'sobremesa', at: null, online: true, repos: [], tasks: [], sessions: [], quotas: [], projects: ['notas'], can: ['volume'], tools: [], ...extra });
+  const state = (name: string, extra: Partial<PcState> = {}): PcState => ({ id: name, name, kind: 'sobremesa', at: null, online: true, repos: [], tasks: [], sessions: [], quotas: [], projects: ['notas'], can: ['volume'], ...extra });
   const job = (extra: object = {}): StoredJob => ({ id: 'j', createdAt: now.toISOString(), ...queue, ...extra }) as StoredJob;
   const where = (one: StoredJob, devices: PcState[]) => share([one], devices, now).jobs[0]?.device;
   const doing = { id: 't', agent: 'codex' as const, goal: '', project: '', status: 'running' as const, runAt: null };
@@ -171,19 +171,19 @@ test('saying the same again writes nothing, and a timer brings the computer back
   assert.ok((await ctx()).docs.read('pc', NO_PC).devices.torre);
 });
 
-test('a WhatsApp draft is never queued to a computer: pressing send says who carries it', async () => {
+test('a WhatsApp draft is never queued to a computer: he sends it', async () => {
   const world = new World();
-  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', { tools: ['browse'], ...extra }));
+  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', extra));
   await torre();
   const draft = makeDraft(await ctx(), { via: 'whatsapp', to: '+34600112233', toName: 'Javi', body: 'Llego en diez minutos' });
   assert.equal(draft.direct, false);
   world.list(docId('chat'), '', { helen: { turns: [{ id: 't', at: new Date().toISOString(), channel: 'web', role: 'helen', text: 'Aquí va.', cards: [{ kind: 'draft', draft }] }], usage: { day: '', tokens: 0 } } });
-  await assert.rejects(act({ action: 'send', draft }, await ctx()), /WhatsApp lo lleva Helen de Muse/);
+  await assert.rejects(act({ action: 'send', draft }, await ctx()), /no los mando yo/);
   assert.deepEqual((await torre()).jobs, [], 'nothing is queued for the computer');
   assert.equal(world.doc('chat').turns[0].cards[0].draft.status, 'draft', 'and it stays a draft, ready to open or commission');
 
   assert.equal(draft.link, 'https://wa.me/34600112233?text=Llego%20en%20diez%20minutos');
-  await assert.rejects(act({ action: 'send', draft }, await ctx()), /WhatsApp lo lleva Helen de Muse/, 'pressing again does not send it either');
+  await assert.rejects(act({ action: 'send', draft }, await ctx()), /no los mando yo/, 'pressing again does not send it either');
   assert.equal(world.doc('chat').turns[0].cards[0].draft.status, 'draft', 'still his to open or commission, not sent');
   assert.deepEqual((await torre()).jobs.filter(({ kind }: any) => kind === 'whatsapp'), [], 'no job for his computer');
 

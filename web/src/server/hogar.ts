@@ -256,7 +256,7 @@ export async function tapPantry(ctx: Context, id: string, what: 'gastado' | 'rep
   if (!item) throw new ToolError('Eso ya no está en la despensa.');
   const low = what === 'gastado' && runningLow(item);
   let listed = false;
-  if (low && !isOff(ctx, 'compra')) {
+  if (low) {
     const waiting = ctx.tasks.all().filter((task) => !task.done && ctx.tasks.kind(task.listId) === 'shopping');
     if (!waiting.some((task) => plain(task.title) === plain(item!.name))) {
       await ctx.tasks.add([{ title: item.name, list: await ctx.tasks.shoppingList() }]);

@@ -40,11 +40,11 @@ export const fallosTools: HelenTool[] = [
       properties: {
         hacer: { type: 'string', enum: ['apuntar', 'ver'] },
         texto: { type: 'string', maxLength: 400, description: 'La idea, en una frase' },
-        de_quien: { type: 'string', enum: ['eneko', 'ellen'], description: 'De quién es la idea: ellen si es tuya, eneko si te la dice él' },
+        de_quien: { type: 'string', enum: ['eneko', 'helen'], description: 'De quién es la idea: helen si es tuya, eneko si te la dice él' },
       },
       required: ['hacer'],
     },
-    async run({ hacer, texto, de_quien = 'eneko' }: { hacer: 'apuntar' | 'ver'; texto?: string; de_quien?: 'eneko' | 'ellen' }, ctx) {
+    async run({ hacer, texto, de_quien = 'eneko' }: { hacer: 'apuntar' | 'ver'; texto?: string; de_quien?: 'eneko' | 'helen' }, ctx) {
       if (hacer === 'ver') {
         const pending = readSuggestions(ctx.docs).list.filter(({ status }) => status === 'pendiente');
         return {

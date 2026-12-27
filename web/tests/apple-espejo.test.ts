@@ -27,7 +27,7 @@ test('espejo: el plan crea, actualiza, completa y borra sin duplicar lo ya encol
   const now = NOW.toISOString();
   const first = planMirror([task({})], [], [], now);
   assert.deepEqual(first.ops.map((op) => op.op), ['crear']);
-  assert.match(first.ops[0]!.payload!.notes, /ellen:t1/);
+  assert.match(first.ops[0]!.payload!.notes, /helen:t1/);
   // Ya encolado: no se vuelve a encolar.
   const queued = [{ ...first.ops[0]!, id: 'q1', at: now, tries: 0, status: 'pendiente' as const }];
   assert.equal(planMirror([task({})], first.links, queued, now).ops.length, 0);
@@ -44,9 +44,9 @@ test('espejo: el plan crea, actualiza, completa y borra sin duplicar lo ya encol
 
 test('espejo: reconciliar distingue espejo, captura y huérfano; clasificar manda la lista de Apple y luego las palabras', () => {
   const seen = [
-    { appleId: 'a1', title: 'Dentista', notes: 'ellen:t1', completed: true },
+    { appleId: 'a1', title: 'Dentista', notes: 'helen:t1', completed: true },
     { appleId: 'a2', title: 'Comprar leche' },
-    { appleId: 'a3', title: 'Fantasma', notes: 'ellen:noexiste' },
+    { appleId: 'a3', title: 'Fantasma', notes: 'helen:noexiste' },
   ];
   const sorted = reconcile(seen, [{ taskId: 't1', appleId: 'a1', state: 'espejado', at: '' }], [task({})]);
   assert.deepEqual(sorted.map((one) => one.kind), ['espejo', 'captura', 'huerfano']);
@@ -107,9 +107,9 @@ test('espejo: completar en Apple completa en Helen, la captura entra clasificada
 
   const report = await applyAppleReport(ctx, {
     seen: [
-      { appleId: 'apple-1', title: 'Dentista', notes: `ellen:${dentista}`, completed: true },
+      { appleId: 'apple-1', title: 'Dentista', notes: `helen:${dentista}`, completed: true },
       { appleId: 'apple-2', title: 'Comprar leche' },
-      { appleId: 'apple-3', title: 'Fantasma', notes: 'ellen:noexiste' },
+      { appleId: 'apple-3', title: 'Fantasma', notes: 'helen:noexiste' },
     ],
   });
   assert.deepEqual(report.completed, [dentista]);
@@ -130,7 +130,7 @@ test('espejo: completar en Apple completa en Helen, la captura entra clasificada
   const createExamen = queue.find((op) => op.taskId === examen)!;
   await confirmAppleOps(ctx, [{ opId: createExamen.id, appleId: 'apple-9' }]);
   const edited = await applyAppleReport(ctx, {
-    seen: [{ appleId: 'apple-9', title: 'Examen cambiado en Apple', notes: `ellen:${examen}`, due: '2026-12-24T09:00:00.000Z' }],
+    seen: [{ appleId: 'apple-9', title: 'Examen cambiado en Apple', notes: `helen:${examen}`, due: '2026-12-24T09:00:00.000Z' }],
   });
   assert.equal(edited.conflicts, 1);
   assert.equal(world.titled('Examen')?.title, 'Examen');

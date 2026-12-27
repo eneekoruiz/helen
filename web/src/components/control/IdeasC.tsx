@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { useAsk } from '@/hooks/useAsk';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { FURNITURE_KINDS, isoProject, LOCAL_KINDS, QUIZ_PROFILES, type Furniture, type QuizProfile, type RoomPlan } from '@/lib/ideasC';
 import { pickVoice } from '@/lib/speech';
@@ -11,12 +12,8 @@ import { pickVoice } from '@/lib/speech';
 import { useData } from '../HelenProvider';
 
 /**
- * Ideas C in Control (lote 9): daily crossword playable on screen, daily quiz,
- * topic podcast read with her existing voice, selfie/Christmas games and
- * generated videos as orders to Helen with his yes, year in Instagram as a
- * proposal, rearrangeable room in 2D and simple 3D, a web he likes rebuilt as
- * her own, local news with sources, and the animated tour. Photos stay his:
- * nothing is uploaded to a third party, published or paid for by herself.
+ * Ideas C in Control (lote 9): daily crossword playable on screen, daily quiz, topic podcast read with her voice,
+ * rearrangeable room in 2D and simple 3D, a web he likes as his own version, local news with sources, and the tour.
  */
 
 const big = { minHeight: 52, fontSize: '1.02rem', padding: '0.65rem 1rem' } as const;
@@ -36,18 +33,13 @@ const stopSpeaking = () => {
 
 export default function IdeasC({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const ask = useAsk();
   const view = state.ideasC;
   const [guesses, setGuesses] = useState<Record<string, string>>({});
   const [quizAnswers, setQuizAnswers] = useState<Record<string, QuizProfile>>({});
   const [topic, setTopic] = useState('');
   const [cadence, setCadence] = useState('7');
-  const [minutes, setMinutes] = useState('5');
-  const [template, setTemplate] = useState('baile');
-  const [inputRef, setInputRef] = useState('');
-  const [want, setWant] = useState('');
-  const [consent, setConsent] = useState(false);
-  const [yearForm, setYearForm] = useState({ posts: '', reels: '', stories: '', moments: '', themes: '' });
-  const [roomForm, setRoomForm] = useState({ name: '', widthM: '4', depthM: '3.5', photoRef: '' });
+  const [roomForm, setRoomForm] = useState({ name: '', widthM: '4', depthM: '3.5' });
   const [pieceKind, setPieceKind] = useState('sofa');
   const [webUrl, setWebUrl] = useState('');
   const [webGoal, setWebGoal] = useState('');
@@ -81,13 +73,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
   }, [view, guesses]);
 
   if (!view) return null;
-  const { crossword, quiz, podcast, creations, templates, year, rooms, webs, local, tour } = view;
-  const allTemplates = [
-    ...templates.video.map((one) => ({ ...one, kind: 'video' as const, group: 'Vídeo' })),
-    ...templates.selfie.map((one) => ({ ...one, kind: 'juego_selfie' as const, group: 'Juego con selfie' })),
-    ...templates.navidad.map((one) => ({ ...one, kind: 'juego_navidad' as const, group: 'Juego navideño' })),
-  ];
-  const chosen = allTemplates.find(({ id }) => id === template) ?? allTemplates[0]!;
+  const { crossword, quiz, podcast, rooms, webs, local, tour } = view;
   const tourStep = tour.steps[tour.progress?.step ?? 0] ?? tour.steps[0]!;
   const number = (text: string) => (text.trim() ? Number(text.replace(',', '.')) : undefined);
 
@@ -110,9 +96,9 @@ export default function IdeasC({ state }: { state: HelenState }) {
   return (
     <>
       <style>{`
-        @keyframes ellen-tour-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
-        @keyframes ellen-tour-blink { 0%,92%,100% { transform: scaleY(1) } 95% { transform: scaleY(0.1) } }
-        @keyframes ellen-tour-talk { 0%,100% { transform: scaleY(0.35) } 50% { transform: scaleY(1) } }
+        @keyframes helen-tour-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
+        @keyframes helen-tour-blink { 0%,92%,100% { transform: scaleY(1) } 95% { transform: scaleY(0.1) } }
+        @keyframes helen-tour-talk { 0%,100% { transform: scaleY(0.35) } 50% { transform: scaleY(1) } }
       `}</style>
 
       <h2>Crucigrama de hoy: {crossword.puzzle.themeName}</h2>
@@ -238,14 +224,11 @@ export default function IdeasC({ state }: { state: HelenState }) {
         <label>
           cada <input aria-label="Cada cuántos días" inputMode="numeric" value={cadence} onChange={(event) => setCadence(event.target.value)} style={{ width: 56 }} /> días
         </label>{' '}
-        <label>
-          <input aria-label="Minutos" inputMode="numeric" value={minutes} onChange={(event) => setMinutes(event.target.value)} style={{ width: 56 }} /> minutos
-        </label>{' '}
         <button
           type="button"
           className="chip"
           style={big}
-          onClick={() => topic.trim() && void send({ action: 'ideasCPodcast', topic: topic.trim(), cadenceDays: number(cadence), minutes: number(minutes) }, 'Pódcast creado.')}
+          onClick={() => topic.trim() && void send({ action: 'ideasCPodcast', topic: topic.trim(), cadenceDays: number(cadence) }, 'Pódcast creado.')}
         >
           Crear pódcast
         </button>
@@ -253,8 +236,8 @@ export default function IdeasC({ state }: { state: HelenState }) {
       {podcast.shows.map((show) => (
         <div key={show.id}>
           <p>
-            <strong>{show.title}</strong> · {show.topic} · cada {show.cadenceDays} días · {show.status} · siguiente el {show.nextDay}{' '}
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: 'episodio' }, 'Episodio preparado o encargado.')}>
+            <strong>{show.title}</strong> · cada {show.cadenceDays} días · {show.status} · siguiente el {show.nextDay}{' '}
+            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: 'episodio' }, 'Episodio listo.')}>
               Episodio de hoy
             </button>{' '}
             <button
@@ -277,7 +260,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
             <button type="button" className="chip" onClick={stopSpeaking}>
               Parar
             </button>{' '}
-            {episode.audioUrl ? <a href={episode.audioUrl}>Audio</a> : null}{' '}
             <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', do: 'escuchado' }, 'Apuntado como escuchado.')}>
               Ya lo he oído
             </button>
@@ -291,146 +273,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
         </div>
       ))}
 
-      <h2>Juegos y vídeos generados</h2>
-      <p>
-        Helen no tiene modelo de vídeo ni de imagen: prepara el encargo y lo genera Helen de Muse con tu sí. Tu foto o vídeo no se sube a terceros; si el generador lo
-        exige o cuesta dinero, te lo dice antes. Nada se publica.
-      </p>
-      <p>
-        <select aria-label="Plantilla" value={template} onChange={(event) => setTemplate(event.target.value)}>
-          {allTemplates.map((one) => (
-            <option key={`${one.kind}-${one.id}`} value={one.id}>
-              {one.group}: {one.name}
-            </option>
-          ))}
-        </select>{' '}
-        <input aria-label="Dónde está tu foto o vídeo" placeholder="Dónde está tu foto/vídeo (Drive, móvil, enlace tuyo)" value={inputRef} onChange={(event) => setInputRef(event.target.value)} style={{ minWidth: 260 }} />{' '}
-        <input aria-label="Qué quieres" placeholder="Qué quieres, en tus palabras" value={want} onChange={(event) => setWant(event.target.value)} style={{ minWidth: 220 }} />
-      </p>
-      <p className="empty">
-        {chosen.skeleton} {chosen.note}
-      </p>
-      <label style={{ display: 'block', padding: '0.4rem 0' }}>
-        <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> Sí, usa mi foto/vídeo solo para este encargo y
-        encárgaselo a Helen.
-      </label>
-      <p>
-        <button
-          type="button"
-          className="chip"
-          style={big}
-          onClick={() =>
-            void send(
-              { action: 'ideasCCreation', kind: chosen.kind, template: chosen.id, prompt: want.trim() || undefined, inputRef: inputRef.trim() || undefined, consent },
-              consent ? 'Encargado a Helen.' : 'Guardado como borrador.',
-            )
-          }
-        >
-          {consent ? 'Encargar a Helen' : 'Guardar borrador'}
-        </button>
-      </p>
-      {creations.length ? (
-        <ul className="plain">
-          {creations.map((order) => (
-            <li key={order.id}>
-              <strong>{order.title}</strong> · {order.status}
-              {order.resultUrl ? (
-                <>
-                  {' '}
-                  · <a href={order.resultUrl}>ver resultado</a>
-                </>
-              ) : null}
-              {order.resultNote ? ` · ${order.resultNote}` : ''}{' '}
-              {order.status === 'borrador' ? (
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCreationDo', id: order.id, do: 'encargar' }, 'Encargado a Helen.')}>
-                  Encargar con mi sí
-                </button>
-              ) : null}{' '}
-              {order.status === 'listo' ? (
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCreationDo', id: order.id, do: 'publicado' }, 'Apuntado como publicado por ti.')}>
-                  Ya lo publiqué yo
-                </button>
-              ) : null}{' '}
-              {order.status !== 'descartado' ? (
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCreationDo', id: order.id, do: 'descartar' }, 'Descartado.')}>
-                  Descartar
-                </button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="empty">Galería vacía: elige una plantilla y lo encargamos.</p>
-      )}
-
-      <h2>Resumen del año en Instagram</h2>
-      <p>
-        <input aria-label="Publicaciones" placeholder="Publicaciones" inputMode="numeric" value={yearForm.posts} onChange={(event) => setYearForm({ ...yearForm, posts: event.target.value })} style={{ width: 130 }} />{' '}
-        <input aria-label="Reels" placeholder="Reels" inputMode="numeric" value={yearForm.reels} onChange={(event) => setYearForm({ ...yearForm, reels: event.target.value })} style={{ width: 90 }} />{' '}
-        <input aria-label="Historias" placeholder="Historias" inputMode="numeric" value={yearForm.stories} onChange={(event) => setYearForm({ ...yearForm, stories: event.target.value })} style={{ width: 110 }} />{' '}
-        <input aria-label="Momentos" placeholder="Momentos, separados por comas" value={yearForm.moments} onChange={(event) => setYearForm({ ...yearForm, moments: event.target.value })} style={{ minWidth: 220 }} />{' '}
-        <input aria-label="Temas" placeholder="Temas, separados por comas" value={yearForm.themes} onChange={(event) => setYearForm({ ...yearForm, themes: event.target.value })} style={{ minWidth: 200 }} />{' '}
-        <button
-          type="button"
-          className="chip"
-          style={big}
-          onClick={() =>
-            void send(
-              {
-                action: 'ideasCYear',
-                posts: number(yearForm.posts),
-                reels: number(yearForm.reels),
-                stories: number(yearForm.stories),
-                topMoments: yearForm.moments.split(',').map((one) => one.trim()).filter(Boolean),
-                themes: yearForm.themes.split(',').map((one) => one.trim()).filter(Boolean),
-              },
-              'Datos guardados.',
-            )
-          }
-        >
-          Guardar datos
-        </button>{' '}
-        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasCYearDo', do: 'reunir' }, 'Encargado a Helen.')}>
-          Que lo reúna Helen
-        </button>
-      </p>
-      {year ? (
-        <div>
-          <p>
-            <strong>
-              {year.summary.year}
-              {year.summary.account ? ` · ${year.summary.account}` : ''}
-            </strong>{' '}
-            (datos de {year.summary.from === 'helen' ? 'Helen' : 'ti'})
-            {year.proposal.missing.length ? ` · falta: ${year.proposal.missing.join('; ')}` : ' · propuesta lista'}
-          </p>
-          <ol>
-            {year.proposal.slides.map((slide) => (
-              <li key={slide}>{slide}</li>
-            ))}
-          </ol>
-          <details>
-            <summary>Texto de la publicación</summary>
-            <pre style={{ whiteSpace: 'pre-wrap' }}>{year.proposal.caption}</pre>
-          </details>
-          <p>
-            <button
-              type="button"
-              className="chip"
-              style={big}
-              disabled={Boolean(year.proposal.missing.length)}
-              onClick={() => {
-                if (window.confirm('¿Publicar este resumen exacto en Instagram, a través de Helen?')) void send({ action: 'ideasCYearDo', do: 'publicar' }, 'Publicación encargada a Helen.');
-              }}
-            >
-              Publicar con mi sí
-            </button>
-          </p>
-        </div>
-      ) : (
-        <p className="empty">Sin datos todavía: tráelos tú o que los reúna Helen. Publicar, solo con tu sí.</p>
-      )}
-
       <h2>Habitación reordenable</h2>
       <p>
         <input aria-label="Nombre de la habitación" placeholder="Habitación, por ejemplo: mi cuarto" value={roomForm.name} onChange={(event) => setRoomForm({ ...roomForm, name: event.target.value })} />{' '}
@@ -438,7 +280,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
           <input aria-label="Ancho en metros" inputMode="decimal" value={roomForm.widthM} onChange={(event) => setRoomForm({ ...roomForm, widthM: event.target.value })} style={{ width: 64 }} /> ×{' '}
           <input aria-label="Fondo en metros" inputMode="decimal" value={roomForm.depthM} onChange={(event) => setRoomForm({ ...roomForm, depthM: event.target.value })} style={{ width: 64 }} /> m
         </label>{' '}
-        <input aria-label="Foto de la habitación" placeholder="Foto tuya: dónde está (opcional)" value={roomForm.photoRef} onChange={(event) => setRoomForm({ ...roomForm, photoRef: event.target.value })} style={{ minWidth: 220 }} />{' '}
         <button
           type="button"
           className="chip"
@@ -446,7 +287,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
           onClick={() =>
             roomForm.name.trim() &&
             void send(
-              { action: 'ideasCRoom', name: roomForm.name.trim(), widthM: number(roomForm.widthM) ?? 0, depthM: number(roomForm.depthM) ?? 0, photoRef: roomForm.photoRef.trim() || undefined, consent: Boolean(roomForm.photoRef.trim()) },
+              { action: 'ideasCRoom', name: roomForm.name.trim(), widthM: number(roomForm.widthM) ?? 0, depthM: number(roomForm.depthM) ?? 0 },
               'Plano creado.',
             )
           }
@@ -467,16 +308,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
             </select>{' '}
             <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomPiece', room: plan.id, kind: pieceKind }, 'Mueble añadido.')}>
               Añadir mueble
-            </button>{' '}
-            <button
-              type="button"
-              className="chip"
-              onClick={() => {
-                if (window.confirm('¿Encargar a Helen la foto del nuevo diseño? Tu foto solo se usa para esto.'))
-                  void send({ action: 'ideasCRoomPhoto', room: plan.id }, 'Foto encargada a Helen.');
-              }}
-            >
-              Foto del nuevo diseño
             </button>
           </p>
           <p className="empty">Arrastra los muebles en el plano. {text}</p>
@@ -574,27 +405,17 @@ export default function IdeasC({ state }: { state: HelenState }) {
       <p>
         <input aria-label="Dirección de la web" placeholder="https://la-web-que-te-gusta…" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} style={{ minWidth: 280 }} />{' '}
         <input aria-label="Para qué la quieres" placeholder="Para qué la quieres" value={webGoal} onChange={(event) => setWebGoal(event.target.value)} style={{ minWidth: 200 }} />{' '}
-        <button type="button" className="chip" style={big} onClick={() => webUrl.trim() && void send({ action: 'ideasCWeb', url: webUrl.trim(), goal: webGoal.trim() || undefined }, 'Web guardada.')}>
-          Guardar web
+        <button type="button" className="chip" style={big} onClick={() => webUrl.trim() && void send({ action: 'ideasCWeb', url: webUrl.trim(), goal: webGoal.trim() || undefined }, 'Mirada. Abajo tienes la propuesta.')}>
+          Mirarla
         </button>
       </p>
-      <p className="empty">Versión propia: sin copiar código, textos, imágenes ni marcas. Construir en rama con tu sí; desplegar, nunca sola.</p>
+      <p className="empty">Miro su estructura, sus colores y su letra, y te propongo una tuya. Ni textos, ni imágenes, ni código suyos.</p>
       {webs.map((clone) => (
         <div key={clone.id}>
           <p>
-            <strong>{clone.url}</strong> · {clone.status}
+            <strong>{clone.url}</strong>
             {clone.goal ? ` · ${clone.goal}` : ''}{' '}
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCWebDo', id: clone.id, do: 'analizar_helen' }, 'Análisis encargado a Helen.')}>
-              Analizar con Helen
-            </button>{' '}
-            <button
-              type="button"
-              className="chip"
-              onClick={() => {
-                if (window.confirm('¿Encargar a Helen tu versión propia en una rama, sin copiar nada de la original?'))
-                  void send({ action: 'ideasCWebDo', id: clone.id, do: 'construir' }, 'Versión propia encargada.');
-              }}
-            >
+            <button type="button" className="chip" onClick={() => ask(`Construye mi versión de ${clone.url}`)}>
               Construir la mía
             </button>
           </p>
@@ -615,20 +436,20 @@ export default function IdeasC({ state }: { state: HelenState }) {
       <h2>Novedades cerca de ti</h2>
       <p>
         <input aria-label="Tu zona" placeholder={local.area ?? 'Tu zona, por ejemplo: tu barrio o pueblo'} value={area} onChange={(event) => setArea(event.target.value)} style={{ minWidth: 220 }} />{' '}
-        <button type="button" className="chip" style={big} onClick={() => area.trim() && void send({ action: 'ideasCLocal', area: area.trim() }, 'Zona guardada.')}>
+        <button type="button" className="chip" style={big} onClick={() => area.trim() && void send({ action: 'ideasCLocal', area: area.trim() }, 'Hecho. Lo miro cada día.')}>
           Guardar zona
         </button>{' '}
-        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasCLocalDo', do: 'buscar' }, 'Novedades encargadas a Helen.')}>
-          Buscar novedades
+        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasCLocalDo', do: 'buscar' }, 'Mirado.')}>
+          Mirar ahora
         </button>
       </p>
       <p>
-        <input aria-label="Fuente local" placeholder="Fuente que miras, por ejemplo: ayuntamiento" value={sourceName} onChange={(event) => setSourceName(event.target.value)} style={{ minWidth: 220 }} />{' '}
-        <input aria-label="Dirección de la fuente" placeholder="https://… (opcional)" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} style={{ minWidth: 220 }} />{' '}
+        <input aria-label="Fuente local" placeholder="Un sitio que lees: tu ayuntamiento" value={sourceName} onChange={(event) => setSourceName(event.target.value)} style={{ minWidth: 220 }} />{' '}
+        <input aria-label="Dirección de la fuente" type="url" placeholder="https://… su RSS" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} style={{ minWidth: 220 }} />{' '}
         <button
           type="button"
           className="chip"
-          onClick={() => sourceName.trim() && void send({ action: 'ideasCLocalSource', name: sourceName.trim(), url: sourceUrl.trim() || undefined }, 'Fuente guardada.')}
+          onClick={() => sourceName.trim() && sourceUrl.trim() && void send({ action: 'ideasCLocalSource', name: sourceName.trim(), url: sourceUrl.trim() }, 'Fuente añadida.')}
         >
           Añadir fuente
         </button>
@@ -650,7 +471,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
           ))}
         </ul>
       ) : (
-        <p className="empty">Sin novedades con fuente todavía. Cada una llevará quién lo cuenta y cuándo.</p>
+        <p className="empty">{local.area ? `Nada nuevo por ${local.area}.` : 'Dime tu zona y miro cada día cortes, avisos, planes gratis y sitios nuevos.'}</p>
       )}
 
       <h2>Tour de capacidades</h2>
@@ -663,12 +484,12 @@ export default function IdeasC({ state }: { state: HelenState }) {
             borderRadius: '50%',
             background: 'radial-gradient(circle at 35% 30%, #ffe3b3, #f2b879)',
             position: 'relative',
-            animation: 'ellen-tour-bob 2.4s ease-in-out infinite',
+            animation: 'helen-tour-bob 2.4s ease-in-out infinite',
             flex: '0 0 auto',
           }}
         >
-          <span style={{ position: 'absolute', top: 34, left: 26, width: 10, height: tourStep.face === 'guino' ? 2 : 12, borderRadius: 6, background: '#333', transformOrigin: 'center', animation: 'ellen-tour-blink 4s infinite' }} />
-          <span style={{ position: 'absolute', top: 34, right: 26, width: 10, height: 12, borderRadius: 6, background: '#333', transformOrigin: 'center', animation: 'ellen-tour-blink 4s infinite' }} />
+          <span style={{ position: 'absolute', top: 34, left: 26, width: 10, height: tourStep.face === 'guino' ? 2 : 12, borderRadius: 6, background: '#333', transformOrigin: 'center', animation: 'helen-tour-blink 4s infinite' }} />
+          <span style={{ position: 'absolute', top: 34, right: 26, width: 10, height: 12, borderRadius: 6, background: '#333', transformOrigin: 'center', animation: 'helen-tour-blink 4s infinite' }} />
           <span
             style={{
               position: 'absolute',
@@ -680,7 +501,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
               borderRadius: tourStep.face === 'seria' ? 2 : '0 0 20px 20px',
               background: '#8a4b2a',
               transformOrigin: 'center',
-              animation: 'ellen-tour-talk 0.9s ease-in-out infinite',
+              animation: 'helen-tour-talk 0.9s ease-in-out infinite',
             }}
           />
         </div>

@@ -13,10 +13,9 @@ import {
   quickAnswer,
   rainChange,
   snooze,
-  whoSpeaks,
   type Alarm,
 } from '../src/lib/altavoz.ts';
-import { classifySession, decide, failureTest, handoffOrder, spendView } from '../src/lib/permisos.ts';
+import { classifySession, decide, failureTest, spendView } from '../src/lib/permisos.ts';
 import { canAnswer, how, moves } from '../src/lib/sessions.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import {
@@ -24,7 +23,6 @@ import {
   nextAlarm,
   addBook,
   addStation,
-  addVoiceProfile,
   addVoiceRoutine,
   altavozView,
   broadcast,
@@ -34,10 +32,8 @@ import {
   playBook,
   playSleepSound,
   playStation,
-  proposeBooking,
   registerDevice,
   snoozeAlarm,
-  stepBooking,
   tickAlarms,
   tickRain,
   triggerRoutine,
@@ -45,9 +41,8 @@ import {
 import { createContext, type Context } from '../src/server/context.ts';
 import { NO_PC } from '../src/server/docs.ts';
 import { note } from '../src/server/failures.ts';
-import { handoffPending, pauseAll, pendingItems, permisosView, recordSpend, resumeAll, setCap, setLevel, testForFailure, todayReport } from '../src/server/permisos.ts';
+import { pauseAll, pendingItems, permisosView, recordSpend, resumeAll, setCap, setLevel, testForFailure, todayReport } from '../src/server/permisos.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
-import { spotifyAuthorizeUrl, spotifyPlayback } from '../src/server/spotify.ts';
 import { setFeature } from '../src/server/switches.ts';
 import { suggest } from '../src/server/suggestions.ts';
 import { nextBeat, tick } from '../src/server/tick.ts';
@@ -69,7 +64,7 @@ async function pcOn(ctx: Context, can: string[] = ['media', 'volume', 'notify'])
     devices: {
       torre: {
         at: ctx.now.toISOString(),
-        report: { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: [], tasks: [], sessions: [], quotas: [], can: can as never, tools: ['browse'] as never },
+        report: { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: [], tasks: [], sessions: [], quotas: [], can: can as never },
       },
     },
     jobs: [],
@@ -78,41 +73,18 @@ async function pcOn(ctx: Context, can: string[] = ['media', 'volume', 'notify'])
 
 // ---------------------------------------------------------------- 81: music
 
-test('point 81: music by computer keys, session kept, artist without a computer goes to Helen', async () => {
+test('point 81: the media keys of the computer, and choosing an artist is said to be Muse\'s', async () => {
   new World();
-  const ctx = await open();
-  const delegated = await music(ctx, { do: 'poner', artist: 'Rosalía', mood: 'tranquilo' });
-  assert.match(delegated.done, /en su cola/);
-  assert.equal(delegated.playback?.source, 'helen');
-  assert.equal((await open()).docs.read('iniciativa', { helenQueue: [] as unknown[] }).helenQueue.length, 1);
-
-  await pcOn(ctx);
-  const paused = await music(await open(), { do: 'pausar', source: 'pc' });
-  assert.match(paused.done, /Pausada en Torre/);
-  const jobs = (await open()).docs.read('pc', NO_PC).jobs;
-  assert.deepEqual(jobs.map((job) => (job.kind === 'do' ? job.arg : job.kind)), ['play']);
-  const skipped = await music(await open(), { do: 'saltar', source: 'pc' });
-  assert.match(skipped.done, /Siguiente/);
-});
-
-test('point 81: Spotify is official OAuth, Premium said plainly, token only from the environment', async () => {
-  new World();
-  await assert.rejects(spotifyPlayback('poner', { query: 'x' }), /Premium/);
-  process.env.HELEN_SPOTIFY_CLIENT_ID = 'cliente-de-prueba';
-  assert.match(spotifyAuthorizeUrl('https://example.com/callback', 'estado'), /accounts\.spotify\.com\/authorize.*user-modify-playback-state/);
-  process.env.HELEN_SPOTIFY_ACCESS_TOKEN = 'token-de-prueba';
-  const forbidden = (async () => new Response('{}', { status: 403 })) as typeof fetch;
-  await assert.rejects(spotifyPlayback('seguir', {}, forbidden), /necesita Premium/);
-  const calls: string[] = [];
-  const ok = (async (url: string) => {
-    calls.push(url);
-    return url.includes('/search')
-      ? Response.json({ tracks: { items: [{ uri: 'spotify:track:1', name: 'Tema', artists: [{ name: 'Artista' }] }] } })
-      : new Response(null, { status: 204 });
-  }) as typeof fetch;
-  const out = await spotifyPlayback('poner', { query: 'Artista' }, ok);
-  assert.match(out.done, /Tema.*Artista/);
-  assert.ok(calls.some((url) => url.includes('/me/player/play')));
+  await assert.rejects(music(await open(), { do: 'pausar' }), /ningún ordenador encendido/);
+  await pcOn(await open());
+  await assert.rejects(music(await open(), { do: 'poner', artist: 'Rosalía' }), /todavía no puedo: eso lo hace Muse con tu Spotify.*Torre/);
+  assert.match((await music(await open(), { do: 'poner' })).done, /Le doy al play en Torre/);
+  assert.match((await music(await open(), { do: 'saltar' })).done, /Siguiente/);
+  assert.match((await music(await open(), { do: 'pausar' })).done, /Pausada en Torre/);
+  assert.match((await music(await open(), { do: 'pausar' })).done, /Ya estaba parada/, 'the same key again would start it');
+  const { jobs } = (await open()).docs.read('pc', NO_PC);
+  assert.deepEqual(jobs.map((job) => (job.kind === 'do' ? job.arg : job.kind)), ['play', 'siguiente', 'play']);
+  assert.equal(altavozView(await open()).playback?.state, 'pausado');
 });
 
 // ---------------------------------------------------------------- 82: radio and podcasts
@@ -276,57 +248,23 @@ test('point 91: sleep sounds generated in the client, audiobook library with pos
   assert.match(String(out.done), /Lluvia.*sin archivos ni red/);
 });
 
-// ---------------------------------------------------------------- 92: bookings
-
-test('point 92: a booking is a proposal until his yes, and paying is never a step', async () => {
-  new World();
-  const ctx = await open();
-  const booking = await proposeBooking(ctx, { what: 'Cena para dos', where: 'Restaurante Ejemplo', when: 'viernes 21:00', people: 2, priceCents: 6000 });
-  assert.equal(booking.status, 'propuesta');
-  assert.equal(booking.payment, 'nunca_sola');
-  const asked = await runTool('reserva', { hacer: 'proponer', que: 'Hotel una noche', precio_euros: 80 }, await open());
-  assert.ok(asked.ask, 'confirmation before anything');
-  assert.match(asked.ask!.detail!, /nunca paga sola/);
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(String(done.done), /cola de Helen.*total exacto/);
-  const stepped = await stepBooking(await open(), booking.id, 'cancelar');
-  assert.equal(stepped.status, 'cancelada');
-});
-
-// ---------------------------------------------------------------- 93: who speaks
-
-test('point 93: voice profiles are opt-in and local, unclear speakers are not guessed', async () => {
-  new World();
-  const ctx = await open();
-  await assert.rejects(addVoiceProfile(ctx, { name: 'Eneko', consent: false }), /consentimiento/);
-  const profile = await addVoiceProfile(ctx, { name: 'Eneko', consent: true });
-  assert.equal(profile.localOnly, true);
-  assert.deepEqual(whoSpeaks([{ name: 'Eneko', score: 0.95 }, { name: 'Otra', score: 0.4 }]), { name: 'Eneko' });
-  assert.deepEqual(whoSpeaks([{ name: 'Eneko', score: 0.9 }, { name: 'Otra', score: 0.85 }]), { unclear: true });
-  assert.deepEqual(whoSpeaks([{ name: 'Eneko', score: 0.5 }]), { unclear: true });
-});
-
 // ---------------------------------------------------------------- 94: call or write
 
-test('point 94: draft whole, his yes, then a WhatsApp left prepared for Helen de Muse; calls only with the provider configured', async () => {
+test('point 94: a WhatsApp is left written for him to send, a mail waits for his yes, and calling is not promised', async () => {
   new World();
-  const ctx = await open('llama a Ane');
-  await ctx.docs.update('contacts', { contacts: [] }, () => ({ contacts: [{ id: 'c1', name: 'Ane', phone: '+34600112233', whatsapp: true }] }));
-  await pcOn(await open(), ['notify']);
-  const asked = await runTool('contacto_voz', { contacto: 'Ane', via: 'whatsapp', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
-  assert.ok(asked.ask);
-  assert.match(asked.ask!.detail!, /Llego en diez minutos/);
-  assert.match(asked.ask!.question, /Helen de Muse/);
-  assert.equal(asked.ask!.confirm, 'Sí, prepáralo');
-  const ready = await runApproved(asked.ask!.run, await open());
-  assert.match(String(ready.done), /Preparado para Ane por WhatsApp, sin enviar/);
-  assert.match(String(ready.done), /se lo encargas a Helen de Muse/);
-  assert.doesNotMatch(String(ready.done), /Mandado/);
+  const ctx = await open();
+  await ctx.docs.update('contacts', { contacts: [] }, () => ({ contacts: [{ id: 'c1', name: 'Ane', phone: '+34600112233', email: 'ane@example.com' }] }));
+  const ready = await runTool('contacto_voz', { contacto: 'Ane', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
+  assert.equal(ready.ask, undefined, 'writing it is not sending it');
+  assert.match(String(ready.done), /Escrito para Ane, sin enviar/);
   const card = ready.cards?.find((one) => one.kind === 'draft');
   assert.ok(card && card.kind === 'draft');
   assert.deepEqual([card.draft.direct, card.draft.status, card.draft.link], [false, 'draft', 'https://wa.me/34600112233?text=Llego%20en%20diez%20minutos']);
+  const mail = await runTool('contacto_voz', { contacto: 'Ane', via: 'correo', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
+  assert.match(mail.ask!.question, /¿Le mando esto a Ane por correo\?/);
+  assert.equal(mail.ask!.detail, '«Llego en diez minutos»');
   const call = await runTool('contacto_voz', { contacto: 'Ane', via: 'llamada', texto: 'Hola' }, await open('llama a Ane'));
-  assert.match(JSON.stringify(call.result), /no_puedo_llamar|falta_su_si/);
+  assert.match(String(call.done), /Llamar todavía no puedo/);
 });
 
 // ---------------------------------------------------------------- 15: levels
@@ -334,7 +272,7 @@ test('point 94: draft whole, his yes, then a WhatsApp left prepared for Helen de
 test('point 15: levels per function, money and calls ask at any level, never blocks', async () => {
   assert.equal(decide({}, 'musica'), 'hacer');
   assert.equal(decide({ musica: 'nunca' }, 'musica'), 'nunca');
-  assert.equal(decide({ compra: 'sola' }, 'compra'), 'preguntar', 'spending asks even alone');
+  assert.equal(decide({ compra: 'sola' }, 'compra', { spends: true }), 'preguntar', 'spending asks even alone');
   assert.equal(decide({ llamadas: 'sola' }, 'llamadas'), 'preguntar');
   new World();
   const ctx = await open();
@@ -403,7 +341,7 @@ test('point 95: disconnected and unclear states, hard cases, never guessing', ()
 
 // ---------------------------------------------------------------- 100, 2, 26
 
-test('points 100, 2 and 26: Coach inventoried, pending handed to Helen, test per failure', async () => {
+test('points 100, 2 and 26: Coach inventoried, what is pending, and a test per failure', async () => {
   new World();
   const ctx = await open();
   const coach = await runTool('permisos', { hacer: 'coach' }, ctx);
@@ -412,11 +350,6 @@ test('points 100, 2 and 26: Coach inventoried, pending handed to Helen, test per
   await suggest(await open(), { text: 'Que la tablet enseñe el tiempo', from: 'eneko' });
   const pending = pendingItems(await open());
   assert.equal(pending.length, 2);
-  assert.match(handoffOrder(pending), /sin fusionar y sin subir nada sin el sí de Eneko/);
-  const asked = await runTool('permisos', { hacer: 'pasar_a_helen' }, await open());
-  assert.ok(asked.ask, 'his yes before handing anything over');
-  const handed = await handoffPending(await open());
-  assert.equal(handed.items.length, 2);
   const made = testForFailure(await open(), pending.find(({ kind }) => kind === 'fallo')!.code);
   assert.match(made.test, /altavoz/);
   assert.doesNotMatch(made.test, /pon música|Falló con una frase/, 'his words do not go to a public repository');

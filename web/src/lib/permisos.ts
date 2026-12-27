@@ -27,17 +27,16 @@ export interface FunctionRule {
  */
 export const FUNCTIONS: FunctionRule[] = [
   { id: 'correo', name: 'Correo', does: 'Clasificar, preparar borradores y limpiar la bandeja', starts: 'consultando' },
-  { id: 'compra', name: 'Compra', does: 'La lista y llenar el carro; pagar, nunca sola', starts: 'consultando', alwaysAsks: true },
-  { id: 'reservas', name: 'Reservas', does: 'Preparar reservas y compras; confirmar y pagar es tuyo', starts: 'consultando', alwaysAsks: true },
+  { id: 'compra', name: 'Compra', does: 'La lista, los precios y las cantidades', starts: 'consultando' },
   { id: 'llamadas', name: 'Llamadas y mensajes a contactos', does: 'Llamar o escribir a alguien por ti', starts: 'consultando', alwaysAsks: true },
   { id: 'casa', name: 'Casa conectada', does: 'Luces y aparatos de tu Home Assistant', starts: 'consultando' },
-  { id: 'musica', name: 'Música y altavoz', does: 'Poner, pausar y pasar música entre habitaciones', starts: 'sola' },
+  { id: 'musica', name: 'Música y altavoz', does: 'Parar, saltar y subir la música del ordenador, y poner radio', starts: 'sola' },
   { id: 'avisos', name: 'Avisos por iniciativa propia', does: 'Escribirte cuando toca sin que lo pidas', starts: 'sola' },
   { id: 'rutinas', name: 'Rutinas', does: 'Lo que hace sola a su hora o con tu frase', starts: 'sola' },
   { id: 'repos', name: 'Repositorios e IA', does: 'Encargar trabajo a Claude, Codex o Antigravity', starts: 'consultando' },
   { id: 'memoria', name: 'Memoria', does: 'Guardar y olvidar datos sobre ti', starts: 'sola' },
   { id: 'equipo', name: 'Equipo de especialistas', does: 'Propuestas de la nutricionista, el coach y la profesora', starts: 'sola' },
-  { id: 'helen', name: 'Delegar en Helen', does: 'Dejar encargos en la cola de Helen, tu jefa', starts: 'consultando' },
+  { id: 'helen', name: 'Pasar encargos a Muse', does: 'Dejarle en su lista lo que hace ella con tus cuentas', starts: 'consultando' },
 ];
 
 export type Levels = Partial<Record<string, Level>>;
@@ -165,7 +164,7 @@ export function classifySession(signals: SessionSignals): { state: SessionState;
   return { state: why === 'half' || why === 'failed' || why === 'stopped' ? 'stopped' : 'waiting', why };
 }
 
-// ---------------------------------------------------------------- 2: pending, applied with Helen
+// ---------------------------------------------------------------- 2: what is pending
 
 export interface PendingItem {
   id: string;
@@ -174,27 +173,6 @@ export interface PendingItem {
   text: string;
   status: string;
   at: string;
-}
-
-export interface HelenHandoff {
-  id: string;
-  items: string[];
-  /** The order for Helen, with the rules inside: branch, tests, no merge, no push without Eneko. */
-  order: string;
-  status: 'pendiente' | 'en_marcha' | 'hecho' | 'pregunta';
-  result?: string;
-  question?: string;
-  at: string;
-}
-
-/** The handoff order: she prepares, Eneko approves; nothing is applied by herself. */
-export function handoffOrder(items: PendingItem[]): string {
-  const lines = items.map((item) => `- ${item.code} (${item.kind}): ${item.text.slice(0, 240)}`);
-  return [
-    'Aplica estos pendientes de Helen, uno a uno:',
-    ...lines,
-    'Reglas: rama apilada, una prueba automática por fallo corregido (punto 26), suite web/ en verde, sin fusionar y sin subir nada sin el sí de Eneko. Lo que necesite su decisión queda como pregunta, no se adivina. Nada de código AGPL/GPL copiado.',
-  ].join('\n');
 }
 
 // ---------------------------------------------------------------- 26: a test for every mended failure
@@ -248,7 +226,6 @@ export interface PermisosView {
   today: string[];
   paused: Pause | null;
   pending: PendingItem[];
-  handoffs: HelenHandoff[];
   coach: { repo: string; archived: boolean; note: string };
 }
 

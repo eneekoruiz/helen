@@ -2,26 +2,18 @@
 import { MINUTE } from '../time.ts';
 import type { ToolContext } from '../tool.ts';
 import { settle } from './close.ts';
-import { handBack } from './close.ts';
 import { busyTimes, clashes } from './slots.ts';
-import { changeErrand, readErrands, type Gestion } from './store.ts';
+import { readErrands, type Gestion } from './store.ts';
 
 export async function advanceDemo(ctx: ToolContext): Promise<void> {
   if (!ctx.demo) return;
   for (const errand of readErrands(ctx.docs)) {
-    // A WhatsApp appointment sits at needs_you (prepared, unsent): in the demo the other side answers anyway.
-    if (errand.status !== 'waiting' && !(errand.status === 'active' && errand.via === 'navegador') && !(errand.status === 'needs_you' && errand.kind === 'cita' && errand.via === 'whatsapp')) continue;
+    // One by WhatsApp sits at needs_you (written, unsent): in the demo the other side answers anyway.
+    if (errand.kind !== 'cita' || (errand.status !== 'waiting' && !(errand.status === 'needs_you' && errand.via === 'whatsapp'))) continue;
     if (errand.createdAt >= ctx.now.toISOString()) continue;
-    const at = errand.kind === 'cita' ? await firstFree(ctx, errand) : null;
-    if (at) {
-      // The other side "accepts" in the demo: the appointment is booked, nothing was sent anywhere.
-      await settle(ctx, errand.id, at);
-    } else if (errand.kind === 'compra') {
-      const added = (errand.items ?? []).map((name) => ({ name, product: `${name} Hacendado`, price: 1.8 }));
-      await handBack(ctx, errand.id, `Demo: carro lleno con ${added.length} productos inventados. Aquí pagarías tú.`, {
-        basket: { added, missing: [], total: Math.round(added.length * 180) / 100 },
-      });
-    } else await changeErrand(ctx.docs, errand.id, ctx.now, () => ({ status: 'done', detail: 'Demo: hecho de mentira, no se ha abierto ninguna web.' }));
+    const at = await firstFree(ctx, errand);
+    // The other side "accepts" in the demo: the appointment is booked, nothing was sent anywhere.
+    if (at) await settle(ctx, errand.id, at);
   }
 }
 

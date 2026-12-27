@@ -11,9 +11,8 @@ import type { Repeats } from './contract.ts';
 /** The one Apple list every mirror lives in, so captures elsewhere stand out. */
 export const APPLE_LIST = 'Helen';
 /** Written into the notes of every mirror: how Helen tells a mirror from a capture. */
-/** Marker kept as `ellen:` for compatibility with mirrors already created in Apple; she is Helen now. */
-export const markerOf = (taskId: string): string => `ellen:${taskId}`;
-export const taskIdIn = (notes: string | undefined): string | null => /(?:^|\s)ellen:([\w.:-]+)/.exec(notes ?? '')?.[1] ?? null;
+export const markerOf = (taskId: string): string => `helen:${taskId}`;
+export const taskIdIn = (notes: string | undefined): string | null => /(?:^|\s)helen:([\w.:-]+)/.exec(notes ?? '')?.[1] ?? null;
 
 /** List kinds that never mirror: their fields do not fit in Apple (gym sets, library, log, goals, tour). */
 export const NEVER_MIRROR = new Set(['gym', 'library', 'log', 'goals', 'guide']);

@@ -4,34 +4,29 @@ import { useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { useAsk } from '@/hooks/useAsk';
 import type { ActionRequest, HelenState } from '@/lib/contract';
-import { euros, flightWatchText } from '@/lib/ideasB';
+import { euros } from '@/lib/ideasB';
 
 import { useData } from '../HelenProvider';
 
 /**
- * Ideas B in Control (lote 8): travel search and comparison with the total
- * with taxes, booking as a proposal, saved itinerary, flight tracking,
- * savings goal with suggested cuts, internet bill and tariff, car insurance
- * field by field, and breaking a habit. Booking and switching buttons are
- * his yes; nothing here pays, books, switches or cancels by herself.
+ * Ideas B in Control (lote 8): trips compared with the total with taxes, saved itinerary, savings goal with suggested cuts,
+ * internet bill and tariffs, car insurance field by field, and breaking a habit.
  */
 export default function IdeasB({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const ask = useAsk();
   const view = state.ideasB;
   const [kind, setKind] = useState<'hotel' | 'vuelo' | 'coche'>('hotel');
   const [to, setTo] = useState('');
   const [from, setFrom] = useState('');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
-  const [sourceName, setSourceName] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
   const [tripName, setTripName] = useState('');
   const [itemTitle, setItemTitle] = useState('');
   const [itemDay, setItemDay] = useState('');
   const [itemTime, setItemTime] = useState('');
-  const [flightCode, setFlightCode] = useState('');
-  const [flightDay, setFlightDay] = useState('');
   const [goalName, setGoalName] = useState('');
   const [goalTotal, setGoalTotal] = useState('');
   const [goalBy, setGoalBy] = useState('');
@@ -76,31 +71,14 @@ export default function IdeasB({ state }: { state: HelenState }) {
           onClick={() =>
             to.trim() &&
             checkIn &&
-            void send(
-              { action: 'ideasBTravelSearch', kind, to: to.trim(), from: from.trim() || undefined, checkIn, checkOut: checkOut || undefined },
-              'En la cola de Helen: traerá ofertas con el total con tasas. No reserva nada.',
+            ask(
+              `Búscame ${{ hotel: 'hotel en', vuelo: `vuelo${from.trim() ? ` desde ${from.trim()}` : ''} a`, coche: 'coche de alquiler en' }[kind]} ${to.trim()} ${checkOut ? `del ${checkIn} al ${checkOut}` : `el ${checkIn}`}: mira ofertas con su precio y su enlace, y compáramelas`,
             )
           }
         >
-          Buscar con Helen
+          Buscar y comparar
         </button>
       </p>
-      <p>
-        <input aria-label="Nombre de la fuente de viajes" placeholder="Fuente de viajes" value={sourceName} onChange={(event) => setSourceName(event.target.value)} />{' '}
-        <input aria-label="Dirección de búsqueda con {q}" placeholder="https://viajes.example/buscar?q={q}" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />{' '}
-        <button
-          type="button"
-          className="chip"
-          onClick={() => sourceName.trim() && void send({ action: 'ideasBTravelSource', name: sourceName.trim(), kind: 'todo', searchUrl: sourceUrl.trim() || undefined }, 'Fuente guardada.')}
-        >
-          Guardar fuente
-        </button>
-      </p>
-      {view.sources.length ? (
-        <p><small>Fuentes: {view.sources.map(({ name }) => name).join(', ')}.</small></p>
-      ) : (
-        <p className="empty">Sin fuentes configuradas: las ofertas las trae Helen o las dices tú. No invento precios ni disponibilidad.</p>
-      )}
       {view.comparisons.map((comparison) => (
         <div key={comparison.id}>
           <h3>
@@ -113,9 +91,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
                 <li key={offer.id}>
                   <strong>{offer.name}</strong> con {offer.provider}: {offer.why}.
                   {offer.warnings.length ? <> Ojo: {offer.warnings.join('; ')}.</> : null}{' '}
-                  <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasBBook', comparison: comparison.id, offer: offer.id, do: 'helen' }, 'Reserva en la cola de Helen; parará antes de pagar.')}>
-                    Reservar con Helen
-                  </button>{' '}
                   {offer.url ? (
                     <a className="chip" style={big} href={offer.url} target="_blank" rel="noreferrer">
                       Ver la oferta
@@ -127,9 +102,7 @@ export default function IdeasB({ state }: { state: HelenState }) {
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="empty">Esperando ofertas de Helen.</p>
-          )}
+          ) : null}
         </div>
       ))}
 
@@ -163,34 +136,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
           </button>
         </p>
       ) : null}
-
-      <h2>Seguimiento de vuelos</h2>
-      {view.flightWatches.filter(({ done }) => !done).length ? (
-        <ul className="plain">
-          {view.flightWatches
-            .filter(({ done }) => !done)
-            .map((watch) => (
-              <li key={watch.id}>
-                {flightWatchText(watch)}{' '}
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasBFlightDo', code: watch.code, do: 'revisar' }, 'Revisión en la cola de Helen.')}>
-                  Revisar
-                </button>{' '}
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasBFlightDo', code: watch.code, do: 'cerrar' }, 'Dejo de vigilarlo.')}>
-                  Dejar de vigilar
-                </button>
-              </li>
-            ))}
-        </ul>
-      ) : (
-        <p className="empty">Sin vuelos vigilados.</p>
-      )}
-      <p>
-        <input aria-label="Código del vuelo" placeholder="IB3456" value={flightCode} onChange={(event) => setFlightCode(event.target.value)} />{' '}
-        <input aria-label="Día del vuelo" type="date" value={flightDay} onChange={(event) => setFlightDay(event.target.value)} />{' '}
-        <button type="button" className="chip" style={big} onClick={() => flightCode.trim() && flightDay && void send({ action: 'ideasBFlight', code: flightCode.trim(), day: flightDay }, 'Vuelo vigilado.')}>
-          Vigilar vuelo
-        </button>
-      </p>
 
       <h2>Objetivo de ahorro</h2>
       {view.savings.map((plan) => (
@@ -261,8 +206,8 @@ export default function IdeasB({ state }: { state: HelenState }) {
         <button type="button" className="chip" onClick={() => billText.trim() && void send({ action: 'ideasBInternet', text: billText }, 'Factura leída y guardada.')}>
           Leer factura
         </button>{' '}
-        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasBInternetDo', do: 'buscar' }, 'En la cola de Helen: buscará tarifas igual o mejores.')}>
-          Buscar mejor tarifa
+        <button type="button" className="chip" style={big} onClick={() => ask('Busca tarifas de internet mejores que la mía, con su enlace, y compáramelas con mi factura')}>
+          Buscar y comparar
         </button>
       </p>
       {view.internet.ranked.length ? (
@@ -270,9 +215,11 @@ export default function IdeasB({ state }: { state: HelenState }) {
           {view.internet.ranked.map((offer) => (
             <li key={offer.id}>
               <strong>{offer.provider}</strong>: {offer.why}.{offer.warnings.length ? <> Ojo: {offer.warnings.join('; ')}.</> : null}{' '}
-              <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasBInternetDo', do: 'cambiar_helen', offer: offer.id }, 'Cambio en la cola de Helen; parará antes de contratar.')}>
-                Cambiar con Helen
-              </button>{' '}
+              {offer.url ? (
+                <a className="chip" style={big} href={offer.url} target="_blank" rel="noreferrer">
+                  Ver la tarifa
+                </a>
+              ) : null}{' '}
               <button type="button" className="chip" onClick={() => void send({ action: 'ideasBInternetDo', do: 'ya_cambiada', offer: offer.id }, 'Apuntado: ya cambiaste.')}>
                 Ya cambié
               </button>
@@ -294,18 +241,17 @@ export default function IdeasB({ state }: { state: HelenState }) {
       <p>
         <button type="button" className="chip" onClick={() => policyText.trim() && void send({ action: 'ideasBCar', text: policyText }, 'Póliza leída y guardada.')}>
           Leer póliza
-        </button>{' '}
-        <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasBCarDo', do: 'buscar' }, 'En la cola de Helen: misma cobertura por menos.')}>
-          Misma cobertura por menos
         </button>
       </p>
       {view.car.ranked.map((quote) => (
         <div key={quote.id}>
           <p>
             <strong>{quote.insurer}</strong>: {quote.why}.{' '}
-            <button type="button" className="chip" style={big} onClick={() => void send({ action: 'ideasBCarDo', do: 'cambiar_helen', quote: quote.id }, 'Cambio en la cola de Helen; parará antes de contratar o cancelar.')}>
-              Cambiar con Helen
-            </button>{' '}
+            {quote.url ? (
+              <a className="chip" style={big} href={quote.url} target="_blank" rel="noreferrer">
+                Ver el presupuesto
+              </a>
+            ) : null}{' '}
             <button type="button" className="chip" onClick={() => void send({ action: 'ideasBCarDo', do: 'ya_cambiado', quote: quote.id }, 'Apuntado: ya cambiaste.')}>
               Ya cambié
             </button>

@@ -91,44 +91,6 @@ export default function Actividad({ state }: { state: HelenState }) {
         </>
       ) : null}
 
-      <h2>Motor proactivo</h2>
-      {(view.proactivas ?? []).length === 0 ? (
-        <p className="empty">Ninguna tarea proactiva en curso. Sigo varias a la vez según hora, presencia, calendario y cuota; gastar, enviar, borrar o publicar nunca sin tu sí.</p>
-      ) : (
-        <ul className="failures">
-          {(view.proactivas ?? []).map((task) => (
-            <li key={task.id}>
-              <p><strong>{task.title}</strong> · {task.state.replace('_', ' ')}</p>
-              <p><small>{task.action}{task.last ? ` Último: ${task.last}` : ''}</small></p>
-            </li>
-          ))}
-        </ul>
-      )}
-      {(view.auditoria ?? []).length ? (
-        <ul className="failures">
-          {(view.auditoria ?? []).slice(0, 5).map((audit) => (
-            <li key={audit.id}><p><small>{audit.line}</small></p></li>
-          ))}
-        </ul>
-      ) : null}
-
-      <h2>Herramientas reutilizables</h2>
-      {(view.herramientas ?? []).length === 0 ? (
-        <p className="empty">Ninguna todavía. Cuando una tarea se repita, la convierto en herramienta probada y la reutilizo en vez de rehacerla.</p>
-      ) : (
-        <ul className="failures">
-          {(view.herramientas ?? []).map((tool) => (
-            <li key={tool.id}>
-              <p><strong>{tool.name}</strong> · v{tool.version} · vista {tool.seen} veces, reutilizada {tool.reused}</p>
-              <p><small>{tool.template}</small></p>
-              <button type="button" className="chip" onClick={() => void send({ action: 'reusableTool', id: tool.id, on: !tool.on }, tool.on ? 'Apagada.' : 'Encendida.')}>
-                {tool.on ? 'Apagar' : 'Encender'}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
       <h2>Fuentes que vigilo</h2>
       {view.watches.length === 0 ? (
         <p className="empty">Ninguna fuente genérica. Las páginas de siempre siguen en Gestiones; aquí van texto, JSON y RSS, avisando solo si cambian.</p>

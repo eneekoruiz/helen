@@ -39,7 +39,7 @@ El fallo no lo cierras tú: al desplegarse pasa a «Por comprobar» y Helen lo c
 
 ## Sugerencias
 
-Las ideas de mejora, suyas y de Helen, van en otro registro (`suggestions`, herramienta `sugerencia`, Control, «Sugerencias»): cada una guarda de quién es (`eneko` o `ellen`), su estado (pendiente, hecha o descartada) y cuántas veces se ha dicho. La misma idea repetida mientras está pendiente se junta con un contador en vez de duplicarse. Como mucho 100; al llenarse salen primero las hechas y descartadas más viejas y luego las de Helen. Una idea tuya pendiente no se va nunca sola. Se limpian igual que los fallos: nada de contraseñas ni números de tarjeta.
+Las ideas de mejora, suyas y de Helen, van en otro registro (`suggestions`, herramienta `sugerencia`, Control, «Sugerencias»): cada una guarda de quién es (`eneko` o `helen`), su estado (pendiente, hecha o descartada) y cuántas veces se ha dicho. La misma idea repetida mientras está pendiente se junta con un contador en vez de duplicarse. Como mucho 100; al llenarse salen primero las hechas y descartadas más viejas y luego las de Helen. Una idea tuya pendiente no se va nunca sola. Se limpian igual que los fallos: nada de contraseñas ni números de tarjeta.
 
 ## Turno de noche (punto 47)
 

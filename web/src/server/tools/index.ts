@@ -37,6 +37,7 @@ import { levelGate, readPermisos, TOOL_FUNCTION } from '../permisos.ts';
 import { kindOf, spendOf, supervise } from '../supervisor.ts';
 import { iniciativaTools } from './iniciativa.ts';
 import { memoriaTools } from './memoria.ts';
+import { museTools } from './muse.ts';
 import { notasTools } from './notas.ts';
 import { papelTools } from './papel.ts';
 import { platoTools } from './plato.ts';
@@ -48,14 +49,12 @@ import { sitiosTools } from './sitios.ts';
 import { tareasTools } from './tareas.ts';
 import { viajeTools } from './viajes.ts';
 import { vidaTools } from './vida.ts';
-import { whatsappTools } from './whatsapps.ts';
 import { supervisorTools } from './supervisor.ts';
-import { sandboxTools } from './sandbox.ts';
 
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, whatsappTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, sandboxTools];
+const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -163,7 +162,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
     const verdict = await supervise(ctx, {
       tool: tool.name,
       kind,
-      actor: 'ellen',
+      actor: 'helen',
       args,
       readOnly: tool.readOnly,
       approvedByEneko: approved,

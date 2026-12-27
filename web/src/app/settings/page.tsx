@@ -481,9 +481,6 @@ function Connections({ features, origin, signedIn }: { features: SessionInfo['fe
           </>
         )}
       </Connection>
-      <Connection name="WhatsApp" on={false} state="Lo hace Helen de Muse">
-        <p>WhatsApp no se vincula aquí: lo lleva Helen de Muse, que funciona en el móvil y en el ordenador sin dejar ningún PC encendido. Pídeselo a ella; esta Helen te deja el texto preparado y se lo encarga por la cola.</p>
-      </Connection>
       <Connection id="google" name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
         {features.google === 'off' && !window.HelenApp ? (
           <GoogleKeys origin={origin} />

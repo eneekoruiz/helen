@@ -93,7 +93,7 @@ export interface DietMeal {
 }
 
 /** What he is meant to eat. The one in force is the last that has begun; the ones before are kept, to compare each month with its own. */
-export type DietAuthorKind = 'nutricionista' | 'madre' | 'otra' | 'propia' | 'nerea';
+export type DietAuthorKind = 'nutricionista' | 'madre' | 'otra' | 'propia' | 'especialista';
 export interface Diet {
   id: string;
   name: string;
@@ -367,11 +367,7 @@ export interface PcState extends Device {
   projects: string[];
   /** What this PC lets Helen do on it. */
   can: PcAction[];
-  /** browse: an agent can drive its browser. */
-  tools: PcTool[];
 }
-
-export type PcTool = 'browse';
 
 /** Closed list: free text never becomes a command. sleep and shutdown always ask first. wake turns on another device of the same network. */
 export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake';
@@ -393,8 +389,7 @@ export interface PcReport {
   quotas?: AgentQuota[];
   projects?: string[];
   can?: PcAction[];
-  tools?: PcTool[];
-  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string; basket?: Basket }>;
+  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
 }
 
 export type PcJob =
@@ -404,8 +399,6 @@ export type PcJob =
   | { id: string; kind: 'permission'; request: string; allow: boolean }
   /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. */
   | { id: string; kind: 'do'; action: PcAction; arg?: string }
-  /** Done in the PC's browser by an agent that only has Playwright. It never pays, sends, publishes or deletes. */
-  | { id: string; kind: 'browse'; errand: string; goal: string; url?: string; recipe?: 'mercadona'; items?: string[] }
   /** Finds a file by what he calls it and sends it to his phone (Telegram) or leaves it in the shared folder. */
   | { id: string; kind: 'file'; query: string; to: 'telegram' | 'shared' };
 
@@ -443,18 +436,12 @@ export interface Slot {
   end: string;
 }
 
-export interface Basket {
-  added: Array<{ name: string; product: string; price?: number }>;
-  missing: string[];
-  total?: number;
-}
-
-/** Something Helen sorts out for him with someone else: an appointment, the groceries, a website. */
+/** Something Helen sorts out for him with someone else. */
 export interface Errand {
   id: string;
-  kind: 'cita' | 'compra' | 'web' | 'mensaje';
+  kind: 'cita' | 'mensaje';
   title: string;
-  via: 'whatsapp' | 'llamada' | 'navegador';
+  via: 'whatsapp' | 'llamada';
   contact?: Contact;
   /** active: she is on it. waiting: for the other side. needs_you: the decision is Eneko's. */
   status: 'active' | 'waiting' | 'needs_you' | 'done' | 'failed' | 'cancelled';
@@ -464,7 +451,6 @@ export interface Errand {
   slots?: Slot[];
   /** Appointment agreed. */
   at?: string;
-  basket?: Basket;
   link?: string;
   createdAt: string;
   updatedAt: string;
@@ -563,7 +549,7 @@ export interface LooseEnds {
 
 export interface Draft {
   id: string;
-  /** whatsapp: a text she leaves written for him to open, or to commission from Helen de Muse. She never sends it herself. */
+  /** whatsapp: a text she leaves written for him to open and send. She never sends it herself. */
   via: 'gmail' | 'whatsapp';
   /** E-mail address or E.164 number. Empty when it is not known: he chooses who on the card. */
   to: string;
@@ -1315,7 +1301,7 @@ export interface SignupsView {
 }
 
 export interface FeatureState {
-  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo';
+  id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo';
   name: string;
   does: string;
   off?: boolean;
@@ -1381,15 +1367,15 @@ export interface HelenState {
   iniciativa?: import('./iniciativa.ts').IniciativaView;
   /** Home, shopping and pantry, news and own documents (phases 7 rest + 8). */
   hogar?: import('./hogar.ts').HogarView;
-  /** Speaker, music, alarms, intercom, bookings and voice profiles (phase 9). */
+  /** Speaker, music, alarms and intercom (phase 9). */
   altavoz?: import('./altavoz.ts').AltavozView;
   /** Permission levels, today's cost and cap, gentle pause and pending (rest of phase 1). */
   permisos?: import('./permisos.ts').PermisosView;
   /** Ideas A: subscriptions, triage, comparator, style, price drops, memory import, panel and newspaper (lote 7). */
   ideas?: import('./ideas.ts').IdeasView;
-  /** Ideas B: travel, itinerary, flights, savings, internet bill, car insurance and habits (lote 8). */
+  /** Ideas B: travel, itinerary, savings, internet bill, car insurance and habits (lote 8). */
   ideasB?: import('./ideasB.ts').IdeasBView;
-  /** Ideas C: crossword, quiz, podcast, creation, room, web, local news and tour (lote 9). */
+  /** Ideas C: crossword, quiz, podcast, room, web, local news and tour (lote 9). */
   ideasC?: import('./ideasC.ts').IdeasCView;
   /** Security supervisor: fixed rules first, AI only for the doubtful, audit per layer (lote 10). */
   supervisor?: import('./supervisor.ts').SupervisorView;
@@ -1472,7 +1458,7 @@ export type ActionRequest =
   | { action: 'failures' }
   | { action: 'suggestions' }
   | { action: 'suggestion'; do: 'apuntar' | 'estado' | 'borrar'; id?: string; text?: string; status?: import('./suggestions.ts').SuggestionStatus }
-  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'reservas' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'seguimiento_vuelos' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'juegos_selfie' | 'videos_generados' | 'resumen_instagram' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo'; on: boolean }
+  | { action: 'feature'; id: 'compra' | 'tareas' | 'memoria' | 'rutinas' | 'sugerencias' | 'avisos' | 'copias' | 'noche' | 'equipo' | 'modos' | 'aprendizaje' | 'nutricion' | 'profesora' | 'iniciativa' | 'informacion' | 'despensa' | 'casa_conectada' | 'altavoz' | 'llamadas_contacto' | 'suscripciones' | 'triaje' | 'comparador' | 'estilo' | 'vigilancia_precios' | 'importar_memoria' | 'panel' | 'viajes_buscar' | 'ahorro' | 'factura_internet' | 'seguro_coche' | 'habitos' | 'crucigramas' | 'quiz_personalidad' | 'podcast_tema' | 'habitacion_3d' | 'clonar_web' | 'novedades_locales' | 'tour_capacidades' | 'supervisor_ia' | 'apple_espejo'; on: boolean }
   | { action: 'setQuiet'; quiet: QuietConfig }
   | { action: 'backup'; do: 'hacer' | 'restaurar'; id?: string }
   | { action: 'relevo'; do: 'configurar' | 'exportar' | 'listar' | 'importar'; folderId?: string; id?: string; confirm?: boolean }
@@ -1600,7 +1586,6 @@ export type ActionRequest =
   | { action: 'neverAsk'; topic: string }
   | { action: 'revokeNeverAsk'; id: string }
   | { action: 'recurring'; id: string; on: boolean }
-  | { action: 'reusableTool'; id: string; on: boolean }
   | { action: 'helenQueue'; id: string; result?: string; question?: string }
   /** Phase 8 buttons: the tablet taps, pantry state, news topics, guests, Home Assistant address. */
   | { action: 'pantryTap'; id: string; do: 'gastado' | 'repuesto' }
@@ -1618,63 +1603,48 @@ export type ActionRequest =
   | { action: 'stationPlay'; name: string }
   | { action: 'deviceRegister'; name: string; room: string; kind: 'pc' | 'tablet' | 'movil' | 'altavoz'; kiosk?: boolean }
   | { action: 'intercomHeard'; deviceId: string }
-  | { action: 'musicSource'; source: 'pc' | 'spotify' | 'helen' | 'radio' }
   | { action: 'rainWatch'; on: boolean }
   | { action: 'bookPosition'; id: string; positionSec: number }
   | { action: 'level'; id: string; level: 'sola' | 'consultando' | 'nunca' }
   | { action: 'spendCap'; capTokens: number; eurosPerMillion?: number }
   | { action: 'pauseAll' | 'resumeAll' }
-  | { action: 'handoffPending' }
-  /** Ideas A buttons (lote 7): the tap is his yes for cancelling, buying and claiming. */
-  | { action: 'ideasSubscription'; id: string; do: 'queda' | 'cancelar_helen' | 'cancelar_yo' | 'ya_cancelada' }
-  | { action: 'ideasSource'; name: string; searchUrl?: string }
-  | { action: 'ideasSearch'; what: string; budgetEuros?: number }
-  | { action: 'ideasBuy'; comparison: string; offer?: string }
+  /** Ideas A buttons (lote 7). */
+  | { action: 'ideasSubscription'; id: string; do: 'queda' | 'cancelar' | 'ya_cancelada' }
   | { action: 'ideasStyle'; colors?: string[]; styles?: string[]; brands?: string[]; avoid?: string[]; budgetEuros?: number; note?: string }
   | { action: 'ideasGarment'; name: string; kind: 'arriba' | 'abajo' | 'calzado' | 'abrigo' | 'accesorio' | 'vestido'; color?: string; style?: string; season?: 'verano' | 'invierno' | 'entretiempo' | 'todo'; photoUrl?: string }
   | { action: 'ideasOutfits'; occasion?: string; season?: 'verano' | 'invierno' | 'entretiempo' | 'todo' }
   | { action: 'ideasOutfitSave'; id: string }
   | { action: 'ideasWatch'; what: string; shop: string; paidEuros: number; boughtDay?: string; url?: string; claimDays?: number }
-  | { action: 'ideasWatchDo'; id: string; do: 'revisar' | 'precio_ahora' | 'reclamar_helen' | 'reclamar_yo' | 'ya_reclamada' | 'cerrar'; currentEuros?: number }
+  | { action: 'ideasWatchDo'; id: string; do: 'revisar' | 'precio_ahora' | 'ya_reclamada' | 'cerrar'; currentEuros?: number }
   | { action: 'ideasImport'; source: string; text: string }
   | { action: 'ideasImportChoose'; id: string; marked: string[] }
   | { action: 'ideasImportUndo'; id: string }
   | { action: 'ideasRefresh' }
-  /** Ideas B buttons (lote 8): the tap is his yes for booking and switching. */
-  | { action: 'ideasBTravelSearch'; kind: 'hotel' | 'vuelo' | 'coche'; from?: string; to: string; checkIn: string; checkOut?: string; guests?: number; budgetEuros?: number; needs?: string[] }
-  | { action: 'ideasBTravelSource'; name: string; kind?: 'hotel' | 'vuelo' | 'coche' | 'todo'; searchUrl?: string }
-  | { action: 'ideasBBook'; comparison: string; offer?: string; do: 'helen' | 'yo' | 'ya_reservada' | 'descartar' }
+  /** Ideas B buttons (lote 8). */
+  | { action: 'ideasBBook'; comparison: string; offer?: string; do: 'elegida' | 'ya_reservada' | 'descartar' }
   | { action: 'ideasBItinerary'; name: string; fromDay: string; toDay: string }
   | { action: 'ideasBItineraryItem'; itinerary?: string; day: string; time?: string; kind: 'vuelo' | 'hotel' | 'coche' | 'actividad' | 'traslado' | 'otro'; title: string; detail?: string; place?: string }
-  | { action: 'ideasBFlight'; code: string; day: string; from?: string; to?: string; scheduledDepart?: string; scheduledArrive?: string }
-  | { action: 'ideasBFlightDo'; code?: string; do: 'revisar' | 'cerrar' }
   | { action: 'ideasBSavings'; name: string; targetEuros: number; savedEuros?: number; byDay?: string }
   | { action: 'ideasBSavingsDo'; goal?: string; do: 'aportar' | 'pausar' | 'reanudar'; euros?: number }
   | { action: 'ideasBCut'; cut: string; do: 'aceptada' | 'descartada' }
   | { action: 'ideasBInternet'; provider?: string; monthlyEuros?: number; speedMbps?: number; includesMobile?: boolean; mobileGb?: number; permanenceUntil?: string; text?: string }
-  | { action: 'ideasBInternetDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiada'; offer?: string }
+  | { action: 'ideasBInternetDo'; do: 'cambiar' | 'ya_cambiada'; offer?: string }
   | { action: 'ideasBCar'; insurer?: string; annualEuros?: number; renewalDay?: string; text?: string }
-  | { action: 'ideasBCarDo'; do: 'buscar' | 'cambiar_helen' | 'cambiar_yo' | 'ya_cambiado'; quote?: string }
+  | { action: 'ideasBCarDo'; do: 'cambiar' | 'ya_cambiado'; quote?: string }
   | { action: 'ideasBHabit'; habit: string; triggerTimes?: string[]; triggerContexts?: string[]; ifThen?: string; replacement?: string; leadMinutes?: number }
   | { action: 'ideasBHabitDo'; habit?: string; do: 'resistio' | 'recaida' | 'pica' | 'pausar' | 'reanudar' | 'cerrar'; context?: string }
-  /** Ideas C buttons (lote 9): the tap is his yes for delegating, publishing and building. */
+  /** Ideas C buttons (lote 9). */
   | { action: 'ideasCCrossword'; guesses: Record<string, string>; theme?: string }
   | { action: 'ideasCCrosswordReveal'; theme?: string }
   | { action: 'ideasCQuiz'; answers: Record<string, 'explorador' | 'creador' | 'organizador' | 'conector'> }
-  | { action: 'ideasCPodcast'; topic: string; title?: string; cadenceDays?: number; minutes?: number }
+  | { action: 'ideasCPodcast'; topic: string; title?: string; cadenceDays?: number }
   | { action: 'ideasCPodcastDo'; show?: string; do: 'episodio' | 'escuchado' | 'pausar' | 'reanudar' }
-  | { action: 'ideasCCreation'; kind: 'juego_selfie' | 'juego_navidad' | 'video'; template?: string; title?: string; prompt?: string; inputRef?: string; consent?: boolean }
-  | { action: 'ideasCCreationDo'; id: string; do: 'encargar' | 'descartar' | 'publicado' }
-  | { action: 'ideasCYear'; year?: number; account?: string; posts?: number; stories?: number; reels?: number; topMoments?: string[]; themes?: string[] }
-  | { action: 'ideasCYearDo'; do: 'reunir' | 'publicar' }
-  | { action: 'ideasCRoom'; name: string; widthM: number; depthM: number; photoRef?: string; consent?: boolean }
+  | { action: 'ideasCRoom'; name: string; widthM: number; depthM: number }
   | { action: 'ideasCRoomPiece'; room?: string; kind: string; name?: string }
   | { action: 'ideasCRoomMove'; room?: string; piece: string; x?: number; y?: number; rot?: 0 | 90; remove?: boolean }
-  | { action: 'ideasCRoomPhoto'; room?: string }
   | { action: 'ideasCWeb'; url: string; goal?: string }
-  | { action: 'ideasCWebDo'; id?: string; do: 'analizar_helen' | 'construir' }
   | { action: 'ideasCLocal'; area: string }
-  | { action: 'ideasCLocalSource'; name: string; url?: string }
+  | { action: 'ideasCLocalSource'; name: string; url: string }
   | { action: 'ideasCLocalDo'; do: 'buscar' }
   | { action: 'ideasCTour'; step: number }
   /** The supervisor's AI layer switch and his per-action limits. The fixed rules have no switch. */

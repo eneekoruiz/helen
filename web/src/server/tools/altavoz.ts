@@ -1,9 +1,7 @@
 /**
- * Phase 9 and the rest of phase 1 by voice: the speaker (81–91, 93), bookings
- * that never pay (92), calling or writing to a contact with a draft and his
- * yes (94), permission levels, today's cost and cap (15/53), pending handed
- * to Helen and generated tests (2/26). Quick answers (89) are worked out
- * here without a model. Spending, paying, booking and calling always ask.
+ * Phase 9 and the rest of phase 1 by voice: the speaker (81–91), writing to a contact with a draft and his yes (94),
+ * permission levels, today's cost and cap (15/53), what is pending and the tests of her failures (2/26). Quick answers (89)
+ * are worked out here without a model.
  */
 import { quickAnswer } from '../../lib/altavoz.ts';
 import type { Card } from '../../lib/contract.ts';
@@ -13,27 +11,21 @@ import {
   addAlarm,
   addBook,
   addStation,
-  addVoiceProfile,
   addVoiceRoutine,
   altavozView,
   broadcast,
   draftContact,
-  forgetVoiceProfile,
-  identifySpeaker,
   intercom,
   movePlayback,
   music,
   playBook,
   playSleepSound,
   playStation,
-  proposeBooking,
   registerDevice,
-  setMusicSource,
   setRainWatch,
   setVoiceRoutine,
   settleDraft,
   snoozeAlarm,
-  stepBooking,
   stopAlarm,
   triggerRoutine,
 } from '../altavoz.ts';
@@ -44,7 +36,7 @@ import { callsEnabled, placeCall } from '../gestiones/calls.ts';
 import { callable, findContact, isMobile } from '../gestiones/contacts.ts';
 import { addErrand, newErrand } from '../gestiones/store.ts';
 import { makeDraft, sendDraft } from '../google/send.ts';
-import { handoffPending, pendingItems, permisosView, setCap, setLevel, testForFailure, todayReport } from '../permisos.ts';
+import { pendingItems, permisosView, setCap, setLevel, testForFailure, todayReport } from '../permisos.ts';
 import { clock, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
 import { understandWhen } from '../when.ts';
@@ -52,30 +44,28 @@ import { moment } from './tareas.ts';
 import { DAYS } from './vida.ts';
 
 const text = (max = 300) => ({ type: 'string', maxLength: max });
-const euros = (cents?: number) => (cents === undefined ? '' : `, ${String(cents / 100).replace('.', ',')} €`);
 
 export const altavozTools: HelenTool[] = [
   {
     name: 'altavoz',
     description:
-      'Todo lo que hace Alexa (81–91, 93). musica: poner/pausar/seguir/saltar/anterior/parar/volumen/ver, por artista o ambiente, fuente pc/spotify/helen; Spotify necesita Premium y su OAuth, si no va por el ordenador o a la cola de Helen. radio/podcast: poner una emisora o pódcast configurado, o añadirlo con su dirección pública. alarma: poner con nombre, hora y días si se repite; posponer (snooze), parar (la que suena), quitar (para siempre), ver; recordatorio va en apuntar. rutina_voz: crear/encender/apagar una rutina con frase disparadora, o dispararla. aviso_todos: aviso en todos los dispositivos. intercomunicador: mensaje de texto o voz a una habitación registrada. dispositivo: registrar tablet/PC/móvil por habitación (kiosco: pantalla fija). pasar_musica: traspasar lo que suena a otra habitación. dormir: sonido para dormir generado en el aparato, cuento o audiolibro de su biblioteca, añadir audiolibro. lluvia: aviso autónomo si va a llover, encender/apagar. voz_quien: perfiles de voz opt-in con consentimiento y quién habla según puntuaciones del aparato; sin huella en el servidor. respuesta_rapida: cuentas, porcentajes y conversiones sin modelo. Despertarla diciendo Helen: tablet o web abierta y enchufada, o el Windows de siempre; con el móvil bloqueado no puede.',
+      'Todo lo que hace Alexa (81–91). musica: poner/pausar/seguir/saltar/anterior/parar/volumen/ver lo que suena en su ordenador; elegir artista o ambiente no se puede todavía, lo hace Muse. radio/podcast: poner una emisora o pódcast configurado, o añadirlo con su dirección pública. alarma: poner con nombre, hora y días si se repite; posponer (snooze), parar (la que suena), quitar (para siempre), ver; recordatorio va en apuntar. rutina_voz: crear/encender/apagar una rutina con frase disparadora, o dispararla. aviso_todos: aviso en todos los dispositivos. intercomunicador: mensaje de texto o voz a una habitación registrada. dispositivo: registrar tablet/PC/móvil por habitación (kiosco: pantalla fija). pasar_musica: traspasar lo que suena a otra habitación. dormir: sonido para dormir generado en el aparato, cuento o audiolibro de su biblioteca, añadir audiolibro. lluvia: aviso autónomo si va a llover, encender/apagar. respuesta_rapida: cuentas, porcentajes y conversiones sin modelo. Despertarla diciendo Helen: tablet o web abierta y enchufada, o el Windows de siempre; con el móvil bloqueado no puede.',
     status: 'Con el altavoz',
     when: (ctx) =>
       mentions(
         ctx,
-        /musica|spotify|radio|podcast|alarma|despertador|pospon|snooze|rutina|intercomunicador|habitacion|tablet|kiosco|sonido para dormir|cuento|audiolibro|quien (?:ha|esta) habla|reconoce.*voz|avisa a todos|pasa la musica|lluvia|paraguas|cuanto es|por ciento|en millas|en libras|fahrenheit/,
+        /musica|radio|podcast|alarma|despertador|pospon|snooze|rutina|intercomunicador|habitacion|tablet|kiosco|sonido para dormir|cuento|audiolibro|avisa a todos|pasa la musica|lluvia|paraguas|cuanto es|por ciento|en millas|en libras|fahrenheit/,
       ),
     parameters: {
       type: 'object',
       properties: {
         hacer: {
           type: 'string',
-          enum: ['musica', 'radio', 'podcast', 'anadir_emisora', 'alarma', 'rutina_voz', 'aviso_todos', 'intercomunicador', 'dispositivo', 'pasar_musica', 'dormir', 'lluvia', 'voz_quien', 'respuesta_rapida', 'ver'],
+          enum: ['musica', 'radio', 'podcast', 'anadir_emisora', 'alarma', 'rutina_voz', 'aviso_todos', 'intercomunicador', 'dispositivo', 'pasar_musica', 'dormir', 'lluvia', 'respuesta_rapida', 'ver'],
         },
         que: text(200),
         artista: text(120),
         ambiente: text(60),
-        fuente: { type: 'string', enum: ['pc', 'spotify', 'helen', 'radio'] },
         habitacion: text(80),
         volumen: { type: 'integer', minimum: 0, maximum: 100 },
         nombre: text(120),
@@ -88,7 +78,6 @@ export const altavozTools: HelenTool[] = [
         texto: text(600),
         tipo: { type: 'string', enum: ['pc', 'tablet', 'movil', 'altavoz', 'radio', 'podcast', 'audiolibro', 'cuento', 'texto', 'voz'] },
         encender: { type: 'boolean' },
-        consentimiento: { type: 'boolean' },
       },
       required: ['hacer'],
     },
@@ -100,8 +89,6 @@ export const altavozTools: HelenTool[] = [
           const v = view();
           return {
             result: {
-              fuente: v.source,
-              spotify: v.spotify,
               suena: v.playback,
               emisoras: v.stations.map(({ name, kind }) => ({ name, kind })),
               alarmas: v.alarms,
@@ -118,7 +105,6 @@ export const altavozTools: HelenTool[] = [
           return { result: { respuesta: answer }, done: answer };
         }
         case 'musica': {
-          if (args.fuente) await setMusicSource(ctx, args.fuente);
           const what = (args.que ?? 'poner') as string;
           const map: Record<string, string> = { pon: 'poner', poner: 'poner', pausa: 'pausar', pausar: 'pausar', sigue: 'seguir', seguir: 'seguir', salta: 'saltar', saltar: 'saltar', siguiente: 'saltar', anterior: 'anterior', para: 'parar', parar: 'parar', volumen: 'volumen', ver: 'ver' };
           const out = await music(ctx, {
@@ -128,9 +114,8 @@ export const altavozTools: HelenTool[] = [
             mood: args.ambiente,
             room: args.habitacion,
             volume: args.volumen,
-            source: args.fuente,
           });
-          return { result: { suena: out.playback, ...(out.delegated ? { delegado_a_helen: true } : {}) }, done: out.done };
+          return { result: { suena: out.playback }, done: out.done };
         }
         case 'anadir_emisora': {
           const station = await addStation(ctx, { name: args.nombre ?? args.que ?? '', kind: args.tipo === 'podcast' ? 'podcast' : 'radio', url: args.url ?? '' });
@@ -221,111 +206,15 @@ export const altavozTools: HelenTool[] = [
           await setRainWatch(ctx, on);
           return { result: { aviso_lluvia: on }, done: on ? 'Te aviso yo si la probabilidad de lluvia sube en las próximas horas.' : 'Aviso de lluvia apagado.' };
         }
-        case 'voz_quien': {
-          const what = args.que ?? 'ver';
-          if (what === 'anadir' || what === 'registrar') {
-            const profile = await addVoiceProfile(ctx, { name: args.nombre ?? '', consent: Boolean(args.consentimiento) });
-            return { result: { perfil: profile }, done: `Perfil de voz de ${profile.name} guardado con su consentimiento. La huella no sale del aparato; en el servidor no guardo ninguna.` };
-          }
-          if (what === 'olvidar' || what === 'borrar') {
-            const gone = await forgetVoiceProfile(ctx, args.nombre ?? '');
-            return { result: { olvidado: gone }, done: gone ? 'Perfil de voz olvidado.' : 'No tenía ese perfil de voz.' };
-          }
-          return {
-            result: { perfiles: view().voiceProfiles, nota: 'Quién habla lo puntúa el aparato en local; si no está claro, pregunto y no adivino.' },
-            done: view().voiceProfiles.length ? `Perfiles de voz: ${view().voiceProfiles.map(({ name }) => name).join(', ')}.` : 'Sin perfiles de voz: es opt-in, con consentimiento, y la huella no sale del aparato.',
-          };
-        }
         default:
           throw new ToolError('No sé hacer eso con el altavoz.');
       }
     },
   },
   {
-    name: 'reserva',
-    description:
-      'Compras y reservas con confirmación antes de pagar (92). proponer: prepara la reserva o compra con qué, dónde, cuándo, para cuántos y precio si se sabe; no reserva ni paga nada. confirmar/delegar: solo tras su sí, delega en Helen o la deja confirmada para hacerla; pagar nunca sola, el último paso con el total exacto es suyo. ver/cancelar/hecha: el estado. Para la compra del súper, llenar_carro; para cita con alguien, pedir_cita.',
-    status: 'Preparando la reserva',
-    when: (ctx) => mentions(ctx, /reserva|reservar|comprar|compra.*(?:entrada|billete|hotel)|hotel|vuelo|entradas/),
-    parameters: {
-      type: 'object',
-      properties: {
-        hacer: { type: 'string', enum: ['proponer', 'confirmar', 'delegar', 'ver', 'cancelar', 'hecha'] },
-        que: text(200),
-        donde: text(160),
-        cuando: text(120),
-        dias: { type: 'array', items: { type: 'string', enum: DAYS }, description: 'Con alarma: los días que se repite. Sin esto suena una vez' },
-        personas: { type: 'integer', minimum: 1, maximum: 50 },
-        precio_euros: { type: 'number', minimum: 0 },
-        id: text(80),
-        nota: text(300),
-      },
-      required: ['hacer'],
-    },
-    async run(args: Record<string, any>, context) {
-      const ctx = own(context);
-      if (args.hacer === 'ver') {
-        const bookings = altavozView(ctx).bookings;
-        return { result: { reservas: bookings }, done: bookings.length ? `Reservas: ${bookings.map((b) => `${b.what} (${b.status})`).join(', ')}.` : 'No tienes reservas preparadas.' };
-      }
-      if (args.hacer === 'proponer') {
-        const booking = await proposeBooking(ctx, {
-          what: args.que ?? '',
-          where: args.donde,
-          when: args.cuando,
-          people: args.personas,
-          priceCents: args.precio_euros === undefined ? undefined : Math.round(args.precio_euros * 100),
-          note: args.nota,
-        });
-        return {
-          result: { propuesta: booking, falta_su_si: true },
-          ask: {
-            question: `¿Confirmo ${booking.what}${booking.where ? ` en ${booking.where}` : ''}${booking.when ? `, ${booking.when}` : ''}${euros(booking.priceCents)}?`,
-            detail: 'Se la dejo a Helen para hacerla con sus conectores. Si hay que pagar, para antes de pagar y te pide el sí con el total exacto: nunca paga sola.',
-            confirm: 'Sí, hazla',
-            cancel: 'No',
-            run: { tool: 'reserva_ok', args: { id: booking.id, paso: 'delegar' } },
-          },
-        };
-      }
-      const bookings = altavozView(ctx).bookings;
-      const booking = bookings.find((one) => one.id === args.id) ?? bookings.filter((one) => one.status === 'propuesta' || one.status === 'confirmada').at(0);
-      if (!booking) throw new ToolError('No hay ninguna reserva a medias.');
-      if (args.hacer === 'confirmar' || args.hacer === 'delegar')
-        return {
-          result: { falta_su_si: true, reserva: booking },
-          ask: {
-            question: `¿Hago la reserva de ${booking.what}${euros(booking.priceCents)}?`,
-            detail: 'Confirmar no es pagar: si hay pago, el último paso con el total exacto es tuyo.',
-            confirm: 'Sí, hazla',
-            cancel: 'No',
-            run: { tool: 'reserva_ok', args: { id: booking.id, paso: args.hacer === 'delegar' ? 'delegar' : 'confirmar' } },
-          },
-        };
-      const done = await stepBooking(ctx, booking.id, args.hacer === 'cancelar' ? 'cancelar' : 'hecha');
-      return { result: { reserva: done }, done: args.hacer === 'cancelar' ? `Reserva cancelada: ${done.what}.` : `Reserva hecha: ${done.what}.` };
-    },
-  },
-  {
-    name: 'reserva_ok',
-    description: 'Confirma o delega la reserva que él aprobó. Nunca paga.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { id: text(80), paso: { type: 'string', enum: ['confirmar', 'delegar'] } }, required: ['id', 'paso'] },
-    async run({ id, paso }: { id: string; paso: 'confirmar' | 'delegar' }, context) {
-      const booking = await stepBooking(own(context), id, paso);
-      return {
-        result: { reserva: booking },
-        done:
-          paso === 'delegar'
-            ? `Reserva de ${booking.what} en la cola de Helen. Si hay que pagar, te pedirá el sí con el total exacto antes.`
-            : `Reserva confirmada: ${booking.what}. Pagar, si toca, lo haces tú con el total delante.`,
-      };
-    },
-  },
-  {
     name: 'contacto_voz',
     description:
-      'Llamar o escribir a un contacto por voz (94). Prepara el borrador entero y le pide su sí con el texto exacto; no envía ni llama todavía. via: whatsapp (queda preparado para Helen de Muse o para abrirlo él; ella no lo envía), correo o llamada. La llamada va por el proveedor existente solo tras su sí, y solo a números españoles.',
+      'Llamar o escribir a un contacto por voz (94). Prepara el borrador entero y le pide su sí con el texto exacto; no envía ni llama todavía. via: whatsapp (queda escrito y lo manda él con un toque) o correo. Llamar, solo si está configurado.',
     status: 'Preparando el mensaje',
     when: (ctx) => mentions(ctx, /llama a|llamar a|escribe a|escribir a|manda.*(?:whatsapp|mensaje|correo) a|dile a/),
     parameters: {
@@ -346,19 +235,21 @@ export const altavozTools: HelenTool[] = [
       if (how === 'correo' && !contact.email) throw new ToolError(`No tengo el correo de ${contact.name}.`);
       if (how === 'llamada' && !callable(contact.phone)) throw new ToolError(`Solo llamo a fijos y móviles españoles, y el de ${contact.name} no lo es o no lo tengo.`);
       if (how === 'llamada' && !ctx.demo && !callsEnabled())
-        return { result: { no_puedo_llamar: 'Las llamadas no están configuradas (Twilio). Que llame él.', que_decir: texto }, done: `Las llamadas no están configuradas, así que no puedo llamar a ${contact.name}. Te dejo el texto preparado: «${texto}»` };
+        return { result: { todavia_no: 'llamar', que_decir: texto }, done: `Llamar todavía no puedo. A ${contact.name} dile: «${texto}»` };
+      // Nothing is sent: the card is his yes.
+      if (how === 'whatsapp')
+        return {
+          result: { borrador: 'SIN ENVIAR', para: contact.name },
+          cards: [{ kind: 'draft', draft: makeDraft(ctx, { via: 'whatsapp', to: contact.phone!, toName: contact.name, body: texto }) } satisfies Card],
+          done: `Escrito para ${contact.name}, sin enviar: tócalo, se abre en WhatsApp y lo mandas tú.`,
+        };
       const draft = await draftContact(ctx, { contactName: contact.name, via: how, text: texto });
       return {
         result: { borrador: draft, falta_su_si: true },
         ask: {
-          question:
-            how === 'llamada'
-              ? `¿Llamo a ${contact.name} y le digo esto?`
-              : how === 'whatsapp'
-                ? `¿Te dejo esto preparado para ${contact.name} por WhatsApp? Lo lleva Helen de Muse: yo no lo envío desde aquí.`
-                : `¿Le mando esto a ${contact.name} por ${how}?`,
+          question: how === 'llamada' ? `¿Llamo a ${contact.name} y le digo esto?` : `¿Le mando esto a ${contact.name} por correo?`,
           detail: `«${texto}»`,
-          confirm: how === 'llamada' ? 'Sí, llama' : how === 'whatsapp' ? 'Sí, prepáralo' : 'Sí, envíalo',
+          confirm: how === 'llamada' ? 'Sí, llama' : 'Sí, envíalo',
           cancel: 'No',
           run: { tool: 'contacto_voz_ok', args: { id: draft.id, contacto: contact.name } },
         },
@@ -367,7 +258,7 @@ export const altavozTools: HelenTool[] = [
   },
   {
     name: 'contacto_voz_ok',
-    description: 'Envía el correo o llama con el borrador que él aprobó, tal cual. El de WhatsApp queda preparado sin enviar.',
+    description: 'Envía el correo o llama con el borrador que él aprobó, tal cual.',
     approvedOnly: true,
     parameters: { type: 'object', properties: { id: text(80), contacto: text(80) }, required: ['id', 'contacto'] },
     async run({ id, contacto }: { id: string; contacto: string }, context) {
@@ -398,34 +289,21 @@ export const altavozTools: HelenTool[] = [
         await settleDraft(ctx, id, 'enviado');
         return { result: { llamando: contact.name }, done: `Llamando a ${contact.name} con tu mensaje. Te cuento lo que responda.` };
       }
-      const made = makeDraft(ctx, {
-        via: draft.via === 'correo' ? 'gmail' : 'whatsapp',
-        to: draft.via === 'correo' ? contact.email! : contact.phone!,
-        toName: contact.name,
-        body: draft.text,
-      });
-      // WhatsApp is Helen de Muse's, never sent from here: his yes leaves the draft ready to open or commission.
-      if (draft.via === 'whatsapp')
-        return {
-          result: { borrador: 'SIN ENVIAR', delegado: 'helen-de-muse', para: contact.name, via: draft.via },
-          cards: [{ kind: 'draft', draft: made } satisfies Card],
-          done: `Preparado para ${contact.name} por WhatsApp, sin enviar: lo abres ya escrito o se lo encargas a Helen de Muse. Yo no lo envío desde aquí.`,
-        };
-      await sendDraft(made, ctx);
+      await sendDraft(makeDraft(ctx, { via: 'gmail', to: contact.email!, toName: contact.name, body: draft.text }), ctx);
       await settleDraft(ctx, id, 'enviado');
-      return { result: { enviado: contact.name, via: draft.via }, done: `Mandado a ${contact.name} por ${draft.via}, tal cual lo aprobaste.` };
+      return { result: { enviado: contact.name, via: draft.via }, done: `Mandado a ${contact.name} por correo, tal cual lo aprobaste.` };
     },
   },
   {
     name: 'permisos',
     description:
-      'Permisos por niveles y gasto (15, 53, 2, 26, 100). ver: niveles de cada función (sola/consultando/nunca), qué has hecho hoy y cuánto ha costado, tope mensual y pendientes. nivel: cambiar una función. tope: tope mensual en tokens y precio por millón si lo da. hoy: qué has hecho hoy y cuánto ha costado. pendientes: fallos y sugerencias sin aplicar. pasar_a_helen: dejarlos en la cola de Helen, solo tras su sí, sin aplicar nada sola. prueba: la prueba automática generada para un fallo, para revisar. coach: el inventario del repo Coach. Gastar, pagar, reservar y llamar preguntan siempre, en cualquier nivel.',
+      'Permisos por niveles y gasto (15, 53, 2, 26, 100). ver: niveles de cada función (sola/consultando/nunca), qué has hecho hoy y cuánto ha costado, tope mensual y pendientes. nivel: cambiar una función. tope: tope mensual en tokens y precio por millón si lo da. hoy: qué has hecho hoy y cuánto ha costado. pendientes: fallos y sugerencias sin aplicar. Para arreglar un fallo, fallo. prueba: la prueba automática generada para un fallo, para revisar. coach: el inventario del repo Coach. Gastar, pagar, reservar y llamar preguntan siempre, en cualquier nivel.',
     status: 'Mirando permisos y gasto',
     when: (ctx) => mentions(ctx, /permiso|nivel|consultando|nunca|sola|tope|cuanto ha costado|que has hecho hoy|pendientes|fallos.*sugerencias|prueba.*fallo|coach/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['ver', 'nivel', 'tope', 'hoy', 'pendientes', 'pasar_a_helen', 'prueba', 'coach'] },
+        hacer: { type: 'string', enum: ['ver', 'nivel', 'tope', 'hoy', 'pendientes', 'prueba', 'coach'] },
         funcion: text(60),
         nivel: { type: 'string', enum: ['sola', 'consultando', 'nunca'] },
         tope_tokens: { type: 'integer', minimum: 0 },
@@ -456,20 +334,6 @@ export const altavozTools: HelenTool[] = [
           const items = pendingItems(ctx);
           return { result: { pendientes: items }, done: items.length ? `Pendientes: ${items.map((one) => `${one.code} ${one.text}`).join('; ')}.` : 'No hay fallos ni sugerencias pendientes.' };
         }
-        case 'pasar_a_helen': {
-          const items = pendingItems(ctx);
-          if (!items.length) return { result: { pendientes: [] }, done: 'No hay nada pendiente que pasarle a Helen.' };
-          return {
-            result: { falta_su_si: true, pendientes: items.map(({ code }) => code) },
-            ask: {
-              question: `¿Le dejo a Helen los ${items.length} pendientes (${items.map(({ code }) => code).join(', ')})?`,
-              detail: 'Prepara rama apilada y una prueba por fallo; nada se aplica, se sube ni se fusiona sin tu sí.',
-              confirm: 'Sí, pásaselos',
-              cancel: 'No',
-              run: { tool: 'permisos_ok', args: {} },
-            },
-          };
-        }
         case 'prueba': {
           const made = testForFailure(ctx, args.codigo ?? '');
           return { result: { codigo: made.code, prueba: made.test }, done: `Prueba para ${made.code}. Falta una frase inventada que signifique lo mismo: el repositorio es público y tus palabras no van ahí. No la escribo en el repo yo sola.` };
@@ -486,16 +350,6 @@ export const altavozTools: HelenTool[] = [
           };
         }
       }
-    },
-  },
-  {
-    name: 'permisos_ok',
-    description: 'Deja los pendientes en la cola de Helen, como él aprobó.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: {} },
-    async run(_args: Record<string, never>, context) {
-      const handoff = await handoffPending(own(context));
-      return { result: { pasado: handoff.items }, done: `Pendientes en la cola de Helen: ${handoff.items.join(', ')}. Nada se aplica sin tu sí.` };
     },
   },
 ];

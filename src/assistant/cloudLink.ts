@@ -17,7 +17,6 @@ import {
   type SessionSources,
 } from "./agentSessions.js";
 import { handleMessage, type BrainOptions } from "./brain.js";
-import { externalJobs, pcTools } from "./cloudExtras.js";
 import {
   PC_ACTIONS,
   readConfig,
@@ -76,24 +75,18 @@ import {
  * this computer listens to the internet. Shapes follow web/src/lib/contract.ts.
  */
 
-export type PcTool = "browse";
-export interface JobResult {
+interface JobResult {
   ok: boolean;
   taskId?: string;
   message?: string;
-  basket?: unknown;
 }
-export interface JobDeps {
+interface JobDeps {
   home: string;
   config: AssistantConfig;
   now: Date;
   log: (message: string) => void;
   signal?: AbortSignal;
 }
-export type ExternalJob = (
-  job: { id: string; kind: string } & Record<string, unknown>,
-  deps: JobDeps,
-) => Promise<JobResult>;
 
 interface AgentTask {
   id: string;
@@ -118,7 +111,6 @@ export interface PcReport {
   quotas: AgentQuota[];
   projects: string[];
   can: PcAction[];
-  tools: PcTool[];
   results?: Array<JobResult & { job: string }>;
 }
 
@@ -220,8 +212,6 @@ export interface CloudOptions {
   now?: () => Date;
   exec?: OrcaExec;
   sources?: SessionSources;
-  jobs?: Record<string, ExternalJob>;
-  tools?: (deps: JobDeps) => PcTool[] | Promise<PcTool[]>;
   /** Replaced in tests: processes, files and the network. */
   system?: Omit<ControlDeps, "config" | "fetcher" | "env"> & {
     battery?: () => Promise<Battery | undefined>;
@@ -313,7 +303,6 @@ export function buildReport(
           .map((project) => project.name)
       : [],
     can: config.cloud?.control ?? [],
-    tools: [],
   };
 }
 
@@ -512,8 +501,6 @@ export function createCloudLink(options: CloudOptions): {
   const { home } = options;
   const log = options.log ?? (() => undefined);
   const clock = options.now ?? (() => new Date());
-  const handlers = options.jobs ?? externalJobs;
-  const tools = options.tools ?? pcTools;
   const ledger = readLedger(home);
   const running = new Map<string, Promise<void>>();
   let engine: Promise<unknown> = Promise.resolve();
@@ -618,16 +605,8 @@ export function createCloudLink(options: CloudOptions): {
       );
       return;
     }
-    const external = Object.hasOwn(handlers, kind) ? handlers[kind] : undefined;
-    if (!external && kind === "browse") {
-      finish(
-        id,
-        refuse("Este PC todavía no puede manejar el navegador por ti."),
-      );
-      return;
-    }
-    const parsed = external ? undefined : JobSchema.safeParse(raw);
-    if (parsed && !parsed.success) {
+    const parsed = JobSchema.safeParse(raw);
+    if (!parsed.success) {
       finish(id, refuse("Este PC no sabe hacer ese tipo de trabajo."));
       return;
     }
@@ -635,11 +614,10 @@ export function createCloudLink(options: CloudOptions): {
     ledger.jobs[id] = { at: clock().toISOString(), reported: false };
     save();
     const perform = (): Promise<JobResult> =>
-      runJob(parsed!.data!, deps(config), options);
+      runJob(parsed.data, deps(config), options);
     // The queue engine takes one change at a time.
-    const work = external
-      ? external(known.data, deps(config))
-      : kind === "queue" || kind === "cancel"
+    const work =
+      kind === "queue" || kind === "cancel"
         ? ((engine = engine.then(perform, perform)) as Promise<JobResult>)
         : Promise.resolve().then(perform);
     running.set(
@@ -675,7 +653,6 @@ export function createCloudLink(options: CloudOptions): {
           pendingPermissions(home, clock()),
         ),
         ...about,
-        tools: await tools(deps(config)),
         ...(results.length ? { results } : {}),
       };
       const { result } = await recordatoriosRawRequest(

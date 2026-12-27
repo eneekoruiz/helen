@@ -1,14 +1,8 @@
 /**
- * Ideas B on the server (lote 8). One hidden document `ideasb`. Travel,
- * tariffs and insurance offers come from him, from Helen or from a configured
- * public source; without one the search is delegated to Helen's queue (phase
- * 6), never invented. Booking, switching provider and cancelling never happen
- * here: with his yes they become an order that stops before paying, or a
- * proposal with the link for him to finish, and the state only says
- * «reservada» or «cambiado» when he says it is done. Savings cuts are
- * proposals over his real accounts; accepting one only marks it. Habit
- * warnings go out before the trigger, a relapse is noted without punishment,
- * and dependence or symptoms are sent to a professional.
+ * Ideas B on the server (lote 8). One hidden document `ideasb`. Offers of trips, tariffs and insurance come from him or
+ * from a web search with its link, never invented. Booking, switching and cancelling never happen here: he gets the link,
+ * and it only counts as done when he says so. Savings cuts are proposals over his real accounts. Habit warnings go out
+ * before the trigger, a relapse is noted without punishment, and dependence or symptoms are sent to a professional.
  */
 import { daysBetweenDays, plain } from '../lib/hogar.ts';
 import {
@@ -17,8 +11,6 @@ import {
   compareTariffs,
   compareTravel,
   euros,
-  flightChange,
-  flightWatchText,
   habitDayText,
   habitPattern,
   habitReferral,
@@ -34,9 +26,6 @@ import {
   type CarPolicy,
   type CarQuote,
   type CutSuggestion,
-  type FlightStatus,
-  type FlightUpdate,
-  type FlightWatch,
   type HabitDay,
   type HabitPlan,
   type IdeasBView,
@@ -51,14 +40,12 @@ import {
   type TravelComparison,
   type TravelKind,
   type TravelOffer,
-  type TravelSource,
 } from '../lib/ideasB.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { lifeMode, pausing } from './equipo.ts';
 import { featureGate } from './ideas.ts';
 import { readMoney } from './money.ts';
-import { delegateToHelen } from './permisos.ts';
 import { isOff } from './switches.ts';
 import { addDays, dayOf, wall } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -67,10 +54,8 @@ import { readTrips } from './trips.ts';
 export { featureGate };
 
 export interface IdeasBDoc {
-  sources?: TravelSource[];
   comparisons?: TravelComparison[];
   itineraries?: Itinerary[];
-  flightWatches?: FlightWatch[];
   savingsGoals?: SavingsGoal[];
   decidedCuts?: Record<string, CutSuggestion['status']>;
   internetBill?: InternetBill;
@@ -123,17 +108,12 @@ export function ideasBView(ctx: Context): IdeasBView {
   const itineraries = [...(doc.itineraries ?? [])].sort((a, b) => a.fromDay.localeCompare(b.fromDay));
   const nearest = itineraries.find(({ toDay }) => toDay >= today) ?? itineraries.at(-1);
   const missing: string[] = [];
-  if (!(doc.sources ?? []).length)
-    missing.push('Viajes sin fuentes configuradas: las ofertas las traes tú o se las encargo a Helen por su cola; Helen no inventa precios ni disponibilidad.');
-  missing.push('Reservar, pagar, cambiar de compañía o de seguro: Helen compara y propone; con tu sí lo prepara Helen parando antes de pagar, o lo terminas tú. Nunca sola.');
   if (!doc.internetBill) missing.push('Internet: sin tu factura o tus datos actuales no comparo tarifas a ciegas.');
   if (!doc.carPolicy) missing.push('Seguro de coche: sin tu póliza actual (coberturas campo a campo) no digo «misma cobertura por menos».');
   return {
-    sources: doc.sources ?? [],
     comparisons: [...(doc.comparisons ?? [])].slice(-10).reverse(),
     itineraries: itineraries.map((itinerary) => ({ itinerary, ...itineraryText(itinerary) })),
     modeNote: travelModeNote(nearest, lifeMode(ctx), today),
-    flightWatches: [...(doc.flightWatches ?? [])].sort((a, b) => a.day.localeCompare(b.day)),
     savings: (doc.savingsGoals ?? [])
       .filter(({ status }) => status !== 'pausada')
       .map((goal) => savingsPlan(goal, { movements: money.movements, fixed: money.fixed, today }, doc.decidedCuts ?? {})),
@@ -152,32 +132,7 @@ export function ideasBView(ctx: Context): IdeasBView {
   };
 }
 
-// ---------------------------------------------------------------- travel sources and search
-
-export async function addTravelSource(
-  ctx: Context,
-  input: { name: string; kind?: TravelKind | 'todo'; searchUrl?: string; note?: string },
-): Promise<TravelSource> {
-  const name = need(input.name, '¿Qué fuente es?', 80);
-  let searchUrl: string | undefined;
-  if (input.searchUrl?.trim()) {
-    const url = URL.parse(input.searchUrl.trim().replace('{q}', 'prueba'));
-    if (!url || url.protocol !== 'https:' || url.username || url.password)
-      throw new ToolError('La dirección de búsqueda tiene que ser https, sin usuario ni contraseña dentro. Usa {q} donde va lo que se busca.');
-    if (!input.searchUrl.includes('{q}')) throw new ToolError('Pon {q} en la dirección donde va el texto a buscar.');
-    searchUrl = input.searchUrl.trim().slice(0, 600);
-  }
-  const source: TravelSource = {
-    id: newId(),
-    name,
-    kind: input.kind ?? 'todo',
-    ...(searchUrl ? { searchUrl } : {}),
-    ...(input.note ? { note: need(input.note, '', 200) } : {}),
-    at: ctx.now.toISOString(),
-  };
-  await edit(ctx, (doc) => ({ ...doc, sources: [...(doc.sources ?? []).filter((one) => plain(one.name) !== plain(name)), source].slice(-30) }));
-  return source;
-}
+// ---------------------------------------------------------------- travel offers
 
 export interface TravelSearchInput {
   kind: TravelKind;
@@ -206,31 +161,10 @@ const searchOf = (ctx: Context, input: TravelSearchInput): TravelComparison => {
     ...(centsOf(input.budgetEuros) ? { budgetCents: centsOf(input.budgetEuros) } : {}),
     ...(input.needs?.length ? { needs: list(input.needs, 12) } : {}),
     ranked: [],
-    status: 'buscando_helen',
+    status: 'comparada',
     at: ctx.now.toISOString(),
   };
 };
-
-/** No offers yet: Helen searches with her connectors. Nothing is booked or held. */
-export async function delegateTravelSearch(ctx: Context, input: TravelSearchInput): Promise<{ comparison: TravelComparison; done: string }> {
-  const search = searchOf(ctx, input);
-  const sources = (readIdeasB(ctx).sources ?? []).filter(({ kind }) => kind === 'todo' || kind === search.kind);
-  await delegateToHelen(
-    ctx,
-    [
-      `Busca ${TRAVEL_KINDS[search.kind]} para Eneko: ${search.from ? `${search.from} → ` : ''}${search.to}, ${search.checkOut ? `del ${search.checkIn} al ${search.checkOut}` : `el ${search.checkIn}`}${search.guests ? `, ${search.guests} personas` : ''}${search.budgetCents ? `, hasta ${euros(search.budgetCents)} en total` : ''}${search.needs?.length ? `. Necesita: ${search.needs.join(', ')}` : ''}.`,
-      sources.length
-        ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.`
-        : 'Sin fuentes configuradas en Helen: usa tus conectores de viajes.',
-      'Trae al menos tres ofertas con el TOTAL con tasas y cargos (di si el precio ya es final), política de cancelación con fecha, qué incluye, reseñas con su fuente si es hotel, escalas y duración si es vuelo, y depósito y km si es coche. Di de cada una si había disponibilidad al mirarla. No reserves ni pagues nada: la comparación vuelve a Helen y Eneko decide.',
-    ].join('\n'),
-  );
-  await edit(ctx, (doc) => ({ ...doc, comparisons: [...(doc.comparisons ?? []), search].slice(-30) }));
-  return {
-    comparison: search,
-    done: `Búsqueda de ${TRAVEL_KINDS[search.kind]} en ${search.to} en la cola de Helen. Traerá ofertas con el total con tasas y la cancelación; no reserva nada sin tu sí.`,
-  };
-}
 
 export interface TravelOfferInput {
   name: string;
@@ -253,7 +187,6 @@ export interface TravelOfferInput {
   url?: string;
   available?: boolean;
   note?: string;
-  from?: TravelOffer['from'];
 }
 
 export async function compareTravelAndSave(
@@ -261,7 +194,7 @@ export async function compareTravelAndSave(
   input: TravelSearchInput,
   offers: TravelOfferInput[],
 ): Promise<TravelComparison> {
-  if (offers.length < 2) throw new ToolError('Para comparar hacen falta al menos dos ofertas con proveedor y precio. Sin ofertas, encárgaselo a Helen: no invento precios ni disponibilidad.');
+  if (offers.length < 2) throw new ToolError('Para comparar hacen falta al menos dos ofertas con proveedor y precio. Búscalas antes en internet: los precios y la disponibilidad no se inventan.');
   const search = searchOf(ctx, input);
   const nights = search.checkOut ? Math.max(1, daysBetweenDays(search.checkIn, search.checkOut)) : undefined;
   const cleanOffers: TravelOffer[] = offers.slice(0, 20).map((offer) => {
@@ -292,7 +225,6 @@ export async function compareTravelAndSave(
       ...(offer.available !== undefined ? { available: offer.available } : {}),
       ...(offer.note ? { note: need(offer.note, '', 200) } : {}),
       at: ctx.now.toISOString(),
-      from: offer.from ?? 'dicho',
     };
   });
   const comparison: TravelComparison = {
@@ -303,9 +235,7 @@ export async function compareTravelAndSave(
   await edit(ctx, (doc) => ({
     ...doc,
     comparisons: [
-      ...(doc.comparisons ?? []).filter(
-        (one) => !(one.status === 'buscando_helen' && one.kind === comparison.kind && plain(one.to) === plain(comparison.to) && one.checkIn === comparison.checkIn),
-      ),
+      ...(doc.comparisons ?? []),
       comparison,
     ].slice(-30),
   }));
@@ -315,10 +245,10 @@ export async function compareTravelAndSave(
 const findComparison = (ctx: Context, id?: string): TravelComparison => {
   const comparisons = (readIdeasB(ctx).comparisons ?? []).filter(({ ranked }) => ranked.length);
   const found = id ? comparisons.find((one) => one.id === id) : comparisons.at(-1);
-  if (!found) throw new ToolError('No hay ninguna comparación de viaje guardada. Primero busca o compara ofertas.');
+  if (!found) throw new ToolError('No hay ninguna comparación de viaje guardada. Primero compara ofertas.');
   return found;
 };
-export const travelProposal = (ctx: Context, comparisonId?: string, offerId?: string): { comparison: TravelComparison; offer: RankedTravel; text: string } => {
+const travelProposal = (ctx: Context, comparisonId?: string, offerId?: string): { comparison: TravelComparison; offer: RankedTravel; text: string } => {
   const comparison = findComparison(ctx, comparisonId);
   const offer = comparison.ranked.find(({ id }) => id === offerId) ?? comparison.ranked[0]!;
   return { comparison, offer, text: bookingProposalText(comparison, offer) };
@@ -334,38 +264,14 @@ async function patchComparison(ctx: Context, id: string, patch: Partial<TravelCo
   return found;
 }
 
-/**
- * With his yes already checked by the caller: Helen prepares the booking and
- * stops before paying with the exact total, or it stays proposed with the
- * link for him. She never pays and never says it is booked.
- */
-export async function delegateBooking(
-  ctx: Context,
-  comparisonId: string | undefined,
-  offerId: string | undefined,
-  via: 'helen' | 'yo',
-): Promise<{ comparison: TravelComparison; done: string }> {
+/** Where he books the one he likes, with his account. It is not booked until he says so. */
+export async function chooseTravel(ctx: Context, comparisonId?: string, offerId?: string): Promise<{ comparison: TravelComparison; offer: RankedTravel; done: string }> {
   const { comparison, offer, text } = travelProposal(ctx, comparisonId, offerId);
   if (comparison.status === 'reservada_por_el') throw new ToolError('Eso ya consta reservado por ti.');
-  if (via === 'yo') {
-    const next = await patchComparison(ctx, comparison.id, { status: 'propuesta', chosenOfferId: offer.id });
-    return {
-      comparison: next,
-      done: `${text}${offer.url ? ` Se reserva en ${offer.url} con tu cuenta.` : ' La oferta no traía enlace: entra en la página del proveedor.'} Cuando lo hagas dime «ya reservé» y lo apunto en el itinerario.`,
-    };
-  }
-  await delegateToHelen(
-    ctx,
-    [
-      `Prepara esta reserva para Eneko, que ya dijo que sí: ${text}`,
-      offer.url ? `Enlace de la oferta: ${offer.url}` : 'La oferta no traía enlace: búscala en el proveedor.',
-      'Reglas: para ANTES de pagar, con el total exacto en pantalla, y pídele el sí final. Si el total cambia, si no hay disponibilidad o si pide datos que no tienes, para y pregúntale. Nunca pagues tú ni aceptes extras sin su sí. Deja el resultado en la cola para que Helen lo apunte en el itinerario.',
-    ].join('\n'),
-  );
-  const next = await patchComparison(ctx, comparison.id, { status: 'delegada_helen', chosenOfferId: offer.id });
   return {
-    comparison: next,
-    done: `Reserva de ${offer.name} (${euros(offer.totalCents)} con tasas) en la cola de Helen, con tu sí. Parará antes de pagar con el total exacto; no consta reservada hasta confirmarlo.`,
+    comparison: await patchComparison(ctx, comparison.id, { status: 'propuesta', chosenOfferId: offer.id }),
+    offer,
+    done: `${text}${offer.url ? ' Se reserva en su página, con tu cuenta.' : ' La oferta no traía enlace: entra en la página del proveedor.'} Cuando lo hagas dime «ya reservé» y lo apunto en el itinerario.`,
   };
 }
 
@@ -466,117 +372,6 @@ export async function setItineraryItem(
   return next!;
 }
 
-// ---------------------------------------------------------------- flight tracking
-
-export async function watchFlight(
-  ctx: Context,
-  input: { code: string; day: string; from?: string; to?: string; scheduledDepart?: string; scheduledArrive?: string },
-): Promise<FlightWatch> {
-  const watch: FlightWatch = {
-    id: newId(),
-    code: need(input.code, '¿Qué vuelo es? El código, como IB3456.', 20).toUpperCase().replace(/\s+/g, ''),
-    day: day(input.day, 'El día del vuelo va como AAAA-MM-DD.'),
-    ...(input.from ? { from: need(input.from, '', 40) } : {}),
-    ...(input.to ? { to: need(input.to, '', 40) } : {}),
-    ...(input.scheduledDepart ? { scheduledDepart: need(input.scheduledDepart, '', 40) } : {}),
-    ...(input.scheduledArrive ? { scheduledArrive: need(input.scheduledArrive, '', 40) } : {}),
-    status: 'programado',
-    history: [],
-    at: ctx.now.toISOString(),
-  };
-  await edit(ctx, (doc) => ({
-    ...doc,
-    flightWatches: [...(doc.flightWatches ?? []).filter((one) => !(one.code === watch.code && one.day === watch.day)), watch].slice(-30),
-  }));
-  return watch;
-}
-
-const findFlight = (ctx: Context, idOrCode?: string): FlightWatch => {
-  const all = (readIdeasB(ctx).flightWatches ?? []).filter(({ done }) => !done);
-  const found = idOrCode
-    ? all.find((one) => one.id === idOrCode || one.code === idOrCode.toUpperCase().replace(/\s+/g, ''))
-    : all.filter(({ day: flightDay }) => flightDay >= dayOf(ctx.now, ctx.timeZone)).sort((a, b) => a.day.localeCompare(b.day))[0] ?? all.at(-1);
-  if (!found) throw new ToolError(idOrCode ? `No vigilo el vuelo «${idOrCode}».` : 'No vigilo ningún vuelo todavía.');
-  return found;
-};
-
-/** A reading from him, from Helen or from a configured source. Important changes are told once. */
-export async function recordFlightUpdate(
-  ctx: Context,
-  idOrCode: string | undefined,
-  input: Omit<FlightUpdate, 'at'>,
-): Promise<{ watch: FlightWatch; change: ReturnType<typeof flightChange> }> {
-  const watch = findFlight(ctx, idOrCode);
-  const update: FlightUpdate = {
-    at: ctx.now.toISOString(),
-    status: input.status,
-    ...(input.depart ? { depart: need(input.depart, '', 40) } : {}),
-    ...(input.arrive ? { arrive: need(input.arrive, '', 40) } : {}),
-    ...(input.gate ? { gate: need(input.gate, '', 20) } : {}),
-    ...(input.terminal ? { terminal: need(input.terminal, '', 20) } : {}),
-    ...(input.note ? { note: need(input.note, '', 240) } : {}),
-    source: need(input.source || 'tú', '', 60),
-  };
-  const change = flightChange(watch, update);
-  let next: FlightWatch | undefined;
-  await edit(ctx, (doc) => ({
-    ...doc,
-    flightWatches: (doc.flightWatches ?? []).map((one) =>
-      one.id === watch.id
-        ? (next = {
-            ...one,
-            status: update.status === 'desconocido' ? one.status : update.status,
-            ...(update.depart ? { depart: update.depart } : {}),
-            ...(update.arrive ? { arrive: update.arrive } : {}),
-            ...(update.gate ? { gate: update.gate } : {}),
-            ...(update.terminal ? { terminal: update.terminal } : {}),
-            lastCheckedAt: update.at,
-            history: [...one.history, update].slice(-40),
-            ...(['aterrizado', 'cancelado'].includes(update.status) && update.at.slice(0, 10) > one.day ? { done: true as const } : {}),
-          })
-        : one,
-    ),
-  }));
-  if (change.important && update.source !== 'tú')
-    await ctx.notify({ id: `vuelo-${watch.id}-${update.at}`, title: `Vuelo ${watch.code}`, text: change.text, sensitive: true });
-  return { watch: next!, change };
-}
-
-/** Ask Helen to check the flights with her connectors. One order for all of them. */
-export async function delegateFlightCheck(ctx: Context, idOrCode?: string): Promise<string> {
-  const today = dayOf(ctx.now, ctx.timeZone);
-  const watches = idOrCode
-    ? [findFlight(ctx, idOrCode)]
-    : (readIdeasB(ctx).flightWatches ?? []).filter(({ done, day: flightDay }) => !done && flightDay >= today && flightDay <= addDays(today, 2));
-  if (!watches.length) throw new ToolError('No hay vuelos vigilados que revisar.');
-  const sources = (readIdeasB(ctx).sources ?? []).filter(({ kind }) => kind === 'todo' || kind === 'vuelo');
-  await delegateToHelen(
-    ctx,
-    [
-      'Revisa el estado de estos vuelos de Eneko y deja el resultado en la cola para que Helen lo apunte y le avise si cambia algo:',
-      ...watches.map((one) => `- ${flightWatchText(one)}`),
-      sources.length ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.` : 'Sin fuente configurada en Helen: usa tus conectores de vuelos.',
-      'Di estado, hora de salida y llegada, terminal y puerta si constan, y de dónde sale cada dato. Si no encuentras un vuelo, dilo: no inventes su estado.',
-    ].join('\n'),
-  );
-  const asked = new Set(watches.map(({ id }) => id));
-  await edit(ctx, (doc) => ({
-    ...doc,
-    flightWatches: (doc.flightWatches ?? []).map((one) => (asked.has(one.id) ? { ...one, checkAskedAt: ctx.now.toISOString() } : one)),
-  }));
-  return `Revisión de ${watches.length} vuelo${watches.length === 1 ? '' : 's'} en la cola de Helen. Si cambia la hora, la puerta o se cancela, te aviso.`;
-}
-
-export const closeFlightWatch = async (ctx: Context, idOrCode?: string): Promise<FlightWatch> => {
-  const watch = findFlight(ctx, idOrCode);
-  let next: FlightWatch | undefined;
-  await edit(ctx, (doc) => ({
-    ...doc,
-    flightWatches: (doc.flightWatches ?? []).map((one) => (one.id === watch.id ? (next = { ...one, done: true as const }) : one)),
-  }));
-  return next!;
-};
-
 // ---------------------------------------------------------------- savings
 
 export async function addSavingsGoal(
@@ -626,7 +421,7 @@ export async function addSaved(ctx: Context, idOrName: string | undefined, euros
 export const setGoalStatus = (ctx: Context, idOrName: string | undefined, status: SavingsGoal['status']) =>
   patchGoal(ctx, findGoal(ctx, idOrName).id, { status });
 
-/** Accepting a cut only marks the proposal. Cancelling or lowering anything is his, or Helen's with his yes. */
+/** Accepting a cut only marks the proposal. Cancelling or lowering anything is his. */
 export async function decideCut(ctx: Context, cutId: string, status: CutSuggestion['status']): Promise<void> {
   const plans = ideasBView(ctx).savings;
   if (!plans.some(({ cuts }) => cuts.some(({ id }) => id === cutId))) throw new ToolError(`No hay ningún recorte propuesto «${cutId}».`);
@@ -680,13 +475,12 @@ export interface TariffInput {
   promoMonths?: number;
   promoMonthlyEuros?: number;
   url?: string;
-  from?: TariffOffer['from'];
 }
 
 export async function compareTariffsAndSave(ctx: Context, offers: TariffInput[]): Promise<RankedTariff[]> {
   const bill = readIdeasB(ctx).internetBill;
   if (!bill) throw new ToolError('Primero tu factura o tus datos actuales: sin eso no comparo a ciegas.');
-  if (!offers.length) throw new ToolError('Sin ofertas no hay comparación. Encárgaselo a Helen: no invento tarifas.');
+  if (!offers.length) throw new ToolError('Sin ofertas no hay comparación. Búscalas antes en internet: las tarifas no se inventan.');
   const cleanOffers: TariffOffer[] = offers.slice(0, 20).map((offer) => {
     const monthlyCents = centsOf(offer.monthlyEuros);
     if (!monthlyCents) throw new ToolError(`La tarifa de ${offer.provider || 'una compañía'} no trae precio válido.`);
@@ -704,56 +498,26 @@ export async function compareTariffsAndSave(ctx: Context, offers: TariffInput[])
       ...(centsOf(offer.promoMonthlyEuros) ? { promoMonthlyCents: centsOf(offer.promoMonthlyEuros) } : {}),
       ...(https(offer.url) ? { url: https(offer.url) } : {}),
       at: ctx.now.toISOString(),
-      from: offer.from ?? 'dicho',
     };
   });
   await edit(ctx, (doc) => ({ ...doc, tariffOffers: cleanOffers }));
   return compareTariffs(bill, cleanOffers, dayOf(ctx.now, ctx.timeZone));
 }
 
-/** No offers yet: Helen looks for tariffs. Nothing is switched. */
-export async function delegateTariffSearch(ctx: Context): Promise<string> {
-  const bill = readIdeasB(ctx).internetBill;
-  if (!bill) throw new ToolError('Primero tu factura o tus datos actuales: sin eso Helen buscaría a ciegas.');
-  await delegateToHelen(
-    ctx,
-    [
-      `Busca una tarifa de internet mejor para Eneko. Ahora paga ${euros(bill.monthlyCents)}/mes con ${bill.provider}${bill.speedMbps ? `, fibra ${bill.speedMbps} Mb` : ''}${bill.includesMobile ? `, con móvil${bill.mobileGb ? ` de ${bill.mobileGb} GB` : ''}` : ', sin móvil'}${bill.permanenceUntil ? `, permanencia hasta el ${bill.permanenceUntil}` : ''}.`,
-      'Trae al menos tres ofertas con precio mensual, velocidad, móvil y GB, permanencia, instalación y promo con su duración, y el enlace de cada una. Igual o mejor que lo que tiene, o di en qué es peor. No contrates ni cambies nada: la propuesta vuelve a Helen y Eneko decide.',
-    ].join('\n'),
-  );
-  await edit(ctx, (doc) => ({ ...doc, internetStatus: 'buscando_helen' }));
-  return 'Búsqueda de tarifa en la cola de Helen, con tu factura como referencia. No cambia nada sin tu sí.';
-}
-
-/** With his yes: the switch goes to Helen stopping before signing, or stays proposed for him. */
+/** Where he signs it himself. It has not changed until he says so. */
 export async function proposeTariffSwitch(
   ctx: Context,
-  offerId: string | undefined,
-  via: 'helen' | 'yo',
+  offerId?: string,
 ): Promise<{ offer: RankedTariff; done: string }> {
   const view = ideasBView(ctx);
   const offer = view.internet.ranked.find(({ id }) => id === offerId) ?? view.internet.ranked[0];
   if (!offer || !view.internet.bill) throw new ToolError('No hay ninguna tarifa comparada que proponer. Primero compara ofertas.');
   const bill = view.internet.bill;
-  if (via === 'yo') {
-    await edit(ctx, (doc) => ({ ...doc, internetStatus: `propuesta:${offer.id}` }));
-    return {
-      offer,
-      done: `Cambio a ${offer.provider} propuesto: ${offer.why}.${offer.warnings.length ? ` Ojo: ${offer.warnings.join('; ')}.` : ''}${offer.url ? ` Se contrata en ${offer.url}.` : ''} Cuando lo hagas dime «ya cambié de internet» y actualizo tu factura.`,
-    };
-  }
-  await delegateToHelen(
-    ctx,
-    [
-      `Prepara el cambio de internet de Eneko, que ya dijo que sí: de ${bill.provider} (${euros(bill.monthlyCents)}/mes) a ${offer.provider} (${euros(offer.monthlyCents)}/mes${offer.speedMbps ? `, ${offer.speedMbps} Mb` : ''}${offer.includesMobile ? `, con móvil${offer.mobileGb ? ` ${offer.mobileGb} GB` : ''}` : ''}). Primer año ${euros(offer.firstYearCents)}.`,
-      offer.url ? `Enlace de la oferta: ${offer.url}` : 'La oferta no traía enlace: búscala en la compañía.',
-      ...(offer.warnings.length ? [`Avisos ya dichos a Eneko: ${offer.warnings.join('; ')}.`] : []),
-      'Reglas: para ANTES de contratar o firmar, con el precio final y la permanencia en pantalla, y pídele el sí final. Si el precio cambia, si hay penalización por su permanencia actual o si pide datos que no tienes, para y pregúntale. Nunca contrates sola. Deja el resultado en la cola.',
-    ].join('\n'),
-  );
-  await edit(ctx, (doc) => ({ ...doc, internetStatus: `delegada_helen:${offer.id}` }));
-  return { offer, done: `Cambio a ${offer.provider} en la cola de Helen, con tu sí. Parará antes de contratar; no consta cambiado hasta confirmarlo.` };
+  await edit(ctx, (doc) => ({ ...doc, internetStatus: `propuesta:${offer.id}` }));
+  return {
+    offer,
+    done: `Cambio a ${offer.provider} propuesto: ${offer.why}.${offer.warnings.length ? ` Ojo: ${offer.warnings.join('; ')}.` : ''}${offer.url ? ' Se contrata en su página.' : ''} Cuando lo hagas dime «ya cambié de internet» y actualizo tu factura.`,
+  };
 }
 
 /** Only his word marks the switch done; the new tariff becomes his bill. */
@@ -805,13 +569,12 @@ export interface CarQuoteInput {
   coverage: CarQuote['coverage'];
   url?: string;
   note?: string;
-  from?: CarQuote['from'];
 }
 
 export async function compareCarQuotesAndSave(ctx: Context, quotes: CarQuoteInput[]): Promise<RankedQuote[]> {
   const policy = readIdeasB(ctx).carPolicy;
   if (!policy) throw new ToolError('Primero tu póliza actual: sin sus coberturas no digo «misma cobertura por menos».');
-  if (!quotes.length) throw new ToolError('Sin presupuestos no hay comparación. Encárgaselo a Helen: no invento primas.');
+  if (!quotes.length) throw new ToolError('Sin presupuestos no hay comparación: las primas no se inventan. Dame los que te hayan pasado.');
   const cleanQuotes: CarQuote[] = quotes.slice(0, 20).map((quote) => {
     const annualCents = centsOf(quote.annualEuros);
     if (!annualCents) throw new ToolError(`El presupuesto de ${quote.insurer || 'una aseguradora'} no trae prima válida.`);
@@ -823,56 +586,26 @@ export async function compareCarQuotesAndSave(ctx: Context, quotes: CarQuoteInpu
       ...(https(quote.url) ? { url: https(quote.url) } : {}),
       ...(quote.note ? { note: need(quote.note, '', 200) } : {}),
       at: ctx.now.toISOString(),
-      from: quote.from ?? 'dicho',
     };
   });
   await edit(ctx, (doc) => ({ ...doc, carQuotes: cleanQuotes }));
   return compareCarInsurance(policy, cleanQuotes);
 }
 
-/** No quotes yet: Helen asks for them with the same cover. Nothing is switched or cancelled. */
-export async function delegateCarQuotes(ctx: Context): Promise<string> {
-  const policy = readIdeasB(ctx).carPolicy;
-  if (!policy) throw new ToolError('Primero tu póliza actual: sin sus coberturas Helen pediría presupuestos a ciegas.');
-  await delegateToHelen(
-    ctx,
-    [
-      `Busca un seguro de coche con la MISMA cobertura por menos para Eneko. Ahora paga ${euros(policy.annualCents)}/año con ${policy.insurer}${policy.car ? ` (${policy.car})` : ''}${policy.renewalDay ? `, renueva el ${policy.renewalDay}` : ''}.`,
-      `Cobertura actual, campo a campo: ${JSON.stringify(policy.coverage)}.`,
-      'Trae al menos tres presupuestos con prima anual y las mismas coberturas campo a campo (tipo, franquicia, asistencia y km, sustitución, lunas, robo, incendio, daños propios, defensa jurídica, ocupantes). Si una cobertura no consta, dilo como «sin dato», no la des por igual. No contrates ni canceles nada: la propuesta vuelve a Helen y Eneko decide. Si piden datos personales que no tienes (matrícula, DNI, fecha de carné), para y pregúntale.',
-    ].join('\n'),
-  );
-  await edit(ctx, (doc) => ({ ...doc, carStatus: 'buscando_helen' }));
-  return 'Presupuestos de seguro en la cola de Helen, con tu cobertura campo a campo. No contrata ni cancela nada sin tu sí.';
-}
-
-/** With his yes: the switch goes to Helen stopping before signing, or stays proposed for him. */
+/** Where he signs it himself. It has not changed until he says so. */
 export async function proposeCarSwitch(
   ctx: Context,
-  quoteId: string | undefined,
-  via: 'helen' | 'yo',
+  quoteId?: string,
 ): Promise<{ quote: RankedQuote; done: string }> {
   const view = ideasBView(ctx);
   const quote = view.car.ranked.find(({ id }) => id === quoteId) ?? view.car.ranked[0];
   if (!quote || !view.car.policy) throw new ToolError('No hay ningún presupuesto comparado que proponer. Primero compara presupuestos.');
   const policy = view.car.policy;
-  if (via === 'yo') {
-    await edit(ctx, (doc) => ({ ...doc, carStatus: `propuesta:${quote.id}` }));
-    return {
-      quote,
-      done: `Cambio a ${quote.insurer} propuesto: ${quote.why}.${quote.url ? ` Se contrata en ${quote.url}.` : ''} Ojo con no quedarte sin seguro entre uno y otro, y con avisar a ${policy.insurer} antes de la renovación${policy.renewalDay ? ` (${policy.renewalDay})` : ''}. Cuando lo hagas dime «ya cambié de seguro».`,
-    };
-  }
-  await delegateToHelen(
-    ctx,
-    [
-      `Prepara el cambio de seguro de coche de Eneko, que ya dijo que sí: de ${policy.insurer} (${euros(policy.annualCents)}/año) a ${quote.insurer} (${euros(quote.annualCents)}/año). ${quote.why}.`,
-      quote.url ? `Enlace del presupuesto: ${quote.url}` : 'El presupuesto no traía enlace: búscalo en la aseguradora.',
-      'Reglas: para ANTES de contratar, firmar o cancelar el actual, con la prima final y las coberturas en pantalla, y pídele el sí final. Que no se quede ni un día sin seguro. Si la prima cambia o piden datos que no tienes, para y pregúntale. Nunca contrates ni canceles sola. Deja el resultado en la cola.',
-    ].join('\n'),
-  );
-  await edit(ctx, (doc) => ({ ...doc, carStatus: `delegada_helen:${quote.id}` }));
-  return { quote, done: `Cambio de seguro a ${quote.insurer} en la cola de Helen, con tu sí. Parará antes de contratar o cancelar; no consta cambiado hasta confirmarlo.` };
+  await edit(ctx, (doc) => ({ ...doc, carStatus: `propuesta:${quote.id}` }));
+  return {
+    quote,
+    done: `Cambio a ${quote.insurer} propuesto: ${quote.why}.${quote.url ? ' Se contrata en su página.' : ''} Ojo con no quedarte sin seguro entre uno y otro, y con avisar a ${policy.insurer} antes de la renovación${policy.renewalDay ? ` (${policy.renewalDay})` : ''}. Cuando lo hagas dime «ya cambié de seguro».`,
+  };
 }
 
 export async function markCarSwitched(ctx: Context, quoteId?: string): Promise<CarPolicy> {
@@ -992,8 +725,7 @@ export const habitPatternOf = (ctx: Context, idOrHabit?: string) => {
 // ---------------------------------------------------------------- heartbeat
 
 /**
- * Heartbeat beat: flight checks for today and tomorrow go to Helen at most
- * every 3 hours; habit warnings go out in the minutes before the trigger,
+ * Heartbeat beat: habit warnings go out in the minutes before the trigger,
  * once per trigger and day, and pause with the life modes (nobody insists in
  * a bad day); internet permanence, car renewal and a savings deadline are
  * told once, 30 or 7 days ahead. Each feature switch gates its part, and the
@@ -1008,22 +740,6 @@ export async function tickIdeasB(ctx: Context): Promise<boolean> {
     await edit(ctx, (stored) => ({ ...stored, told: [...(stored.told ?? []), ...keys].slice(-200) }));
     for (const key of keys) told.add(key);
   };
-
-  if (!isOff(ctx, 'seguimiento_vuelos')) {
-    const stale = (doc.flightWatches ?? []).filter(
-      ({ done, day: flightDay, checkAskedAt, lastCheckedAt }) =>
-        !done &&
-        flightDay >= today &&
-        flightDay <= addDays(today, 1) &&
-        (!checkAskedAt || ctx.now.getTime() - Date.parse(checkAskedAt) > 3 * 3_600_000) &&
-        (!lastCheckedAt || ctx.now.getTime() - Date.parse(lastCheckedAt) > 3 * 3_600_000),
-    );
-    if (stale.length && wall(ctx.now, ctx.timeZone).hh >= 6) {
-      await delegateFlightCheck(ctx, stale[0]!.id);
-      if (stale.length > 1) await delegateFlightCheck(ctx);
-      did = true;
-    }
-  }
 
   if (!isOff(ctx, 'habitos') && !pausing(ctx)) {
     const nowTime = timeOf(ctx);

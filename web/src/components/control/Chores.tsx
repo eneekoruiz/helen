@@ -2,12 +2,11 @@
 
 import { useState } from 'react';
 
-import { CalendarPlus, Eye, Mail, MessageCircle, Plus, ShoppingBasket } from 'lucide-react';
+import { CalendarPlus, Eye, Mail, MessageCircle, Plus, Scale } from 'lucide-react';
 
 import { useAsk } from '@/hooks/useAsk';
 import type { Contact, HelenState } from '@/lib/contract';
-
-import { PROXIMAMENTE } from '@/lib/routing';
+import { PROXIMAMENTE } from '@/lib/proximamente';
 
 import Errands from '../Errands';
 import { ContactForm, WatchForm } from '../mano/forms';
@@ -16,8 +15,8 @@ import Loose from './Loose';
 const STARTERS = [
   { label: 'Pedir una cita', say: 'Quiero que me pidas una cita', Icon: CalendarPlus },
   { label: 'Escribir un correo', say: 'Ayúdame a escribir un correo', Icon: Mail },
-  { label: 'WhatsApp (Helen de Muse)', say: 'Quiero mandar un WhatsApp, encárgaselo a Helen de Muse', Icon: MessageCircle },
-  { label: 'Hacer la compra', say: 'Llena el carro de Mercadona con la lista de la compra', Icon: ShoppingBasket },
+  { label: 'Escribir un WhatsApp', say: 'Ayúdame a escribir un WhatsApp', Icon: MessageCircle },
+  { label: 'Comparar precios', say: 'Quiero comprar una cosa y no sé cuál me compensa', Icon: Scale },
 ];
 
 function People({ contacts }: { contacts: Contact[] }) {
@@ -73,13 +72,13 @@ export default function Chores({ state }: { state: HelenState }) {
       </section>
       <section>
         <h2>Próximamente</h2>
-        <p className="empty">Contemplado, pero no ofrecido: el conector es de pago y no merece la pena pagarlo cuando Helen de Muse ya lo hace.</p>
+        <p className="empty">Esto aquí todavía no lo hago. Casi todo lo hace ya Muse: pídeselo a ella.</p>
         <ul className="plain">
-          {PROXIMAMENTE.map(({ label, why }) => (
-            <li key={label}>
+          {PROXIMAMENTE.map(({ id, label, meanwhile }) => (
+            <li key={id}>
               <span className="plain__two">
                 {label}
-                <small>{why}</small>
+                <small>{meanwhile}</small>
               </span>
             </li>
           ))}

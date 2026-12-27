@@ -1,21 +1,21 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { afterEach, test } from 'node:test';
 import {
   analyzeHtml,
   checkCrossword,
-  creationOrderText,
   crosswordStreak,
   localFeed,
+  localKind,
   makeCrossword,
-  podcastRss,
   quizOfDay,
-  VIDEO_TEMPLATES,
   webProposal,
-  yearProposal,
   type LocalItem,
 } from '../src/lib/ideasC.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
+import { NO_PC } from '../src/server/docs.ts';
+import { headlines } from '../src/server/extras/news.ts';
+import { transport } from '../src/server/extras/page.ts';
 import { addNews } from '../src/server/hogar.ts';
 import {
   addFurniture,
@@ -23,20 +23,15 @@ import {
   addPodcastShow,
   answerCrossword,
   answerQuiz,
-  createOrder,
-  delegateCreation,
   ideasCView,
   makeEpisode,
   moveFurniture,
   saveRoom,
-  saveYear,
   tickIdeasC,
 } from '../src/server/ideasC.ts';
-import { NO_INICIATIVA } from '../src/server/iniciativa.ts';
-import { setLevel } from '../src/server/permisos.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { setFeature } from '../src/server/switches.ts';
-import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
+import { runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { NOW, token, World } from './fakes.ts';
 
 const MADRID = 'Europe/Madrid';
@@ -49,7 +44,23 @@ async function open(
   await store.load();
   return createContext(store, { now, timeZone: MADRID, said });
 }
-const queue = async () => (await open()).docs.read('iniciativa', NO_INICIATIVA).helenQueue;
+
+/** The web as the tests want it: the address asked for, and what it answers. Anything else is not there. */
+const asked: string[] = [];
+const real = transport.get;
+function web(answer: (url: URL) => string | undefined): void {
+  asked.length = 0;
+  transport.get = async (url) => {
+    asked.push(url.href);
+    const body = answer(url);
+    return { status: body === undefined ? 404 : 200, headers: {}, body: Buffer.from(body ?? '') };
+  };
+}
+afterEach(() => void (transport.get = real));
+const feed = (...items: Array<{ title: string; about?: string; source?: string; at?: string; link?: string }>): string =>
+  `<rss><channel><title>Bing</title>${items
+    .map(({ title, about = '', source, at = 'Tue, 22 Dec 2026 08:00:00 GMT', link = 'https://example.org/noticia' }) => `<item><title>${title}</title><link>${link}</link><description>${about}</description><pubDate>${at}</pubDate>${source ? `<News:Source>${source}</News:Source>` : ''}</item>`)
+    .join('')}</channel></rss>`;
 
 // ---------------------------------------------------------------- crossword
 
@@ -121,164 +132,94 @@ test('ideasC: daily quiz is five own questions, result with history, never a dia
 
 // ---------------------------------------------------------------- podcast
 
-test('ideasC: podcast scripted only from sourced news, RSS honest about audio, delegation when empty', async () => {
-  new World();
-  const show = await addPodcastShow(await open(), { topic: 'robótica', cadenceDays: 7, minutes: 5 });
-  const empty = await makeEpisode(await open(), show.id);
-  assert.match(empty.delegated!, /encargado a Helen/);
-  assert.equal((await queue()).length, 1);
-  assert.match((await queue())[0]!.what, /Sin fuente y fecha no vale/);
+test('ideasC: headlines keep who tells them and when, with the real link, and nothing without a date', async () => {
+  web(() => feed(
+    { title: 'Un robot &amp;quot;dobla&amp;quot; ropa', about: '&lt;b&gt;Lo consigue&lt;/b&gt; en un laboratorio.', source: 'Diario Ejemplo', link: 'http://www.bing.com/news/apiclick.aspx?ref=x&amp;url=https%3a%2f%2fdiario.example%2frobot&amp;c=1' },
+    { title: 'Sin fecha', source: 'Otro', at: 'ayer' },
+  ));
+  assert.deepEqual(await headlines('robótica', MADRID), [
+    { title: 'Un robot "dobla" ropa', summary: 'Lo consigue en un laboratorio.', source: 'Diario Ejemplo', url: 'https://diario.example/robot', day: TODAY },
+  ]);
+  assert.match(asked[0]!, /^https:\/\/www\.bing\.com\/news\/search\?q=rob%C3%B3tica&format=rss/);
+});
 
+test('ideasC: an episode has only news with a source, tells nothing twice, and without news there is none', async () => {
+  new World();
+  const show = await addPodcastShow(await open(), { topic: 'robótica', cadenceDays: 7 });
+  web(() => feed());
+  await assert.rejects(async () => makeEpisode(await open(), show.id), /no hay episodio/);
   await addNews(await open(), [
     { headline: 'Un robot aprende a doblar ropa', summary: 'Lo ha conseguido en un laboratorio universitario.', topic: 'robótica', source: 'Diario Ejemplo', url: 'https://example.org/robot', at: '2026-12-21T09:00:00Z' },
     { headline: 'Lluvia el fin de semana', summary: 'Sin relación con el tema.', topic: 'tiempo', source: 'Diario Ejemplo', at: '2026-12-21T09:00:00Z' },
   ]);
+  web(() => feed({ title: 'Robots en el hospital', about: 'Reparten medicinas.', source: 'Otro Diario' }, { title: 'Una noticia vieja', source: 'Otro Diario', at: 'Mon, 02 Nov 2026 08:00:00 GMT' }));
   const made = await makeEpisode(await open(), show.id);
-  assert.ok(made.episode);
-  assert.equal(made.episode!.sources.length, 1, 'only the topic piece, with source');
-  assert.match(made.episode!.script.join('\n'), /Lo cuenta Diario Ejemplo, el 2026-12-21/);
+  assert.deepEqual(made.sources.map(({ headline }) => headline), ['Un robot aprende a doblar ropa', 'Robots en el hospital'], 'only the topic, only recent');
+  assert.match(made.script.join('\n'), /Lo cuenta Diario Ejemplo, el 2026-12-21/);
   assert.equal(ideasCView(await open()).podcast.shows[0]!.nextDay, '2026-12-29', 'cadence moves on');
-  const rss = podcastRss(show, [made.episode!]);
-  assert.match(rss, /<rss version="2\.0">/);
-  assert.match(rss, /sin audio/, 'script-only episode says so');
-  assert.ok(!rss.includes('<enclosure'), 'no faked audio file');
-  const withAudio = podcastRss(show, [{ ...made.episode!, audioUrl: 'https://example.org/ep.mp3' }]);
-  assert.match(withAudio, /<enclosure url="https:\/\/example\.org\/ep\.mp3"/);
-});
-
-// ---------------------------------------------------------------- creation: games and videos
-
-test('ideasC: eight video templates and selfie/christmas games; consent and photo gate the delegation', async () => {
-  assert.deepEqual(
-    VIDEO_TEMPLATES.map(({ id }) => id),
-    ['baile', 'ventisca', 'pelicula90', 'tomas_falsas', 'ballet', 'regalo', 'rave', 'rehacer'],
-  );
-  new World();
-  const order = await createOrder(await open(), { kind: 'video', template: 'baile' });
-  await assert.rejects(async () => delegateCreation(await open(), order.id, true), /falta tu foto/);
-  const withPhoto = await createOrder(await open(), { kind: 'juego_selfie', template: 'portada', inputRef: 'Drive: selfie.jpg' });
-  await assert.rejects(async () => delegateCreation(await open(), withPhoto.id), /tu sí para usar esa foto/);
-  assert.equal((await queue()).length, 0, 'nothing delegated without consent');
-  const out = await delegateCreation(await open(), withPhoto.id, true);
-  assert.equal(out.order.status, 'encargado_helen');
-  const orderText = (await queue())[0]!.what;
-  assert.match(orderText, /No lo subas a ningún tercero sin su sí expreso/);
-  assert.match(orderText, /No publiques nada ni gastes dinero sin su sí/);
-  assert.match(creationOrderText(out.order), /revista inventada/);
-});
-
-test('ideasC: creation by voice asks first; only his yes delegates, gallery keeps the result', async () => {
-  new World();
-  const asked = await runTool('video_generado', { hacer: 'crear', plantilla: 'ventisca', entrada: 'Drive: foto.jpg' }, await open());
-  assert.ok(asked.ask, 'asks before delegating');
-  assert.match(asked.ask!.detail!, /no se sube a ningún tercero/);
-  assert.equal((await queue()).length, 0);
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(done.done!, /cola de Helen/);
-  assert.equal((await queue()).length, 1);
-  const gallery = await runTool('video_generado', { hacer: 'galeria' }, await open());
-  assert.match(gallery.done!, /ventisca|Ventisca|encargado_helen/);
-  const christmas = await runTool('juego_selfie', { hacer: 'crear', plantilla: 'postal', entrada: 'Drive: familia.jpg', que: 'Saludo: zorionak' }, await open());
-  assert.ok(christmas.ask);
-  await runApproved(christmas.ask!.run, await open());
-  assert.match((await queue()).at(-1)!.what, /postal de Navidad/i);
-});
-
-// ---------------------------------------------------------------- Instagram year
-
-test('ideasC: year in Instagram from counted data only; publish asks and never happens alone', async () => {
-  new World();
-  const partial = await saveYear(await open(), { year: 2026, posts: 42 });
-  assert.ok(yearProposal(partial).missing.length >= 2, 'missing data is named');
-  await assert.rejects(
-    async () => runTool('resumen_instagram', { hacer: 'publicar' }, await open()).then((out) => {
-      if ((out.result as { error?: string }).error) throw new Error((out.result as { error: string }).error);
-      return out;
-    }),
-    /falta/,
-  );
-  await saveYear(await open(), { topMoments: ['el viaje a Lisboa', 'el concierto'], themes: ['piano', 'montaña'], reels: 12, stories: 80 });
-  const proposal = await runTool('resumen_instagram', { hacer: 'propuesta' }, await open());
-  assert.match(proposal.done!, /42 publicaciones, 12 reels, 80 historias/);
-  assert.match(proposal.done!, /Publicar solo con tu sí/);
-  const asked = await runTool('resumen_instagram', { hacer: 'publicar' }, await open());
-  assert.ok(asked.ask);
-  assert.equal((await queue()).length, 0, 'nothing published or delegated before his yes');
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(done.done!, /cola de Helen/);
-  assert.match((await queue())[0]!.what, /Publica exactamente esta propuesta aprobada/);
-  const gather = await runTool('resumen_instagram', { hacer: 'reunir', cuenta: '@ejemplo', ano: 2026 }, await open());
-  assert.match(gather.done!, /encargado a Helen/);
-  assert.match((await queue()).at(-1)!.what, /No publiques nada/);
+  await assert.rejects(async () => makeEpisode(await open(), show.id), /nada nuevo/);
+  assert.match((await runTool('podcast_tema', { hacer: 'leer' }, await open())).done!, /^Hola, soy Helen\. Esto es Tu pódcast de robótica/);
 });
 
 // ---------------------------------------------------------------- room
 
-test('ideasC: room plan clamps, overlaps warn, rug does not, photo order needs his yes', async () => {
+test('ideasC: room plan clamps, overlaps warn, rug does not, and turning goes both ways', async () => {
   new World();
-  const plan = await saveRoom(await open(), { name: 'mi cuarto', widthM: 4, depthM: 3.5, photoRef: 'Drive: cuarto.jpg', consent: true });
+  await assert.rejects(async () => saveRoom(await open(), { name: 'mi cuarto', widthM: Number.NaN, depthM: 3.5 }), /cuánto mide/, 'the size is not made up');
+  const plan = await saveRoom(await open(), { name: 'mi cuarto', widthM: 4, depthM: 3.5 });
   await addFurniture(await open(), plan.id, { kind: 'cama', x: 0, y: 0 });
   await addFurniture(await open(), plan.id, { kind: 'alfombra', x: 0.5, y: 0.5 });
   const withDesk = await addFurniture(await open(), plan.id, { kind: 'escritorio', x: 3.9, y: 3.4 });
   const desk = withDesk.furniture.find(({ kind }) => kind === 'escritorio')!;
   assert.ok(desk.x + desk.w <= 4 && desk.y + desk.d <= 3.5, 'clamped inside the room');
-  const view = ideasCView(await open());
-  assert.deepEqual(view.rooms[0]!.warnings, [], 'rug under the bed is fine');
+  assert.deepEqual(ideasCView(await open()).rooms[0]!.warnings, [], 'rug under the bed is fine');
   const moved = await moveFurniture(await open(), plan.id, 'Escritorio', { x: 0.2, y: 0.2 });
-  assert.ok(moved.furniture.length === 3);
+  assert.equal(moved.furniture.length, 3);
   assert.ok(ideasCView(await open()).rooms[0]!.warnings.some((line) => line.includes('solapan')), 'overlap is named');
-  const asked = await runTool('habitacion_3d', { hacer: 'foto', habitacion: plan.id }, await open());
-  assert.ok(asked.ask);
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(done.done!, /cola de Helen/);
-  assert.match((await queue()).at(-1)!.what, /foto realista de esta habitación reordenada/);
-  assert.match((await queue()).at(-1)!.what, /No lo subas a ningún tercero/);
+  const rot = async () => ideasCView(await open()).rooms[0]!.plan.furniture.find(({ kind }) => kind === 'escritorio')!.rot;
+  await runTool('habitacion_3d', { hacer: 'girar', mueble: 'Escritorio' }, await open());
+  assert.equal(await rot(), 90);
+  await runTool('habitacion_3d', { hacer: 'girar', mueble: 'Escritorio' }, await open());
+  assert.equal(await rot(), 0);
 });
 
 // ---------------------------------------------------------------- clone a web
 
-test('ideasC: web analysis reads structure and style only; proposal is her own, build asks first', async () => {
-  const html = `<!doctype html><html><head><title>Estudio Ejemplo</title><style>body{font-family:Inter, sans-serif;color:#112233;background:#f8fafc}h1{color:#112233}</style></head>
+test('ideasC: she reads the web and its style sheet, proposes his own version and his AI builds it with his yes', async () => {
+  const html = `<!doctype html><html><head><title>Estudio Ejemplo</title><link rel="stylesheet" href="/estilo.css?a=1&amp;b=2"><link rel="icon" href="/x.png"></head>
   <body><header><nav><a href="/">Inicio</a></nav></header><main><section><h1>Hola</h1><article><h2>Proyecto</h2></article></section>
   <form><button>Enviar</button></form></main><footer>Pie</footer></body></html>`;
-  const analysis = analyzeHtml(html, 'el', '2026-12-22T10:00:00Z');
+  const css = 'body{font-family:"Inter",sans-serif;color:#123;background:#f8fafc}h1{color:#112233}.i{font-family:var(--iconos)}';
+  const analysis = analyzeHtml(`${html}\n${css}`, '2026-12-22T10:00:00Z');
   assert.equal(analysis.title, 'Estudio Ejemplo');
   assert.ok(analysis.structure.includes('cabecera'));
-  assert.ok(analysis.colors.includes('#112233'));
-  assert.deepEqual(analysis.fonts, ['Inter']);
+  assert.deepEqual([analysis.colors, analysis.fonts], [['#112233', '#f8fafc'], ['Inter']], 'a short colour is the long one');
   const proposal = webProposal({ url: 'https://example.org', goal: 'Mi portfolio', analysis });
   assert.match(proposal.notes.join(' '), /No se copia código, textos, imágenes, logotipos ni marcas/);
   assert.ok(proposal.sections.some((section) => section.includes('Formulario')));
 
   new World();
-  await runTool('clonar_web', { hacer: 'guardar', url: 'https://example.org', para_que: 'Mi portfolio' }, await open());
-  const analyzed = await runTool('clonar_web', { hacer: 'analizar', html }, await open());
-  assert.match(analyzed.done!, /Propuesta propia/);
-  const asked = await runTool('clonar_web', { hacer: 'construir' }, await open());
-  assert.ok(asked.ask);
-  assert.equal((await queue()).length, 0);
-  await runApproved(asked.ask!.run, await open());
-  assert.match((await queue())[0]!.what, /en una rama/);
-  assert.match((await queue())[0]!.what, /No despliegues ni publiques sin su sí/);
-  const refused = await runTool('clonar_web', { hacer: 'guardar', url: 'http://insegura.example' }, await open());
-  assert.match((refused.result as { error: string }).error, /https/);
+  web(({ pathname }) => (pathname === '/' ? html : pathname === '/estilo.css' ? css : undefined));
+  const seen = await runTool('clonar_web', { hacer: 'mirar', url: 'https://example.org', para_que: 'Mi portfolio' }, await open());
+  assert.match(seen.done!, /colores #112233, #f8fafc y letra Inter/);
+  assert.deepEqual(asked, ['https://example.org/', 'https://example.org/estilo.css?a=1&b=2']);
+  for (const url of ['http://insegura.example', 'https://192.168.1.1/', 'https://localhost/'])
+    assert.match(JSON.stringify((await runTool('clonar_web', { hacer: 'mirar', url }, await open())).result), /https|no es una página pública/, url);
+
+  await (await open()).docs.update('pc', NO_PC, () => ({
+    devices: { casa: { at: NOW.toISOString(), report: { device: { id: 'casa', name: 'PC de casa', kind: 'sobremesa' as const }, version: '1', projects: ['tfg'], tasks: [], sessions: [], quotas: [], can: [] } } },
+    jobs: [],
+  }));
+  const order = await runTool('clonar_web', { hacer: 'construir', url: 'example.org' }, await open());
+  assert.equal(order.ask!.run.tool, 'encargar_ia_ok', 'the same way as any other work for his AI');
+  assert.match(order.ask!.detail!, /No copies código.*No publiques ni despliegues nada/s);
 });
 
 // ---------------------------------------------------------------- local news
 
-test('ideasC: local news only with source and day; alerts first, past plans drop, search delegates', async () => {
-  const item = (patch: Partial<LocalItem>): LocalItem => ({
-    id: Math.random().toString(),
-    kind: 'otro',
-    title: 'Cosa',
-    detail: 'Detalle',
-    source: 'Fuente Ejemplo',
-    day: TODAY,
-    from: 'helen',
-    at: '2026-12-22T10:00:00Z',
-    ...patch,
-  });
-  const feed = localFeed(
+test('ideasC: local news only with source and day; alerts first and past plans drop', async () => {
+  const item = (patch: Partial<LocalItem>): LocalItem => ({ id: Math.random().toString(), kind: 'otro', title: 'Cosa', detail: 'Detalle', source: 'Fuente Ejemplo', day: TODAY, at: '2026-12-22T10:00:00Z', ...patch });
+  const shown = localFeed(
     [
       item({ kind: 'plan_gratis', title: 'Concierto gratis', eventDay: '2026-12-24' }),
       item({ kind: 'alerta', title: 'Aviso de viento' }),
@@ -288,22 +229,46 @@ test('ideasC: local news only with source and day; alerts first, past plans drop
     ],
     TODAY,
   );
-  assert.deepEqual(feed.map(({ title }) => title), ['Aviso de viento', 'Corte de agua', 'Concierto gratis']);
-
+  assert.deepEqual(shown.map(({ title }) => title), ['Aviso de viento', 'Corte de agua', 'Concierto gratis']);
   new World();
   await assert.rejects(async () => addLocalItems(await open(), [{ title: 'Sin fuente', source: '', day: TODAY }]), /Sin fuente y fecha/);
-  const items = await addLocalItems(await open(), [
-    { kind: 'restaurante', title: 'Bar nuevo en la plaza', detail: 'Abrió ayer.', source: 'Diario Local', day: TODAY, url: 'https://example.org/bar' },
-  ]);
-  assert.equal(items.length, 1);
-  await runTool('novedades_locales', { hacer: 'zona', zona: 'mi barrio' }, await open());
-  await runTool('novedades_locales', { hacer: 'fuente', fuente: 'Ayuntamiento', url: 'https://example.org/avisos' }, await open());
-  const searched = await runTool('novedades_locales', { hacer: 'buscar' }, await open());
-  assert.match(searched.done!, /encargadas a Helen/);
-  assert.match((await queue()).at(-1)!.what, /Ayuntamiento/);
-  assert.match((await queue()).at(-1)!.what, /Sin fuente y fecha no vale/);
-  const seen = await runTool('novedades_locales', { hacer: 'ver' }, await open());
-  assert.match(seen.done!, /Lo cuenta Diario Local, el 2026-12-22/);
+});
+
+test('ideasC: what each piece is about, by its words', () => {
+  assert.deepEqual(
+    ['Aviso naranja por viento', 'Cortes de tráfico por obras', 'Entrada libre en el museo', 'Abre una taberna en el puerto', 'Dimite el concejal', 'Un recorte de gastos'].map(localKind),
+    ['alerta', 'corte', 'plan_gratis', 'restaurante', undefined, undefined],
+  );
+});
+
+test('ideasC: she looks every day at what is told about where he lives, and at the feeds he reads', async () => {
+  const world = new World();
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OWNER_ID: '7' });
+  web(({ hostname, searchParams }) =>
+    hostname === 'ayto.example'
+      ? feed({ title: 'Sin agua en la calle Mayor', link: 'https://ayto.example/agua' })
+      : searchParams.get('q')?.includes('cortes')
+        ? feed({ title: 'Obras en el centro de Villaejemplo', source: 'Diario Local' }, { title: 'Obras en otra ciudad', source: 'Diario Local' }, { title: 'Obras de Villaejemplo de hace un mes', source: 'Diario Local', at: 'Sun, 22 Nov 2026 08:00:00 GMT' })
+        : feed({ title: 'Fiestas en Villaejemplo', source: 'Agenda Local' }),
+  );
+  const read = async (hacer: string, more = {}, now = NOW) => runTool('novedades_locales', { hacer, ...more }, await open(undefined, now));
+  assert.match(JSON.stringify((await read('buscar')).result), /de qué zona/);
+  assert.match((await read('fuente', { fuente: 'Ayuntamiento', url: 'https://ayto.example/rss' })).done!, /la miro cada día/);
+  const first = await read('zona', { zona: 'Villaejemplo, Gipuzkoa' });
+  assert.deepEqual(first.done!.split('\n').map((line) => line.split('.')[0]), ['corte o obra: Obras en el centro de Villaejemplo', 'corte o obra: Sin agua en la calle Mayor', 'plan gratis: Fiestas en Villaejemplo']);
+  assert.deepEqual(first.cards!.map((card) => card.kind === 'link' && card.hint), ['Diario Local', 'Ayuntamiento', 'Agenda Local']);
+
+  const tomorrow = new Date(NOW.getTime() + 86_400_000);
+  assert.equal(await tickIdeasC(await open()), false, 'today she has already looked');
+  assert.equal(await tickIdeasC(await open(undefined, tomorrow)), true);
+  assert.equal(world.messages.length, 0, 'nothing new, nothing said');
+  web(({ searchParams }) => (searchParams.get('q')?.includes('aviso') ? feed({ title: 'Alerta por viento en Villaejemplo', source: 'Diario Local', at: 'Thu, 24 Dec 2026 07:00:00 GMT' }) : feed()));
+  const next = new Date(NOW.getTime() + 2 * 86_400_000);
+  await tickIdeasC(await open(undefined, next));
+  await tickIdeasC(await open(undefined, next));
+  assert.deepEqual(world.messages.map(({ text }) => text.split('\n').at(-1)), ['Alerta por viento en Villaejemplo (Diario Local)']);
+  web(() => undefined);
+  assert.match(JSON.stringify((await read('buscar', {}, next)).result), /no puedo leer las noticias/);
 });
 
 // ---------------------------------------------------------------- tour and tick
@@ -318,19 +283,20 @@ test('ideasC: tour walks her capacities with face and voice lines, progress kept
   assert.ok(ideasCView(await open()).tour.steps.every(({ face, say }) => face && say.length > 10));
 });
 
-test('ideasC: heartbeat makes the due episode once and refreshes local news weekly', async () => {
-  new World();
-  const show = await addPodcastShow(await open(), { topic: 'robótica', cadenceDays: 7 });
-  await addNews(await open(), [
-    { headline: 'Robots en el hospital', summary: 'Ayudan a repartir medicinas.', topic: 'robótica', source: 'Diario Ejemplo', at: '2026-12-22T08:00:00Z' },
-  ]);
-  await runTool('novedades_locales', { hacer: 'zona', zona: 'mi barrio' }, await open());
+test('ideasC: the due episode is made once, and without news it waits for tomorrow', async () => {
+  const world = new World();
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OWNER_ID: '7' });
+  await addPodcastShow(await open(), { topic: 'robótica', cadenceDays: 7 });
+  web(() => feed());
   assert.equal(await tickIdeasC(await open()), true);
+  assert.equal(await tickIdeasC(await open()), false, 'not every fifteen minutes');
+  assert.deepEqual([ideasCView(await open()).podcast.shows[0]!.nextDay, world.messages.length], ['2026-12-23', 0]);
+  web(() => feed({ title: 'Robots en el hospital', about: 'Reparten medicinas.', source: 'Diario Ejemplo' }));
+  const tomorrow = new Date(NOW.getTime() + 86_400_000);
+  assert.equal(await tickIdeasC(await open(undefined, tomorrow)), true);
+  assert.equal(await tickIdeasC(await open(undefined, tomorrow)), false, 'nothing twice');
   assert.equal(ideasCView(await open()).podcast.episodes.length, 1);
-  assert.ok(show.id);
-  const before = (await queue()).length;
-  assert.equal(await tickIdeasC(await open()), false, 'nothing twice');
-  assert.equal((await queue()).length, before);
+  assert.match(world.messages.at(-1)!.text, /1 pieza con su fuente/);
 });
 
 // ---------------------------------------------------------------- switches, levels, actions
@@ -338,23 +304,13 @@ test('ideasC: heartbeat makes the due episode once and refreshes local news week
 test('ideasC: each capacity has its switch; off hides and stops its tools', async () => {
   new World();
   await setFeature(await open(), 'crucigramas', false);
-  await setFeature(await open(), 'videos_generados', false);
   await setFeature(await open(), 'novedades_locales', false);
   const names = toolDeclarations(await open()).map(({ name }) => name);
   assert.ok(!names.includes('crucigrama_diario'));
-  assert.ok(!names.includes('video_generado'));
   assert.ok(!names.includes('novedades_locales'));
   assert.ok(names.includes('quiz_personalidad'), 'the rest goes on');
   const refused = await runTool('crucigrama_diario', { hacer: 'ver' }, await open());
   assert.match((refused.result as { error: string }).error, /apagado/);
-});
-
-test('ideasC: permission levels: delegating to Helen in nunca blocks videos and Instagram', async () => {
-  new World();
-  await setLevel(await open(), 'helen', 'nunca');
-  const refused = await runTool('video_generado', { hacer: 'crear', plantilla: 'baile', entrada: 'Drive: foto.jpg' }, await open());
-  assert.match((refused.result as { error: string }).error, /nunca/);
-  assert.equal((await queue()).length, 0);
 });
 
 test('ideasC: Control actions validate and run across the lot', async () => {
@@ -365,9 +321,8 @@ test('ideasC: Control actions validate and run across the lot', async () => {
   await act({ action: 'ideasCCrossword', guesses: { [puzzle.entries[0]!.id]: puzzle.entries[0]!.answer } }, await open());
   const quiz = quizOfDay(TODAY);
   await act({ action: 'ideasCQuiz', answers: Object.fromEntries(quiz.questions.map(({ id }) => [id, 'explorador' as const])) }, await open());
-  await act({ action: 'ideasCPodcast', topic: 'cine', cadenceDays: 14, minutes: 8 }, await open());
-  await act({ action: 'ideasCCreation', kind: 'video', template: 'rave', inputRef: 'Drive: foto.jpg', consent: true }, await open());
-  await act({ action: 'ideasCYear', year: 2026, posts: 10, topMoments: ['un viaje'], themes: ['cine'] }, await open());
+  web(({ hostname }) => (hostname === 'example.org' ? '<title>Ejemplo</title><main></main>' : feed()));
+  await act({ action: 'ideasCPodcast', topic: 'cine', cadenceDays: 14 }, await open());
   await act({ action: 'ideasCRoom', name: 'salón', widthM: 5, depthM: 4 }, await open());
   await act({ action: 'ideasCRoomPiece', kind: 'sofa' }, await open());
   await act({ action: 'ideasCWeb', url: 'https://example.org' }, await open());
@@ -377,11 +332,8 @@ test('ideasC: Control actions validate and run across the lot', async () => {
   assert.equal(view.crossword.progress?.solved.length, 1);
   assert.equal(view.quiz.result?.profile, 'explorador');
   assert.equal(view.podcast.shows[0]?.topic, 'cine');
-  assert.equal(view.creations[0]?.status, 'encargado_helen');
-  assert.equal(view.year?.summary.posts, 10);
   assert.equal(view.rooms[0]?.plan.furniture[0]?.kind, 'sofa');
-  assert.equal(view.webs[0]?.url, 'https://example.org');
+  assert.equal(view.webs[0]?.url, 'https://example.org/');
   assert.equal(view.local.area, 'mi pueblo');
   assert.equal(view.tour.progress?.step, 3);
-  assert.ok(view.missing.some((line) => line.includes('nunca sola') || line.includes('solo con tu sí')));
 });

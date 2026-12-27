@@ -41,7 +41,7 @@ import { isPaused, tickCap } from './permisos.ts';
 import { tickIdeas } from './ideas.ts';
 import { tickIdeasB } from './ideasB.ts';
 import { tickIdeasC } from './ideasC.ts';
-import { reviewFacts, tickDebts, tickPatterns, tickProactive, tickRecurring, tickSourceWatches } from './iniciativa.ts';
+import { reviewFacts, tickDebts, tickPatterns, tickRecurring, tickSourceWatches } from './iniciativa.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { backupBeat } from './backup.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
@@ -83,7 +83,6 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['ordenadores', tickSourceWatches],
   ['ordenadores', tickRecurring],
   [null, tickPatterns],
-  [null, tickProactive],
   ['dinero', tickDebts],
   [null, reviewFacts],
   ['ordenadores', tickSessions],

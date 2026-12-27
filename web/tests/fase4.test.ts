@@ -290,7 +290,7 @@ test('her own diet is a proposal, never a replacement by itself', async () => {
   assert.match(done, /No sustituye/);
   const diets = world.doc('diet').diets;
   assert.equal(diets.find(({ name }: Diet) => name === 'De la nutricionista').active, true);
-  assert.equal(diets.find(({ name }: Diet) => name === 'Propuesta de Nerea').authorKind, 'nerea');
+  assert.equal(diets.find(({ name }: Diet) => name === 'Propuesta de Nerea').authorKind, 'especialista');
   const proposal = world.doc('cuerpo').proposals.at(-1);
   await act({ action: 'bodyProposal', id: proposal.id, do: 'aceptar' }, await open());
   assert.equal(world.doc('diet').diets.find(({ name }: Diet) => name === 'Propuesta de Nerea').active, true);

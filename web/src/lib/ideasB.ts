@@ -1,16 +1,8 @@
 /**
- * Ideas B (lote 8): travel search and comparison (hotels with offers, flights,
- * car hire), booking only as a proposal that stops before paying, saved
- * itineraries, flight tracking with change notices, a savings goal with cuts
- * suggested from real spending, the internet bill and a better tariff, car
- * insurance with the same cover for less, and breaking a habit with a warning
- * before the trigger. Pure sums shared by server and screens: no network, no
- * clock of its own, nothing invented. Where Helen has no connector (a hotel
- * site, an airline, an insurer), offers come from him, from Helen or from a
- * configured public source, and the flow ends in a proposal for him or an
- * order in Helen's queue: never a faked price, availability or booking, and
- * never paying, booking, switching or cancelling alone. Written from scratch;
- * no AGPL/GPL code copied.
+ * Ideas B (lote 8): comparing trips (hotels, flights, car hire), saved itineraries, a savings goal with cuts suggested from
+ * real spending, the internet bill against other tariffs, car insurance with the same cover for less, and breaking a habit
+ * with a warning before the trigger. Pure sums shared by server and screens: no network, no clock of its own, nothing
+ * invented. Written from scratch; no AGPL/GPL code copied.
  */
 import type { Fixed, Movement } from './contract.ts';
 import { addDaysTo, daysBetweenDays, plain } from './hogar.ts';
@@ -37,16 +29,6 @@ export const isDay = (text: unknown): text is string => typeof text === 'string'
 export type TravelKind = 'hotel' | 'vuelo' | 'coche';
 export const TRAVEL_KINDS: Record<TravelKind, string> = { hotel: 'hotel', vuelo: 'vuelo', coche: 'coche de alquiler' };
 
-export interface TravelSource {
-  id: string;
-  name: string;
-  /** What it is for; «todo» covers the three. */
-  kind: TravelKind | 'todo';
-  /** Public search address template with {q}, when he configures one. No credentials in it. */
-  searchUrl?: string;
-  note?: string;
-  at: string;
-}
 
 export type Cancellation = 'gratis' | 'parcial' | 'sin' | 'desconocida';
 export const CANCELLATION_WORDS: Record<Cancellation, string> = {
@@ -88,7 +70,6 @@ export interface TravelOffer {
   available?: boolean;
   note?: string;
   at: string;
-  from: 'dicho' | 'helen' | 'fuente';
 }
 
 export interface RankedTravel extends TravelOffer {
@@ -114,7 +95,7 @@ export interface TravelComparison {
   budgetCents?: number;
   needs?: string[];
   ranked: RankedTravel[];
-  status: 'buscando_helen' | 'comparada' | 'propuesta' | 'delegada_helen' | 'reservada_por_el' | 'descartada';
+  status: 'comparada' | 'propuesta' | 'reservada_por_el' | 'descartada';
   chosenOfferId?: string;
   at: string;
 }
@@ -198,7 +179,6 @@ export function bookingProposalText(comparison: TravelComparison, offer: RankedT
     `${TRAVEL_KINDS[comparison.kind]}: ${offer.name} con ${offer.provider}, ${route}, ${when}${comparison.guests ? `, ${comparison.guests} persona${comparison.guests === 1 ? '' : 's'}` : ''}.`,
     `Total con tasas: ${euros(offer.totalCents)}${offer.perNightCents ? ` (${euros(offer.perNightCents)}/noche)` : ''}. ${CANCELLATION_WORDS[offer.cancellation]}${offer.cancelUntil ? ` hasta el ${offer.cancelUntil}` : ''}.`,
     ...(offer.warnings.length ? [`Ojo: ${offer.warnings.join('; ')}.`] : []),
-    'Con tu sí se lo dejo a Helen y para antes de pagar, con el total exacto en pantalla, para que el último paso sea tuyo. Helen nunca paga ni reserva sola.',
   ].join(' ');
 }
 
@@ -217,7 +197,7 @@ export interface ItineraryItem {
   /** Booking reference he gave her; kept for him, never sent out in delegations. */
   ref?: string;
   url?: string;
-  status: 'propuesto' | 'reservado_por_el' | 'delegado_helen' | 'cancelado';
+  status: 'propuesto' | 'reservado_por_el' | 'cancelado';
 }
 export interface Itinerary {
   id: string;
@@ -242,7 +222,7 @@ export function itineraryText(itinerary: Itinerary): { text: string; warnings: s
   }
   const lines = items.map(
     (item) =>
-      `${item.day}${item.time ? ` ${item.time}` : ''} · ${item.title}${item.place ? ` (${item.place})` : ''}${item.detail ? `: ${item.detail}` : ''}${item.status === 'propuesto' ? ' [propuesto, sin reservar]' : item.status === 'delegado_helen' ? ' [en la cola de Helen, para antes de pagar]' : ''}`,
+      `${item.day}${item.time ? ` ${item.time}` : ''} · ${item.title}${item.place ? ` (${item.place})` : ''}${item.detail ? `: ${item.detail}` : ''}${item.status === 'propuesto' ? ' [propuesto, sin reservar]' : ''}`,
   );
   const text = lines.length
     ? [`Itinerario de ${itinerary.name}, del ${itinerary.fromDay} al ${itinerary.toDay}:`, ...lines.map((line) => `- ${line}`)].join('\n')
@@ -273,101 +253,6 @@ export function travelModeNote(
   if (days < 0) return `${itinerary.name} ya pasó (volviste el ${itinerary.toDay}); el itinerario queda guardado.`;
   return `${itinerary.name} en ${days} días, del ${itinerary.fromDay} al ${itinerary.toDay}.`;
 }
-
-// ---------------------------------------------------------------- flight tracking
-
-export type FlightStatus = 'programado' | 'retrasado' | 'embarcando' | 'en_vuelo' | 'aterrizado' | 'cancelado' | 'desviado' | 'desconocido';
-export const FLIGHT_WORDS: Record<FlightStatus, string> = {
-  programado: 'programado',
-  retrasado: 'retrasado',
-  embarcando: 'embarcando',
-  en_vuelo: 'en vuelo',
-  aterrizado: 'aterrizado',
-  cancelado: 'cancelado',
-  desviado: 'desviado',
-  desconocido: 'sin datos',
-};
-export interface FlightUpdate {
-  at: string;
-  status: FlightStatus;
-  depart?: string;
-  arrive?: string;
-  gate?: string;
-  terminal?: string;
-  note?: string;
-  /** Who said it: «tú», «Helen», or the configured source's name. Never invented. */
-  source: string;
-}
-export interface FlightWatch {
-  id: string;
-  /** Flight code as he or the booking gives it, e.g. «IB3456». */
-  code: string;
-  day: string;
-  from?: string;
-  to?: string;
-  scheduledDepart?: string;
-  scheduledArrive?: string;
-  status: FlightStatus;
-  gate?: string;
-  terminal?: string;
-  depart?: string;
-  arrive?: string;
-  lastCheckedAt?: string;
-  /** When Helen was last asked to check it, so the heartbeat does not ask every beat. */
-  checkAskedAt?: string;
-  history: FlightUpdate[];
-  at: string;
-  done?: true;
-}
-
-const minutesOf = (time?: string): number | null => {
-  if (!time) return null;
-  const clock = /(\d{1,2}):(\d{2})/.exec(time);
-  if (clock && time.length <= 5) return Number(clock[1]) * 60 + Number(clock[2]);
-  const parsed = Date.parse(time);
-  return Number.isNaN(parsed) ? null : Math.round(parsed / 60_000);
-};
-
-/** What changed between what she had and a new reading, and whether it is worth telling him. */
-export function flightChange(
-  watch: FlightWatch,
-  update: FlightUpdate,
-): { changed: boolean; important: boolean; text: string } {
-  const parts: string[] = [];
-  let important = false;
-  if (update.status !== watch.status && update.status !== 'desconocido') {
-    parts.push(`pasa a ${FLIGHT_WORDS[update.status]}`);
-    important = ['retrasado', 'cancelado', 'desviado', 'embarcando'].includes(update.status);
-  }
-  const beforeDepart = minutesOf(watch.depart ?? watch.scheduledDepart);
-  const afterDepart = minutesOf(update.depart);
-  if (beforeDepart !== null && afterDepart !== null && afterDepart !== beforeDepart) {
-    const diff = afterDepart - beforeDepart;
-    parts.push(`salida ${update.depart} (${diff > 0 ? `${diff} min más tarde` : `${-diff} min antes`})`);
-    if (Math.abs(diff) >= 15) important = true;
-  } else if (update.depart && update.depart !== watch.depart) parts.push(`salida ${update.depart}`);
-  if (update.arrive && update.arrive !== watch.arrive) parts.push(`llegada ${update.arrive}`);
-  if (update.gate && update.gate !== watch.gate) {
-    parts.push(`puerta ${update.gate}`);
-    important = true;
-  }
-  if (update.terminal && update.terminal !== watch.terminal) {
-    parts.push(`terminal ${update.terminal}`);
-    important = true;
-  }
-  if (update.note) parts.push(clean(update.note, 160));
-  const route = watch.from && watch.to ? ` ${watch.from} → ${watch.to}` : '';
-  return {
-    changed: parts.length > 0,
-    important,
-    text: parts.length
-      ? `Tu vuelo ${watch.code}${route} del ${watch.day}: ${parts.join(', ')} (según ${update.source}).`
-      : `Tu vuelo ${watch.code}${route} del ${watch.day} sigue ${FLIGHT_WORDS[watch.status]}, sin cambios según ${update.source}.`,
-  };
-}
-
-export const flightWatchText = (watch: FlightWatch): string =>
-  `${watch.code}${watch.from && watch.to ? ` ${watch.from} → ${watch.to}` : ''}, ${watch.day}: ${FLIGHT_WORDS[watch.status]}${watch.depart || watch.scheduledDepart ? `, salida ${watch.depart ?? watch.scheduledDepart}` : ''}${watch.arrive || watch.scheduledArrive ? `, llegada ${watch.arrive ?? watch.scheduledArrive}` : ''}${watch.terminal ? `, terminal ${watch.terminal}` : ''}${watch.gate ? `, puerta ${watch.gate}` : ''}${watch.lastCheckedAt ? ` (mirado el ${watch.lastCheckedAt.slice(0, 16).replace('T', ' ')})` : ' (aún sin mirar: encárgaselo a Helen o dime lo que ponga la aerolínea)'}`;
 
 // ---------------------------------------------------------------- savings goal with suggested cuts
 
@@ -530,7 +415,6 @@ export interface TariffOffer {
   promoMonthlyCents?: number;
   url?: string;
   at: string;
-  from: 'dicho' | 'helen' | 'fuente';
 }
 export interface RankedTariff extends TariffOffer {
   firstYearCents: number;
@@ -558,7 +442,7 @@ const dayOfText = (text: string): string | undefined => {
 };
 
 /**
- * Reads an internet bill he pastes (or Helen brings): provider, monthly total,
+ * Reads an internet bill he pastes : provider, monthly total,
  * speed, mobile, permanence and promo, only what the text actually says.
  * What is not there comes back in `missing`, never guessed.
  */
@@ -680,7 +564,6 @@ export interface CarQuote {
   url?: string;
   note?: string;
   at: string;
-  from: 'dicho' | 'helen' | 'fuente';
 }
 export interface CoverRow {
   field: string;
@@ -984,11 +867,9 @@ export const habitWarningText = (plan: HabitPlan, time: string): string =>
 // ---------------------------------------------------------------- the view
 
 export interface IdeasBView {
-  sources: TravelSource[];
   comparisons: TravelComparison[];
   itineraries: Array<{ itinerary: Itinerary; text: string; warnings: string[] }>;
   modeNote: string;
-  flightWatches: FlightWatch[];
   savings: SavingsPlan[];
   internet: { bill?: InternetBill; ranked: RankedTariff[]; status?: string };
   car: { policy?: CarPolicy; ranked: RankedQuote[]; status?: string };

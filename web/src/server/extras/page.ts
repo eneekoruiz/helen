@@ -102,7 +102,7 @@ export const transport = { get, post };
 
 export class NeedsLogin extends ToolError {
   constructor() {
-    super('Esa página pide iniciar sesión, así que no la puedo vigilar desde aquí. Ofrécele mirarla con el navegador de su ordenador (hacer_en_web).');
+    super('Esa página pide iniciar sesión, así que no la puedo ver desde aquí. Las webs con su usuario las mira Muse.');
   }
 }
 

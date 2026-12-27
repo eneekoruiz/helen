@@ -1,19 +1,9 @@
 /**
- * Ideas C (lote 9): leisure, creation, home, web and local news. Daily themed
- * crosswords from her own word bank, a daily personality quiz (a game, never a
- * diagnosis), a recurring podcast on a topic scripted from sourced news, selfie
- * and Christmas games, generated-video templates, a year-in-Instagram summary,
- * a room photo turned into a rearrangeable 2D/3D plan, a web he likes rebuilt
- * as her own version, local news with sources, and an animated tour of what
- * Helen can do. Pure sums shared by server and screens: no network, no clock of
- * its own, nothing invented.
- *
- * Where Helen has no model or connector (video generation, Instagram, fetching
- * a public page), this only builds the flow, the data and the order for Helen's
- * queue, with his yes first. Photos and selfies are references he gives (local
- * or his Drive); they are never uploaded to a third party, and publishing or
- * spending never happens by herself. Written from scratch; no AGPL/GPL code
- * copied, and no third-party code, text, images or brands are cloned.
+ * Ideas C (lote 9): leisure, home, web and local news. Daily themed crosswords from her own word bank, a daily personality
+ * quiz (a game, never a diagnosis), a recurring podcast on a topic scripted from sourced news, a room as a rearrangeable
+ * 2D/3D plan, a web he likes rebuilt as his own version, local news with sources, and an animated tour of what Helen can
+ * do. Pure sums shared by server and screens: no network, no clock of its own, nothing invented. Written from scratch; no
+ * AGPL/GPL code copied, and no third-party code, text, images or brands are cloned.
  */
 import { addDaysTo, daysBetweenDays, plain } from './hogar.ts';
 
@@ -458,11 +448,8 @@ export interface PodcastShow {
   topic: string;
   title: string;
   cadenceDays: number;
-  minutes: number;
   status: 'activo' | 'pausado';
   nextDay: string;
-  /** Where Helen should look, when he names sources. No credentials, ever. */
-  sources?: string[];
   createdAt: string;
 }
 export interface PodcastEpisode {
@@ -474,8 +461,6 @@ export interface PodcastEpisode {
   script: string[];
   sources: PodcastSource[];
   status: 'guion' | 'escuchado';
-  /** Only when Helen or he brings real audio; Helen never fakes a file. */
-  audioUrl?: string;
   at: string;
 }
 
@@ -490,203 +475,29 @@ export const aboutTopic = (topic: string, text: string): boolean => {
 
 /**
  * The script, from sourced pieces only: every claim names who says it and when.
- * With nothing sourced there is no episode, only an order to Helen to gather.
+ * With nothing sourced there is no episode.
  */
-export function podcastScript(show: Pick<PodcastShow, 'topic' | 'title' | 'minutes'>, pieces: PodcastSource[], day: string): { title: string; script: string[]; sources: PodcastSource[] } {
+export function podcastScript(show: Pick<PodcastShow, 'topic' | 'title'>, pieces: PodcastSource[], day: string): { title: string; script: string[]; sources: PodcastSource[] } {
   const usable = pieces.filter((piece) => clean(piece.headline) && clean(piece.source) && isDay(piece.day)).slice(0, 8);
-  const title = `${show.title} · ${day}`;
-  if (!usable.length)
-    return {
-      title,
-      script: [`Hoy no tengo nada con fuente sobre ${show.topic}, así que no me invento el episodio. Se lo encargo a Helen y te lo traigo cuando haya piezas con su fuente y su fecha.`],
-      sources: [],
-    };
   const script = [
-    `Hola, soy Helen. Esto es ${show.title}, tu pódcast de ${show.topic}, en unos ${show.minutes} minutos.`,
+    `Hola, soy Helen. Esto es ${show.title}, tu pódcast de ${show.topic}.`,
     `Hoy traigo ${usable.length} ${usable.length === 1 ? 'pieza' : 'piezas'}, cada una con su fuente.`,
     ...usable.flatMap((piece, index) => [
       `${index + 1}. ${clean(piece.headline, 200).replace(/[.!?…]+$/, '')}.`,
       clean(piece.summary, 600),
       `Lo cuenta ${clean(piece.source, 80)}, el ${piece.day}.`,
     ]),
-    'Y hasta aquí el episodio de hoy. Si quieres que siga algún hilo, dime cuál y lo meto en el siguiente.',
+    'Y hasta aquí el episodio de hoy. Si quieres saber más de alguna, dime cuál.',
   ].filter(Boolean);
-  return { title, script, sources: usable };
+  return { title: `${show.title} · ${day}`, script, sources: usable };
 }
 
-const escapeXml = (text: string): string =>
-  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-
-/**
- * Her own RSS, if he wants it in a podcast app. An episode only carries an
- * enclosure when there is real audio; script-only episodes travel as text and
- * say so, never as a faked audio file.
- */
-export function podcastRss(show: PodcastShow, episodes: readonly PodcastEpisode[], baseUrl = ''): string {
-  const items = episodes
-    .filter(({ showId }) => showId === show.id)
-    .map(
-      (episode) => `    <item>
-      <title>${escapeXml(episode.title)}</title>
-      <guid isPermaLink="false">${escapeXml(episode.id)}</guid>
-      <pubDate>${new Date(`${episode.day}T08:00:00Z`).toUTCString()}</pubDate>
-      <description>${escapeXml(episode.script.join('\n'))}</description>${episode.audioUrl ? `\n      <enclosure url="${escapeXml(episode.audioUrl)}" type="audio/mpeg" length="0"/>` : '\n      <!-- sin audio: episodio en guion, para escuchar con la voz de Helen -->'}
-    </item>`,
-    )
-    .join('\n');
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
-  <channel>
-    <title>${escapeXml(show.title)}</title>
-    <description>Pódcast de ${escapeXml(show.topic)} hecho por Helen, con fuentes en cada episodio.</description>
-    <language>es</language>${baseUrl ? `\n    <link>${escapeXml(baseUrl)}</link>` : ''}
-${items}
-  </channel>
-</rss>
-`;
-}
+/** How long it takes to read aloud, at some 150 words a minute. */
+export const scriptMinutes = (script: readonly string[]): number => Math.max(1, Math.round(script.join(' ').split(/\s+/).length / 150));
 
 export const podcastDue = (show: PodcastShow, today: string): boolean => show.status === 'activo' && show.nextDay <= today;
 
-// ---------------------------------------------------------------- creation orders: games, videos, photo, Instagram, web
-
-export type CreationKind = 'juego_selfie' | 'juego_navidad' | 'video' | 'habitacion_foto' | 'instagram' | 'web';
-export type CreationStatus = 'borrador' | 'encargado_helen' | 'listo' | 'descartado' | 'publicado_por_el';
-export interface CreationOrder {
-  id: string;
-  kind: CreationKind;
-  template?: string;
-  title: string;
-  /** What he wants, in his words, plus the template's skeleton. */
-  prompt: string;
-  /** Reference he gave: a local path, a Drive name or an https link of his. Never the photo itself. */
-  inputRef?: string;
-  inputKind?: 'foto' | 'video';
-  /** His yes to using that photo/video for this order. Without it nothing is delegated. */
-  consentAt?: string;
-  status: CreationStatus;
-  resultUrl?: string;
-  resultNote?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreationTemplate {
-  id: string;
-  name: string;
-  needs: 'foto' | 'video' | 'foto_o_video' | 'nada';
-  seconds?: number;
-  skeleton: string;
-  note: string;
-}
-
-export const SELFIE_GAMES: CreationTemplate[] = [
-  { id: 'personaje', name: '¿Qué personaje serías?', needs: 'foto', skeleton: 'Con su selfie, conviértele en un personaje de ficción inventado (sin copiar caras ni trajes de marcas) y di en una frase qué papel tendría.', note: 'Personaje inventado, nada de imitar a famosos.' },
-  { id: 'portada', name: 'Portada de revista inventada', needs: 'foto', skeleton: 'Con su selfie, haz la portada de una revista inventada sobre él: titular grande, tres llamadas divertidas y su foto de protagonista.', note: 'Revista inventada, sin cabeceras reales.' },
-  { id: 'otra_epoca', name: 'Tú en otra época', needs: 'foto', skeleton: 'Con su selfie, retrátale como si viviera en la época que elija, con ropa y fondo de entonces.', note: 'La época la elige él.' },
-  { id: 'superheroe', name: 'Tu superpoder', needs: 'foto', skeleton: 'Con su selfie, invéntale un superpoder cotidiano y dibújale usándolo, con el nombre del poder en grande.', note: 'Poder inventado y cotidiano, sin franquicias.' },
-];
-
-export const CHRISTMAS_GAMES: CreationTemplate[] = [
-  { id: 'postal', name: 'Postal navideña', needs: 'foto', skeleton: 'Con su foto, haz una postal de Navidad: nieve suave, luces cálidas y un saludo corto que él dicte.', note: 'Enviarla es cosa suya, con su sí.' },
-  { id: 'elfo', name: 'Elfo del taller', needs: 'foto', skeleton: 'Con su selfie, conviértele en elfo del taller de juguetes, con gorro y herramientas, en tono de juego.', note: 'Sin personajes de películas.' },
-  { id: 'arbol', name: 'Dentro del árbol', needs: 'foto', skeleton: 'Con su foto, colócale como adorno estrella del árbol de Navidad, con guirnaldas y bolas alrededor.', note: 'Foto solo para este juego.' },
-  { id: 'villancico', name: 'Villancico con su nombre', needs: 'nada', skeleton: 'Escribe un villancico corto y propio con su nombre y dos cosas de su año, para leerlo o cantarlo en casa.', note: 'Letra propia, sin copiar villancicos con derechos.' },
-];
-
-/** The eight generated videos from Ideas, as order templates for Helen. */
-export const VIDEO_TEMPLATES: CreationTemplate[] = [
-  { id: 'baile', name: 'Vídeo bailando', needs: 'foto', seconds: 10, skeleton: 'Con su foto, un vídeo corto bailando con energía en un escenario sencillo, cámara fija y sonrisa.', note: 'Baile genérico, sin coreografías ni música con derechos.' },
-  { id: 'ventisca', name: 'En plena ventisca', needs: 'foto', seconds: 8, skeleton: 'Con su foto, caminando contra una ventisca de nieve, bufanda al viento, tono épico y divertido.', note: 'Nieve de mentira, sin pasar frío.' },
-  { id: 'pelicula90', name: 'Película casera años 90', needs: 'foto_o_video', seconds: 15, skeleton: 'Convierte su foto o vídeo en una película casera de los 90: fecha en la esquina, imagen con grano, zoom torpe y luz de salón.', note: 'Estética de cámara doméstica, sin marcas.' },
-  { id: 'tomas_falsas', name: 'Tomas falsas', needs: 'video', seconds: 20, skeleton: 'Con su vídeo, monta unas tomas falsas: repeticiones, risas y cortes como los extras de una película.', note: 'Solo con vídeos suyos o con permiso de quien sale.' },
-  { id: 'ballet', name: 'Ballet', needs: 'foto', seconds: 10, skeleton: 'Con su foto, un número de ballet elegante en un escenario vacío, giro final y reverencia.', note: 'Sin copiar coreografías conocidas.' },
-  { id: 'regalo', name: 'Vídeo-regalo', needs: 'foto', seconds: 12, skeleton: 'Con su foto, un vídeo-regalo para quien él diga: saludo, confeti y el mensaje que dicte, listo para enviar él.', note: 'Enviarlo es cosa suya, con su sí.' },
-  { id: 'rave', name: 'Rave', needs: 'foto', seconds: 10, skeleton: 'Con su foto, en una rave de luces de colores y láseres, bailando entre la multitud.', note: 'Música genérica o ninguna, sin temas con derechos.' },
-  { id: 'rehacer', name: 'Rehacer un vídeo', needs: 'video', seconds: 15, skeleton: 'Rehaz su vídeo con el cambio que pida (otro fondo, otro estilo, otro final), manteniendo lo que le gusta del original.', note: 'Solo vídeos suyos o con permiso; nada de rehacer vídeos de terceros.' },
-];
-
-export const templateOf = (kind: CreationKind, id?: string): CreationTemplate | undefined =>
-  (kind === 'juego_selfie' ? SELFIE_GAMES : kind === 'juego_navidad' ? CHRISTMAS_GAMES : kind === 'video' ? VIDEO_TEMPLATES : []).find((one) => one.id === id);
-
-/**
- * The order as Helen receives it. Privacy travels inside the order: the photo
- * is his, it stays local or in his Drive, and no third party sees it without
- * his express yes naming the service. Nothing is published or paid for.
- */
-export function creationOrderText(order: CreationOrder): string {
-  const template = templateOf(order.kind, order.template);
-  const lines = [
-    `Encargo de creación para Helen (${order.kind}${template ? `: ${template.name}` : ''}): ${order.title}.`,
-    order.prompt,
-    template ? `Plantilla: ${template.skeleton}${template.seconds ? ` Unos ${template.seconds} segundos.` : ''} ${template.note}` : '',
-    order.inputRef
-      ? `Entrada (${order.inputKind ?? 'foto'} suya): ${order.inputRef}. Privacidad: es su foto/vídeo, con su sí del ${order.consentAt ?? 'sin registrar'} solo para este encargo. No lo subas a ningún tercero sin su sí expreso nombrando el servicio; si el generador lo exige, pregúntale antes.`
-      : 'Sin foto de entrada.',
-    'Helen no tiene modelo de vídeo ni cuenta para esto: genéralo tú y deja el resultado en su galería de Helen (enlace o nota). No publiques nada ni gastes dinero sin su sí; si cuesta, di cuánto antes.',
-  ];
-  return lines.filter(Boolean).join('\n');
-}
-
-// ---------------------------------------------------------------- year in Instagram
-
-export interface YearSummary {
-  year: number;
-  account?: string;
-  /** Only what he or Helen actually counted. Missing stays missing. */
-  posts?: number;
-  stories?: number;
-  reels?: number;
-  followersStart?: number;
-  followersEnd?: number;
-  topMoments: string[];
-  themes: string[];
-  months: Array<{ month: string; note: string }>;
-  from: 'el' | 'helen';
-  at: string;
-}
-
-/** What is still missing before a proposal can be honest. */
-export function yearMissing(summary: YearSummary): string[] {
-  const missing: string[] = [];
-  if (summary.posts === undefined && summary.reels === undefined && summary.stories === undefined)
-    missing.push('cuántas publicaciones, reels o historias hubo');
-  if (!summary.topMoments.length) missing.push('los momentos que él recuerde del año');
-  if (!summary.themes.length) missing.push('los temas que se repitieron');
-  return missing;
-}
-
-/** A proposal to publish, built only from counted data. Publishing is his yes, via Helen. */
-export function yearProposal(summary: YearSummary): { caption: string; slides: string[]; missing: string[] } {
-  const missing = yearMissing(summary);
-  const counted = [
-    summary.posts !== undefined ? `${summary.posts} publicaciones` : '',
-    summary.reels !== undefined ? `${summary.reels} reels` : '',
-    summary.stories !== undefined ? `${summary.stories} historias` : '',
-  ].filter(Boolean);
-  const slides = [
-    `Mi ${summary.year} en Instagram${summary.account ? ` (${summary.account})` : ''}`,
-    ...(counted.length ? [`Este año: ${counted.join(', ')}.`] : []),
-    ...summary.months.map(({ month, note }) => `${month}: ${note}`),
-    ...(summary.topMoments.length ? [`Lo que más recuerdo: ${summary.topMoments.join('; ')}.`] : []),
-    ...(summary.themes.length ? [`Temas del año: ${summary.themes.join(', ')}.`] : []),
-    ...(summary.followersStart !== undefined && summary.followersEnd !== undefined
-      ? [`De ${summary.followersStart} a ${summary.followersEnd} seguidores.`]
-      : []),
-  ];
-  const caption = [
-    `Mi ${summary.year}, resumido.`,
-    counted.length ? `Este año: ${counted.join(', ')}.` : '',
-    summary.topMoments.length ? `Me quedo con: ${summary.topMoments.slice(0, 3).join('; ')}.` : '',
-    summary.themes.length ? `Temas que se repitieron: ${summary.themes.join(', ')}.` : '',
-    'Gracias a quien estuvo. El año que viene, más.',
-  ]
-    .filter(Boolean)
-    .join('\n');
-  return { caption, slides, missing };
-}
-
-// ---------------------------------------------------------------- room: photo to rearrangeable plan
+// ---------------------------------------------------------------- room: a rearrangeable plan
 
 export interface Furniture {
   id: string;
@@ -704,9 +515,6 @@ export interface RoomPlan {
   name: string;
   widthM: number;
   depthM: number;
-  /** Reference to his photo of the room, when he gives one. Never uploaded. */
-  photoRef?: string;
-  consentAt?: string;
   furniture: Furniture[];
   updatedAt: string;
 }
@@ -765,7 +573,7 @@ export const isoProject = (x: number, y: number, z: number): [number, number] =>
   round2((x + y) * 0.5 - z),
 ];
 
-/** The layout in words, for the photo order and for reading aloud. */
+/** The layout in words, for reading aloud. */
 export function roomText(plan: RoomPlan): string {
   const pieces = plan.furniture.map((one) => {
     const { w, d } = sizeOf(one);
@@ -786,7 +594,6 @@ export interface WebAnalysis {
   colors: string[];
   fonts: string[];
   dark?: boolean;
-  from: 'el' | 'helen';
   at: string;
 }
 export interface WebClone {
@@ -795,19 +602,14 @@ export interface WebClone {
   goal?: string;
   analysis?: WebAnalysis;
   proposal?: { name: string; sections: string[]; palette: string[]; typography: string; notes: string[] };
-  status: 'borrador' | 'analizando_helen' | 'propuesta' | 'encargada_helen' | 'descartada';
   createdAt: string;
   updatedAt: string;
 }
 
 const stripTags = (html: string): string => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
-/**
- * Structure and style from HTML he or Helen brings (Helen does not fetch
- * arbitrary addresses herself). Counts and shapes only: no text, code, images
- * or brand assets are carried into her version.
- */
-export function analyzeHtml(html: string, from: 'el' | 'helen', at: string): WebAnalysis {
+/** Structure and style of a page with its style sheets after it. Counts and shapes only: no text, code, images or brands. */
+export function analyzeHtml(html: string, at: string): WebAnalysis {
   const text = String(html ?? '').slice(0, 400_000);
   const title = stripTags(text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? '').slice(0, 120) || undefined;
   const count = (pattern: RegExp): number => text.match(pattern)?.length ?? 0;
@@ -828,16 +630,16 @@ export function analyzeHtml(html: string, from: 'el' | 'helen', at: string): Web
   const headings = count(/<h[1-6][\s>]/gi);
   if (headings) structure.push(`${headings} titulares`);
   const colorCount = new Map<string, number>();
-  for (const match of text.matchAll(/#[0-9a-fA-F]{6}\b/g)) {
-    const color = match[0].toLowerCase();
+  for (const [, hex] of text.matchAll(/#([\da-f]{6}|[\da-f]{3})\b(?=[\s;,)}"'!])/gi)) {
+    const color = `#${hex!.length === 3 ? hex!.replace(/./g, '$&$&') : hex}`.toLowerCase();
     colorCount.set(color, (colorCount.get(color) ?? 0) + 1);
   }
   const colors = [...colorCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([color]) => color);
   const fonts = [
     ...new Set(
-      [...text.matchAll(/font-family\s*:\s*([^;}"']+)/gi)]
-        .map((match) => clean(match[1]!.split(',')[0], 40))
-        .filter((font) => font && !/^(inherit|initial|unset|sans-serif|serif|monospace)$/i.test(font)),
+      [...text.matchAll(/font-family\s*:\s*["']?([^;}"',]+)/gi)]
+        .map((match) => clean(match[1], 40))
+        .filter((font) => font && !/^(?:inherit|initial|unset|(?:ui-|system-)?(?:sans-serif|serif|monospace|ui)|var\(.*|-apple-system|.*icons?.*)$/i.test(font)),
     ),
   ].slice(0, 4);
   const dark = colors.some((color) => {
@@ -853,7 +655,6 @@ export function analyzeHtml(html: string, from: 'el' | 'helen', at: string): Web
     colors,
     fonts,
     ...(dark ? { dark: true } : {}),
-    from,
     at,
   };
 }
@@ -875,7 +676,7 @@ export function webProposal(clone: Pick<WebClone, 'url' | 'goal' | 'analysis'>):
     notes: [
       `Referencia de estructura y estilo: ${clone.url}. No se copia código, textos, imágenes, logotipos ni marcas de esa web.`,
       'La versión es propia: textos suyos, imágenes suyas o libres, y nombre propio.',
-      'Se prepara en una rama o como encargo a Helen; publicar o desplegar, solo con su sí.',
+      'La construye su IA en su ordenador; publicarla o desplegarla, solo con su sí.',
     ],
   };
 }
@@ -890,12 +691,11 @@ export const LOCAL_KINDS: Record<LocalKind, string> = {
   alerta: 'alerta',
   otro: 'novedad',
 };
+/** An RSS feed of his: the town hall, the local paper. */
 export interface LocalSource {
   id: string;
   name: string;
-  kind: LocalKind | 'todo';
-  url?: string;
-  area?: string;
+  url: string;
   at: string;
 }
 export interface LocalItem {
@@ -909,9 +709,17 @@ export interface LocalItem {
   day: string;
   eventDay?: string;
   area?: string;
-  from: 'el' | 'helen';
   at: string;
 }
+
+const LOCAL_WORDS: Array<[LocalKind, RegExp]> = [
+  ['alerta', /\b(?:alertas?|avisos? (?:amarillo|naranja|rojo)|emergencias?|evacu\w+)\b/],
+  ['corte', /\b(?:cortes?|cortad[ao]s?|obras|sin (?:agua|luz)|huelgas?|desvios?)\b/],
+  ['plan_gratis', /\b(?:gratis|gratuit[ao]s?|entrada libre|fiestas|mercadillos?|planes)\b/],
+  ['restaurante', /\b(?:restaurantes?|gastrobar|tabernas?|pintxos?|tapas|cafeterias?)\b/],
+];
+/** What a piece of local news is about, by its words. */
+export const localKind = (text: string): LocalKind | undefined => LOCAL_WORDS.find(([, words]) => words.test(plain(text)))?.[0];
 
 /** Fresh first, alerts and cuts before plans; past events drop out. */
 export function localFeed(items: readonly LocalItem[], today: string): LocalItem[] {
@@ -922,7 +730,7 @@ export function localFeed(items: readonly LocalItem[], today: string): LocalItem
 }
 
 export const localItemText = (item: LocalItem): string =>
-  `${LOCAL_KINDS[item.kind]}: ${item.title}${item.eventDay ? ` (${item.eventDay})` : ''}. ${item.detail} Lo cuenta ${item.source}, el ${item.day}${item.url ? `: ${item.url}` : ''}.`;
+  `${LOCAL_KINDS[item.kind]}: ${item.title}${item.eventDay ? ` (${item.eventDay})` : ''}. ${item.detail} Lo cuenta ${item.source}, el ${item.day}.`;
 
 // ---------------------------------------------------------------- animated tour of her capacities
 
@@ -936,16 +744,16 @@ export interface TourStep {
   section: string;
 }
 export const TOUR_STEPS: TourStep[] = [
-  { id: 'hola', title: 'Hola, soy Helen', body: 'Tu asistente local: te conozco, guardo tus cosas y trabajo con Helen, que es mi jefa y cubre lo de fuera.', face: 'hola', say: 'Hola, soy Helen. Te enseño lo que sé hacer, en un minuto.', section: 'ideas' },
+  { id: 'hola', title: 'Hola, soy Helen', body: 'Tu asistente local: te conozco, guardo tus cosas y trabajo con Muse, que lleva lo de fuera.', face: 'hola', say: 'Hola, soy Helen. Te enseño lo que sé hacer, en un minuto.', section: 'ideas' },
   { id: 'dia', title: 'Tu día, ordenado', body: 'Panel cada mañana, periódico imprimible, correo importante separado del ruido y plan del día.', face: 'contenta', say: 'Cada mañana te dejo el panel y el periódico con tu día ordenado.', section: 'ideas' },
-  { id: 'equipo', title: 'Mi equipo', body: 'Nutricionista, coach y profesora con nombre y voz propios, cada uno con su interruptor. El plan de la persona real manda.', face: 'piensa', say: 'Trabajo con un equipo de especialistas, y cada uno se puede apagar.', section: 'equipo' },
+  { id: 'equipo', title: 'Mi equipo', body: 'Nutricionista, coach y profesora, cada uno con su voz y su interruptor. El plan de la persona real manda.', face: 'piensa', say: 'Trabajo con un equipo de especialistas, y cada uno se puede apagar.', section: 'equipo' },
   { id: 'casa', title: 'Casa y compra', body: 'Despensa, lista que aprende tu recorrido, comparador con reseñas y vigilancia de bajadas de precio.', face: 'contenta', say: 'En casa llevo la despensa, la compra y los precios vigilados.', section: 'casa' },
   { id: 'dinero', title: 'Dinero sin sustos', body: 'Suscripciones olvidadas, objetivo de ahorro con recortes propuestos, factura de internet y seguro de coche comparados.', face: 'seria', say: 'Con el dinero comparo y propongo. Gastar, cancelar o contratar, solo con tu sí.', section: 'ideas' },
-  { id: 'viajes', title: 'Viajes', body: 'Hoteles, vuelos y coche comparados por el total con tasas, itinerario guardado y seguimiento de vuelos.', face: 'guino', say: 'Para viajar comparo el total real y vigilo tu vuelo por si cambia.', section: 'viajes' },
-  { id: 'ocio', title: 'Ocio y creación', body: 'Crucigrama y quiz diarios, pódcast de tu tema, juegos con tu selfie y vídeos generados por encargo a Helen.', face: 'contenta', say: 'Y también juego: crucigramas, quiz, pódcast y vídeos con tu foto, solo con tu sí.', section: 'ideas' },
+  { id: 'viajes', title: 'Viajes', body: 'Hoteles, vuelos y coche comparados por el total con tasas, y el itinerario guardado día a día.', face: 'guino', say: 'Para viajar comparo el total real y te guardo el itinerario.', section: 'viajes' },
+  { id: 'ocio', title: 'Ocio', body: 'Crucigrama y quiz diarios, un pódcast de tu tema y el plano de tu habitación para mover los muebles.', face: 'contenta', say: 'Y también juego: crucigramas, quiz y un pódcast del tema que quieras.', section: 'ideas' },
   { id: 'local', title: 'Tu barrio', body: 'Novedades cerca de ti con su fuente y su fecha: restaurantes, planes gratis, cortes y alertas.', face: 'piensa', say: 'Te traigo novedades de cerca, siempre con su fuente y su fecha.', section: 'ideas' },
   { id: 'permisos', title: 'Tú mandas', body: 'Cada capacidad tiene interruptor y nivel de permiso. Publicar, gastar, reservar o cancelar nunca lo hago sola.', face: 'seria', say: 'Todo se puede apagar, y lo importante siempre te pregunta antes.', section: 'altavoz' },
-  { id: 'fin', title: 'Eso es todo', body: 'Pídeme lo que sea por voz o por texto. Si no puedo, se lo dejo a Helen en su cola y te lo digo claro.', face: 'guino', say: 'Eso es todo. Pídeme lo que sea, y si no puedo, se lo paso a Helen.', section: 'ideas' },
+  { id: 'fin', title: 'Eso es todo', body: 'Pídeme lo que sea por voz o por texto. Lo que lleva Muse sale como «próximamente», y te digo cómo pedírselo.', face: 'guino', say: 'Eso es todo. Pídeme lo que sea, y si es cosa de Muse, te lo digo.', section: 'ideas' },
 ];
 
 export interface TourProgress {
@@ -966,12 +774,8 @@ export interface IdeasCView {
   };
   quiz: { today: QuizDay; result?: QuizResult; history: QuizResult[]; historyText: string };
   podcast: { shows: PodcastShow[]; episodes: PodcastEpisode[] };
-  creations: CreationOrder[];
-  templates: { selfie: CreationTemplate[]; navidad: CreationTemplate[]; video: CreationTemplate[] };
-  year?: { summary: YearSummary; proposal: ReturnType<typeof yearProposal> };
   rooms: Array<{ plan: RoomPlan; warnings: string[]; text: string }>;
   webs: WebClone[];
   local: { area?: string; sources: LocalSource[]; items: LocalItem[] };
   tour: { steps: TourStep[]; progress?: TourProgress };
-  missing: string[];
 }

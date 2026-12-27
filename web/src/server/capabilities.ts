@@ -10,8 +10,6 @@
  * never silent full access.
  */
 import { ApiError } from './http.ts';
-import type { CapabilityStatus } from '../lib/routing.ts';
-export type { CapabilityStatus };
 
 /** read: nothing changes. propose: leaves a proposal. execute: low risk, reversible. approval: Eneko says yes first. */
 export type RiskLevel = 'read' | 'propose' | 'execute' | 'approval';
@@ -41,8 +39,6 @@ export interface Capability {
   path: string;
   /** False when the boundary exists but the outside account/device is not connected yet. */
   available: boolean;
-  /** Honest state for the matrix: real, paid-soon, delegated to Muse, or free fallback. Defaults to de_verdad. */
-  status?: CapabilityStatus;
   unavailableReason?: string;
 }
 
@@ -83,46 +79,13 @@ export const CAPABILITIES: readonly Capability[] = [
     method: 'POST',
     path: '/api/agent/v2/home/actions',
     available: false,
-    status: 'proximamente_pago',
     unavailableReason:
       'La skill de Alexa actual es de entrada (hablar con Helen desde el Echo), no una Smart Home skill con account linking: no puede encender dispositivos de la cuenta de Amazon. Hasta conectar eso, o Home Assistant con la integración de Alexa, este adaptador responde adapter_unavailable y no finge control.',
   },
   { id: 'local.state', title: 'Estado local: equipo, dieta, búnker, heartbeat y espejo Apple', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/local/state', available: true },
   { id: 'local.clipboard', title: 'Portapapeles compartido PC-móvil (caducidad 30 min, sin secretos)', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/local/clipboard', available: true },
-  { id: 'local.queue.answer', title: 'Cerrar encargos delegados a Helen de Muse con resultado o pregunta', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/queue/answer', available: true },
+  { id: 'local.queue.answer', title: 'Cerrar los encargos de la lista de Muse con su resultado o una pregunta', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/queue/answer', available: true },
   { id: 'local.clipboard.pull', title: 'Recoger el portapapeles compartido', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/local/clipboard', available: true },
-  { id: 'local.delegate', title: 'Delegar un encargo a Helen de Muse por su cola real', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: true },
-  { id: 'local.browser.read', title: 'Leer una web pública en la nube (fetch con guardia SSRF, sin JavaScript)', risk: 'read', scope: 'local:read', method: 'POST', path: '/api/agent/v2/local/browser', available: true, status: 'respaldo_gratuito' },
-  {
-    id: 'local.browser.click',
-    title: 'Navegador con clics (goto/click/texto) en el runner, sin credenciales de Eneko',
-    risk: 'execute',
-    scope: 'local:write',
-    method: 'POST',
-    path: '/api/agent/v2/local/browser',
-    available: false,
-    status: 'proximamente_pago',
-    unavailableReason:
-      'Próximamente de pago: un navegador real exige el runner (VPS pequeño con Chromium, orientativo 4-8 €/mes) o el PC encendido. Sin HELEN_RUNNER_URL y HELEN_RUNNER_TOKEN en Vercel responde próximamente; leer webs sí funciona gratis con local.browser.read.',
-  },
-  {
-    id: 'local.terminal',
-    title: 'Terminal sandbox acotada en el runner (lista permitida, sin shell, timeout 10 s)',
-    risk: 'execute',
-    scope: 'local:write',
-    method: 'POST',
-    path: '/api/agent/v2/local/terminal',
-    available: false,
-    status: 'proximamente_pago',
-    unavailableReason:
-      'Próximamente de pago: ejecutar comandos exige el runner (VPS pequeño, orientativo 4-8 €/mes) o el PC encendido; en Vercel serverless no se ejecuta nada. Sin HELEN_RUNNER_URL y HELEN_RUNNER_TOKEN responde próximamente con el motivo.',
-  },
-  { id: 'whatsapp.send', title: 'Mandar WhatsApp: lo hace Helen de Muse, conectado de verdad', risk: 'approval', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: false, status: 'delega_claude', unavailableReason: 'Sin WhatsApp propio: la vía oficial es de pago y la casera exigía PC encendido. Se delega en Muse por la cola.' },
-  { id: 'instagram.spotify', title: 'Instagram y Spotify: los lleva Helen de Muse con sus cuentas', risk: 'approval', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: false, status: 'delega_claude', unavailableReason: 'Sin conector propio; Muse tiene las cuentas conectadas.' },
-  { id: 'calls.own', title: 'Llamadas telefónicas propias (próximamente)', risk: 'approval', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: false, status: 'proximamente_pago', unavailableReason: 'Próximamente: el proveedor es de pago y no merece la pena pagarlo cuando Muse puede gestionarlas.' },
-  { id: 'gmail.send', title: 'Correo Google con el sí de Eneko (respaldo gratuito)', risk: 'approval', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: true, status: 'respaldo_gratuito' },
-  { id: 'reservations.prepare', title: 'Preparar reservas y dejar enlace/borrador (respaldo gratuito)', risk: 'propose', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: true, status: 'respaldo_gratuito' },
-  { id: 'shopping.cart', title: 'Lista y carro Mercadona con confirmación, pago bloqueado (respaldo gratuito)', risk: 'approval', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/delegate', available: true, status: 'respaldo_gratuito' },
 ] as const;
 
 export const capability = (id: string): Capability | undefined => CAPABILITIES.find((one) => one.id === id);

@@ -140,7 +140,7 @@ test('each thing at nothing has its least, and what she looks at can be chosen',
   assert.match((await say(['estudio']))!, /bloque de 25 minutos/);
   assert.match((await say(['bienestar']))!, /beber agua/);
   assert.match((await say(['casa']))!, /De casa, solo una: (B|b)año/);
-  assert.equal(await say(['gente']), undefined, 'who waits on WhatsApp is Helen de Muse\'s, not counted here');
+  assert.equal(await say(['gente']), undefined, 'who waits on WhatsApp is Muse\'s, not counted here');
   assert.equal(await say(['cuerpo']), undefined);
   assert.match(await howItGoes(await open(EVENING)), /9\.000 pasos/);
 });

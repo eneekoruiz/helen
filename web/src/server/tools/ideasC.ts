@@ -1,63 +1,35 @@
 /**
- * Ideas C by voice and chat (lote 9): daily crossword and personality quiz,
- * recurring topic podcast, selfie and Christmas games, generated videos, year
- * in Instagram, rearrangeable room, cloning a web he likes, local news with
- * sources, and the animated tour. Where Helen has no model or account the flow
- * ends in an order in Helen's queue with his yes first; photos are never
- * uploaded to a third party, and publishing, building or spending never
- * happens by herself.
+ * Ideas C by voice and chat (lote 9): daily crossword and quiz, a podcast on a topic, a rearrangeable room, a web he likes
+ * as his own version, local news with sources and the tour. No source, no news: nothing is invented.
  */
-import {
-  CHRISTMAS_GAMES,
-  localItemText,
-  QUIZ_PROFILES,
-  quizText,
-  roomText,
-  SELFIE_GAMES,
-  TOUR_STEPS,
-  VIDEO_TEMPLATES,
-  yearProposal,
-} from '../../lib/ideasC.ts';
+import { localItemText, QUIZ_PROFILES, quizText, roomText, scriptMinutes, TOUR_STEPS } from '../../lib/ideasC.ts';
+import { listed } from '../../lib/money.ts';
+import type { Card } from '../../lib/contract.ts';
 import { own } from '../context.ts';
 import { mentions } from '../extras/shared.ts';
 import {
-  addEpisode,
   addFurniture,
-  addLocalItems,
   addLocalSource,
   addPodcastShow,
   analyzeWeb,
   answerCrossword,
   answerQuiz,
-  createOrder,
-  delegateCreation,
-  delegateLocalSearch,
-  delegateRoomPhoto,
-  delegateWebAnalysis,
-  delegateWebBuild,
-  delegateYearGather,
-  delegateYearPublish,
-  discardCreation,
   ideasCView,
   makeCrosswordView,
   makeEpisode,
-  markCreationPublished,
   markEpisodeListened,
   moveFurniture,
-  podcastRssOf,
-  recordCreationResult,
   revealCrossword,
   saveRoom,
-  saveWebClone,
-  saveYear,
-  setLocalArea,
+  searchLocal,
   setPodcastStatus,
   setTourStep,
+  webOrder,
 } from '../ideasC.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
+import { iaTools } from './ia.ts';
 
 const text = (max = 300) => ({ type: 'string', maxLength: max });
-const listOf = (max = 120) => ({ type: 'array', items: text(max), maxItems: 20 });
 const piecesSchema = {
   type: 'array',
   maxItems: 12,
@@ -161,48 +133,36 @@ export const ideasCTools: HelenTool[] = [
   {
     name: 'podcast_tema',
     description:
-      'Pódcast recurrente de un tema, con guion desde noticias con fuente y leído con la voz de Helen. crear: tema, cada cuántos días, minutos y fuentes si las nombra. episodio: prepara el guion de hoy desde sus noticias con fuente o desde piezas que traigas (titular, resumen, fuente, url, día); sin piezas con fuente se lo encarga a Helen, nunca se lo inventa. traer: un episodio que Helen o él trae, con guion y audio solo si es real. rss: su RSS propio. escuchado/pausar/reanudar/ver: estado. El audio es su voz en pantalla; no finge ficheros.',
+      'Pódcast recurrente de un tema, leído con tu voz: titulares recientes con su resumen, su fuente y su fecha. crear: tema y cada cuántos días. episodio: el de hoy, con lo nuevo que encuentres tú sola o con piezas que ya tengas (titular, resumen, fuente, url, día); sin nada con fuente no hay episodio. leer: el último, para decírselo en voz alta. escuchado/pausar/reanudar/ver: estado.',
     status: 'Preparando el pódcast',
-    when: (ctx) => mentions(ctx, /podcast|pódcast/),
+    theirs: () => true,
+    when: (ctx) => mentions(ctx, /podcast|episodio/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['crear', 'episodio', 'traer', 'rss', 'escuchado', 'pausar', 'reanudar', 'ver'] },
+        hacer: { type: 'string', enum: ['crear', 'episodio', 'leer', 'escuchado', 'pausar', 'reanudar', 'ver'] },
         tema: text(80),
         titulo: text(80),
         cada_dias: { type: 'integer', minimum: 1, maximum: 90 },
-        minutos: { type: 'integer', minimum: 1, maximum: 60 },
-        fuentes: listOf(120),
         piezas: piecesSchema,
-        guion: listOf(600),
-        audio_url: text(600),
       },
       required: ['hacer'],
     },
     async run(args: Record<string, any>, context) {
       const ctx = own(context);
       if (args.hacer === 'crear') {
-        const show = await addPodcastShow(ctx, { topic: String(args.tema ?? ''), title: args.titulo, cadenceDays: args.cada_dias, minutes: args.minutos, sources: args.fuentes });
-        return {
-          result: { podcast: show },
-          done: `Pódcast creado: «${show.title}», de ${show.topic}, cada ${show.cadenceDays} días y unos ${show.minutes} minutos. Pídeme el primer episodio y te preparo el guion con noticias con fuente.`,
-        };
+        const show = await addPodcastShow(ctx, { topic: String(args.tema ?? ''), title: args.titulo, cadenceDays: args.cada_dias });
+        return { result: { podcast: show }, done: `Hecho: un pódcast de ${show.topic} cada ${show.cadenceDays} ${show.cadenceDays === 1 ? 'día' : 'días'}. Te aviso con cada episodio, o pídeme el de hoy.` };
       }
       if (args.hacer === 'episodio') {
-        const made = await makeEpisode(ctx, args.tema, piecesOf(args.piezas));
-        if (!made.episode) return { result: { encargado: true }, done: made.delegated };
-        return {
-          result: { episodio: made.episode.title, fuentes: made.episode.sources, guion: made.episode.script },
-          done: `Episodio listo: ${made.episode.title}, con ${made.episode.sources.length} piezas con fuente. Está en Control, en Ideas, para escucharlo con mi voz.`,
-        };
+        const episode = await makeEpisode(ctx, args.tema, piecesOf(args.piezas));
+        return { result: { episodio: episode.title, fuentes: episode.sources }, done: `Episodio listo: ${episode.sources.length} ${episode.sources.length === 1 ? 'pieza' : 'piezas'} con su fuente, unos ${scriptMinutes(episode.script)} minutos. ¿Te lo leo?` };
       }
-      if (args.hacer === 'traer') {
-        const episode = await addEpisode(ctx, { show: args.tema, title: args.titulo, script: args.guion ?? [], sources: piecesOf(args.piezas), audioUrl: args.audio_url });
-        return { result: { episodio: episode.id }, done: `Episodio guardado: ${episode.title}${episode.audioUrl ? ', con su audio' : ', en guion para mi voz'}.` };
-      }
-      if (args.hacer === 'rss') {
-        const { show, rss } = podcastRssOf(ctx, args.tema);
-        return { result: { rss }, done: `RSS de «${show.title}» generado con ${ideasCView(ctx).podcast.episodes.filter(({ showId }) => showId === show.id).length} episodios. Los que no tienen audio viajan en guion y lo dicen; no finjo ficheros.` };
+      if (args.hacer === 'leer') {
+        const episode = ideasCView(ctx).podcast.episodes[0];
+        if (!episode) throw new ToolError('Todavía no hay ningún episodio.');
+        await markEpisodeListened(ctx, episode.id);
+        return { result: { episodio: episode.title }, done: episode.script.join('\n') };
       }
       if (args.hacer === 'escuchado') {
         const episode = await markEpisodeListened(ctx);
@@ -216,227 +176,24 @@ export const ideasCTools: HelenTool[] = [
       return {
         result: { podcasts: view.podcast.shows, episodios: view.podcast.episodes.map(({ title, day, status }) => ({ titulo: title, dia: day, estado: status })) },
         done: view.podcast.shows.length
-          ? `Tus pódcasts: ${view.podcast.shows.map((show) => `«${show.title}» (${show.topic}, cada ${show.cadenceDays} días, ${show.status}, siguiente el ${show.nextDay})`).join('; ')}.`
+          ? `Tus pódcasts: ${view.podcast.shows.map((show) => `«${show.title}» (cada ${show.cadenceDays} días, ${show.status}, siguiente el ${show.nextDay})`).join('; ')}.`
           : 'Sin pódcast todavía. Dime un tema y cada cuánto lo quieres.',
       };
-    },
-  },
-];
-
-const creationParams = (templates: string[]) => ({
-  type: 'object',
-  properties: {
-    hacer: { type: 'string', enum: ['plantillas', 'crear', 'galeria', 'resultado', 'descartar', 'publicado'] },
-    plantilla: { type: 'string', enum: templates },
-    titulo: text(120),
-    que: text(600),
-    entrada: text(500),
-    encargo: text(120),
-    resultado_url: text(600),
-    resultado_nota: text(400),
-  },
-  required: ['hacer'],
-});
-
-async function creationRun(
-  kind: 'juego_selfie' | 'juego_navidad' | 'video',
-  okTool: string,
-  args: Record<string, any>,
-  context: Parameters<HelenTool['run']>[1],
-) {
-  const ctx = own(context);
-  const templates = kind === 'video' ? VIDEO_TEMPLATES : kind === 'juego_navidad' ? CHRISTMAS_GAMES : SELFIE_GAMES;
-  if (args.hacer === 'plantillas')
-    return {
-      result: { plantillas: templates.map(({ id, name, needs, note }) => ({ id, nombre: name, necesita: needs, nota: note })) },
-      done: `Plantillas: ${templates.map(({ name }) => name).join(', ')}. Dime cuál y dónde está tu ${kind === 'video' ? 'foto o vídeo' : 'foto'}.`,
-    };
-  if (args.hacer === 'galeria') {
-    const orders = ideasCView(ctx).creations.filter((order) => order.kind === kind || (kind !== 'video' && order.kind !== 'video' && order.kind !== 'instagram' && order.kind !== 'web' && order.kind !== 'habitacion_foto'));
-    return {
-      result: { galeria: orders.map(({ id, title, status, resultUrl, resultNote }) => ({ id, titulo: title, estado: status, url: resultUrl, nota: resultNote })) },
-      done: orders.length
-        ? `Tu galería: ${orders.slice(0, 6).map((order) => `«${order.title}» (${order.status})`).join('; ')}.`
-        : 'Galería vacía todavía. Elige una plantilla y lo encargamos.',
-    };
-  }
-  if (args.hacer === 'resultado') {
-    const order = await recordCreationResult(ctx, args.encargo, { url: args.resultado_url, note: args.resultado_nota });
-    return { result: { encargo: order.id, estado: order.status }, done: `«${order.title}» queda listo en tu galería.` };
-  }
-  if (args.hacer === 'descartar') {
-    const order = await discardCreation(ctx, args.encargo);
-    return { result: { encargo: order.id }, done: `«${order.title}» descartado.` };
-  }
-  if (args.hacer === 'publicado') {
-    const order = await markCreationPublished(ctx, args.encargo);
-    return { result: { encargo: order.id }, done: `Apuntado como publicado por ti: «${order.title}».` };
-  }
-  const order = await createOrder(ctx, {
-    kind,
-    template: args.plantilla,
-    title: args.titulo,
-    prompt: args.que,
-    inputRef: args.entrada,
-    inputKind: args.plantilla === 'tomas_falsas' || args.plantilla === 'rehacer' ? 'video' : 'foto',
-  });
-  return {
-    result: { encargo: order.id, falta_su_si: true },
-    ask: {
-      question: `¿Encargo «${order.title}» a Helen${order.inputRef ? ' usando tu foto/vídeo solo para esto' : ''}?`,
-      detail:
-        'Helen no tiene modelo para generarlo: lo hace Helen. Tu foto no se sube a ningún tercero sin tu sí expreso nombrando el servicio; si el generador lo exige o cuesta dinero, te lo dice antes. Nada se publica.',
-      confirm: 'Sí, encarga',
-      cancel: 'No',
-      run: { tool: okTool, args: { encargo: order.id } },
-    },
-  };
-}
-
-ideasCTools.push(
-  {
-    name: 'juego_selfie',
-    description:
-      'Juego con selfie y juego navideño, por encargo a Helen con su sí. plantillas: personaje, portada inventada, otra época, superpoder; navideños: postal, elfo, dentro del árbol, villancico. crear: plantilla, qué quiere y dónde está su foto (móvil, Drive o enlace suyo); pide su sí antes de encargarlo. galeria/resultado/descartar/publicado: estado y resultados. Su foto solo con su sí y nunca subida a terceros; Helen no tiene modelo de imagen y no finge el resultado.',
-    status: 'Preparando el juego',
-    when: (ctx) => mentions(ctx, /selfie|juego.*foto|foto.*juego|postal navid|elfo|villancico|portada.*revista|superpoder/),
-    parameters: creationParams([...SELFIE_GAMES, ...CHRISTMAS_GAMES].map(({ id }) => id)),
-    run: (args, context) =>
-      creationRun(
-        CHRISTMAS_GAMES.some(({ id }) => id === args.plantilla) ? 'juego_navidad' : 'juego_selfie',
-        'juego_selfie_ok',
-        args,
-        context,
-      ),
-  },
-  {
-    name: 'juego_selfie_ok',
-    description: 'Encarga el juego con selfie que él aprobó a Helen, con su consentimiento para la foto.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { encargo: text(120) }, required: ['encargo'] },
-    async run({ encargo }: { encargo: string }, context) {
-      const out = await delegateCreation(own(context), encargo, true);
-      return { result: { encargo: out.order.id, estado: out.order.status }, done: out.done };
-    },
-  },
-  {
-    name: 'video_generado',
-    description:
-      'Vídeos generados por encargo a Helen con su sí: baile, ventisca, película casera años 90, tomas falsas, ballet, regalo, rave y rehacer un vídeo. plantillas: la lista con qué necesita cada una. crear: plantilla, qué quiere y dónde está su foto o vídeo; pide su sí antes de encargarlo. galeria/resultado/descartar/publicado: estado. Solo vídeos suyos o con permiso, sin música ni coreografías con derechos; Helen no tiene modelo de vídeo y no finge el resultado ni publica nada.',
-    status: 'Preparando el vídeo',
-    when: (ctx) => mentions(ctx, /video.*(?:bail|ventisca|ballet|rave|regalo|tomas falsas|anos 90|rehacer)|bailando en un video|pelicula casera/),
-    parameters: creationParams(VIDEO_TEMPLATES.map(({ id }) => id)),
-    run: (args, context) => creationRun('video', 'video_generado_ok', args, context),
-  },
-  {
-    name: 'video_generado_ok',
-    description: 'Encarga el vídeo generado que él aprobó a Helen, con su consentimiento para la foto o el vídeo.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { encargo: text(120) }, required: ['encargo'] },
-    async run({ encargo }: { encargo: string }, context) {
-      const out = await delegateCreation(own(context), encargo, true);
-      return { result: { encargo: out.order.id, estado: out.order.status }, done: out.done };
-    },
-  },
-  {
-    name: 'resumen_instagram',
-    description:
-      'Resumen del año en Instagram. datos: lo que él aporta o Helen contó (año, cuenta, publicaciones, reels, historias, seguidores, momentos, temas, meses); solo datos contados, lo que falta se dice. reunir: encarga a Helen reunirlo con sus conectores. propuesta: diapositivas y texto listos, con lo que falta. publicar: pide su sí y solo entonces va a Helen con el texto exacto; Helen nunca publica sola. publicado: apuntar que ya está.',
-    status: 'Resumiendo tu año',
-    when: (ctx) => mentions(ctx, /resumen.*instagram|instagram.*(?:ano|año)|mi ano en instagram/),
-    parameters: {
-      type: 'object',
-      properties: {
-        hacer: { type: 'string', enum: ['datos', 'reunir', 'propuesta', 'publicar', 'publicado'] },
-        ano: { type: 'integer', minimum: 2000, maximum: 2100 },
-        cuenta: text(60),
-        publicaciones: { type: 'integer', minimum: 0 },
-        reels: { type: 'integer', minimum: 0 },
-        historias: { type: 'integer', minimum: 0 },
-        seguidores_inicio: { type: 'integer', minimum: 0 },
-        seguidores_fin: { type: 'integer', minimum: 0 },
-        momentos: listOf(120),
-        temas: listOf(60),
-        de_helen: { type: 'boolean' },
-      },
-      required: ['hacer'],
-    },
-    async run(args: Record<string, any>, context) {
-      const ctx = own(context);
-      if (args.hacer === 'datos') {
-        const summary = await saveYear(ctx, {
-          year: args.ano,
-          account: args.cuenta,
-          posts: args.publicaciones,
-          reels: args.reels,
-          stories: args.historias,
-          followersStart: args.seguidores_inicio,
-          followersEnd: args.seguidores_fin,
-          topMoments: args.momentos,
-          themes: args.temas,
-          from: args.de_helen ? 'helen' : 'el',
-        });
-        const proposal = yearProposal(summary);
-        return {
-          result: { resumen: summary, falta: proposal.missing },
-          done: proposal.missing.length
-            ? `Datos guardados. Para la propuesta falta: ${proposal.missing.join('; ')}.`
-            : 'Datos guardados y propuesta lista. Pídemela y te la enseño antes de publicar nada.',
-        };
-      }
-      if (args.hacer === 'reunir') return { result: { encargado: true }, done: await delegateYearGather(ctx, args.cuenta, args.ano) };
-      if (args.hacer === 'publicado') {
-        const order = ideasCView(ctx).creations.find(({ kind }) => kind === 'instagram');
-        if (order) await markCreationPublished(ctx, order.id);
-        return { result: { publicado: true }, done: 'Apuntado como publicado por ti.' };
-      }
-      const summary = ideasCView(ctx).year?.summary;
-      if (!summary) throw new ToolError('Sin resumen todavía: tráeme los datos o se los encargo a Helen con «reunir».');
-      const proposal = yearProposal(summary);
-      if (args.hacer === 'propuesta')
-        return {
-          result: { diapositivas: proposal.slides, texto: proposal.caption, falta: proposal.missing },
-          done: proposal.missing.length
-            ? `Propuesta a medias: falta ${proposal.missing.join('; ')}. Lo que hay: ${proposal.slides.join(' · ')}`
-            : `Propuesta lista. Diapositivas: ${proposal.slides.join(' · ')} Texto: ${proposal.caption} Publicar solo con tu sí.`,
-        };
-      if (proposal.missing.length) throw new ToolError(`Antes de publicar falta: ${proposal.missing.join('; ')}.`);
-      return {
-        result: { propuesta: proposal, falta_su_si: true },
-        ask: {
-          question: `¿Publico tu resumen de ${summary.year} en Instagram con este texto exacto?`,
-          detail: `${proposal.caption}\nLo publica Helen con tu sí; Helen nunca publica sola.`,
-          confirm: 'Sí, publica',
-          cancel: 'No',
-          run: { tool: 'resumen_instagram_ok', args: {} },
-        },
-      };
-    },
-  },
-  {
-    name: 'resumen_instagram_ok',
-    description: 'Publica el resumen de Instagram que él aprobó, delegando en Helen con el texto exacto.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: {} },
-    async run(_args: Record<string, never>, context) {
-      const out = await delegateYearPublish(own(context));
-      return { result: { encargo: out.order.id }, done: out.done };
     },
   },
   {
     name: 'habitacion_3d',
     description:
-      'Habitación reordenable: foto suya si la da, plano 2D y vista 3D simple en Control con muebles movibles. crear: nombre, ancho y fondo en metros, foto y su sí. anadir: mueble (cama, sofa, mesa, escritorio, silla, armario, estanteria, tv, lampara, planta, alfombra, comoda). mover/girar/quitar: por nombre o id, en metros. ver: plano en palabras y avisos de solape. foto: pide su sí y encarga a Helen la foto del nuevo diseño; su foto no se sube a terceros.',
+      'Habitación reordenable: plano 2D y vista 3D simple en Control con muebles movibles. crear: nombre, ancho y fondo en metros, que te los diga él. anadir: mueble (cama, sofa, mesa, escritorio, silla, armario, estanteria, tv, lampara, planta, alfombra, comoda). mover/girar/quitar: por nombre o id, en metros. ver: plano en palabras y avisos de solape.',
     status: 'Midiendo la habitación',
-    when: (ctx) => mentions(ctx, /habitacion.*(?:3d|reorden|muebles|foto)|reordenar.*habitacion|plano de mi (?:cuarto|habitacion|salon)/),
+    when: (ctx) => mentions(ctx, /habitacion.*(?:3d|reorden|muebles)|reordenar.*habitacion|plano de mi (?:cuarto|habitacion|salon)/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['crear', 'anadir', 'mover', 'girar', 'quitar', 'ver', 'foto'] },
+        hacer: { type: 'string', enum: ['crear', 'anadir', 'mover', 'girar', 'quitar', 'ver'] },
         habitacion: text(80),
         ancho_m: { type: 'number', minimum: 1, maximum: 30 },
         fondo_m: { type: 'number', minimum: 1, maximum: 30 },
-        foto: text(500),
         mueble: text(60),
         tipo: text(30),
         x: { type: 'number' },
@@ -447,7 +204,7 @@ ideasCTools.push(
     async run(args: Record<string, any>, context) {
       const ctx = own(context);
       if (args.hacer === 'crear') {
-        const plan = await saveRoom(ctx, { name: String(args.habitacion ?? ''), widthM: Number(args.ancho_m), depthM: Number(args.fondo_m), photoRef: args.foto, consent: Boolean(args.foto) });
+        const plan = await saveRoom(ctx, { name: String(args.habitacion ?? ''), widthM: Number(args.ancho_m), depthM: Number(args.fondo_m) });
         return { result: { habitacion: plan }, done: `Plano creado: ${roomText(plan)} Añade muebles y muévelos en Control, en Ideas, en 2D o en la vista 3D.` };
       }
       if (args.hacer === 'anadir') {
@@ -458,24 +215,10 @@ ideasCTools.push(
         const plan = await moveFurniture(ctx, args.habitacion, String(args.mueble ?? ''), {
           x: args.x,
           y: args.y,
-          ...(args.hacer === 'girar' ? { rot: 90 as const } : {}),
+          ...(args.hacer === 'girar' ? { turn: true } : {}),
           ...(args.hacer === 'quitar' ? { remove: true } : {}),
         });
         return { result: { habitacion: plan.id, muebles: plan.furniture }, done: roomText(plan) };
-      }
-      if (args.hacer === 'foto') {
-        const room = ideasCView(ctx).rooms.find(({ plan }) => !args.habitacion || plan.id === args.habitacion || plan.name.toLowerCase().includes(String(args.habitacion).toLowerCase()));
-        if (!room) throw new ToolError('Sin habitación todavía. Dime el nombre y cuánto mide.');
-        return {
-          result: { habitacion: room.plan.id, falta_su_si: true },
-          ask: {
-            question: `¿Encargo a Helen la foto del nuevo diseño de «${room.plan.name}»?`,
-            detail: `${room.text} Tu foto de la habitación solo se usa para esto y no se sube a terceros sin tu sí nombrando el servicio.`,
-            confirm: 'Sí, encarga',
-            cancel: 'No',
-            run: { tool: 'habitacion_3d_ok', args: { habitacion: room.plan.id } },
-          },
-        };
       }
       const view = ideasCView(ctx);
       return {
@@ -485,170 +228,55 @@ ideasCTools.push(
     },
   },
   {
-    name: 'habitacion_3d_ok',
-    description: 'Encarga a Helen la foto del nuevo diseño que él aprobó.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { habitacion: text(120) }, required: ['habitacion'] },
-    async run({ habitacion }: { habitacion: string }, context) {
-      const out = await delegateRoomPhoto(own(context), habitacion, true);
-      return { result: { encargo: out.order.id }, done: out.done };
-    },
-  },
-);
-
-ideasCTools.push(
-  {
     name: 'clonar_web',
     description:
-      'Clonar una web que le gusta como versión propia. guardar: dirección pública https y para qué la quiere. analizar: con el HTML que traiga él o Helen (estructura, paleta, tipografías; Helen no descarga webs ajenas sola). analizar_helen: encarga el análisis a Helen. propuesta: su versión propia, sin copiar código, textos, imágenes ni marcas. construir: pide su sí y lo deja como encargo en rama para Helen; nunca despliega ni publica sola.',
+      'Una web que le gusta, hecha a su manera. mirar: abre la dirección pública y saca su estructura, sus colores y sus tipografías, y con eso propone una versión propia. construir: se lo encarga a su IA en su ordenador, con su sí. ver: las que ya ha mirado. Nunca se copian código, textos, imágenes ni marcas, ni se publica nada.',
     status: 'Mirando esa web',
-    when: (ctx) => mentions(ctx, /clonar.*web|web que me gusta|una web como|version propia de.*web|hazme una web/),
+    theirs: () => true,
+    when: (ctx) => mentions(ctx, /clonar.*web|web que me gusta|una web como|version (?:propia|mia) de|mi version de|hazme una web/),
     parameters: {
       type: 'object',
-      properties: {
-        hacer: { type: 'string', enum: ['guardar', 'analizar', 'analizar_helen', 'propuesta', 'construir', 'ver'] },
-        url: text(1000),
-        para_que: text(160),
-        html: text(200000),
-        web: text(120),
-        de_helen: { type: 'boolean' },
-      },
+      properties: { hacer: { type: 'string', enum: ['mirar', 'construir', 'ver'] }, url: text(1000), para_que: text(160) },
       required: ['hacer'],
     },
     async run(args: Record<string, any>, context) {
       const ctx = own(context);
-      if (args.hacer === 'guardar') {
-        const clone = await saveWebClone(ctx, { url: String(args.url ?? ''), goal: args.para_que });
+      if (args.hacer === 'mirar') {
+        const { analysis, proposal } = await analyzeWeb(ctx, { url: String(args.url ?? ''), goal: args.para_que });
         return {
-          result: { web: clone.id, url: clone.url },
-          done: `Web guardada: ${clone.url}. Puedo analizar el HTML que me pegues o encargárselo a Helen; la versión será propia, sin copiar código, textos ni marcas.`,
+          result: { analisis: analysis, propuesta: proposal },
+          done: `Tiene ${listed(analysis!.structure) || 'una estructura muy simple'}${analysis!.colors.length ? `, colores ${analysis!.colors.slice(0, 4).join(', ')}` : ''}${analysis!.fonts.length ? ` y letra ${analysis!.fonts[0]}` : ''}. La tuya tendría: ${proposal!.sections.join('; ')}. ¿Se la encargo a tu IA para que la construya?`,
         };
       }
-      if (args.hacer === 'analizar') {
-        const clone = await analyzeWeb(ctx, args.web, String(args.html ?? ''), args.de_helen ? 'helen' : 'el');
-        return {
-          result: { analisis: clone.analysis, propuesta: clone.proposal },
-          done: `Análisis: estructura ${clone.analysis!.structure.join(', ') || 'sin marcas claras'}; colores ${clone.analysis!.colors.join(', ') || 'sin colores claros'}; tipografías ${clone.analysis!.fonts.join(', ') || 'sin decir'}. Propuesta propia: ${clone.proposal!.sections.join('; ')}.`,
-        };
-      }
-      if (args.hacer === 'analizar_helen') {
-        const clone = await delegateWebAnalysis(ctx, args.web);
-        return { result: { web: clone.id, estado: clone.status }, done: `Análisis de ${clone.url} encargado a Helen: estructura y estilo, sin copiar nada. Volverá como propuesta.` };
-      }
-      const view = ideasCView(ctx);
-      const clone = args.web ? view.webs.find(({ id }) => id === args.web) : view.webs[0];
-      if (!clone) throw new ToolError('Sin web guardada todavía. Pégame la dirección que te gusta.');
-      if (args.hacer === 'propuesta')
-        return {
-          result: { propuesta: clone.proposal, analisis: clone.analysis },
-          done: clone.proposal
-            ? `Tu versión propia: ${clone.proposal.name}. Secciones: ${clone.proposal.sections.join('; ')}. Paleta: ${clone.proposal.palette.join(', ')}. ${clone.proposal.notes.join(' ')}`
-            : 'Sin propuesta todavía: analiza el HTML o se lo encargo a Helen.',
-        };
-      if (args.hacer === 'construir')
-        return {
-          result: { web: clone.id, falta_su_si: true },
-          ask: {
-            question: `¿Encargo a Helen construir tu versión propia inspirada en ${clone.url}, en una rama para que la revises?`,
-            detail: 'Sin copiar código, textos, imágenes ni marcas de la original. No se despliega ni se publica sin tu sí.',
-            confirm: 'Sí, construye',
-            cancel: 'No',
-            run: { tool: 'clonar_web_ok', args: { web: clone.id } },
-          },
-        };
-      return {
-        result: { webs: view.webs.map(({ id, url, status }) => ({ id, url, estado: status })) },
-        done: view.webs.length ? `Webs guardadas: ${view.webs.map((one) => `${one.url} (${one.status})`).join('; ')}.` : 'Sin webs guardadas todavía.',
-      };
-    },
-  },
-  {
-    name: 'clonar_web_ok',
-    description: 'Encarga a Helen construir la versión propia que él aprobó, en una rama.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { web: text(120) }, required: ['web'] },
-    async run({ web }: { web: string }, context) {
-      const clone = await delegateWebBuild(own(context), web);
-      return { result: { web: clone.id, estado: clone.status }, done: 'Versión propia encargada a Helen en una rama para que la revises. Nada se despliega sin tu sí.' };
+      if (args.hacer === 'construir') return iaTools.find(({ name }) => name === 'encargar_ia')!.run({ encargo: webOrder(ctx, args.url) }, context);
+      const { webs } = ideasCView(ctx);
+      return { result: { webs: webs.map(({ url, goal }) => ({ url, para: goal })) }, done: webs.length ? `Webs miradas: ${webs.map(({ url }) => url).join(', ')}.` : 'Todavía no hemos mirado ninguna. Pásame la dirección de una que te guste.' };
     },
   },
   {
     name: 'novedades_locales',
     description:
-      'Novedades cerca de ti con fuentes: restaurantes, planes gratis, cortes y alertas. zona: de dónde quiere novedades. fuente: configura una fuente con su dirección pública, sin credenciales. buscar: encarga a Helen buscar en sus fuentes o en fuentes públicas. traer: novedades que él o Helen trae, cada una con título, detalle, fuente, enlace, fecha y fecha del plan o corte; sin fuente y fecha no se apunta. ver: lo último, alertas y cortes primero, cada novedad con su fuente y su fecha.',
+      'Novedades cerca de él, cada una con su fuente y su fecha: cortes, avisos, planes gratis y sitios nuevos para comer. zona: de dónde las quiere; desde entonces las miras tú sola cada día. buscar: ahora mismo. fuente: añade el RSS de un sitio que él lea (nombre y dirección). ver: las últimas, lo urgente primero.',
     status: 'Mirando tu barrio',
-    when: (ctx) => mentions(ctx, /novedades.*(?:cerca|barrio|local)|que hay cerca|planes gratis|restaurantes nuevos|cortes.*(?:calle|agua|luz)/),
+    theirs: () => true,
+    when: (ctx) => mentions(ctx, /novedades.*(?:cerca|barrio|local)|que hay cerca|planes gratis|restaurantes nuevos|cortes.*(?:calle|agua|luz)|que pasa en mi/),
     parameters: {
       type: 'object',
-      properties: {
-        hacer: { type: 'string', enum: ['zona', 'fuente', 'buscar', 'traer', 'ver'] },
-        zona: text(80),
-        fuente: text(80),
-        url: text(600),
-        tipo: { type: 'string', enum: ['restaurante', 'plan_gratis', 'corte', 'alerta', 'otro', 'todo'] },
-        novedades: {
-          type: 'array',
-          maxItems: 20,
-          items: {
-            type: 'object',
-            properties: {
-              tipo: { type: 'string', enum: ['restaurante', 'plan_gratis', 'corte', 'alerta', 'otro'] },
-              titulo: text(160),
-              detalle: text(400),
-              fuente: text(80),
-              url: text(600),
-              dia: text(10),
-              dia_plan: text(10),
-              zona: text(80),
-            },
-            required: ['titulo', 'fuente', 'dia'],
-          },
-        },
-      },
+      properties: { hacer: { type: 'string', enum: ['zona', 'buscar', 'fuente', 'ver'] }, zona: text(80), fuente: text(80), url: text(600) },
       required: ['hacer'],
     },
     async run(args: Record<string, any>, context) {
       const ctx = own(context);
-      if (args.hacer === 'zona') {
-        const area = await setLocalArea(ctx, String(args.zona ?? ''));
-        return { result: { zona: area }, done: `Novedades de ${area}. Pídeme buscar y se lo encargo a Helen con tus fuentes.` };
-      }
       if (args.hacer === 'fuente') {
-        const source = await addLocalSource(ctx, { name: String(args.fuente ?? ''), kind: args.tipo ?? 'todo', url: args.url, area: args.zona });
-        return { result: { fuente: source }, done: `Fuente local guardada: ${source.name}. La usaré al encargar novedades a Helen.` };
+        const source = await addLocalSource(ctx, { name: String(args.fuente ?? ''), url: String(args.url ?? '') });
+        return { result: { fuente: source.name }, done: `${source.name} añadida: la miro cada día.` };
       }
-      if (args.hacer === 'buscar')
-        return { result: { encargado: true }, done: await delegateLocalSearch(ctx, args.zona, args.tipo && args.tipo !== 'todo' ? [args.tipo] : undefined) };
-      if (args.hacer === 'traer') {
-        const items = await addLocalItems(
-          ctx,
-          (args.novedades ?? []).map((item: any) => ({
-            kind: item.tipo,
-            title: item.titulo,
-            detail: item.detalle,
-            source: item.fuente,
-            url: item.url,
-            day: item.dia,
-            eventDay: item.dia_plan,
-            area: item.zona,
-          })),
-          'helen',
-        );
-        return {
-          result: { novedades: items.map((item) => ({ titulo: item.title, fuente: item.source, dia: item.day })) },
-          done: items.length ? items.slice(0, 5).map(localItemText).join('\n') : 'Sin novedades vigentes con fuente y fecha.',
-        };
-      }
-      const view = ideasCView(ctx);
+      if (args.hacer !== 'ver') await searchLocal(ctx, args.zona);
+      const { items, area } = ideasCView(ctx).local;
       return {
-        result: {
-          zona: view.local.area,
-          fuentes: view.local.sources,
-          novedades: view.local.items.map((item) => ({ tipo: item.kind, titulo: item.title, fuente: item.source, dia: item.day, url: item.url })),
-        },
-        done: view.local.items.length
-          ? view.local.items.slice(0, 6).map(localItemText).join('\n')
-          : `Sin novedades con fuente todavía${view.local.area ? ` de ${view.local.area}` : ''}. Dime tu zona o una fuente y se lo encargo a Helen.`,
+        result: { zona: area, novedades: items.slice(0, 12).map((item) => ({ tipo: item.kind, titulo: item.title, fuente: item.source, dia: item.day, url: item.url })) },
+        cards: items.slice(0, 5).flatMap(({ title, source, url }): Card[] => (url ? [{ kind: 'link', label: title, href: url, hint: source }] : [])),
+        done: items.length ? items.slice(0, 5).map(localItemText).join('\n') : area ? `Nada nuevo por ${area} con su fuente.` : 'Dime tu pueblo o tu barrio y miro cada día qué hay de nuevo.',
       };
     },
   },
@@ -675,4 +303,4 @@ ideasCTools.push(
       };
     },
   },
-);
+];
