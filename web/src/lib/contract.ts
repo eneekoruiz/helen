@@ -841,6 +841,8 @@ export interface Automation {
   on: boolean;
   /** Local time, "08:00". */
   at: string;
+  /** Not at that hour but when he wakes up: with the first sign of life of the morning. */
+  wake?: boolean;
   /** 1 Monday to 7 Sunday. Empty: every day. */
   days: number[];
   /** Day of the month instead of days of the week. */
@@ -983,7 +985,11 @@ export type Card =
   | { kind: 'here'; as: 'coche' | 'sitio'; at: string; name?: string; type?: SpotType; saved?: true }
   | { kind: 'car'; car: Car }
   /** Something Eneko finishes with one tap: WhatsApp with the text written, a Gmail draft, a calendar file. */
-  | { kind: 'link'; label: string; href: string; hint?: string };
+  | { kind: 'link'; label: string; href: string; hint?: string }
+  /** How a connection is, and the button that makes it or changes it. */
+  | { kind: 'connect'; what: import('./conexiones.ts').ConnectionId }
+  /** Her voice in the device he is talking from. It is kept there, so the page does it as it arrives. */
+  | { kind: 'voice'; on: boolean; rate?: number };
 
 /** Something Helen will not do until Eneko says yes. */
 export interface Proposal {
@@ -1623,7 +1629,7 @@ export type ActionRequest =
   | { action: 'setDevice'; id: string; name?: string; always?: boolean }
   /** One of the things that device lets her do. The button is the permission; the interface asks twice for sleep and shutdown. */
   | { action: 'device'; id: string; do: PcAction; arg?: string }
-  | { action: 'saveAutomation'; automation: Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'days' | 'monthDay'> & { id?: string } }
+  | { action: 'saveAutomation'; automation: Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'wake' | 'days' | 'monthDay'> & { id?: string } }
   | { action: 'deleteAutomation' | 'runAutomation'; id: string }
   | { action: 'startTimer'; minutes: number; label: string }
   | { action: 'stopTimer'; id: string }

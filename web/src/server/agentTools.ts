@@ -9,7 +9,7 @@ import type { HelenTool, ToolContext } from './tool.ts';
 type May = readonly string[];
 
 /** Nobody else opens these, not even to propose it: secrets, who may come in, what is allowed and stopping everything. */
-const NEVER = new Set(['contrasena', 'cerrar_todo', 'parar_todo', 'reanudar_todo', 'por_aprobar', 'supervisor', 'permisos', 'familia', 'preferencias_ia', 'pasar_a_muse', 'fallo', 'deshacer', 'importar_memoria']);
+const NEVER = new Set(['contrasena', 'cerrar_todo', 'parar_todo', 'reanudar_todo', 'por_aprobar', 'supervisor', 'permisos', 'familia', 'preferencias_ia', 'pasar_a_muse', 'fallo', 'deshacer', 'importar_memoria', 'ajustes']);
 
 /** On top of the tools that say of themselves that they only look. */
 export const LOOKS: Record<string, May> = {

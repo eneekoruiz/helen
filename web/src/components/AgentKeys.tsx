@@ -8,8 +8,9 @@ import { toast } from 'sonner';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
 import { ago, when } from '@/lib/dates';
+import { MAY, scopesOf } from '@/lib/permisosIA';
 
-import { CopyLine } from './Connection';
+import { CopyButton, CopyLine } from './Connection';
 
 export interface Key {
   id: string;
@@ -25,23 +26,39 @@ export interface Key {
   replacedBy?: string;
 }
 
-/** What he can give to Muse, in his words. The first one always goes, and with it the right to renew itself. */
-const MAY: Array<{ id: string; name: string; does: string; scopes: string[]; on: boolean }> = [
-  { id: 'hacer', name: 'Apuntar y cambiar', does: 'Tareas, compra, comidas, entrenos, cuentas. Todo sale en tu historial y se deshace.', scopes: ['reminders:write', 'tools:write', 'jobs:write', 'local:write', 'failures:write', 'tasks:create', 'ask'], on: true },
-  { id: 'ia', name: 'Contestar a tus IA', does: 'Te propone la respuesta y sale solo con tu sí.', scopes: ['sessions:respond'], on: true },
-  { id: 'pc', name: 'Usar tus ordenadores', does: 'Encender, volumen, música, avisos y buscarte un archivo. Apagar y capturar te lo pregunta.', scopes: ['devices:control'], on: true },
-  { id: 'casa', name: 'Controlar la casa', does: 'Las luces, sin preguntar. La estufa y los enchufes, con tu sí y apagado automático.', scopes: ['home:control'], on: false },
-  { id: 'galeria', name: 'Revisar tu galería', does: 'Encarga y lee el repaso de fotos. No borra ninguna.', scopes: ['gallery:review'], on: false },
-];
-const LOOKS = ['capabilities:read', 'tools:read', 'tasks:read', 'reminders:read', 'jobs:read', 'local:read', 'failures:read', 'home:read', 'sessions:monitor', 'keys:renew'];
+const THEN = 'Cuando esté conectada, empieza por la herramienta «estado» y sigue lo que te dice. Lo que Helen te conteste como «needs_approval» no está hecho: espera a que yo lo apruebe en ella.';
+/** Ready to paste. There is no key in it, because there is none: she opens the page and he taps «Permitir». */
+const words = (address: string) => `Quiero que uses a Helen, mi asistente. Añádela como conector personalizado:
+- Es un servidor MCP remoto, en ${address}
+- Tipo: Streamable HTTP
+- Acceso: OAuth. No hay ninguna clave: ábreme la página de Helen y yo toco «Permitir».
 
-/** Ready to paste. The key never goes in it. */
-const words = (address: string) => `Quiero que uses a Helen, mi asistente. Añádela como conector MCP personalizado:
+${THEN}`;
+/** For the one that only knows about keys. The key never goes in it. */
+const wordsWithKey = (address: string) => `Quiero que uses a Helen, mi asistente. Añádela como conector MCP personalizado:
 - Dirección: ${address}
 - Tipo: Streamable HTTP
 - Autenticación: cabecera Authorization, con Bearer y la clave
 
-Pídeme la clave en tu casilla segura, nunca en el chat. Cuando esté conectada, empieza por la herramienta «estado» y sigue lo que te dice. Lo que Helen te conteste como «needs_approval» no está hecho: espera a que yo lo apruebe en ella.`;
+Pídeme la clave en tu casilla segura, nunca en el chat. ${THEN}`;
+
+/** What it may do besides looking: the same switches wherever he gives permission. */
+export function Permissions({ may, onChange }: { may: ReadonlySet<string>; onChange(may: Set<string>): void }) {
+  return (
+    <ul className="plain">
+      {MAY.map(({ id, name, does }) => (
+        <li key={id} className="switch">
+          <span className="plain__two">
+            {name}
+            <small>{does}</small>
+          </span>
+          <input type="checkbox" role="switch" aria-label={name} checked={may.has(id)} onChange={({ target }) => onChange(new Set(target.checked ? [...may, id] : [...may].filter((one) => one !== id)))} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+export const TICKED: ReadonlySet<string> = new Set(MAY.filter(({ on }) => on).map(({ id }) => id));
 
 function useKeys() {
   const [keys, setKeys] = useState<Key[]>([]);
@@ -91,50 +108,56 @@ function List({ keys, revoke }: { keys: Key[]; revoke(id: string): Promise<void>
   );
 }
 
-/** Muse, or any other agent that speaks MCP, uses Helen with a key of its own. He says what it may do, and can take it back. */
+/** Muse, or any other assistant that speaks MCP. It comes for his permission by itself; he says what it may do, and can take it back. */
 export function MuseLink({ origin }: { origin: string }) {
   const { keys, make, revoke } = useKeys();
-  const [may, setMay] = useState(() => new Set(MAY.filter(({ on }) => on).map(({ id }) => id)));
-  const [fresh, setFresh] = useState('');
-  const create = async () => setFresh(await make({ name: 'Muse', agent: { scopes: [...LOOKS, ...MAY.filter(({ id }) => may.has(id)).flatMap(({ scopes }) => scopes)], expiresDays: 90, dailyBudget: 50 } }));
+  const mine = keys.filter(({ person }) => !person);
   const address = `${origin}/api/mcp`;
   return (
     <>
-      <p>Muse usa a Helen como si fuera una herramienta suya: mira tus cosas, apunta, sabe si estás en casa y ve cómo van tus IA. Lo que manda, gasta o borra algo espera tu sí aquí.</p>
-      <List keys={keys.filter(({ person }) => !person)} revoke={revoke} />
-      {fresh ? (
-        <ol>
-          <li>
-            Pega esto en el chat de Muse:
-            <CopyLine text={words(address)} />
-          </li>
-          <li>
-            Cuando te pida la clave en su casilla segura, pega esta. Solo se enseña ahora, y nunca va en un chat:
-            <CopyLine text={`Bearer ${fresh}`} />
-          </li>
-          <li>Pregúntale «¿qué tal está todo en Helen?». Si te contesta, ya está.</li>
-        </ol>
-      ) : (
-        <>
-          <h3>Qué puede hacer, además de mirar</h3>
-          <ul className="plain">
-            {MAY.map(({ id, name, does }) => (
-              <li key={id} className="switch">
-                <span className="plain__two">
-                  {name}
-                  <small>{does}</small>
-                </span>
-                <input type="checkbox" role="switch" aria-label={name} checked={may.has(id)} onChange={({ target }) => setMay((old) => new Set(target.checked ? [...old, id] : [...old].filter((one) => one !== id)))} />
-              </li>
-            ))}
-          </ul>
-          <button type="button" className="button button--main" onClick={() => void create()}>
-            {keys.some(({ person }) => !person) ? 'Crear otra conexión' : 'Conectar con Muse'}
-          </button>
-          <p className="empty">Muse renueva su clave sola antes de que caduque. Si la quitas de la lista deja de valer al momento.</p>
-        </>
-      )}
+      <p>Usa a Helen como si fuera una herramienta suya: mira tus cosas, apunta y ve cómo van tus IA. Lo que manda, gasta o borra algo espera tu sí aquí.</p>
+      <List keys={mine} revoke={revoke} />
+      <p>Pégale este mensaje a Muse. Te abrirá Helen: elige qué puede hacer y toca «Permitir».</p>
+      <CopyButton text={words(address)}>Copiar el mensaje para Muse</CopyButton>
+      <details className="fold">
+        <summary>Claude, ChatGPT u otra IA</summary>
+        <p>Añade un conector personalizado con esta dirección. El resto es igual: se abre Helen y tocas «Permitir».</p>
+        <CopyLine text={address} />
+      </details>
+      <details className="fold">
+        <summary>Me pide una clave</summary>
+        <ByKey address={address} make={make} />
+      </details>
     </>
+  );
+}
+
+function ByKey({ address, make }: { address: string; make(body: object): Promise<string> }) {
+  const [may, setMay] = useState(TICKED);
+  const [fresh, setFresh] = useState('');
+  if (!fresh)
+    return (
+      <>
+        <h3>Qué puede hacer, además de mirar</h3>
+        <Permissions may={may} onChange={setMay} />
+        <button type="button" className="button" onClick={() => void make({ name: 'Muse', agent: { scopes: scopesOf(may), expiresDays: 90, dailyBudget: 50 } }).then(setFresh)}>
+          Crear la clave
+        </button>
+        <p className="empty">La renueva sola antes de que caduque. Si la quitas de la lista deja de valer al momento.</p>
+      </>
+    );
+  return (
+    <ol>
+      <li>
+        Pega esto en su chat:
+        <CopyLine text={wordsWithKey(address)} />
+      </li>
+      <li>
+        Cuando te pida la clave en su casilla segura, pega esta. Solo se enseña ahora, y nunca va en un chat:
+        <CopyLine text={`Bearer ${fresh}`} />
+      </li>
+      <li>Pregúntale «¿qué tal está todo en Helen?». Si te contesta, ya está.</li>
+    </ol>
   );
 }
 

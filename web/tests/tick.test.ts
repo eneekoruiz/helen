@@ -86,7 +86,7 @@ test('without Telegram it goes through his app, and a private thing only says so
 });
 
 test('good morning: once, at its hour, and never at noon', async () => {
-  const w = world([{ kind: 'manana', name: 'Buenos días' }]);
+  const w = world([{ kind: 'manana', name: 'Buenos días', wake: false }]);
   w.add('Llamar al banco', { dueDate: '2026-12-22T10:00:00.000Z' });
   w.add('Factura', { dueDate: '2026-12-19T23:00:00.000Z' });
   w.list(docId('contacts'), '', { helen: { contacts: [{ id: 'c', name: 'Ane', birthday: '1999-12-22' }] } });
@@ -106,7 +106,7 @@ test('good morning: once, at its hour, and never at noon', async () => {
 });
 
 test('one switched on after its hour waits until the next day', async () => {
-  const w = world([{ kind: 'manana', since: '2026-12-22T08:00:00.000Z' } as Partial<Automation>]);
+  const w = world([{ kind: 'manana', wake: false, since: '2026-12-22T08:00:00.000Z' } as Partial<Automation>]);
   await beat(at('2026-12-22T08:01:00Z'));
   assert.equal(w.messages.length, 0);
   await beat(at('2026-12-23T07:30:00Z'));

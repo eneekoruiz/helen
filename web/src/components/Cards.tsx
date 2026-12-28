@@ -16,6 +16,7 @@ import Bars from './comida/Bars';
 import Day from './comida/Day';
 import Eaten from './comida/Eaten';
 import Entries from './cuadernos/Entries';
+import { ConnectCard } from './Connections';
 import DeviceCard from './DeviceCard';
 import DraftCard from './DraftCard';
 import Lines from './finanzas/Lines';
@@ -253,7 +254,7 @@ export default function CardView({ card }: { card: Card }) {
       return (
         <p className="line">
           <Repeat aria-hidden="true" /> {card.automation.name}
-          {card.automation.nextAt ? `: la próxima, ${when(card.automation.nextAt, false, now)}` : ''}. Se cambia en Control.
+          {card.automation.wake ? ': cuando te despiertes' : card.automation.nextAt ? `: la próxima, ${when(card.automation.nextAt, false, now)}` : ''}. Se cambia en Control.
         </p>
       );
     case 'money':
@@ -346,6 +347,10 @@ export default function CardView({ card }: { card: Card }) {
       return <HereCard key={`${card.as}-${card.at}`} card={card} />;
     case 'car':
       return <CarCard key={card.car.at} car={card.car} />;
+    case 'connect':
+      return <ConnectCard what={card.what} />;
+    case 'voice':
+      return null;
     case 'secret':
       return <SecretCard key={card.id} card={card} />;
     case 'link':

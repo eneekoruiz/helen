@@ -13,7 +13,7 @@ import { accounts, as } from './google/accounts.ts';
 import { GMAIL, google, GoogleError, NO_GOOGLE, PEOPLE } from './google/auth.ts';
 import { person } from './google/people.ts';
 import { dayOf, MINUTE, DAY } from './time.ts';
-import { ToolError, type Docs } from './tool.ts';
+import { NotConnected, ToolError, type Docs } from './tool.ts';
 import { readUni } from './uni.ts';
 
 interface Part {
@@ -292,7 +292,7 @@ const othersLeft = (doc: CleanupDoc, account: string) => doc.piles.some((pile) =
 export async function startScan(ctx: Context): Promise<void> {
   if (ctx.demo) return;
   const his = accounts(ctx.docs);
-  if (!his.length) throw new ToolError('Google no está conectado. Se conecta en Ajustes.');
+  if (!his.length) throw new NotConnected('google', 'Google no está conectado.');
   await write(ctx.docs, ({ error: _, wait: __, ...doc }) => (doc.scan ? doc : { ...doc, piles: [], scan: { todo: his.flatMap(({ email }) => STEPS.map((step) => ({ account: email, step }))), done: 0, loud: {} } }));
 }
 

@@ -31,10 +31,10 @@ import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { tickKeys } from './keys.ts';
 import { nextPerf, tickPerf } from './potencia.ts';
-import { reglasNext, tickHours, tickReglas } from './reglas.ts';
+import { alive, readReglas, reglasNext, tickHours, tickReglas, wouldWake } from './reglas.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
-import { FACTORY, previousRun, readQuiet, readSettings } from './settings.ts';
+import { FACTORY, previousRun, readQuiet, readSettings, wakes } from './settings.ts';
 import { isOff } from './switches.ts';
 import { syncAppleMirror } from './appleMirror.ts';
 import { nextAway, tickAway } from './spots.ts';
@@ -49,7 +49,7 @@ import { tickIdeasC } from './ideasC.ts';
 import { reviewFacts, tickDebts, tickPatterns, tickRecurring, tickSourceWatches } from './iniciativa.ts';
 import { away, comebacks, fell, inTime, stood } from './team.ts';
 import { backupBeat } from './backup.ts';
-import { addDays, clock, dayOf, HOUR, instant, MINUTE } from './time.ts';
+import { addDays, clock, dayOf, HOUR, instant, MINUTE, weekdayOf } from './time.ts';
 import { ToolError } from './tool.ts';
 import { tickTrips } from './trips.ts';
 import { readUni } from './uni.ts';
@@ -239,11 +239,17 @@ async function dueTasks(ctx: Context): Promise<void> {
   }
 }
 
-async function routines(ctx: Context): Promise<void> {
+/** The ones whose hour has come, or that were waiting for him to wake up. `here`: he is looking, so only the good morning, and it is not sent to his phone too. */
+export async function routines(ctx: Context, here = false): Promise<void> {
   if (isOff(ctx, 'rutinas')) return;
+  const { woke } = readReglas(ctx.docs);
+  const up = ({ on, days }: Pick<Automation, 'on' | 'days'>) => (on && woke && (!days.length || days.includes(weekdayOf(dayOf(woke, ctx.timeZone)) || 7)) ? new Date(woke) : null);
   const due = (item: Omit<Automation, 'nextAt'> & { since?: string }): boolean => {
-    const at = previousRun(item, ctx.now, ctx.timeZone);
+    if (here && !(item.kind === 'manana' && wakes(item))) return false;
+    const at = wakes(item) ? up(item) : previousRun(item, ctx.now, ctx.timeZone);
     if (!at || ctx.now.getTime() - at.getTime() > GRACE) return false;
+    // One good morning a day, however many times he gets up.
+    if (wakes(item) && item.lastAt && dayOf(item.lastAt, ctx.timeZone) === dayOf(at, ctx.timeZone)) return false;
     return !(item.lastAt && Date.parse(item.lastAt) >= at.getTime()) && !(item.since && Date.parse(item.since) > at.getTime());
   };
   if (!ctx.docs.read('settings', FACTORY).automations.some(due)) return;
@@ -252,11 +258,16 @@ async function routines(ctx: Context): Promise<void> {
     mine = doc.automations.filter(due);
     return { ...doc, automations: doc.automations.map((item) => (due(item) ? { ...item, lastAt: ctx.now.toISOString() } : item)) };
   });
-  for (const item of mine) await launch(ctx, item);
+  for (const item of mine) await launch(ctx, item, here);
+}
+
+/** He has just opened her or said something. If it is the first thing of the morning, she says good morning before anything else. */
+export async function heIsHere(ctx: Context, here = true): Promise<void> {
+  if (!ctx.demo && wouldWake(ctx) && (await alive(ctx)) && !isPaused(ctx)) await routines(ctx, here);
 }
 
 /** Runs one, tells him and writes down how it went. */
-export async function launch(ctx: Context, item: Omit<Automation, 'nextAt'>): Promise<void> {
+export async function launch(ctx: Context, item: Omit<Automation, 'nextAt'>, here = false): Promise<void> {
   let said: Said | null = null;
   let last = 'No había nada que decir';
   try {
@@ -266,7 +277,7 @@ export async function launch(ctx: Context, item: Omit<Automation, 'nextAt'>): Pr
     last = problem(error);
     console.error(`[helen] routine ${item.kind}:`, redact(error instanceof Error ? error.message : 'unknown'));
   }
-  if (said) await ctx.notify({ id: `routine-${item.id}-${ctx.now.toISOString()}`, title: TITLES[item.kind] ?? item.name, text: said.text, buttons: said.buttons, sensitive: true, loud: true });
+  if (said && !here) await ctx.notify({ id: `routine-${item.id}-${ctx.now.toISOString()}`, title: TITLES[item.kind] ?? item.name, text: said.text, buttons: said.buttons, sensitive: true, loud: true });
   await ctx.docs.update('settings', FACTORY, (doc) => ({ ...doc, automations: doc.automations.map((old) => (old.id === item.id ? { ...old, last } : old)) }));
 }
 

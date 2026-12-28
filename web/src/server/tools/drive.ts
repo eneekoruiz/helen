@@ -10,7 +10,7 @@ import { ApiError } from '../http.ts';
 import { recordSpend } from '../permisos.ts';
 import { likeness, refOf } from '../tasks.ts';
 import { dayOf, sayDay } from '../time.ts';
-import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
+import { NotConnected, ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { fold, understandWhen } from '../when.ts';
 import { join, some } from '../words.ts';
 import { recipient } from './correo.ts';
@@ -494,7 +494,8 @@ export const driveTools: HelenTool[] = [
     async run(args: Args, context) {
       const ctx = own(context);
       if (!connected(ctx)) {
-        const error = ctx.demo ? 'En la demo no hay Drive. Entra con tu cuenta y conéctalo en Ajustes, en Google.' : 'Para eso necesito tu Drive y no está conectado. Se conecta en Ajustes, en Google.';
+        if (!ctx.demo) throw new NotConnected('google', 'Para eso necesito tu Drive y no está conectado.');
+        const error = 'En la demo no hay Drive. Entra con tu cuenta y conéctalo.';
         return { result: { error }, done: error };
       }
       return DO[args.hacer](args, ctx);
@@ -512,7 +513,7 @@ export const driveTools: HelenTool[] = [
     },
     async run({ hacer, ids, carpeta, correo, editar = false }: { hacer: 'papelera' | 'compartir' | 'mover'; ids: string[]; carpeta?: string; correo?: string; editar?: boolean }, context) {
       const ctx = own(context);
-      if (!connected(ctx)) throw new ToolError('Google ya no está conectado. Se conecta en Ajustes.');
+      if (!connected(ctx)) throw new NotConnected('google', 'Google ya no está conectado.');
       const { docs } = ctx;
       if (hacer === 'mover') return moveTo(ids, carpeta === 'root' ? { id: 'root', name: 'Mi unidad' } : await get(docs, carpeta!), ctx);
       if (hacer === 'papelera') {

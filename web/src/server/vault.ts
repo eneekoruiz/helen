@@ -8,7 +8,7 @@ import type { Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { MINUTE } from './time.ts';
-import { ToolError, type Docs } from './tool.ts';
+import { NotConnected, ToolError, type Docs } from './tool.ts';
 
 export interface VaultDoc {
   /** A code that nobody has used yet. */
@@ -93,7 +93,7 @@ export async function leave(ctx: Context, card: string, since: string, { key, iv
   const both = async () => {
     await docs.update('vault', NO_VAULT, (doc) => {
       const link = linked(doc);
-      if (!link) throw new ToolError('Tu gestor ya no está conectado. Conéctalo otra vez en Ajustes.');
+      if (!link) throw new NotConnected('gestor', 'Tu gestor ya no está conectado.');
       if (link.since !== since) throw new ToolError('Has vuelto a conectar tu gestor mientras tanto. Dale otra vez a guardar.');
       const others = doc.packets.filter((packet) => packet.card !== card);
       if (others.length >= MAX) throw new ToolError(`Tu gestor tiene ${MAX} sin recoger. Ábrelo, guárdalas y prueba otra vez.`);

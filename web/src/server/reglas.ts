@@ -56,8 +56,12 @@ export interface ReglasDoc {
   /** What it takes, to not ask him each time. */
   minutes?: number;
   move?: Move;
-  /** The first time he has moved this morning. */
+  /** The first sign of life of this morning. */
   woke?: string;
+  /** The last time he was seen doing something, whatever it was. */
+  seen?: string;
+  /** Up while it is still dark: it may only be for a glass of water. */
+  stir?: string;
   hours?: PlaceHours[];
   changes?: Change[];
 }
@@ -205,18 +209,53 @@ async function tickArrival(ctx: Context): Promise<void> {
 
 // ---------------------------------------------------------------- sitting too long
 
-/** Somebody has looked: he has moved at `at`, or he has been still since then. `local`: his phone tells him by itself. */
-export async function moved(ctx: Around & Pick<ToolContext, 'timeZone'>, at: Date, local = false): Promise<void> {
+/** What an outside sign says of whether he is up. `sure`: he is there, with her in his hand; otherwise he has only moved. */
+function wakening(doc: ReglasDoc, time: string, timeZone: string, sure: boolean): Pick<ReglasDoc, 'woke' | 'stir'> {
+  const at = Date.parse(time);
+  const { hh } = wall(new Date(at), timeZone);
+  const dawn = instant(dayOf(time, timeZone), 5, 0, timeZone).getTime();
+  const today = (one?: string): number | null => (one && Date.parse(one) >= dawn ? Date.parse(one) : null);
+  if (hh < 5 || hh >= 14 || today(doc.woke) !== null) return {};
+  const last = [doc.seen, doc.move?.last].filter((one) => one !== undefined).sort().at(-1);
+  const stir = today(doc.stir);
+  // Hours without a sign since last night, or since he got up in the middle of it.
+  if (last ? at - Date.parse(last) < 3 * HOUR && stir === null : !sure) return {};
+  if (sure || hh >= 7) return { woke: time };
+  if (stir === null || at - stir > HOUR) return { stir: time };
+  return at - stir >= 10 * MINUTE ? { woke: time } : {};
+}
+
+type Watched = Around & Pick<ToolContext, 'timeZone'>;
+/** He is there: he has opened her or he is talking to her. True when it is the first thing he does in the morning. */
+export async function alive(ctx: Watched, at = ctx.now): Promise<boolean> {
   const time = new Date(Math.min(at.getTime(), ctx.now.getTime())).toISOString();
-  const { hh } = wall(new Date(time), ctx.timeZone);
+  const doc = readReglas(ctx.docs);
+  // Once in a while is enough to know when he was last seen.
+  if (doc.seen && Date.parse(time) - Date.parse(doc.seen) < 20 * MINUTE) return false;
+  let woke = false;
+  await edit(ctx, (now) => {
+    const up = wakening(now, time, ctx.timeZone, true);
+    woke = Boolean(up.woke);
+    return { ...now, ...up, seen: now.seen && now.seen > time ? now.seen : time };
+  });
+  return woke;
+}
+/** The same, without writing anything: whether this would be the first one of the morning. */
+export const wouldWake = (ctx: Watched): boolean => Boolean(wakening(readReglas(ctx.docs), ctx.now.toISOString(), ctx.timeZone, true).woke);
+
+/** Somebody has looked: he has moved at `at`, or he has been still since then. `local`: his phone tells him by itself. True when that is how he has woken up. */
+export async function moved(ctx: Watched, at: Date, local = false): Promise<boolean> {
+  const time = new Date(Math.min(at.getTime(), ctx.now.getTime())).toISOString();
+  let woke = false;
   await edit(ctx, (doc) => {
     const before = doc.move?.last;
-    // Hours without moving since last night, or since he got up in the middle of it.
-    const woke = before && hh >= 5 && hh < 12 && Date.parse(time) - Date.parse(before) >= 3 * HOUR && Date.parse(before) < instant(dayOf(time, ctx.timeZone), 5, 0, ctx.timeZone).getTime();
+    const up = wakening(doc, time, ctx.timeZone, false);
+    woke = Boolean(up.woke);
     const last = before && before > time ? before : time;
     const { local: _, ...move } = doc.move ?? {};
-    return { ...doc, ...(woke ? { woke: time } : {}), move: { ...move, last, seenAt: ctx.now.toISOString(), ...(local ? { local: true as const } : {}) } };
+    return { ...doc, ...up, move: { ...move, last, seenAt: ctx.now.toISOString(), ...(local ? { local: true as const } : {}) } };
   });
+  return woke;
 }
 
 async function tickStill(ctx: Context): Promise<void> {

@@ -7,16 +7,17 @@ import { newId } from './crypto.ts';
 import { emergencyPlan } from './emergency.ts';
 import { pausing } from './equipo.ts';
 import { runMeeting, sayMeeting } from './reunion.ts';
-import { redact } from './env.ts';
+import { env, redact } from './env.ts';
 import { failuresMorning } from './failures.ts';
 import { morningExtras } from './extras/index.ts';
 import { bagLine, coatLine, leaveLine } from './extras/out.ts';
 import { ApiError } from './http.ts';
+import { readReglas } from './reglas.ts';
 import { mailMorning } from './inbox.ts';
 import { threadsLine } from './threads.ts';
 import { learntTonight } from './lessons.ts';
 import { away, fell } from './team.ts';
-import { addDays, DAY, dayOf, startOfDay } from './time.ts';
+import { addDays, DAY, dayOf, HOUR, startOfDay } from './time.ts';
 import type { Notice } from './tool.ts';
 import { logsMorning } from './tools/cuadernos.ts';
 import { dietMorning, dietNight } from './tools/dieta.ts';
@@ -49,7 +50,7 @@ async function theirs(ctx: Context, parts: Array<[Specialist, (ctx: Context) => 
   return lines;
 }
 
-async function morning(ctx: Context): Promise<Said> {
+async function morning(ctx: Context, up: boolean): Promise<Said> {
   const today = dayOf(ctx.now, ctx.timeZone);
   const from = startOfDay(today, ctx.timeZone);
   const to = startOfDay(addDays(today, 1), ctx.timeZone);
@@ -57,7 +58,7 @@ async function morning(ctx: Context): Promise<Said> {
   const mine = open.filter((task) => new Date(task.due!) >= from && new Date(task.due!) < to);
   const late = open.filter((task) => new Date(task.due!) < from);
   const events = await ctx.calendar.between(from, to);
-  const lines = ['Buenos días.'];
+  const lines = [up ? `Hola, ${env.name}. Ya te has despertado.` : 'Buenos días.'];
   if (events.length) lines.push(`Hoy tienes ${join(events.slice(0, 4).map((event) => nameEvent(event, ctx)))}.`);
   if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine.map((task) => nameTask(task, ctx)))}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
@@ -130,7 +131,7 @@ const WHOSE: Partial<Record<Automation['kind'], Specialist>> = { insistir: 'casa
 const REPOS = 'Haz la ronda de mis repositorios: qué tiene la CI en rojo, qué PR están paradas y qué alertas hay. Si hay algo que arreglar, propónmelo.';
 
 /** Does it now. Null when today there is nothing to say. What she says stays in the conversation, to be able to answer it. */
-export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | 'what' | 'lastAt'> & { id?: string }): Promise<Said | null> {
+export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | 'what' | 'lastAt' | 'wake'> & { id?: string }): Promise<Said | null> {
   if (away(ctx, WHOSE[item.kind])) return null;
   // The weekly review is the team meeting now: one summary, each persona's line underneath (point 16).
   if (item.id === 'semana') {
@@ -141,7 +142,10 @@ export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | '
     return said;
   }
   if (item.kind === 'orden' || item.kind === 'repos') return converse(ctx, { text: item.kind === 'repos' ? REPOS : item.what }, 'cron');
-  const said = item.kind === 'manana' ? await morning(ctx) : item.kind === 'noche' ? await night(ctx) : item.kind === 'equilibrio' ? await balance(ctx) : insist(ctx, item.lastAt);
+  // Launched by hand in the afternoon he has been up for hours.
+  const { woke } = readReglas(ctx.docs);
+  const up = item.wake !== false && Boolean(woke) && ctx.now.getTime() - Date.parse(woke!) < 3 * HOUR;
+  const said = item.kind === 'manana' ? await morning(ctx, up) : item.kind === 'noche' ? await night(ctx) : item.kind === 'equilibrio' ? await balance(ctx) : insist(ctx, item.lastAt);
   if (!said) return null;
   const at = ctx.now.toISOString();
   const turn: Turn = { id: newId(), at, channel: 'cron', role: 'helen', text: said.text, ...(said.cards ? { cards: said.cards } : {}) };
