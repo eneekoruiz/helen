@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
-import { DELETE as remove, POST as make } from '../src/app/api/devices/route.ts';
+import { DELETE as remove, GET as listed, POST as make } from '../src/app/api/devices/route.ts';
 import { POST as signIn } from '../src/app/api/session/route.ts';
 import { agentV2Routes } from '../src/server/agentV2.ts';
 import { resetCopies, resetService } from '../src/server/recordatorios.ts';
@@ -160,6 +160,17 @@ test('a dead service session is an honest 503: Eneko once in Ajustes, no fake re
   assert.equal(unsealed.status, 503);
   assert.match(unsealed.body.message, /sesión de Eneko una vez en los ajustes/);
   assert.equal(world.doc('devices').devices.filter((one: any) => one.kind === 'agent').length, 1, 'no successor was minted');
+});
+
+test('Ajustes says when the key really stops working', async () => {
+  await agentKey();
+  const key = saved();
+  key.service.expiresAt = new Date(Date.now() + 30 * DAY).toISOString();
+  resetCopies();
+  const ends = async () => (await json(await listed(request('/api/devices', undefined, { cookie }), undefined))).body.devices[0].expiresAt;
+  assert.equal(await ends(), key.service.expiresAt, 'with nothing of his in Vercel, with the session it carries');
+  Object.assign(process.env, { RECORDATORIOS_EMAIL: EMAIL, RECORDATORIOS_PASSWORD: 'una-clave-de-prueba' });
+  assert.equal(await ends(), key.expiresAt, 'with his account there, on its own date');
 });
 
 test('removing a key in Ajustes revokes its whole renewal chain', async () => {

@@ -131,7 +131,7 @@ export function MuseLink({ origin }: { origin: string }) {
           <button type="button" className="button button--main" onClick={() => void create()}>
             {keys.some(({ person }) => !person) ? 'Crear otra conexión' : 'Conectar con Muse'}
           </button>
-          <p className="empty">La clave dura 90 días y Muse la renueva sola. Si la quitas de la lista deja de valer al momento.</p>
+          <p className="empty">Muse renueva su clave sola antes de que caduque. Si la quitas de la lista deja de valer al momento.</p>
         </>
       )}
     </>
@@ -150,7 +150,7 @@ export function GuestKeys() {
   };
   return (
     <>
-      <p>Con su clave solo puede pedirte bajar tarjetas, avisar de un pago y ver sus pedidos. No ve nada más, y nada se apunta hasta que lo apruebas. Caduca en 180 días.</p>
+      <p>Con su clave solo puede pedirte bajar tarjetas, avisar de un pago y ver sus pedidos. No ve nada más, y nada se apunta hasta que lo apruebas. Aquí verás cuándo caduca.</p>
       <List keys={keys.filter(({ person }) => person)} revoke={revoke} />
       {fresh ? (
         <>

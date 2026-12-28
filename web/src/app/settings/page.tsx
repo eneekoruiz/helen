@@ -315,13 +315,25 @@ function VaultSetup({ vault }: { vault?: HelenState['vault'] }) {
 
 const Var = ({ children }: { children: string }) => <code>{children}</code>;
 
-function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
+function Connections({ features, origin, signedIn }: { features: SessionInfo['features']; origin: string; signedIn: boolean }) {
   const { state, act } = useData();
   const now = useNow();
   const devices = state?.devices ?? [];
   const online = devices.filter((device) => device.online);
   return (
     <>
+      {/* A key carries his session, so it needs nothing of Vercel. */}
+      {signedIn && (
+        <section>
+          <h2>Quién más puede pedirme cosas</h2>
+          <Connection id="agente" name="Muse" on={Boolean(state?.muse?.on)} state={state?.muse?.seen ? `Vino ${ago(state.muse.seen, now)}` : undefined}>
+            <MuseLink origin={origin} />
+          </Connection>
+          <Connection name="Pedidos de una persona" on={false} state="Opcional">
+            <GuestKeys />
+          </Connection>
+        </section>
+      )}
       <section>
         <h2>Tus cuentas</h2>
         <Connection id="google" name="Google: correo, calendario y Drive" on={features.google === 'connected'}>
@@ -416,17 +428,6 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
           </Connection>
         )}
       </section>
-      {features.channels && (
-        <section>
-          <h2>Quién más puede pedirme cosas</h2>
-          <Connection id="agente" name="Muse" on={Boolean(state?.muse?.on)} state={state?.muse?.seen ? `Vino ${ago(state.muse.seen, now)}` : undefined}>
-            <MuseLink origin={origin} />
-          </Connection>
-          <Connection name="Pedidos de una persona" on={false} state="Opcional">
-            <GuestKeys />
-          </Connection>
-        </section>
-      )}
     </>
   );
 }
@@ -533,7 +534,7 @@ export default function SettingsPage() {
         if (id === 'memoria') return <Facts />;
         if (id === 'contactos') return <Contacts />;
         if (id === 'sitios') return <Spots origin={origin} />;
-        if (id === 'conexiones') return <Connections features={features} origin={origin} />;
+        if (id === 'conexiones') return <Connections features={features} origin={origin} signedIn={signedIn} />;
         if (id === 'app') return app && <MobileApp app={app} />;
         if (id === 'seguridad') return <Security />;
         return <Account session={session} />;

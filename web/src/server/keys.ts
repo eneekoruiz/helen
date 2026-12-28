@@ -218,12 +218,16 @@ export async function confirmRenewal(docs: Docs, key: Key, now: Date): Promise<s
   return confirmed;
 }
 
+/** When it really stops working: without his account on the server, with the session it carries. */
+export const keyEnds = ({ expiresAt, service }: Key): string | undefined => (env.channels || !expiresAt || !service ? expiresAt : [expiresAt, service.expiresAt].sort()[0]);
+
 const WARN = 7 * 86_400_000;
 /** Part of the heartbeat: he hears once, a week before, that an agent is going to be left out. */
 export async function tickKeys(ctx: Context): Promise<void> {
-  for (const { id, name, kind, scopes = [], expiresAt, service, revokedAt, replacedBy } of listKeys(ctx.docs)) {
-    if (kind !== 'agent' || revokedAt || replacedBy || !expiresAt) continue;
-    const ends = env.channels || !service ? expiresAt : [expiresAt, service.expiresAt].sort()[0]!;
+  for (const key of listKeys(ctx.docs)) {
+    const { id, name, kind, scopes = [], revokedAt, replacedBy } = key;
+    const ends = keyEnds(key);
+    if (kind !== 'agent' || revokedAt || replacedBy || !ends) continue;
     const left = Date.parse(ends) - ctx.now.getTime();
     if (left <= 0 || left > WARN) continue;
     await ctx.notify({

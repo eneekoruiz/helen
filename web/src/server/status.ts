@@ -69,6 +69,9 @@ function notices(ctx: Context): StatusLine {
   const [start, end] = [minutes(from), minutes(to)];
   const asleep = start !== end && (start < end ? now >= start && now < end : now >= start || now < end);
   const max = typeof quiet?.max === 'number' && quiet.max > 0 ? `, máximo ${quiet.max} al día` : '';
+  // Without his account the clock of Vercel has nobody to look for: only an open page or a computer that is on moves her.
+  if (!env.channels && !ctx.demo)
+    return { id: 'avisos', label: 'Avisos', how: 'mal', detail: `Solo salen con Helen abierta o con un ordenador tuyo encendido. Para que salgan siempre faltan RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en Vercel. ${today}` };
   return asleep
     ? { id: 'avisos', label: 'Avisos', how: 'apagado', detail: `Modo tranquilo hasta las ${to}. ${today}` }
     : { id: 'avisos', label: 'Avisos', how: 'bien', detail: `${today} Horas tranquilas de ${from} a ${to}${max}.` };

@@ -121,6 +121,7 @@ test('the status lines say what works, what is off and what has broken', async (
   w.list(docId('settings'), '', { helen: { automations: [], timers: [], policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' }, quiet: { from: '13:00', to: '15:00', max: 5 } } });
   w.list(docId('nudges'), '', { helen: { told: {}, held: [], taps: {}, sent: { day: '2026-12-22', n: 1 } } });
 
+  Object.assign(process.env, { RECORDATORIOS_EMAIL: 'eneko@example.com', RECORDATORIOS_PASSWORD: 'una-clave-de-prueba' });
   const ctx = await open();
   const lines = new Map((await buildStatus(ctx)).map((line) => [line.id, line]));
   assert.equal(lines.get('recordatorios')?.how, 'bien');
@@ -145,4 +146,10 @@ test('the status lines say what works, what is off and what has broken', async (
   const after = new Map((await buildStatus(ctx)).map((line) => [line.id, line]));
   assert.equal(after.get('copias')?.how, 'bien');
   assert.equal(after.get('copias')?.since, NOW.toISOString());
+
+  delete process.env.RECORDATORIOS_PASSWORD;
+  const alone = (await buildStatus(ctx)).find(({ id }) => id === 'avisos')!;
+  assert.equal(alone.how, 'mal', 'nobody looks at the clock with everything closed, and it is said');
+  assert.match(alone.detail, /RECORDATORIOS_PASSWORD/);
+  delete process.env.RECORDATORIOS_EMAIL;
 });
