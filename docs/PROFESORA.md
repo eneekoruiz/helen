@@ -24,7 +24,10 @@ práctica están escritos para Helen.
   Solo los aciertos seguros en rondas posteriores avanzan por los intervalos de 1, 3, 7 y 16 días,
   y la tarjeta se da por aprendida tras el último con al menos dos confirmaciones seguras. Un
   fallo pone las confirmaciones a cero.
-- Lo que toca repasar sale ordenado por la laguna que más aprieta.
+- Lo que toca repasar sale ordenado por la laguna que más aprieta, y los buenos días dicen cuántas
+  preguntas hay.
+- **Guardar algo para aprenderlo:** «quiero aprenderme que…» lo convierte en una o varias preguntas
+  y no pregunta en ese momento: entra en el repaso desde mañana, con los mismos intervalos.
 
 ## Cultura general (8)
 
@@ -70,10 +73,13 @@ existiendo en los cuadernos; esto es la lectura amable.
 
 ## Qué influye en qué (46)
 
-Entre las variables de los cuadernos (la columna principal sumada por día, o las veces que lo
-apuntó) se buscan relaciones de Pearson el mismo día y con un día de retraso. Solo se cuenta algo
-con al menos doce días con datos en ambas y una relación de 0,3 o más, diciendo siempre cuántos
-días lo sostienen y que **ir juntos no dice que uno cause el otro**: puede haber una tercera cosa
+Entre su ánimo, lo que duerme, los pasos, el agua, las kcal, la proteína, los días de gimnasio y
+los cuadernos (la columna principal sumada por día, o las veces que lo apuntó) se buscan relaciones
+de Pearson el mismo día y con un día de retraso, en los últimos noventa. De la comida solo cuentan
+los días apuntados enteros. Dos cosas que van juntas de por sí (kcal y proteína) no se comparan.
+Hacen falta al menos doce días con datos en ambas, una relación de 0,3 o más y que esté a tres
+errores típicos del azar: al mirar decenas de parejas, con menos saldría siempre alguna. Con doce
+días eso pide una relación de 0,7; con noventa, de 0,3. Se dice siempre cuántos días lo sostienen y que **ir juntos no dice que uno cause el otro**: puede haber una tercera cosa
 detrás. Sin datos bastantes, lo dice y no inventa.
 
 ## Lecciones de 2 minutos (97)

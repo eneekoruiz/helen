@@ -4,11 +4,13 @@
  * and preferences, and which weekly menu is already in his calendar. One hidden document, like the rest.
  */
 import type { BodyPrefs, BodyProposal, CuerpoView, GuidedSession, ProgressPhoto, RecipeSummary, UsualDish, WatchedAllergen } from '../lib/contract.ts';
+import { plain, startingPoint } from '../lib/cuerpo.ts';
+import { listed } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { lifts } from './gym.ts';
 import { after, type JournalEntry } from './recordatorios.ts';
-import { addDays, instant, startOfDay } from './time.ts';
+import { addDays, dayOf, instant, startOfDay } from './time.ts';
 import { readSpots } from './spots.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
@@ -78,6 +80,29 @@ export async function decideProposal(ctx: ToolContext, id: string, accept: boole
   return found;
 }
 
+/** His weights, the oldest first: the ones he has noted and the ones his phone has sent. */
+export async function weightsOf(ctx: Context): Promise<Array<{ day: string; kg: number }>> {
+  const journal = await ctx.store.journal.search({ kind: 'body', limit: 200 }).catch(() => []);
+  return [
+    ...journal.filter(({ data }) => data.date && data.weight > 0).map(({ data }) => ({ day: data.date as string, kg: data.weight as number })),
+    ...readSpots(ctx).health.flatMap(({ day, weightKg }) => (weightKg ? [{ day, kg: weightKg }] : [])),
+  ].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/** Where to start when nobody has given him a figure: what is missing, why not or the proposal, that waits for his yes. */
+export async function proposeStart(ctx: Context, who: string, weight?: number): Promise<string> {
+  const { heightCm, born, sex, activity, goal } = readCuerpo(ctx.docs).prefs ?? {};
+  const weightKg = weight ?? (await weightsOf(ctx)).at(-1)?.kg;
+  if (!heightCm || !born || !sex || !activity || !weightKg) {
+    const missing = [!heightCm && 'cuánto mides', !born && 'en qué año naciste', !sex && 'si eres hombre o mujer', !weightKg && 'cuánto pesas', !activity && 'cuánto te mueves (poco, algo, bastante o mucho)'].filter((one): one is string => Boolean(one));
+    return `Nadie te ha puesto kcal todavía. Para calcularte por dónde empezar, dime ${listed(missing)}.`;
+  }
+  const start = startingPoint({ sex, age: Number(dayOf(ctx.now, ctx.timeZone).slice(0, 4)) - born, heightCm, weightKg, activity, goal });
+  if (typeof start === 'string') return start;
+  await addProposal(ctx, { kind: 'kcal', who, text: `Empezar con ${start.kcal} kcal y ${start.protein} g de proteína al día.`, detail: start.why, kcal: start.kcal, protein: start.protein });
+  return `${start.why} Te lo dejo como propuesta: dime que sí y lo pongo.`;
+}
+
 export async function watchAllergen(ctx: ToolContext, name: string, by?: string): Promise<WatchedAllergen[]> {
   const clean = name.trim().slice(0, 60);
   if (!clean) throw new ToolError('Falta qué alérgeno vigilar.');
@@ -96,12 +121,16 @@ export const unwatchAllergen = async (ctx: ToolContext, id: string): Promise<voi
 export async function saveRecipe(ctx: ToolContext, recipe: RecipeSummary): Promise<RecipeSummary> {
   const kept = { ...recipe, savedAt: ctx.now.toISOString() };
   await editCuerpo(ctx, (doc) => {
-    const recipes = (doc.recipes ?? []).filter((one) => one.sourceUrl !== kept.sourceUrl || !kept.sourceUrl);
+    // The same one again takes the place of the one there was: by its link or, dictated, by its name.
+    const recipes = (doc.recipes ?? []).filter((one) => one.sourceUrl !== kept.sourceUrl || (!kept.sourceUrl && plain(one.name) !== plain(kept.name)));
     if (recipes.length >= 200) throw new ToolError('Ya hay 200 recetas guardadas.');
     return { ...doc, recipes: [...recipes, kept] };
   });
   return kept;
 }
+
+export const deleteRecipe = async (ctx: ToolContext, id: string): Promise<void> =>
+  void (await editCuerpo(ctx, (doc) => ({ ...doc, recipes: (doc.recipes ?? []).filter((one) => one.id !== id) })));
 
 export async function savePhoto(ctx: ToolContext, photo: Omit<ProgressPhoto, 'id'>): Promise<ProgressPhoto> {
   const kept: ProgressPhoto = { ...photo, id: newId() };

@@ -6,11 +6,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 import { ChevronLeft, ShoppingBasket } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { RecipeCard } from '@/components/Cards';
 import { zone } from '@/components/comida/MealForm';
 import Plan from '@/components/comida/Plan';
 import Progress from '@/components/comida/Progress';
+import Attach from '@/components/comida/Attach';
 import Entreno from '@/components/comida/Entreno';
 import Today from '@/components/comida/Today';
 import { useData, useTalk } from '@/components/HelenProvider';
@@ -40,7 +42,7 @@ const RECIPES: RecipeSummary[] = data.map((recipe) => ({
 const TABS = ['Hoy', 'Cómo voy', 'Mi dieta', 'Entreno', 'Compra', 'Recetas'] as const;
 
 export default function FoodPage() {
-  const { state } = useData();
+  const { state, act } = useData();
   const { send } = useTalk();
   const router = useRouter();
   const [tab, setTab] = useState<(typeof TABS)[number]>('Hoy');
@@ -53,6 +55,10 @@ export default function FoodPage() {
   // It gives back a promise in the newest browsers, and React would take it for a way to undo it.
   useEffect(() => void document.getElementById(`tab-${tab}`)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }), [tab, ready]);
   if (!state) return <div className="page page--wait" aria-busy="true" />;
+  const drop = async ({ id, name }: RecipeSummary) => {
+    const reply = await act({ action: 'deleteRecipe', id });
+    if (reply) toast(`Quitada: ${name}`, reply.undo ? { action: { label: 'Deshacer', onClick: () => void act({ action: 'undo', id: reply.undo! }) } } : undefined);
+  };
   const download = async () => {
     const now = new Date();
     await save(await toXlsx(dietSheets(state, now, zone())), `Dieta y comidas ${eatenAt(now, zone()).day}.xlsx`);
@@ -96,10 +102,11 @@ export default function FoodPage() {
         )}
         {tab === 'Recetas' && (
           <section>
-            <QuickAdd label="Guardar una receta desde un enlace" placeholder="Pega el enlace de la receta" say={(text) => `Guarda esta receta en mi recetario: ${text}`} />
+            <QuickAdd label="Guardar una receta" placeholder="Pega el enlace o cuéntame qué lleva" say={(text) => `Guarda esta receta en mi recetario: ${text}`} />
+            <Attach label="Con una foto de la receta" say="Guarda esta receta en mi recetario" />
             {(state.cuerpo?.recipes ?? []).length > 0 && <h2>Guardadas por ti</h2>}
             {(state.cuerpo?.recipes ?? []).map((recipe) => (
-              <RecipeCard key={recipe.id} recipe={recipe} open={false} />
+              <RecipeCard key={recipe.id} recipe={recipe} open={false} onDelete={() => void drop(recipe)} />
             ))}
             <h2>Del recetario</h2>
             {RECIPES.map((recipe) => (

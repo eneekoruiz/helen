@@ -95,9 +95,8 @@ export interface NewQuestion {
   visual?: unknown;
 }
 
-/** Starts a round with new questions, the ones that are due, or both. */
-export async function startQuiz(ctx: ToolContext, subject: string, questions: NewQuestion[]): Promise<string> {
-  const fresh: Question[] = questions.slice(0, 10).map(({ pregunta, respuesta, tema, relacionados, visual }) => {
+const asCards = (subject: string, questions: NewQuestion[]): Question[] =>
+  questions.slice(0, 10).map(({ pregunta, respuesta, tema, relacionados, visual }) => {
     const drawn = cleanVisual(visual);
     return {
       id: newId(),
@@ -109,6 +108,29 @@ export async function startQuiz(ctx: ToolContext, subject: string, questions: Ne
       ...(drawn ? { visual: drawn } : {}),
     };
   });
+
+/** Something he wants to remember, without asking him now: it comes from tomorrow on, spaced like the ones he misses. */
+export async function keepForLater(ctx: ToolContext, subject: string, questions: NewQuestion[]): Promise<string> {
+  const due = addDays(dayOf(ctx.now, ctx.timeZone), 1);
+  let added = 0;
+  await save(ctx, (doc) => {
+    const fresh = asCards(subject, questions).filter(({ q, a }) => q && a && !doc.cards.some((card) => fold(card.q) === fold(q)));
+    added = fresh.length;
+    return { ...doc, cards: [...doc.cards, ...fresh.map((card) => ({ ...card, step: 0, due }))].slice(-400) };
+  });
+  if (!added) return 'Eso ya lo tenía guardado para preguntártelo.';
+  return `Guardado. Desde mañana está en tu repaso: di «pregúntame» y vamos${added === 1 ? '' : `, son ${added} preguntas`}. Si te lo sabes, vuelve a los tres días, a la semana y a las dos semanas.`;
+}
+
+/** In the good morning, when something is due: otherwise it would wait for him to remember it. */
+export function quizMorning(ctx: ToolContext): string {
+  const { length } = dueCards(ctx);
+  return length ? `Te ${length === 1 ? 'toca una pregunta' : `tocan ${length} preguntas`} de repaso: di «pregúntame» y vamos.` : '';
+}
+
+/** Starts a round with new questions, the ones that are due, or both. */
+export async function startQuiz(ctx: ToolContext, subject: string, questions: NewQuestion[]): Promise<string> {
+  const fresh = asCards(subject, questions);
   const due = dueCards(ctx).filter((card) => !subject || fold(card.subject) === fold(subject)).slice(0, 10);
   const queue = [...due, ...fresh.filter(({ q }) => !due.some((card) => fold(card.q) === fold(q)))];
   if (!queue.length) throw new ToolError(fresh.length || !subject ? 'No hay nada que repasar hoy.' : `No tengo preguntas pendientes de ${subject}. Con los apuntes delante, haz tú las preguntas y pásalas.`);

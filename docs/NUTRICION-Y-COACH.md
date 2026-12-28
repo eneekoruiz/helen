@@ -41,6 +41,10 @@ sí es su trabajo; cambiar el plan por una alergia, no.
 - **Calorías según evolución (39):** con dos semanas de peso y diez días completos comiendo cerca
   del plan, si el peso se mueve contra su objetivo propone un paso pequeño con sus razones. Nunca
   se aplica sola.
+- **Por dónde empezar sin dieta:** si nadie le ha puesto kcal, se calculan con lo que mide, pesa, su
+  edad, sexo y lo que se mueve (ecuación de Mifflin-St Jeor): un 15 % menos si quiere perder, un 10 %
+  más si quiere ganar, nunca por debajo del gasto en reposo. Queda como propuesta; con su sí pasa a
+  ser «Mi punto de partida». Menores de 18, o alguien delgado que quiere perder, al médico.
 - **Pantalla (99):** Comida → Hoy con estados según plan/cambiada/saltada, agua, último peso,
   propuestas, habituales y chat con fotos (plato, etiqueta, carta); Mi dieta con autor/activa/
   original/alérgenos; Recetas con las guardadas; Entreno con el guiado.
@@ -50,6 +54,8 @@ sí es su trabajo; cambiar el plan por una alergia, no.
 - **Guardar desde enlace (40):** importador propio desde cero — lee los datos estructurados
   schema.org/Recipe que la página publica y, si no los hay, título y listas. Sin código de
   Mealie/NutriTrace (AGPL): rehacer, no copiar. Solo enlaces que pasa él.
+- **Dictadas o de foto:** «guarda esta receta: lentejas, chorizo…» o una foto. La del mismo nombre
+  sustituye a la anterior, y se quitan en Comida → Recetas o por voz.
 - **Menú semanal en el calendario (41):** una entrada por comida de la semana en su calendario
   (Google si está conectado; si no, Recordatorios). Repetirlo sustituye la misma semana, no duplica.
 

@@ -161,6 +161,7 @@ export interface BodyProposal {
   status: 'pendiente' | 'aceptada' | 'descartada';
   /** What accepting it would set, when it is a figure: the day's kcal, or an exercise weight. */
   kcal?: number;
+  protein?: number;
   exercise?: string;
   kilos?: number;
   /** A diet of la nutricionista's own, waiting to be made the one in force. */
@@ -247,6 +248,11 @@ export interface BodyPrefs {
   restSeconds?: number;
   /** Water he aims for a day, ml (99). */
   waterMl?: number;
+  /** Only to work out where to start when nobody has given him a figure. */
+  heightCm?: number;
+  born?: number;
+  sex?: 'hombre' | 'mujer';
+  activity?: 'poca' | 'ligera' | 'media' | 'alta';
 }
 
 /** Everything phase 4 keeps, as the screens see it. */
@@ -1644,7 +1650,7 @@ export type ActionRequest =
   /** With an id, it changes that one. */
   | { action: 'saveMeal'; meal: Omit<Meal, 'id'> & { id?: string } }
   | { action: 'saveDiet'; diet: Omit<Diet, 'id'> & { id?: string } }
-  | { action: 'deleteMeal' | 'deleteDiet'; id: string }
+  | { action: 'deleteMeal' | 'deleteDiet' | 'deleteRecipe'; id: string }
   /** Who a message goes to, or from where: answers {draft}, ready to be sent. */
   | { action: 'address'; draft: Draft; to?: string; name?: string; from?: string }
   /** Answers {people}: who it can be. */

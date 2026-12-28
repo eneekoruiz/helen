@@ -103,21 +103,23 @@ export function ErrandCard({ errand }: { errand: Errand }) {
 
 const quantity = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
 
-export function RecipeCard({ recipe, open = true }: { recipe: RecipeSummary; open?: boolean }) {
+export function RecipeCard({ recipe, open = true, onDelete }: { recipe: RecipeSummary; open?: boolean; onDelete?(): void }) {
   const { send } = useTalk();
-  const steps = recipe.instructions.split(/\s*\d+\.\s+/).filter(Boolean);
+  const steps = recipe.instructions.split(/\s*(?:\n+|\b\d+\.\s+)/).filter(Boolean);
   return (
     <details className="recipe" open={open}>
       <summary>
         <span className="recipe__name">{recipe.name}</span>
-        <span className="recipe__facts">
-          {recipe.kcal} kcal, {recipe.protein} g de proteína
-        </span>
+        {recipe.kcal > 0 && (
+          <span className="recipe__facts">
+            {recipe.kcal} kcal, {recipe.protein} g de proteína
+          </span>
+        )}
       </summary>
       <ul className="recipe__list">
         {recipe.ingredients.map((item) => (
           <li key={item.name}>
-            <span>{item.name}</span> <span>{`${quantity.format(item.amount)} ${item.unit}`}</span>
+            <span>{item.name}</span> <span>{item.amount ? `${quantity.format(item.amount)} ${item.unit}` : item.unit}</span>
           </li>
         ))}
       </ul>
@@ -133,6 +135,11 @@ export function RecipeCard({ recipe, open = true }: { recipe: RecipeSummary; ope
         <button type="button" className="chip" onClick={() => void send({ text: `He comido ${recipe.name}` })}>
           Me lo he comido
         </button>
+        {onDelete && (
+          <button type="button" className="chip" onClick={onDelete}>
+            Quitar
+          </button>
+        )}
       </div>
     </details>
   );

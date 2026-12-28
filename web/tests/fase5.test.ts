@@ -130,6 +130,23 @@ test('point 46: correlations need days and never claim causation', () => {
   assert.equal(correlate('a', new Map(days.slice(0, 5).map((d) => [d, 1])), 'b', mood, nextDay), null, 'five days prove nothing');
   const flat = new Map(days.map((day) => [day, 7]));
   assert.equal(correlate('a', flat, 'b', mood, nextDay), null, 'no variation, no reading');
+  // Twelve days with half a relation happen by chance too often when dozens of pairs are looked at.
+  const few = (values: number[]) => new Map(values.map((value, i) => [days[i]!, value]));
+  assert.equal(correlate('a', few([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), 'b', few([6, 2, 9, 3, 11, 1, 8, 12, 4, 7, 10, 13]), nextDay), null, 'a coincidence is not told');
+});
+
+test('point 46: his mood is put next to what he sleeps and eats, and kcal are not compared with protein', async () => {
+  const world = new World();
+  const days = Array.from({ length: 24 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+  const sleep = days.map((_, i) => 360 + (i % 4) * 40);
+  world.journal = days.map((day, i) => ({ id: `mood-${day}`, kind: 'mood', at: `${day}T11:00:00Z`, text: '', data: { date: day, score: 1 + (i % 4) }, updatedAt: `${day}T11:00:00Z` }));
+  world.list(docId('spots'), '', { helen: { spots: [], visits: [], health: days.map((day, i) => ({ day, sleepMinutes: sleep[i], steps: 5000 })) } });
+  world.list(docId('meals'), '', {
+    helen: { meals: days.flatMap((day, i) => ['comida', 'cena'].map((moment) => ({ id: `${day}${moment}`, at: `${day}T${moment === 'cena' ? 20 : 13}:00:00Z`, moment, text: 'x', kcal: 700 + (i % 5) * 50, protein: 40 + (i % 5) * 4 }))) },
+  });
+  const found = await said('profesora', { hacer: 'correlaciones' });
+  assert.match(found, /Ánimo y Sueño se mueven a la vez \(relación fuerte, 24 días\)/);
+  assert.doesNotMatch(found, /Kcal y Proteína/);
 });
 
 test('point 97: lessons are short, routed, and end with questions and a way deeper', () => {

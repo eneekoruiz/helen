@@ -14,13 +14,14 @@ import {
   gameOpen,
   habitLines,
   keepVisual,
-  notebookCorrelations,
   practiceOpen,
   practiceTurn,
   profesorView,
+  recentMoods,
   startGame,
   startLesson,
   startPractice,
+  whatGoesWithWhat,
 } from '../profesor.ts';
 import { gapsOf, NO_QUIZ, sayGaps, startQuiz, type NewQuestion } from '../quiz.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
@@ -58,14 +59,14 @@ interface Args {
 const profesora: HelenTool<Args> = {
   name: 'profesora',
   description:
-    'La profesora: lagunas con temas relacionados y sospechas por comprobar, juego de cultura general con seguimiento, misiones y nivel, fuerza del hábito, qué influye en qué entre cuadernos, lecciones de 2 minutos con ruta, practicar idiomas y conversaciones difíciles (role-play con corrección) y explicaciones visuales como datos (tabla, diagrama, línea, comparación; nunca imágenes de fuera). Si contesta a una pregunta del juego, de una lección o sigue una práctica, usa responder_juego, responder_leccion o turno_practica con sus palabras tal cual.',
+    'La profesora: lagunas con temas relacionados y sospechas por comprobar, juego de cultura general con seguimiento, misiones y nivel, fuerza del hábito, qué va con qué entre su ánimo, sueño, pasos, agua, comida, gimnasio y cuadernos, lecciones de 2 minutos con ruta, practicar idiomas y conversaciones difíciles (role-play con corrección) y explicaciones visuales como datos (tabla, diagrama, línea, comparación; nunca imágenes de fuera). Si contesta a una pregunta del juego, de una lección o sigue una práctica, usa responder_juego, responder_leccion o turno_practica con sus palabras tal cual.',
   status: 'Con la profesora',
   when: (ctx) =>
     gameOpen(ctx) ||
     Boolean(practiceOpen(ctx)) ||
     mentions(
       ctx,
-      /laguna|floje|cultura general|juego|trivia|mision|nivel|habito|racha|influye|correlac|leccion|dos minutos|2 minutos|practica|idioma|ingles|frances|euskera|conversacion dificil|decir que no|aumento|reclamar|diagrama|tabla|explicame|profesora/,
+      /laguna|floje|cultura general|juego|trivia|mision|nivel|habito|racha|influye|tiene que ver|me sienta|correlac|leccion|dos minutos|2 minutos|practica|idioma|ingles|frances|euskera|conversacion dificil|decir que no|aumento|reclamar|diagrama|tabla|explicame|profesora/,
     ),
   parameters: {
     type: 'object',
@@ -166,11 +167,11 @@ const profesora: HelenTool<Args> = {
         };
       }
       case 'correlaciones': {
-        const found = notebookCorrelations(ctx);
+        const found = whatGoesWithWhat(ctx, await recentMoods(ctx));
         if (!found.length)
           return {
             result: {},
-            done: 'Con lo apuntado no se ve ninguna relación clara entre tus cuadernos: hacen falta al menos doce días con datos en dos variables y que se muevan juntas de verdad. Sigue apuntando y lo volvemos a mirar.',
+            done: 'Con lo que hay no se ve ninguna relación clara. Miro tu ánimo, lo que duermes, los pasos, el agua, la comida, el gimnasio y tus cuadernos: hacen falta al menos doce días con datos de dos de ellos y que se muevan juntos de verdad.',
           };
         return { result: {}, done: found.slice(0, 4).map(sayCorrelation).join('\n') };
       }
