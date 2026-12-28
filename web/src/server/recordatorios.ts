@@ -435,3 +435,18 @@ export async function serviceStore(): Promise<RemoteStore> {
 
 /** Only for tests. */
 export const resetService = (): void => void (service = null);
+
+/** His data for an agent key carrying its sealed service token: no password in Vercel, and when that session
+ * dies the answer says so plainly instead of pretending: self-renewal needs a live session, so then it is a new key made in Ajustes. */
+export async function agentStore(sessionToken: string): Promise<RemoteStore> {
+  const store = new RemoteStore(sessionToken);
+  try {
+    await store.load();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'signed_out')
+      throw new ApiError(503, 'recordatorios', 'El token de servicio de esta clave de agente ha caducado o su sesión se cerró. Ya no se puede autorrenovar sin sesión viva: hace falta la sesión de Eneko una vez en los ajustes de Helen para crear una clave nueva y guardarla en el almacén seguro del otro agente.', { retry: false });
+    throw error;
+  }
+  requireOpen(store);
+  return store;
+}

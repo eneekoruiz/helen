@@ -7,7 +7,7 @@ Helen es la única que habla contigo y la única que te pide permiso. Detrás ti
 | Quién       | Qué lleva                                                                          |
 | ----------- | ---------------------------------------------------------------------------------- |
 | Correo      | Gmail, la bandeja de lo que hay que decidir, los borradores y tu Drive             |
-| Gente       | Contactos, cumpleaños, y las citas y recados con otras personas (WhatsApp, Helen de Muse) |
+| Gente       | Contactos, cumpleaños, y las citas y recados con otras personas (por WhatsApp, Muse) |
 | Casa        | La limpieza, los papeles (garantías, DNI, contratos) y el carro del súper          |
 | Cuerpo      | Comidas, dieta, recetas, gimnasio, peso y ánimo                                    |
 | Dinero      | Tus cuentas: ventas, deudas, gastos y ahorros                                      |
@@ -50,14 +50,15 @@ Todo está en [`web/src/server/team.ts`](../web/src/server/team.ts).
 
 ## Las personas (fases 2 y 3)
 
-Sobre las ocho áreas viven nueve especialistas-persona con nombre (propuesto, renombrable en Control), papel, personalidad, voz e interruptor propio: Nerea (nutricionista) y Unai (coach) comparten Cuerpo; Leire es la profesora (Estudio); Ane, Iker, Maite, Jon, Sara y Ander llevan Correo, Gente, Casa, Dinero, Calle y Ordenadores. No son IA separadas: un solo modelo y un contexto compartido, y habla Helen. Apagar a una persona hace que no opine ni se la cite; apagar su área sigue cortando sus herramientas.
+Sobre las ocho áreas viven nueve especialistas por rol, sin nombres propios: Eneko solo tiene que saber el nombre de Helen, y se le habla por rol («ya se lo he dicho al nutricionista / al gerente / al informático»). La nutricionista y el coach comparten Cuerpo; la profesora lleva Estudio; correo, gente, casa, gerente, calle e informático llevan sus áreas. No son IA separadas: un solo modelo y un contexto compartido, y habla Helen. Apagar a una persona hace que no opine ni se la cite; apagar su área sigue cortando sus herramientas.
 
-- **Reunión semanal**: la rutina «Reunión semanal del equipo» (domingos 19:00, apagada de serie) repasa cada área sobre el mismo contexto y te da un único resumen, con la línea de cada especialista debajo. También por voz: «haz la reunión del equipo». La última queda en Control, Equipo.
+- **Reunión semanal**: la rutina «Reunión semanal del equipo» (domingos 19:00, apagada de serie) te da un resumen con la línea de cada especialista debajo. Cada línea sale de tus datos; quien no tiene nada que contar no habla. Si el gimnasio, las comidas o la limpieza están en blanco, no lo da por no hecho: te pregunta si lo hiciste y no lo apuntaste, salvo en vacaciones, enfermo o exámenes. También por voz: «haz la reunión del equipo». La última queda en Control, Equipo.
 - **Debate**: «que debatan sobre…» enfrenta a dos especialistas (nutricionista y coach por defecto en comida/entreno) sobre el mismo contexto; quedan sus posturas, el acuerdo y la decisión prudente, que tú puedes cambiar. Se ven en Control, Equipo.
 - **Objetivos trimestrales**: en Control, Equipo, o por voz («objetivo del trimestre: …»). Guían al equipo en cada mensaje y en la reunión.
-- **Especialista nuevo**: si un tema se repite cinco veces y nadie lo cubre, Helen lo propone en Control, Equipo. Aceptarlo lo deja preparado como propuesta; no se crea solo.
+- **Especialista nuevo**: si un tema se repite cinco veces y nadie lo cubre, Helen lo propone en Control, Equipo. Aceptarlo le crea su cuaderno: apunta en él lo que le cuentas y lo mira antes de contestarte. Se apaga como los demás.
 - **Modos de vida**: día malo (solo hoy: baja el ritmo de todo el equipo, una cosa pequeña, avisos no urgentes retenidos), viaje, exámenes, enfermo y vacaciones pausan rachas y objetivos sin romperlos y paran la insistencia. Por voz («pon modo viaje», «hoy es un día malo») o en Control, Equipo.
 - **Personas reales**: lo que diga una persona real manda, solo en lo que haya dicho, con orden nutricionista real, madre y demás. Cada dato guarda autor, fecha y cómo era antes («antes: …»); el pasado no se borra al sustituirlo. Nutricionista y coach proponen ajustes, pero el plan base de la persona real manda. Con enfermedad, medicación, alergias, lesiones o síntomas, Helen lo dice claro y manda al médico.
 - **«Lo que sé de ti»** (Ajustes) enseña hechos con autor/fecha/historial, lecciones, procedimientos que salieron bien, correcciones con deshacer, contactos, cuentas y cuadernos.
-- **«¿Por qué me dices esto?»**: botón en cada respuesta, junto a «Ha fallado»; explica qué entendió, qué usó y en qué datos se basó, sin gastar modelo.
+- **Por qué ha dicho algo**: se lo preguntas («¿por qué me dices eso?») y explica qué entendió, qué usó y en qué datos se basó, sin gastar modelo. No hay botones bajo cada mensaje.
+- **Su cara**: cuando contesta uno de ellos sale su nombre y su animal. Se elige en Ajustes, «Su cara»: una para cada momento, siempre la misma o Helen en 3D, y cuántas caras pone.
 - Interruptores nuevos en Control, Funciones: turno de noche, equipo de especialistas, modos de vida y aprender de ti. Apagados no escriben ni gastan IA y conservan lo que saben.

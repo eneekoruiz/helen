@@ -60,18 +60,18 @@ export interface Response {
   body: Buffer;
 }
 
-function get(url: URL, signal: AbortSignal): Promise<Response> {
+function get(url: URL, signal: AbortSignal, most = MAX_BYTES): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers = { 'user-agent': 'Helen/1.0 (personal page watcher)', accept: 'text/html,text/plain;q=0.9,*/*;q=0.5', 'accept-encoding': 'identity' };
     const req = request(url, { headers, lookup: publicLookup, signal, agent: false }, (res) => {
       const chunks: Buffer[] = [];
       let size = 0;
-      const done = () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).subarray(0, MAX_BYTES) });
+      const done = () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).subarray(0, most) });
       res.on('data', (chunk: Buffer) => {
         chunks.push(chunk);
         size += chunk.length;
         // Enough: what comes after the first megabyte is left out.
-        if (size >= MAX_BYTES) {
+        if (size >= most) {
           done();
           req.destroy();
         }
@@ -102,7 +102,7 @@ export const transport = { get, post };
 
 export class NeedsLogin extends ToolError {
   constructor() {
-    super('Esa página pide iniciar sesión, así que no la puedo vigilar desde aquí. Ofrécele mirarla con el navegador de su ordenador (hacer_en_web).');
+    super('Esa página pide iniciar sesión, así que no la puedo ver desde aquí. Las webs con su usuario las mira Muse.');
   }
 }
 
@@ -158,13 +158,14 @@ export function gist({ html, text }: Page): { title: string; about: string; body
   };
 }
 
-export async function readPage(address: string): Promise<Page> {
+/** Follows it wherever it leads, always to public addresses, and gives what there is at the end. */
+async function open(address: string, most?: number): Promise<{ url: URL; response: Response }> {
   let url = checkUrl(address);
   const signal = AbortSignal.timeout(TIMEOUT);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
     let response: Response;
     try {
-      response = await transport.get(url, signal);
+      response = await transport.get(url, signal, most);
     } catch {
       throw new ToolError(signal.aborted ? 'La página ha tardado demasiado en contestar.' : 'No he podido abrir la página.');
     }
@@ -177,15 +178,29 @@ export async function readPage(address: string): Promise<Page> {
     }
     if (status === 401 || status === 403) throw new NeedsLogin();
     if (status !== 200) throw new ToolError(`La página contesta con un error (${status}).`);
-    let html: string;
-    try {
-      html = decode(response);
-    } catch {
-      throw new ToolError('No he podido leer lo que manda la página.');
-    }
-    const text = htmlText(html);
-    if (/<input[^<>]+type=["']?password/i.test(html) && text.length < 1500) throw new NeedsLogin();
-    return { url: url.href, html, text };
+    return { url, response };
   }
   throw new ToolError('La página redirige demasiadas veces.');
+}
+
+export async function readPage(address: string): Promise<Page> {
+  const { url, response } = await open(address);
+  let html: string;
+  try {
+    html = decode(response);
+  } catch {
+    throw new ToolError('No he podido leer lo que manda la página.');
+  }
+  const text = htmlText(html);
+  if (/<input[^<>]+type=["']?password/i.test(html) && text.length < 1500) throw new NeedsLogin();
+  return { url: url.href, html, text };
+}
+
+/** A calendar for the whole year may weigh a few megabytes. */
+const MAX_PDF = 6 * MAX_BYTES;
+export async function readPdf(address: string): Promise<{ url: string; data: Buffer }> {
+  const { url, response } = await open(address, MAX_PDF);
+  if (response.body.subarray(0, 5).toString('latin1') !== '%PDF-') throw new ToolError('Eso no es un PDF.');
+  if (response.body.length >= MAX_PDF) throw new ToolError('Ese PDF pesa demasiado.');
+  return { url: url.href, data: response.body };
 }

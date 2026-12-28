@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ChevronDown, Printer } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useAsk } from '@/hooks/useAsk';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { spoken } from '@/lib/dates';
 import { capital } from '@/lib/diet';
@@ -17,14 +18,12 @@ import IdeasC from './IdeasC';
 
 /**
  * What she can look into for him: his day, his shopping, his trips, his money and what is only for fun.
- * Cancelling, buying and claiming wait for his yes; nothing here pays, cancels or claims by herself.
  */
 export default function Ideas({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const ask = useAsk();
   const view = state.ideas;
   const [search, setSearch] = useState('');
-  const [sourceName, setSourceName] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
   const [colors, setColors] = useState('');
   const [styles, setStyles] = useState('');
   const [garment, setGarment] = useState('');
@@ -33,6 +32,7 @@ export default function Ideas({ state }: { state: HelenState }) {
   const [watchWhat, setWatchWhat] = useState('');
   const [watchShop, setWatchShop] = useState('');
   const [watchPaid, setWatchPaid] = useState('');
+  const [watchUrl, setWatchUrl] = useState('');
 
   const send = async (request: ActionRequest, done: string) => {
     const answer = await act(request);
@@ -51,7 +51,7 @@ export default function Ideas({ state }: { state: HelenState }) {
   if (!view) return <p className="empty">Sin datos de Ideas todavía.</p>;
 
   const important = view.triage.important.length;
-  const missing = [...view.missing, ...(state.ideasB?.missing ?? []), ...(state.ideasC?.missing ?? [])];
+  const missing = [...view.missing, ...(state.ideasB?.missing ?? [])];
 
   return (
     <>
@@ -129,20 +129,17 @@ export default function Ideas({ state }: { state: HelenState }) {
                       <button type="button" className="chip" onClick={() => void send({ action: 'ideasSubscription', id: one.id, do: 'queda' }, `${one.who} se queda.`)}>
                         Se queda
                       </button>
-                      <button
-                        type="button"
-                        className="chip"
-                        onClick={() => void send({ action: 'ideasSubscription', id: one.id, do: 'cancelar_helen' }, `Cancelación de ${one.who} en la cola de Helen.`)}
-                      >
-                        Cancelar con Helen
-                      </button>
                       {one.link ? (
                         <a className="chip" href={one.link} target="_blank" rel="noreferrer">
-                          Cancelarla yo
+                          Cancelarla
                         </a>
                       ) : (
-                        <button type="button" className="chip" onClick={() => void send({ action: 'ideasSubscription', id: one.id, do: 'cancelar_yo' }, `${one.who} propuesta para cancelar.`)}>
-                          Cancelarla yo
+                        <button
+                          type="button"
+                          className="chip"
+                          onClick={() => void send({ action: 'ideasSubscription', id: one.id, do: 'cancelar' }, `${one.who}, por cancelar. Búscalo en tu cuenta, en «suscripción».`)}
+                        >
+                          Voy a cancelarla
                         </button>
                       )}
                       <button type="button" className="chip" onClick={() => void send({ action: 'ideasSubscription', id: one.id, do: 'ya_cancelada' }, `${one.who} cancelada, apuntado.`)}>
@@ -160,34 +157,10 @@ export default function Ideas({ state }: { state: HelenState }) {
         <Topic title="Comparar antes de comprar" text={view.comparisons[0] ? `Lo último: ${view.comparisons[0].what}` : 'Precio con envío y reseñas'}>
           <p>
             <input aria-label="Qué quieres comprar" placeholder="Auriculares con cancelación de ruido" value={search} onChange={(event) => setSearch(event.target.value)} />
-            <button type="button" className="chip" onClick={() => search.trim() && void send({ action: 'ideasSearch', what: search.trim() }, 'En la cola de Helen: traerá ofertas con reseñas.')}>
-              Buscar con Helen
+            <button type="button" className="chip" onClick={() => search.trim() && ask(`Búscame ${search.trim()} al mejor precio: mira ofertas con su tienda y su precio, y compáramelas`)}>
+              Buscar y comparar
             </button>
           </p>
-          <div className="asks">
-            <label className="field">
-              Tienda
-              <input value={sourceName} onChange={(event) => setSourceName(event.target.value)} />
-            </label>
-            <label className="field">
-              Dirección de su buscador
-              <input placeholder="https://tienda.example/buscar?q={q}" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="chip"
-              onClick={() => sourceName.trim() && void send({ action: 'ideasSource', name: sourceName.trim(), ...(sourceUrl.trim() ? { searchUrl: sourceUrl.trim() } : {}) }, 'Fuente guardada.')}
-            >
-              Añadir fuente
-            </button>
-          </div>
-          {view.sources.length ? (
-            <p>
-              <small>Fuentes: {view.sources.map(({ name }) => name).join(', ')}.</small>
-            </p>
-          ) : (
-            <p className="empty">Busco donde me digas. Solo enseño precios y reseñas que haya visto.</p>
-          )}
           {view.comparisons.map((comparison) => (
             <div key={comparison.id}>
               <h3>{comparison.what}</h3>
@@ -206,13 +179,6 @@ export default function Ideas({ state }: { state: HelenState }) {
                       </small>
                     </p>
                     <p>
-                      <button
-                        type="button"
-                        className="chip"
-                        onClick={() => void send({ action: 'ideasBuy', comparison: comparison.id, offer: offer.id }, 'Compra en la cola de Helen; si el total cambia, te pedirá el sí.')}
-                      >
-                        Comprar esta con Helen
-                      </button>
                       {offer.url ? (
                         <a className="chip" href={offer.url} target="_blank" rel="noreferrer">
                           Ver en la tienda
@@ -243,6 +209,10 @@ export default function Ideas({ state }: { state: HelenState }) {
               Cuánto pagaste
               <input placeholder="199,99" inputMode="decimal" value={watchPaid} onChange={(event) => setWatchPaid(event.target.value)} />
             </label>
+            <label className="field">
+              Enlace del producto
+              <input type="url" placeholder="https://…" value={watchUrl} onChange={(event) => setWatchUrl(event.target.value)} />
+            </label>
             <button
               type="button"
               className="chip"
@@ -250,13 +220,13 @@ export default function Ideas({ state }: { state: HelenState }) {
                 watchWhat.trim() &&
                 watchShop.trim() &&
                 Number(watchPaid.replace(',', '.')) > 0 &&
-                void send({ action: 'ideasWatch', what: watchWhat.trim(), shop: watchShop.trim(), paidEuros: Number(watchPaid.replace(',', '.')) }, 'Precio vigilado.')
+                void send({ action: 'ideasWatch', what: watchWhat.trim(), shop: watchShop.trim(), paidEuros: Number(watchPaid.replace(',', '.')), ...(watchUrl.trim() ? { url: watchUrl.trim() } : {}) }, 'Precio vigilado.')
               }
             >
               Vigilar
             </button>
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasWatchDo', id: 'todas', do: 'revisar' }, 'Revisión en la cola de Helen.')}>
-              Revisar con Helen
+            <button type="button" className="chip" onClick={() => void send({ action: 'ideasWatchDo', id: 'todas', do: 'revisar' }, 'Precios mirados.')}>
+              Mirar ahora
             </button>
           </div>
           {view.priceWatches.length ? (
@@ -269,14 +239,15 @@ export default function Ideas({ state }: { state: HelenState }) {
                       <strong>{watch.what}</strong> en {watch.shop}
                       <small>
                         Pagaste {euros(watch.paidCents)} el {spoken(watch.boughtDay)}
-                        {watch.currentCents !== undefined ? ` y ahora está a ${euros(watch.currentCents)}` : ''}
+                        {watch.currentCents !== undefined ? ` y ahora está a ${euros(watch.currentCents)}` : watch.url ? '. Lo miro cada día' : '. Sin enlace, dime tú el precio'}
                         {drop ? `. ${drop.why}` : ''}
+                        {watch.problem ? `. ${watch.problem}` : ''}
                       </small>
                     </p>
                     {drop?.worth ? (
                       <p>
-                        <button type="button" className="chip" onClick={() => void send({ action: 'ideasWatchDo', id: watch.id, do: 'reclamar_helen' }, 'Reclamación en la cola de Helen.')}>
-                          Reclamar con Helen
+                        <button type="button" className="chip" onClick={() => ask(`Prepárame la reclamación de ${watch.what}`)}>
+                          Preparar la reclamación
                         </button>
                         <button type="button" className="chip" onClick={() => void send({ action: 'ideasWatchDo', id: watch.id, do: 'ya_reclamada' }, 'Apuntado: reclamada por ti.')}>
                           Ya reclamé

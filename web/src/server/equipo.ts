@@ -1,26 +1,29 @@
 /**
  * The team as people, over the eight areas (phase 3). One model and one shared context underneath (`prompt.ts`):
  * personas are how each area presents, advises and is switched off, not eight separate AIs. Nutricionista and coach
- * share Cuerpo; the rest map one to one. Names are proposals until he renames them in Control.
+ * share Cuerpo; the rest map one to one. Roles only, never proper names: Eneko only wants to know Helen's name.
  */
-import { PAUSING, type Debate, type EquipoView, type LifeMode, type LifeModeKind, type Meeting, type Persona, type PersonaId, type QuarterGoal, type SpecialistProposal } from '../lib/equipo.ts';
+import { PAUSING, type Debate, type EquipoView, type LifeMode, type LifeModeKind, type Meeting, type OwnSpecialist, type Persona, type PersonaId, type QuarterGoal, type SpecialistProposal } from '../lib/equipo.ts';
+import type { LogBook } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import { modeOf } from './emergency.ts';
+import { readLogs, saveLog } from './logs.ts';
 import { isOff } from './switches.ts';
+import { ownerOf } from './team.ts';
 import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 import { fold } from './when.ts';
 
 export const PERSONAS: readonly Persona[] = [
-  { id: 'nutricionista', name: 'Nerea', role: 'nutricionista', area: 'cuerpo', personality: 'Clara y sin culpa: propone ajustes sobre el plan de la persona real, que manda; nunca diagnostica.', voice: { description: 'cálida y pausada', rate: 0.95, pitch: 1.05 } },
-  { id: 'coach', name: 'Unai', role: 'coach', area: 'cuerpo', personality: 'Directo y breve: progresión pequeña y constante, sin machacar en un día malo.', voice: { description: 'firme y con energía', rate: 1.05, pitch: 0.9 } },
-  { id: 'profesor', name: 'Leire', role: 'profesora', area: 'estudio', personality: 'Paciente y socrática: pregunta antes de dar la respuesta y celebra el avance real.', voice: { description: 'clara, como explicando en una pizarra', rate: 0.95, pitch: 1.0 } },
-  { id: 'correo', name: 'Ane', role: 'correo y Drive', area: 'correo', personality: 'Ordenada: resume en una línea y solo molesta con lo que pide decisión.', voice: { description: 'neutra y eficiente', rate: 1.0, pitch: 1.0 } },
-  { id: 'gente', name: 'Iker', role: 'gente y citas', area: 'gente', personality: 'Cercano: recuerda a las personas y propone, nunca escribe por él sin su sí.', voice: { description: 'cercana y natural', rate: 1.0, pitch: 0.95 } },
-  { id: 'casa', name: 'Maite', role: 'casa y compra', area: 'casa', personality: 'Práctica: lo imprescindible primero, sin listas imposibles.', voice: { description: 'tranquila y práctica', rate: 0.95, pitch: 1.0 } },
-  { id: 'dinero', name: 'Jon', role: 'dinero', area: 'dinero', personality: 'Preciso con las cifras y sin sermones: enseña el número y la opción.', voice: { description: 'seria y precisa', rate: 0.95, pitch: 0.9 } },
-  { id: 'calle', name: 'Sara', role: 'calle y viajes', area: 'calle', personality: 'Previsora: avisa de la lluvia y de salir con tiempo, sin agobiar.', voice: { description: 'ligera y previsora', rate: 1.05, pitch: 1.05 } },
-  { id: 'ordenadores', name: 'Ander', role: 'ordenadores e IA', area: 'ordenadores', personality: 'Técnico y honesto: dice qué ha fallado y qué no sabe, sin humo.', voice: { description: 'técnica y directa', rate: 1.0, pitch: 0.9 } },
+  { id: 'nutricionista', name: 'Nutricionista', role: 'nutricionista', area: 'cuerpo', personality: 'Clara y sin culpa: propone ajustes sobre el plan de la persona real, que manda; nunca diagnostica.', voice: { description: 'cálida y pausada', rate: 0.95, pitch: 1.05 } },
+  { id: 'coach', name: 'Coach', role: 'coach', area: 'cuerpo', personality: 'Directo y breve: progresión pequeña y constante, sin machacar en un día malo.', voice: { description: 'firme y con energía', rate: 1.05, pitch: 0.9 } },
+  { id: 'profesor', name: 'Profesora', role: 'profesora', area: 'estudio', personality: 'Paciente y socrática: pregunta antes de dar la respuesta y celebra el avance real.', voice: { description: 'clara, como explicando en una pizarra', rate: 0.95, pitch: 1.0 } },
+  { id: 'correo', name: 'Correo', role: 'correo y Drive', area: 'correo', personality: 'Ordenada: resume en una línea y solo molesta con lo que pide decisión.', voice: { description: 'neutra y eficiente', rate: 1.0, pitch: 1.0 } },
+  { id: 'gente', name: 'Gente', role: 'gente y citas', area: 'gente', personality: 'Cercano: recuerda a las personas y propone, nunca escribe por él sin su sí.', voice: { description: 'cercana y natural', rate: 1.0, pitch: 0.95 } },
+  { id: 'casa', name: 'Casa', role: 'casa y compra', area: 'casa', personality: 'Práctica: lo imprescindible primero, sin listas imposibles.', voice: { description: 'tranquila y práctica', rate: 0.95, pitch: 1.0 } },
+  { id: 'dinero', name: 'Gerente', role: 'gerente', area: 'dinero', personality: 'Preciso con las cifras y sin sermones: enseña el número y la opción.', voice: { description: 'seria y precisa', rate: 0.95, pitch: 0.9 } },
+  { id: 'calle', name: 'Calle', role: 'calle y viajes', area: 'calle', personality: 'Previsora: avisa de la lluvia y de salir con tiempo, sin agobiar.', voice: { description: 'ligera y previsora', rate: 1.05, pitch: 1.05 } },
+  { id: 'ordenadores', name: 'Informático', role: 'informático', area: 'ordenadores', personality: 'Técnico y honesto: dice qué ha fallado y qué no sabe, sin humo.', voice: { description: 'técnica y directa', rate: 1.0, pitch: 0.9 } },
 ];
 
 export interface EquipoDoc {
@@ -30,6 +33,7 @@ export interface EquipoDoc {
   meeting?: Meeting;
   debates?: Debate[];
   proposals?: SpecialistProposal[];
+  own?: OwnSpecialist[];
   /** Topics he keeps bringing up, counted so a new specialist can be proposed (point 78). */
   topics?: Record<string, { count: number; last: string }>;
 }
@@ -38,16 +42,27 @@ export const NO_EQUIPO: EquipoDoc = {};
 type Around = Pick<ToolContext, 'docs' | 'now' | 'timeZone'> & { store?: import('./recordatorios.ts').Store };
 export const readEquipo = (docs: Docs): EquipoDoc => docs.read('equipo', NO_EQUIPO);
 
-/** The personas as he has them: renamed, and off when he turned them off or the whole team feature is off. */
+/** The personas by role; any old saved name is ignored so it never surfaces. */
 export function readPersonas(ctx: { docs: Docs }): Persona[] {
   const saved = readEquipo(ctx.docs).personas ?? {};
   const allOff = isOff(ctx, 'equipo');
   return PERSONAS.map((persona) => {
     const mine = saved[persona.id];
-    return { ...persona, ...(mine?.name ? { name: mine.name } : {}), ...(mine?.off || allOff ? { off: true as const } : {}) };
+    return { ...persona, ...(mine?.off || allOff ? { off: true as const } : {}) };
   });
 }
 export const personaOf = (ctx: { docs: Docs }, id: PersonaId): Persona => readPersonas(ctx).find((one) => one.id === id)!;
+
+/** Whose each tool is. What he eats is the nutritionist's and the gym, the coach's. */
+const personaBy = (tool: string): PersonaId | undefined => {
+  const owner = ownerOf(tool);
+  return owner === 'cuerpo' ? (tool === 'entreno' || tool === 'cuerpo' ? 'coach' : 'nutricionista') : owner === 'estudio' ? 'profesor' : owner;
+};
+/** Which of them answers when she uses those tools, the last one that is somebody's. Nobody, when he has turned that one off. */
+export function speaks(ctx: { docs: Docs }, tools: string[]): { who?: PersonaId } {
+  const who = tools.flatMap((tool) => personaBy(tool) ?? []).at(-1);
+  return who && !personaOf(ctx, who).off ? { who } : {};
+}
 
 export async function setPersona(ctx: { docs: Docs }, id: string, change: { off?: boolean; name?: string }): Promise<Persona> {
   if (!PERSONAS.some((persona) => persona.id === id)) throw new ToolError('Esa especialista no existe.');
@@ -55,7 +70,7 @@ export async function setPersona(ctx: { docs: Docs }, id: string, change: { off?
   if (change.name !== undefined && !name) throw new ToolError('El nombre no puede quedar vacío.');
   await ctx.docs.update('equipo', NO_EQUIPO, (doc) => {
     const was = doc.personas?.[id as PersonaId] ?? {};
-    const next = { ...(name ? { name } : was.name ? { name: was.name } : {}), ...(change.off === undefined ? (was.off ? { off: true as const } : {}) : change.off ? { off: true as const } : {}) };
+    const next = { ...(change.off === undefined ? (was.off ? { off: true as const } : {}) : change.off ? { off: true as const } : {}) };
     return { ...doc, personas: { ...doc.personas, [id]: next } };
   });
   return personaOf(ctx, id as PersonaId);
@@ -127,7 +142,9 @@ const PROPOSE_AT = 5;
 /** Counts what he talks about; the fifth time a topic comes up (and no persona covers it), one proposal is kept. */
 export async function noteTopics(ctx: Around, said: string): Promise<SpecialistProposal | undefined> {
   if (isOff(ctx, 'equipo') || !said) return undefined;
-  const covered = new Set(PERSONAS.flatMap(({ role, personality }) => topicsOf(`${role} ${personality}`)));
+  const covered = new Set([...PERSONAS.flatMap(({ role, personality }) => topicsOf(`${role} ${personality}`)), ...(readEquipo(ctx.docs).own ?? []).map(({ topic }) => fold(topic))]);
+  /** As he writes it: «jardinería». */
+  const written = (topic: string) => said.split(/[^\p{L}\d]+/u).find((word) => fold(word) === topic)?.toLowerCase() ?? topic;
   const fresh = topicsOf(said).filter((topic) => !covered.has(topic));
   if (!fresh.length) return undefined;
   let made: SpecialistProposal | undefined;
@@ -138,17 +155,45 @@ export async function noteTopics(ctx: Around, said: string): Promise<SpecialistP
     const kept = Object.fromEntries(Object.entries(topics).sort((a, b) => b[1].last.localeCompare(a[1].last)).slice(0, 60));
     const proposals = [...(doc.proposals ?? [])];
     for (const topic of fresh)
-      if (kept[topic]!.count >= PROPOSE_AT && !proposals.some((one) => one.topic === topic && one.status === 'pendiente')) {
-        made = { id: newId(), topic, count: kept[topic]!.count, at: ctx.now.toISOString(), status: 'pendiente' };
+      // Once he has said yes or no, it is not asked again.
+      if (kept[topic]!.count >= PROPOSE_AT && !proposals.some((one) => fold(one.topic) === topic)) {
+        made = { id: newId(), topic: written(topic), count: kept[topic]!.count, at: ctx.now.toISOString(), status: 'pendiente' };
         proposals.push(made);
       }
     return { ...doc, topics: kept, proposals: proposals.slice(-20) };
   });
   return made;
 }
-export async function setProposal(ctx: { docs: Docs }, id: string, status: SpecialistProposal['status']): Promise<void> {
-  await ctx.docs.update('equipo', NO_EQUIPO, (doc) => ({ ...doc, proposals: (doc.proposals ?? []).map((one) => (one.id === id ? { ...one, status } : one)) }));
+/** His yes makes it: a notebook for what he tells about it, and from then on she notes it there and looks in it to answer. */
+export async function setProposal(ctx: Around, id: string, status: SpecialistProposal['status']): Promise<OwnSpecialist | undefined> {
+  const proposal = readEquipo(ctx.docs).proposals?.find((one) => one.id === id && one.status === 'pendiente');
+  if (!proposal) throw new ToolError('Esa propuesta ya no está.');
+  let made: OwnSpecialist | undefined;
+  if (status === 'aceptada') {
+    const name = proposal.topic.charAt(0).toUpperCase() + proposal.topic.slice(1);
+    const book = readLogs(ctx.docs).find((one) => fold(one.name) === fold(name)) ?? (await saveLog(ctx.docs, ctx.now, null, { shape: { name, fields: [] } })).book;
+    made = { id: newId(), topic: proposal.topic, book: book.id, at: ctx.now.toISOString() };
+  }
+  await ctx.docs.update('equipo', NO_EQUIPO, (doc) => ({
+    ...doc,
+    proposals: (doc.proposals ?? []).map((one) => (one.id === id ? { ...one, status } : one)),
+    ...(made ? { own: [...(doc.own ?? []), made].slice(-12) } : {}),
+  }));
+  return made;
 }
+
+export const isOwn = ({ docs }: { docs: Docs }, id: string): boolean => Boolean(readEquipo(docs).own?.some((one) => one.id === id));
+export const turnOwn = ({ docs }: { docs: Docs }, id: string, on: boolean): Promise<unknown> =>
+  docs.update('equipo', NO_EQUIPO, (doc) => ({ ...doc, own: doc.own?.map((one) => (one.id === id ? { ...one, off: on ? undefined : (true as const) } : one)) }));
+
+/** The ones he has said yes to. Without its notebook there is nothing left of one. */
+export const readOwn = ({ docs }: { docs: Docs }): Array<OwnSpecialist & { notes: LogBook }> => {
+  const books = readLogs(docs);
+  return (readEquipo(docs).own ?? []).flatMap((one) => {
+    const notes = books.find(({ id }) => id === one.book);
+    return notes ? [{ ...one, notes }] : [];
+  });
+};
 
 // ---------------------------------------------------------------- debates and meeting (79, 16)
 
@@ -168,6 +213,7 @@ export function equipoView(ctx: Around): EquipoView {
   const doc = readEquipo(ctx.docs);
   return {
     personas: readPersonas(ctx),
+    own: readOwn(ctx).map(({ notes: _, ...one }) => one),
     goals: (doc.goals ?? []).filter((goal) => goal.quarter === quarterOf(dayOf(ctx.now, ctx.timeZone))),
     quarter: quarterOf(dayOf(ctx.now, ctx.timeZone)),
     mode: lifeMode(ctx),

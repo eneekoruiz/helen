@@ -64,7 +64,7 @@ test('what he has done himself is ticked off, with its promise, and can be taken
   assert.equal(done(id), false, 'it does not tick it again');
 });
 
-test('the old WhatsApp document no longer closes anything: WhatsApp is Helen de Muse\'s', async () => {
+test('the old WhatsApp document no longer closes anything: WhatsApp is Muse\'s', async () => {
   const bizum = world.add('Hacer el bizum a Ane');
   const at = NOW.toISOString();
   await (await context()).docs.update('whatsapp', { talks: [] as object[] }, () => ({

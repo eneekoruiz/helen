@@ -1,5 +1,8 @@
 /** What the buttons do. The tap is his permission: nothing here asks again. */
+import { ANIMALS, FACES, MOMENT_IDS } from '../lib/cara.ts';
 import { NUDGES, type Nudge } from '../lib/nudges.ts';
+import { RULE_IDS } from '../lib/reglas.ts';
+import { dropClip, pushClip } from './bunker.ts';
 import { moveLives, NO_LIVES } from './extras/lives.ts';
 import { sayNormal, setNudge } from './nudges.ts';
 import { z } from 'zod';
@@ -26,26 +29,31 @@ import { cancelErrand } from './gestiones/index.ts';
 import { changeAccount } from './google/accounts.ts';
 import { readdress, sendDraft } from './google/send.ts';
 import { undoOne } from './history.ts';
-import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setProject, setStatus, whyAnswer } from './failures.ts';
+import { clean, complain, forgetFailures, forgetTalk, hand, note, readFailures, setNights, setProject, setStatus, whyAnswer } from './failures.ts';
 import { STATUSES, type Failure } from '../lib/failures.ts';
 import { always, askAgain, lookAtMail, reopen, settle } from './inbox.ts';
 import { forgetLesson, forgetWords, readCorrections, readLessons, undoCorrection } from './lessons.ts';
-import { addGoal, dropGoal, setGoalDone, setLifeMode, setPersona, setProposal } from './equipo.ts';
+import { addGoal, dropGoal, isOwn, setGoalDone, setLifeMode, setPersona, setProposal, turnOwn } from './equipo.ts';
 import { accounts } from './google/accounts.ts';
 import { deleteLog, MAX_FIELDS, readLogs, saveLog } from './logs.ts';
 import { closeReminders, deleteFixed, deleteMovements, renamePerson, saveFixed, saveMovements, setGoal, setMoney } from './money.ts';
 import { pairCode } from './pair.ts';
 import { findPeople, importPeople, remember } from './people.ts';
 import { recap, sawRecap } from './recap.ts';
+import { decide } from './approvals.ts';
+import { answerChange, dropHours, endLaundry, refreshHours, setRule, startLaundry } from './reglas.ts';
+import { setPerf } from './potencia.ts';
 import { answerSession } from './sessions.ts';
 import { deleteAutomation, saveAutomation, setPolicy, startTimer, stopTimer } from './settings.ts';
+import { settleOften } from './frecuentes.ts';
 import { answerTrip, deleteSpot, forgetCar, saveHere, saveSpot } from './spots.ts';
 import { setMate, TEAM } from './team.ts';
 import { forgetSuggestion, readSuggestions, setSuggestionStatus, suggest } from './suggestions.ts';
 import { STATUSES as SUGGESTION_STATUSES, type Suggestion } from '../lib/suggestions.ts';
 import { FEATURES, isOff, setFeature, type FeatureId } from './switches.ts';
-import { setAppleMirror, syncAppleMirror } from './appleMirror.ts';
-import { setQuiet } from './settings.ts';
+import { SEEN_MAX, type MirrorOp } from '../lib/appleMirror.ts';
+import { appleResult, appleRound, appleSeen, setAppleMirror, syncAppleMirror } from './appleMirror.ts';
+import { leaveFor, setLook, setQuiet } from './settings.ts';
 import { makeBackup, readBackups, restoreBackup } from './backup.ts';
 import { exportRelevo, importRelevo, listRelevo, relevoState, setRelevoFolder } from './relevo.ts';
 import type { BackupMeta, RelevoPackage, RelevoState } from '../lib/contract.ts';
@@ -57,20 +65,16 @@ import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
-import { answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
-import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setMusicSource, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
-import { handoffPending, pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
+import { addNeverAsk, answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
+import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
+import { pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
 import { setAi, setSupervisorLimits } from './supervisor.ts';
 import {
   addGarment,
-  addSource,
   cancelSubscription,
+  checkPrices,
   chooseMemoryImport,
-  claimDrop,
   closeWatch,
-  delegateComparison,
-  delegatePriceCheck,
-  delegatePurchase,
   featureGate,
   keepSubscription,
   markCancelled,
@@ -89,14 +93,8 @@ import {
   addItineraryItem,
   addSaved,
   addSavingsGoal,
-  addTravelSource,
-  closeFlightWatch,
+  chooseTravel,
   decideCut,
-  delegateBooking,
-  delegateCarQuotes,
-  delegateFlightCheck,
-  delegateTariffSearch,
-  delegateTravelSearch,
   discardComparison,
   markBooked,
   markCarSwitched,
@@ -110,39 +108,27 @@ import {
   saveItinerary,
   setGoalStatus,
   setHabitStatus,
-  watchFlight,
 } from './ideasB.ts';
 import {
   addFurniture,
   addLocalSource,
   addPodcastShow,
+  analyzeWeb,
   answerCrossword,
   answerQuiz,
-  createOrder,
-  delegateCreation,
-  delegateLocalSearch,
-  delegateRoomPhoto,
-  delegateWebAnalysis,
-  delegateWebBuild,
-  delegateYearGather,
-  delegateYearPublish,
-  discardCreation,
   makeEpisode,
-  markCreationPublished,
   markEpisodeListened,
   moveFurniture,
   revealCrossword,
   saveRoom,
-  saveWebClone,
-  saveYear,
-  setLocalArea,
+  searchLocal,
   setPodcastStatus,
   setTourStep,
 } from './ideasC.ts';
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
-const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake']);
+const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power']);
 /** "600 11 22 33" is a Spanish number; anything else needs its prefix. */
 const phone = z
   .string()
@@ -206,7 +192,21 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
   z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
-  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar']), text: z.string().trim().max(1800).optional() }),
+  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar', 'mover']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional(), to: z.object({ device: z.string().max(80).optional(), agent: z.enum(['claude', 'codex', 'antigravity']).optional() }).optional() }),
+  z.object({
+    action: z.literal('apple'),
+    seen: z.array(appleSeen).max(SEEN_MAX).optional(),
+    results: z.array(appleResult).max(100).optional(),
+  }),
+  z.object({ action: z.literal('later'), id: z.string().min(1).max(200), until: z.iso.datetime().optional() }),
+  z.object({ action: z.literal('clip'), text: z.string().trim().min(1).max(4000) }),
+  z.object({ action: z.literal('dropClip'), id: z.string().max(80) }),
+  z.object({ action: z.literal('perf'), mode: z.enum(['auto', 'pleno', 'equilibrado', 'silencioso']) }),
+  z.object({ action: z.literal('approval'), id, ok: z.boolean() }),
+  z.object({ action: z.literal('laundry'), do: z.enum(['puesta', 'tendida']), minutes: z.int().min(5).max(360).optional() }),
+  z.object({ action: z.literal('rule'), id: z.enum(RULE_IDS), on: z.boolean().optional(), by: z.enum(['helen', 'muse']).optional(), params: z.record(z.string().max(20), z.number()).optional() }),
+  z.object({ action: z.literal('ruleChange'), id, status: z.enum(['aplicado', 'no_aplica']) }),
+  z.object({ action: z.literal('placeHours'), do: z.enum(['quitar', 'mirar']), id }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
   z.object({
@@ -228,10 +228,11 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['forgetCar', 'notToday']) }),
   z.object({ action: z.literal('deleteSpot'), id }),
   z.object({ action: z.literal('trip'), yes: z.boolean() }),
+  z.object({ action: z.literal('often'), id: z.string().regex(/^-?\d{1,3}\.\d{1,6},-?\d{1,3}\.\d{1,6}$/), type: z.enum(['casa', 'estudio', 'deporte', 'clase', 'trabajo', 'otro']).optional() }),
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
-    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional() }),
+    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional(), quota: z.enum(['preguntar', 'sola']).optional() }),
   }),
   z.object({
     action: z.literal('saveContact'),
@@ -315,7 +316,7 @@ export const actionSchema = z.discriminatedUnion('action', [
       notes: optional(1000),
       file: z.object({ id, url: z.url({ protocol: /^https$/ }).max(500) }).optional(),
       author: optional(80),
-      authorKind: z.enum(['nutricionista', 'madre', 'otra', 'propia', 'nerea']).optional(),
+      authorKind: z.enum(['nutricionista', 'madre', 'otra', 'propia', 'especialista']).optional(),
       savedAt: instant.optional(),
       source: z.enum(['foto', 'pdf', 'dictada', 'propia']).optional(),
       active: z.literal(true).optional(),
@@ -368,10 +369,11 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('suggestions') }),
   z.object({ action: z.literal('suggestion'), do: z.enum(['apuntar', 'estado', 'borrar']), id: id.optional(), text: z.string().trim().min(2).max(400).optional(), status: z.enum(SUGGESTION_STATUSES).optional() }),
   z.object({ action: z.literal('feature'), id: z.enum(FEATURES.map(({ id }) => id)), on: z.boolean() }),
+  z.object({ action: z.literal('setLook'), look: z.object({ who: z.enum(['momento', 'helen', ...ANIMALS]), faces: z.enum(FACES), off: z.array(z.enum(MOMENT_IDS)).max(MOMENT_IDS.length) }) }),
   z.object({ action: z.literal('setQuiet'), quiet: z.object({ from: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), max: z.int().min(0).max(500).optional() }) }),
   z.object({ action: z.literal('backup'), do: z.enum(['hacer', 'restaurar']), id: id.optional() }),
   z.object({ action: z.literal('relevo'), do: z.enum(['configurar', 'exportar', 'listar', 'importar']), folderId: z.string().trim().max(200).optional(), id: id.optional(), confirm: z.boolean().optional() }),
-  z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional() }),
+  z.object({ action: z.literal('failure'), do: z.enum(['apuntar', 'estado', 'borrar', 'pasar', 'proyecto']), id: id.optional(), turn: id.optional(), note: z.string().trim().max(300).optional(), status: z.enum(STATUSES).optional(), project: z.string().trim().max(260).optional(), nights: z.boolean().optional() }),
   z.object({ action: z.enum(['settleHouse', 'forgetDetail']), id }),
   z.object({ action: z.literal('water'), day: z.iso.date(), ml: z.int().min(0).max(10_000) }),
   z.object({ action: z.literal('bodyProposal'), id, do: z.enum(['aceptar', 'descartar']) }),
@@ -405,6 +407,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('activateDiet'), id }),
   z.object({ action: z.literal('stopActivity'), id }),
   z.object({ action: z.literal('factProposal'), id, do: z.enum(['aceptada', 'descartada', 'sigue']) }),
+  z.object({ action: z.literal('neverAsk'), topic: z.string().trim().min(1).max(200) }),
   z.object({ action: z.literal('revokeNeverAsk'), id }),
   z.object({ action: z.literal('recurring'), id, on: z.boolean() }),
   z.object({ action: z.literal('helenQueue'), id, result: optional(1000), question: optional(500) }),
@@ -417,21 +420,17 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('guestAdd'), name }),
   z.object({ action: z.literal('guestRevoke'), id }),
   z.object({ action: z.literal('homeAssistantUrl'), url: z.string().trim().max(300) }),
-  z.object({ action: z.enum(['alarmSnooze', 'alarmStop']), id }),
+  z.object({ action: z.enum(['alarmSnooze', 'alarmStop', 'alarmDrop']), id }),
   z.object({ action: z.literal('stationAdd'), name, kind: z.enum(['radio', 'podcast']), url: z.string().trim().min(8).max(600) }),
   z.object({ action: z.literal('stationPlay'), name }),
-  z.object({ action: z.literal('deviceRegister'), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
+  z.object({ action: z.literal('deviceRegister'), id: id.optional(), name, room: name, kind: z.enum(['pc', 'tablet', 'movil', 'altavoz']), kiosk: z.boolean().optional() }),
   z.object({ action: z.literal('intercomHeard'), deviceId: id }),
-  z.object({ action: z.literal('musicSource'), source: z.enum(['pc', 'spotify', 'helen', 'radio']) }),
   z.object({ action: z.literal('rainWatch'), on: z.boolean() }),
   z.object({ action: z.literal('bookPosition'), id, positionSec: z.number().min(0).max(10_000_000) }),
   z.object({ action: z.literal('level'), id: z.string().trim().min(1).max(60), level: z.enum(['sola', 'consultando', 'nunca']) }),
   z.object({ action: z.literal('spendCap'), capTokens: z.int().min(0).max(1_000_000_000), eurosPerMillion: z.number().min(0).max(10_000).optional() }),
-  z.object({ action: z.enum(['pauseAll', 'resumeAll', 'handoffPending']) }),
-  z.object({ action: z.literal('ideasSubscription'), id, do: z.enum(['queda', 'cancelar_helen', 'cancelar_yo', 'ya_cancelada']) }),
-  z.object({ action: z.literal('ideasSource'), name, searchUrl: z.string().trim().max(600).optional() }),
-  z.object({ action: z.literal('ideasSearch'), what: z.string().trim().min(2).max(200), budgetEuros: z.number().min(0).max(100_000).optional() }),
-  z.object({ action: z.literal('ideasBuy'), comparison: id, offer: id.optional() }),
+  z.object({ action: z.enum(['pauseAll', 'resumeAll']) }),
+  z.object({ action: z.literal('ideasSubscription'), id, do: z.enum(['queda', 'cancelar', 'ya_cancelada']) }),
   z.object({
     action: z.literal('ideasStyle'),
     colors: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
@@ -464,26 +463,14 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({
     action: z.literal('ideasWatchDo'),
     id,
-    do: z.enum(['revisar', 'precio_ahora', 'reclamar_helen', 'reclamar_yo', 'ya_reclamada', 'cerrar']),
+    do: z.enum(['revisar', 'precio_ahora', 'ya_reclamada', 'cerrar']),
     currentEuros: z.number().positive().max(100_000).optional(),
   }),
   z.object({ action: z.literal('ideasImport'), source: z.string().trim().min(1).max(60), text: z.string().min(8).max(60_000) }),
   z.object({ action: z.literal('ideasImportChoose'), id, marked: z.array(z.string().min(1).max(20)).max(200) }),
   z.object({ action: z.literal('ideasImportUndo'), id }),
   z.object({ action: z.literal('ideasRefresh') }),
-  z.object({
-    action: z.literal('ideasBTravelSearch'),
-    kind: z.enum(['hotel', 'vuelo', 'coche']),
-    from: optional(80),
-    to: z.string().trim().min(1).max(80),
-    checkIn: z.iso.date(),
-    checkOut: z.iso.date().optional(),
-    guests: z.int().min(1).max(20).optional(),
-    budgetEuros: z.number().min(0).max(1_000_000).optional(),
-    needs: z.array(z.string().trim().min(1).max(60)).max(12).optional(),
-  }),
-  z.object({ action: z.literal('ideasBTravelSource'), name, kind: z.enum(['hotel', 'vuelo', 'coche', 'todo']).optional(), searchUrl: z.string().trim().max(600).optional() }),
-  z.object({ action: z.literal('ideasBBook'), comparison: id, offer: id.optional(), do: z.enum(['helen', 'yo', 'ya_reservada', 'descartar']) }),
+  z.object({ action: z.literal('ideasBBook'), comparison: id, offer: id.optional(), do: z.enum(['elegida', 'ya_reservada', 'descartar']) }),
   z.object({ action: z.literal('ideasBItinerary'), name, fromDay: z.iso.date(), toDay: z.iso.date() }),
   z.object({
     action: z.literal('ideasBItineraryItem'),
@@ -495,8 +482,6 @@ export const actionSchema = z.discriminatedUnion('action', [
     detail: optional(240),
     place: optional(120),
   }),
-  z.object({ action: z.literal('ideasBFlight'), code: z.string().trim().min(2).max(20), day: z.iso.date(), from: optional(40), to: optional(40), scheduledDepart: optional(40), scheduledArrive: optional(40) }),
-  z.object({ action: z.literal('ideasBFlightDo'), code: optional(20), do: z.enum(['revisar', 'cerrar']) }),
   z.object({ action: z.literal('ideasBSavings'), name, targetEuros: z.number().positive().max(1_000_000), savedEuros: z.number().min(0).max(1_000_000).optional(), byDay: z.iso.date().optional() }),
   z.object({ action: z.literal('ideasBSavingsDo'), goal: id.optional(), do: z.enum(['aportar', 'pausar', 'reanudar']), euros: z.number().positive().max(1_000_000).optional() }),
   z.object({ action: z.literal('ideasBCut'), cut: z.string().min(1).max(80), do: z.enum(['aceptada', 'descartada']) }),
@@ -510,9 +495,9 @@ export const actionSchema = z.discriminatedUnion('action', [
     permanenceUntil: z.iso.date().optional(),
     text: z.string().min(8).max(20_000).optional(),
   }),
-  z.object({ action: z.literal('ideasBInternetDo'), do: z.enum(['buscar', 'cambiar_helen', 'cambiar_yo', 'ya_cambiada']), offer: id.optional() }),
+  z.object({ action: z.literal('ideasBInternetDo'), do: z.enum(['cambiar', 'ya_cambiada']), offer: id.optional() }),
   z.object({ action: z.literal('ideasBCar'), insurer: optional(60), annualEuros: z.number().positive().max(100_000).optional(), renewalDay: z.iso.date().optional(), text: z.string().min(8).max(20_000).optional() }),
-  z.object({ action: z.literal('ideasBCarDo'), do: z.enum(['buscar', 'cambiar_helen', 'cambiar_yo', 'ya_cambiado']), quote: id.optional() }),
+  z.object({ action: z.literal('ideasBCarDo'), do: z.enum(['cambiar', 'ya_cambiado']), quote: id.optional() }),
   z.object({
     action: z.literal('ideasBHabit'),
     habit: z.string().trim().min(1).max(120),
@@ -526,30 +511,9 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('ideasCCrossword'), guesses: z.record(z.string().max(8), z.string().trim().max(24)), theme: optional(30) }),
   z.object({ action: z.literal('ideasCCrosswordReveal'), theme: optional(30) }),
   z.object({ action: z.literal('ideasCQuiz'), answers: z.record(z.string().max(30), z.enum(['explorador', 'creador', 'organizador', 'conector'])) }),
-  z.object({ action: z.literal('ideasCPodcast'), topic: z.string().trim().min(2).max(80), title: optional(80), cadenceDays: z.int().min(1).max(90).optional(), minutes: z.int().min(1).max(60).optional() }),
+  z.object({ action: z.literal('ideasCPodcast'), topic: z.string().trim().min(2).max(80), title: optional(80), cadenceDays: z.int().min(1).max(90).optional() }),
   z.object({ action: z.literal('ideasCPodcastDo'), show: id.optional(), do: z.enum(['episodio', 'escuchado', 'pausar', 'reanudar']) }),
-  z.object({
-    action: z.literal('ideasCCreation'),
-    kind: z.enum(['juego_selfie', 'juego_navidad', 'video']),
-    template: optional(40),
-    title: optional(120),
-    prompt: optional(600),
-    inputRef: optional(500),
-    consent: z.boolean().optional(),
-  }),
-  z.object({ action: z.literal('ideasCCreationDo'), id, do: z.enum(['encargar', 'descartar', 'publicado']) }),
-  z.object({
-    action: z.literal('ideasCYear'),
-    year: z.int().min(2000).max(2100).optional(),
-    account: optional(60),
-    posts: z.int().min(0).max(100000).optional(),
-    stories: z.int().min(0).max(100000).optional(),
-    reels: z.int().min(0).max(100000).optional(),
-    topMoments: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
-    themes: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
-  }),
-  z.object({ action: z.literal('ideasCYearDo'), do: z.enum(['reunir', 'publicar']) }),
-  z.object({ action: z.literal('ideasCRoom'), name, widthM: z.number().min(1).max(30), depthM: z.number().min(1).max(30), photoRef: optional(500), consent: z.boolean().optional() }),
+  z.object({ action: z.literal('ideasCRoom'), name, widthM: z.number().min(1).max(30), depthM: z.number().min(1).max(30) }),
   z.object({ action: z.literal('ideasCRoomPiece'), room: id.optional(), kind: z.string().trim().min(2).max(30), name: optional(60) }),
   z.object({
     action: z.literal('ideasCRoomMove'),
@@ -560,11 +524,9 @@ export const actionSchema = z.discriminatedUnion('action', [
     rot: z.union([z.literal(0), z.literal(90)]).optional(),
     remove: z.boolean().optional(),
   }),
-  z.object({ action: z.literal('ideasCRoomPhoto'), room: id.optional() }),
   z.object({ action: z.literal('ideasCWeb'), url: z.string().trim().min(8).max(1000), goal: optional(160) }),
-  z.object({ action: z.literal('ideasCWebDo'), id: id.optional(), do: z.enum(['analizar_helen', 'construir']) }),
   z.object({ action: z.literal('ideasCLocal'), area: z.string().trim().min(2).max(80) }),
-  z.object({ action: z.literal('ideasCLocalSource'), name, url: z.string().trim().max(600).optional() }),
+  z.object({ action: z.literal('ideasCLocalSource'), name, url: z.string().trim().min(8).max(600) }),
   z.object({ action: z.literal('ideasCLocalDo'), do: z.literal('buscar') }),
   z.object({ action: z.literal('ideasCTour'), step: z.int().min(0).max(50) }),
   z.object({ action: z.literal('supervisor'), ai: z.boolean().optional(), spendLimitEuros: z.number().min(0).max(100000).optional(), tokenBudget: z.int().min(0).max(100000000).optional() }),
@@ -583,6 +545,8 @@ const _same: (request: ActionRequest) => z.input<typeof actionSchema> = (request
 void _same;
 
 export interface Done {
+  /** What his iPhone has to do in Apple's Reminders. */
+  ops?: MirrorOp[];
   items?: TaskItem[];
   /** On its way, but a computer still has to do it. */
   queued?: true;
@@ -600,6 +564,7 @@ export interface Done {
   relevo?: RelevoState;
   relevoPackages?: RelevoPackage[];
   project?: string;
+  nights?: boolean;
   /** To write in the computer that joins. */
   code?: string;
   /** Out of a mailing list, or where he has to do it himself. */
@@ -614,17 +579,20 @@ const undidAtOnce = (ctx: Context, said: string) =>
   note(ctx, { kind: 'deshecho', what: `Deshiciste lo que hice con «${clean(said, 80)}».`, key: said, said, did: ctx.docs.read('chat', NO_CHAT).trace?.findLast((one) => one.said === clean(said, 300))?.steps });
 
 const mistakes = ({ docs }: Context): Done => {
-  const { list, project } = readFailures(docs);
-  return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}) };
+  const { list, project, nights } = readFailures(docs);
+  return { failures: list.toSorted((a, b) => b.last.localeCompare(a.last)), ...(project ? { project } : {}), ...(nights ? { nights } : {}) };
 };
 
 /** The buttons of her mistakes. They answer how they are left. */
-async function onFailure(ctx: Context, { do: what, id, turn, note: wanted, status, project }: Extract<Action, { action: 'failure' }>): Promise<Done> {
+async function onFailure(ctx: Context, { do: what, id, turn, note: wanted, status, project, nights }: Extract<Action, { action: 'failure' }>): Promise<Done> {
   let count: number | undefined;
   if (what === 'apuntar') await complain(ctx, { turn, note: wanted });
   else if (what === 'estado' && id && status) await setStatus(ctx, [id], status);
   else if (what === 'borrar') await forgetFailures(ctx.docs, id);
-  else if (what === 'proyecto') await setProject(ctx.docs, project ?? '');
+  else if (what === 'proyecto') {
+    await setProject(ctx.docs, project ?? '');
+    await setNights(ctx.docs, Boolean(project && nights));
+  }
   else if (what === 'pasar') count = await hand(ctx, id);
   return { ...mistakes(ctx), ...(count ? { count, queued: true as const } : {}) };
 }
@@ -712,6 +680,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'feature':
       if (request.id === 'apple_espejo') { await setAppleMirror(ctx, request.on); if (request.on) await syncAppleMirror(ctx); return; }
       return setFeature(ctx, request.id as FeatureId, request.on);
+    case 'setLook':
+      return setLook(docs, request.look);
     case 'setQuiet':
       return void (await setQuiet(docs, request.quiet));
     case 'backup': {
@@ -748,7 +718,27 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'forgetMailRule':
       return askAgain(ctx, request.id);
     case 'session':
-      return void (await answerSession(ctx, request.id, request.do, request.text));
+      return void (await answerSession(ctx, request.id, request.do, request.text, request.turn, request.to));
+    case 'apple':
+      return { ops: await appleRound(ctx, request) };
+    case 'later':
+      return leaveFor(docs, now, request.id, request.until);
+    case 'clip':
+      return void (await pushClip(docs, { id: newId(), text: request.text, from: 'Tú', at: now.toISOString() }));
+    case 'dropClip':
+      return dropClip(docs, request.id);
+    case 'perf':
+      return void (await setPerf(ctx, request.mode));
+    case 'laundry':
+      return void (request.do === 'puesta' ? await startLaundry(ctx, request.minutes) : await endLaundry(ctx));
+    case 'rule':
+      return void (await setRule(ctx, request.id, request));
+    case 'ruleChange':
+      return void (await answerChange(ctx, request.id, 'helen', request.status));
+    case 'placeHours':
+      return void (request.do === 'mirar' ? await refreshHours(ctx, request.id) : await dropHours(ctx, request.id));
+    case 'approval':
+      return void (await decide(ctx, request.id, request.ok));
     case 'lookAtMail':
       return { count: (await lookAtMail(ctx, true))?.fresh.length ?? 0 };
     case 'unwatch':
@@ -779,6 +769,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return notToday(ctx);
     case 'trip':
       return answerTrip(ctx, request.yes);
+    case 'often':
+      return void (await settleOften(ctx, request.id, request.type));
     case 'startTimer':
       return void (await startTimer(docs, request.minutes, request.label, now));
     case 'stopTimer':
@@ -927,6 +919,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await stopActivity(ctx, request.id));
     case 'factProposal':
       return void (await decideFactProposal(ctx, request.id, request.do));
+    case 'neverAsk':
+      return void (await addNeverAsk(ctx, request.topic));
     case 'revokeNeverAsk':
       return void (await revokeNeverAsk(ctx, request.id));
     case 'recurring':
@@ -961,7 +955,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'alarmSnooze':
       return void (await snoozeAlarm(ctx, request.id));
     case 'alarmStop':
-      return void (await stopAlarm(ctx, request.id));
+    case 'alarmDrop':
+      return void (await stopAlarm(ctx, request.id, request.action === 'alarmDrop'));
     case 'stationAdd':
       return void (await addStation(ctx, request));
     case 'stationPlay':
@@ -970,8 +965,6 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await registerDevice(ctx, request));
     case 'intercomHeard':
       return void (await markIntercomHeard(ctx, request.deviceId));
-    case 'musicSource':
-      return void (await setMusicSource(ctx, request.source));
     case 'rainWatch':
       return void (await setRainWatch(ctx, request.on));
     case 'bookPosition':
@@ -984,24 +977,13 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await pauseAll(ctx));
     case 'resumeAll':
       return void (await resumeAll(ctx));
-    case 'handoffPending':
-      return void (await handoffPending(ctx));
     case 'ideasSubscription': {
       featureGate(ctx, 'suscripciones');
       if (request.do === 'queda') await keepSubscription(ctx, request.id);
       else if (request.do === 'ya_cancelada') await markCancelled(ctx, request.id);
-      else await cancelSubscription(ctx, request.id, request.do === 'cancelar_yo' ? 'yo' : 'helen');
+      else await cancelSubscription(ctx, request.id);
       return;
     }
-    case 'ideasSource':
-      featureGate(ctx, 'comparador');
-      return void (await addSource(ctx, { name: request.name, searchUrl: request.searchUrl }));
-    case 'ideasSearch':
-      featureGate(ctx, 'comparador');
-      return void (await delegateComparison(ctx, request.what, request.budgetEuros));
-    case 'ideasBuy':
-      featureGate(ctx, 'comparador');
-      return void (await delegatePurchase(ctx, request.comparison, request.offer));
     case 'ideasStyle':
       featureGate(ctx, 'estilo');
       return void (await saveStyle(ctx, {
@@ -1026,11 +1008,10 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await watchPrice(ctx, request));
     case 'ideasWatchDo': {
       featureGate(ctx, 'vigilancia_precios');
-      if (request.do === 'revisar') await delegatePriceCheck(ctx);
+      if (request.do === 'revisar') await checkPrices(ctx);
       else if (request.do === 'precio_ahora') await recordPrice(ctx, request.id, request.currentEuros ?? 0);
       else if (request.do === 'ya_reclamada') await markClaimed(ctx, request.id);
       else if (request.do === 'cerrar') await closeWatch(ctx, request.id);
-      else await claimDrop(ctx, request.id, request.do === 'reclamar_yo' ? 'yo' : 'helen');
       return;
     }
     case 'ideasImport':
@@ -1045,17 +1026,11 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'ideasRefresh':
       featureGate(ctx, 'panel');
       return void (await refreshMorning(ctx));
-    case 'ideasBTravelSearch':
-      featureGate(ctx, 'viajes_buscar');
-      return void (await delegateTravelSearch(ctx, request));
-    case 'ideasBTravelSource':
-      featureGate(ctx, 'viajes_buscar');
-      return void (await addTravelSource(ctx, request));
     case 'ideasBBook': {
       featureGate(ctx, 'viajes_buscar');
       if (request.do === 'ya_reservada') await markBooked(ctx, request.comparison);
       else if (request.do === 'descartar') await discardComparison(ctx, request.comparison);
-      else await delegateBooking(ctx, request.comparison, request.offer, request.do);
+      else await chooseTravel(ctx, request.comparison, request.offer);
       return;
     }
     case 'ideasBItinerary':
@@ -1064,15 +1039,6 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'ideasBItineraryItem':
       featureGate(ctx, 'viajes_buscar');
       return void (await addItineraryItem(ctx, request.itinerary, request));
-    case 'ideasBFlight':
-      featureGate(ctx, 'seguimiento_vuelos');
-      return void (await watchFlight(ctx, request));
-    case 'ideasBFlightDo': {
-      featureGate(ctx, 'seguimiento_vuelos');
-      if (request.do === 'revisar') await delegateFlightCheck(ctx, request.code);
-      else await closeFlightWatch(ctx, request.code);
-      return;
-    }
     case 'ideasBSavings':
       featureGate(ctx, 'ahorro');
       return void (await addSavingsGoal(ctx, request));
@@ -1090,9 +1056,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await saveInternetBill(ctx, request));
     case 'ideasBInternetDo': {
       featureGate(ctx, 'factura_internet');
-      if (request.do === 'buscar') await delegateTariffSearch(ctx);
-      else if (request.do === 'ya_cambiada') await markTariffSwitched(ctx, request.offer);
-      else await proposeTariffSwitch(ctx, request.offer, request.do === 'cambiar_yo' ? 'yo' : 'helen');
+      if (request.do === 'ya_cambiada') await markTariffSwitched(ctx, request.offer);
+      else await proposeTariffSwitch(ctx, request.offer);
       return;
     }
     case 'ideasBCar':
@@ -1100,9 +1065,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await saveCarPolicy(ctx, request));
     case 'ideasBCarDo': {
       featureGate(ctx, 'seguro_coche');
-      if (request.do === 'buscar') await delegateCarQuotes(ctx);
-      else if (request.do === 'ya_cambiado') await markCarSwitched(ctx, request.quote);
-      else await proposeCarSwitch(ctx, request.quote, request.do === 'cambiar_yo' ? 'yo' : 'helen');
+      if (request.do === 'ya_cambiado') await markCarSwitched(ctx, request.quote);
+      else await proposeCarSwitch(ctx, request.quote);
       return;
     }
     case 'ideasBHabit':
@@ -1134,29 +1098,6 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       else await setPodcastStatus(ctx, request.show, request.do === 'pausar' ? 'pausado' : 'activo');
       return;
     }
-    case 'ideasCCreation': {
-      featureGate(ctx, request.kind === 'video' ? 'videos_generados' : 'juegos_selfie');
-      const order = await createOrder(ctx, request);
-      // The button says «encargar»: with consent it goes to Helen, without it stays a draft.
-      if (request.consent) await delegateCreation(ctx, order.id, true);
-      return;
-    }
-    case 'ideasCCreationDo': {
-      // The tap is his yes for delegating with the photo he referenced.
-      if (request.do === 'encargar') await delegateCreation(ctx, request.id, true);
-      else if (request.do === 'descartar') await discardCreation(ctx, request.id);
-      else await markCreationPublished(ctx, request.id);
-      return;
-    }
-    case 'ideasCYear':
-      featureGate(ctx, 'resumen_instagram');
-      return void (await saveYear(ctx, request));
-    case 'ideasCYearDo': {
-      featureGate(ctx, 'resumen_instagram');
-      if (request.do === 'reunir') await delegateYearGather(ctx);
-      else await delegateYearPublish(ctx);
-      return;
-    }
     case 'ideasCRoom':
       featureGate(ctx, 'habitacion_3d');
       return void (await saveRoom(ctx, request));
@@ -1166,27 +1107,18 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'ideasCRoomMove':
       featureGate(ctx, 'habitacion_3d');
       return void (await moveFurniture(ctx, request.room, request.piece, request));
-    case 'ideasCRoomPhoto':
-      featureGate(ctx, 'habitacion_3d');
-      return void (await delegateRoomPhoto(ctx, request.room, true));
     case 'ideasCWeb':
       featureGate(ctx, 'clonar_web');
-      return void (await saveWebClone(ctx, request));
-    case 'ideasCWebDo': {
-      featureGate(ctx, 'clonar_web');
-      if (request.do === 'analizar_helen') await delegateWebAnalysis(ctx, request.id);
-      else await delegateWebBuild(ctx, request.id);
-      return;
-    }
+      return void (await analyzeWeb(ctx, request));
     case 'ideasCLocal':
       featureGate(ctx, 'novedades_locales');
-      return void (await setLocalArea(ctx, request.area));
+      return void (await searchLocal(ctx, request.area));
     case 'ideasCLocalSource':
       featureGate(ctx, 'novedades_locales');
       return void (await addLocalSource(ctx, request));
     case 'ideasCLocalDo':
       featureGate(ctx, 'novedades_locales');
-      return void (await delegateLocalSearch(ctx));
+      return void (await searchLocal(ctx));
     case 'ideasCTour':
       featureGate(ctx, 'tour_capacidades');
       return void (await setTourStep(ctx, request.step));
@@ -1199,7 +1131,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     case 'setDetails':
       return setDetails(ctx, request);
     case 'persona':
-      return void (await setPersona(ctx, request.id, { off: request.off, name: request.name }));
+      return void (await (isOwn(ctx, request.id) ? turnOwn(ctx, request.id, !request.off) : setPersona(ctx, request.id, { off: request.off, name: request.name })));
     case 'quarterGoal': {
       if (request.do === 'apuntar') await addGoal(ctx, request.text ?? '');
       else if (request.id && request.do === 'borrar') await dropGoal(ctx, request.id);

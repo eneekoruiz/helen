@@ -24,8 +24,15 @@ export type CapabilityScope =
   | 'home:control'
   | 'failures:read'
   | 'failures:write'
+  | 'local:read'
+  | 'local:write'
   | 'finance:request'
-  | 'gallery:review';
+  | 'gallery:review'
+  | 'keys:renew'
+  | 'sessions:monitor'
+  | 'sessions:respond'
+  | 'tools:write'
+  | 'devices:control';
 
 export interface Capability {
   id: string;
@@ -40,6 +47,7 @@ export interface Capability {
 }
 
 export const CAPABILITIES: readonly Capability[] = [
+  { id: 'agent.key.renew', title: 'Autorrenovar la propia clave de agente: mismos scopes o menos, sin ampliar presupuesto ni caducidad; la anterior se revoca al confirmar la nueva', risk: 'execute', scope: 'keys:renew', method: 'POST', path: '/api/agent/v2/keys/renew', available: true },
   { id: 'capabilities.list', title: 'Ver capacidades y niveles de riesgo', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/capabilities', available: true },
   { id: 'health.read', title: 'Salud de la API, adaptadores y cola', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/health', available: true },
   { id: 'reminders.list', title: 'Leer recordatorios con listas, secciones, ciclos y etiquetas', risk: 'read', scope: 'reminders:read', method: 'GET', path: '/api/agent/v2/reminders', available: true },
@@ -66,7 +74,6 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'gallery.review.report', title: 'El agente local devuelve el informe JSON; las limpiezas solo se proponen, ningún endpoint borra', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/report', available: true },
   { id: 'gallery.review.fail', title: 'Marcar el encargo en error sin fingir éxito (se puede reclamar de nuevo)', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/fail', available: true },
   { id: 'gallery.review.reconcile', title: 'La Helen local confirma la reconciliación en el PC de un cribado hecho por Drive', risk: 'execute', scope: 'gallery:review', method: 'POST', path: '/api/agent/v2/gallery/reviews/{id}/reconcile', available: true },
-  { id: 'finance.request.decide', title: 'Aprobar o denegar un pedido: solo Eneko; al aprobar entra en la cola #lo_hace_helen', risk: 'approval', scope: 'finance:request', method: 'POST', path: '/api/agent/v2/finance/requests/{id}/decide', available: true },
   {
     id: 'home.alexa.control',
     title: 'Controlar luces/estufa vía Alexa',
@@ -78,6 +85,21 @@ export const CAPABILITIES: readonly Capability[] = [
     unavailableReason:
       'La skill de Alexa actual es de entrada (hablar con Helen desde el Echo), no una Smart Home skill con account linking: no puede encender dispositivos de la cuenta de Amazon. Hasta conectar eso, o Home Assistant con la integración de Alexa, este adaptador responde adapter_unavailable y no finge control.',
   },
+  { id: 'sessions.list', title: 'Sus conversaciones con las IA en cada aparato: estado, última actividad y la pregunta exacta. Un aparato sin el programa consta como no observable', risk: 'read', scope: 'sessions:monitor', method: 'GET', path: '/api/agent/v2/sessions', available: true },
+  { id: 'sessions.respond', title: 'Proponer una respuesta, que siga o un permiso para una de sus IA: sale solo si Eneko dice que sí, y queda registrado', risk: 'approval', scope: 'sessions:respond', method: 'POST', path: '/api/agent/v2/sessions/{id}/respond', available: true },
+  { id: 'sessions.start', title: 'Proponer una conversación nueva con una de sus IA en uno de sus ordenadores: empieza solo si Eneko dice que sí', risk: 'approval', scope: 'sessions:respond', method: 'POST', path: '/api/agent/v2/sessions', available: true },
+  { id: 'local.apple', title: 'Espejo con los Recordatorios de Apple: contar lo que hay en el iPhone y recibir qué crear, cambiar, completar o borrar allí', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/local/apple', available: true },
+  { id: 'rules.list', title: 'Avisos según dónde está (lavadora, levantarse, horario del gimnasio): quién los da, cómo van y qué ha cambiado cada asistente', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/rules', available: true },
+  { id: 'rules.change', title: 'Decir que un aviso cambia, para que las dos hagan lo mismo', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/rules', available: true },
+  { id: 'rules.answer', title: 'Confirmar que un cambio de Helen ya se hace también en Muse, o que no le toca', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/rules/{id}', available: true },
+  { id: 'signals.send', title: 'Contar que llega, que sale o que se mueve', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/signals', available: true },
+  { id: 'approvals.list', title: 'Lo que este agente ha pedido a Eneko y cómo ha acabado cada cosa', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/approvals', available: true },
+  { id: 'approvals.get', title: 'Cómo va una petición: pending, running, done, failed, denied o expired', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/approvals/{id}', available: true },
+  { id: 'approvals.withdraw', title: 'Retirar una petición propia que aún espera', risk: 'execute', scope: 'capabilities:read', method: 'DELETE', path: '/api/agent/v2/approvals/{id}', available: true },
+  { id: 'local.state', title: 'Estado local: equipo, dieta, búnker, heartbeat y espejo Apple', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/local/state', available: true },
+  { id: 'local.clipboard', title: 'Portapapeles compartido PC-móvil (caducidad 30 min, sin secretos)', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/local/clipboard', available: true },
+  { id: 'local.queue.answer', title: 'Cerrar los encargos de la lista de Muse con su resultado o una pregunta', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/queue/answer', available: true },
+  { id: 'local.clipboard.pull', title: 'Recoger el portapapeles compartido', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/local/clipboard', available: true },
 ] as const;
 
 export const capability = (id: string): Capability | undefined => CAPABILITIES.find((one) => one.id === id);
@@ -96,7 +118,13 @@ export type CapabilityErrorCode =
   | 'limit_exceeded'
   | 'request_not_found'
   | 'review_not_found'
-  | 'review_conflict';
+  | 'review_conflict'
+  | 'renewal_not_allowed'
+  | 'feature_off'
+  | 'secret_refused'
+  | 'approval_not_found'
+  | 'session_not_found'
+  | 'session_changed';
 
 export const capError = (status: number, errorCode: CapabilityErrorCode, message: string, extra: Record<string, unknown> = {}): ApiError =>
   new ApiError(status, status === 401 ? 'signed_out' : 'internal', message, { retry: status >= 500, extra: { errorCode, ...extra } });

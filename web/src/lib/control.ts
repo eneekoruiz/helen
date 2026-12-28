@@ -1,10 +1,12 @@
 /** What each part of Control says about itself in one line, so that he knows how everything is without opening it. */
 import type { HelenState } from './contract.ts';
 import { ago, dayKey, dayName } from './dates.ts';
+import { needsHim } from './greeting.ts';
 import { forgotten } from './ideas.ts';
 import { listed } from './money.ts';
+import { yours } from './sessions.ts';
 
-export type Section = 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'aprobar' | 'lugar' | 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -32,19 +34,29 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const online = devices.filter((device) => device.online).map(({ name }) => name);
   const sessions = devices.flatMap((device) => device.sessions);
   const working = devices.flatMap((device) => device.tasks).filter(({ status }) => status === 'running').length + sessions.filter(({ state: how }) => how === 'working').length;
-  const asks = sessions.filter(({ state: how }) => how === 'waiting').length;
+  const asks = sessions.filter(yours).length;
+  const waiting = needsHim(state, now);
+  const { laundry, him, changes = [] } = state.reglas ?? {};
+  const unheard = changes.filter(({ from, status }) => from === 'muse' && status === 'pendiente').length;
   const repos = new Map(devices.flatMap((device) => device.repos.map((repo) => [repo.url, repo] as const)));
   const red = [...repos.values()].filter(({ ci }) => ci === 'failing').length;
   const noon = (day: string) => `${day}T12:00:00`;
   const doing = iniciativa?.activity.length ?? 0;
   const proposals = iniciativa?.proposals.length ?? 0;
   return {
+    aprobar: { text: waiting ? few(waiting, 'cosa espera por ti', 'cosas esperan por ti') : 'Nada espera por ti', n: waiting },
+    lugar: {
+      text: all(
+        [laundry && { lavando: 'lavadora en marcha', por_tender: 'lavadora sin tender', otra_vez: 'lavadora para repetir' }[laundry.state], him && { casa: 'estás en casa', fuera: 'estás fuera', desconocida: '' }[him.where], unheard > 0 && few(unheard, 'cambio de Muse', 'cambios de Muse')],
+        'Lavadora, levantarte, gimnasio y horarios',
+      ),
+      n: unheard + (laundry && laundry.state !== 'lavando' ? 1 : 0),
+    },
     supervisor: { text: supervisor?.counts.preguntar ? `Te he preguntado ${few(supervisor.counts.preguntar, 'vez', 'veces')}` : 'Qué hago sin preguntarte', n: supervisor?.counts.preguntar },
     ideas: {
       text: ideas
         ? all(
             [
-              ideasB?.flightWatches.some(({ status, done }) => !done && (status === 'retrasado' || status === 'cancelado')) && 'cambios en tu vuelo',
               ideasC?.local.items.some(({ kind }) => kind === 'alerta' || kind === 'corte') && 'un aviso en tu zona',
               ideas.triage.important.length > 0 && few(ideas.triage.important.length, 'correo importante', 'correos importantes'),
               ideas.drops.some(({ worth }) => worth) && 'puedes reclamar una bajada',
@@ -56,10 +68,9 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
     },
     altavoz: {
       text: all(
-        [altavoz?.playback && `suena ${altavoz.playback.title}`, Boolean(altavoz?.alarms.length) && few(altavoz!.alarms.length, 'alarma', 'alarmas'), Boolean(permisos?.paused) && 'todo parado', Boolean(permisos?.pending.length) && few(permisos!.pending.length, 'cosa por arreglar', 'cosas por arreglar')],
+        [altavoz?.playback && `suena ${altavoz.playback.title}`, Boolean(altavoz?.alarms.length) && few(altavoz!.alarms.length, 'alarma', 'alarmas'), Boolean(permisos?.paused) && 'todo parado'],
         'Música, alarmas y lo que hace sin preguntarte',
       ),
-      n: permisos?.pending.length,
     },
     casa: {
       text: all([Boolean(hogar?.alerts.length) && few(hogar!.alerts.length, 'cosa a punto de caducar', 'cosas a punto de caducar'), Boolean(hogar?.news.queue.some((item) => !item.heard)) && 'noticias para oír'], 'Despensa, cocina y familia'),

@@ -238,10 +238,11 @@ test('his agents: how they are, and work for them only with his yes', async () =
 test('letting her act alone on his repositories takes a yes of its own', async () => {
   const world = new World();
   computer(world);
-  assert.equal((await run('preferencias_ia', { mantenimiento: 'antigravity' })).queda.maintenance, 'antigravity');
-  const { ask } = await run('preferencias_ia', { repos: 'solo' });
+  const says = async (args: object, said: string) => runTool('preferencias_ia', args, await open(NOW, said));
+  assert.equal(((await says({ mantenimiento: 'antigravity' }, 'del mantenimiento que se encargue antigravity')).result as any).queda.maintenance, 'antigravity');
+  const { ask } = await says({ repos: 'solo' }, 'arregla tú los repositorios sin preguntarme');
   assert.equal(world.doc('settings').policy.repos, 'preguntar');
-  await runApproved(ask.run, await open());
+  await runApproved(ask!.run, await open());
   assert.deepEqual(world.doc('settings').policy, { maintenance: 'antigravity', reserve: 20, repos: 'solo' });
 });
 
@@ -262,7 +263,7 @@ test('what the model reads every time stays small', async () => {
   world.add('Baño', { categoryId: 'limpieza', cycle_id: 'cycle_month' });
   const tools = JSON.stringify(toolDeclarations(await open(NOW, 'qué tengo hoy')));
   assert.ok(tools.length < 14_900, `tools: ${tools.length} characters`); // +triaje y plan del día (lote 7 Ideas A)
-  assert.ok(rules('web').length < 6_100, `rules: ${rules('web').length}`); // +precedencia, salud, modos, comida en conversación y WhatsApp de Helen de Muse
+  assert.ok(rules('web').length < 6_250, `rules: ${rules('web').length}`); // +precedencia, salud, modos, comida y enrutado entre Helens
   assert.ok(situation(await open()).length < 800); // +equipo de personas
   assert.ok(!/undefined|null/.test(situation(await open())));
 });

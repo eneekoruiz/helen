@@ -4,36 +4,31 @@ import { useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { useAsk } from '@/hooks/useAsk';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { spoken } from '@/lib/dates';
-import { euros, flightWatchText, ITEM_STATUS, sortedItems } from '@/lib/ideasB';
-
-/** What the first and last day are called, by what he looks for. */
-const DAYS = { hotel: ['Entrada', 'Salida'], vuelo: ['Ida', 'Vuelta'], coche: ['Recogida', 'Devolución'] };
+import { euros, ITEM_STATUS, sortedItems } from '@/lib/ideasB';
 
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
 
-/**
- * His trips, his money and his habits. Booking and switching wait for his yes: nothing here pays, books,
- * switches or cancels by herself.
- */
+/** What the first and last day are called, by what he looks for. */
+const DAYS = { hotel: ['Entrada', 'Salida'], vuelo: ['Ida', 'Vuelta'], coche: ['Recogida', 'Devolución'] };
+
+/** His trips, his money and his habits. */
 export default function IdeasB({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const ask = useAsk();
   const view = state.ideasB;
   const [kind, setKind] = useState<'hotel' | 'vuelo' | 'coche'>('hotel');
   const [to, setTo] = useState('');
   const [from, setFrom] = useState('');
   const [checkIn, setCheckIn] = useState('');
   const [checkOut, setCheckOut] = useState('');
-  const [sourceName, setSourceName] = useState('');
-  const [sourceUrl, setSourceUrl] = useState('');
   const [tripName, setTripName] = useState('');
   const [itemTitle, setItemTitle] = useState('');
   const [itemDay, setItemDay] = useState('');
   const [itemTime, setItemTime] = useState('');
-  const [flightCode, setFlightCode] = useState('');
-  const [flightDay, setFlightDay] = useState('');
   const [goalName, setGoalName] = useState('');
   const [goalTotal, setGoalTotal] = useState('');
   const [goalBy, setGoalBy] = useState('');
@@ -61,7 +56,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
   const number = (text: string) => Number(text.replace(',', '.'));
 
   if (!view) return null;
-  const watched = view.flightWatches.filter(({ done }) => !done).length;
   return (
     <>
       <Topics title="Viajes">
@@ -96,43 +90,17 @@ export default function IdeasB({ state }: { state: HelenState }) {
             <button
               type="button"
               className="chip"
-
               onClick={() =>
                 to.trim() &&
                 checkIn &&
-                void send(
-                  { action: 'ideasBTravelSearch', kind, to: to.trim(), from: from.trim() || undefined, checkIn, checkOut: checkOut || undefined },
-                  'En la cola de Helen: traerá ofertas con el total con tasas. No reserva nada.',
+                ask(
+                  `Búscame ${{ hotel: 'hotel en', vuelo: `vuelo${from.trim() ? ` desde ${from.trim()}` : ''} a`, coche: 'coche de alquiler en' }[kind]} ${to.trim()} ${checkOut ? `del ${checkIn} al ${checkOut}` : `el ${checkIn}`}: mira ofertas con su precio y su enlace, y compáramelas`,
                 )
               }
             >
-              Buscar con Helen
+              Buscar y comparar
             </button>
           </div>
-          <div className="asks">
-            <label className="field">
-              Web donde buscar
-              <input value={sourceName} onChange={(event) => setSourceName(event.target.value)} />
-            </label>
-            <label className="field">
-              Dirección de su buscador
-              <input placeholder="https://viajes.example/buscar?q={q}" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />
-            </label>
-            <button
-              type="button"
-              className="chip"
-              onClick={() => sourceName.trim() && void send({ action: 'ideasBTravelSource', name: sourceName.trim(), kind: 'todo', searchUrl: sourceUrl.trim() || undefined }, 'Fuente guardada.')}
-            >
-              Guardar fuente
-            </button>
-          </div>
-          {view.sources.length ? (
-            <p>
-              <small>Fuentes: {view.sources.map(({ name }) => name).join(', ')}.</small>
-            </p>
-          ) : (
-            <p className="empty">Busco donde me digas, y siempre con el precio final.</p>
-          )}
           {view.comparisons.map((comparison) => (
             <div key={comparison.id}>
               <h3>
@@ -149,13 +117,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
                         </small>
                       </p>
                       <div className="chips">
-                        <button
-                          type="button"
-                          className="chip"
-                          onClick={() => void send({ action: 'ideasBBook', comparison: comparison.id, offer: offer.id, do: 'helen' }, 'Reserva en la cola de Helen; parará antes de pagar.')}
-                        >
-                          Reservar con Helen
-                        </button>
                         {offer.url ? (
                           <a className="chip" href={offer.url} target="_blank" rel="noreferrer">
                             Ver la oferta
@@ -172,9 +133,7 @@ export default function IdeasB({ state }: { state: HelenState }) {
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="empty">Esperando ofertas de Helen.</p>
-              )}
+              ) : null}
             </div>
           ))}
         </Topic>
@@ -248,40 +207,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
             </div>
           ) : null}
         </Topic>
-        <Topic title="Vuelos que vigilo" text={watched === 0 ? 'Te aviso si hay cambios' : watched === 1 ? 'Uno' : `${watched}`}>
-          {view.flightWatches.filter(({ done }) => !done).length ? (
-            <ul className="plain">
-              {view.flightWatches
-                .filter(({ done }) => !done)
-                .map((watch) => (
-                  <li key={watch.id}>
-                    <span className="plain__two">{flightWatchText(watch)}</span>
-                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasBFlightDo', code: watch.code, do: 'revisar' }, 'Revisión en la cola de Helen.')}>
-                      Revisar
-                    </button>
-                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasBFlightDo', code: watch.code, do: 'cerrar' }, 'Dejo de vigilarlo.')}>
-                      Dejar de vigilar
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          ) : (
-            <p className="empty">Dame el código y te aviso si cambia algo.</p>
-          )}
-          <div className="asks">
-            <label className="field">
-              Código del vuelo
-              <input placeholder="IB3456" value={flightCode} onChange={(event) => setFlightCode(event.target.value)} />
-            </label>
-            <label className="field">
-              Día
-              <input type="date" value={flightDay} onChange={(event) => setFlightDay(event.target.value)} />
-            </label>
-            <button type="button" className="chip" onClick={() => flightCode.trim() && flightDay && void send({ action: 'ideasBFlight', code: flightCode.trim(), day: flightDay }, 'Vuelo vigilado.')}>
-              Vigilar vuelo
-            </button>
-          </div>
-        </Topic>
       </Topics>
       <Topics title="Dinero y hábitos">
         <Topic title="Ahorrar para algo" text={view.savings[0]?.goal.name ?? 'Con recortes de tu gasto real'}>
@@ -320,7 +245,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
                 <button
                   type="button"
                   className="chip"
-
                   onClick={() =>
                     number(saved[plan.goal.id] ?? '') > 0 && void send({ action: 'ideasBSavingsDo', goal: plan.goal.id, do: 'aportar', euros: number(saved[plan.goal.id] ?? '') }, 'Apartado apuntado.')
                   }
@@ -346,7 +270,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
             <button
               type="button"
               className="chip"
-
               onClick={() =>
                 goalName.trim() &&
                 number(goalTotal) > 0 &&
@@ -366,7 +289,7 @@ export default function IdeasB({ state }: { state: HelenState }) {
               {view.internet.bill.permanenceUntil ? `, permanencia hasta el ${spoken(view.internet.bill.permanenceUntil)}` : ''}.
             </p>
           ) : (
-            <p className="empty">Pega tu factura y busco una tarifa igual o mejor.</p>
+            <p className="empty">Pega tu factura y la comparo con otras tarifas.</p>
           )}
           <p>
             <textarea aria-label="Tu factura de internet" rows={5} value={billText} onChange={(event) => setBillText(event.target.value)} placeholder="Pega aquí tu factura…" />
@@ -375,8 +298,8 @@ export default function IdeasB({ state }: { state: HelenState }) {
             <button type="button" className="chip" onClick={() => billText.trim() && void send({ action: 'ideasBInternet', text: billText }, 'Factura leída y guardada.')}>
               Leer factura
             </button>
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasBInternetDo', do: 'buscar' }, 'En la cola de Helen: buscará tarifas igual o mejores.')}>
-              Buscar mejor tarifa
+            <button type="button" className="chip" onClick={() => ask('Busca tarifas de internet mejores que la mía, con su enlace, y compáramelas con mi factura')}>
+              Buscar y comparar
             </button>
           </p>
           {view.internet.ranked.length ? (
@@ -390,13 +313,11 @@ export default function IdeasB({ state }: { state: HelenState }) {
                     </small>
                   </p>
                   <div className="chips">
-                    <button
-                      type="button"
-                      className="chip"
-                      onClick={() => void send({ action: 'ideasBInternetDo', do: 'cambiar_helen', offer: offer.id }, 'Cambio en la cola de Helen; parará antes de contratar.')}
-                    >
-                      Cambiar con Helen
-                    </button>
+                    {offer.url ? (
+                      <a className="chip" href={offer.url} target="_blank" rel="noreferrer">
+                        Ver la tarifa
+                      </a>
+                    ) : null}
                     <button type="button" className="chip" onClick={() => void send({ action: 'ideasBInternetDo', do: 'ya_cambiada', offer: offer.id }, 'Apuntado: ya cambiaste.')}>
                       Ya cambié
                     </button>
@@ -413,7 +334,7 @@ export default function IdeasB({ state }: { state: HelenState }) {
               {view.car.policy.renewalDay ? `, se renueva el ${spoken(view.car.policy.renewalDay)}` : ''}.
             </p>
           ) : (
-            <p className="empty">Pega tu póliza y busco la misma cobertura por menos.</p>
+            <p className="empty">Pega tu póliza y la comparo, cobertura a cobertura, con los presupuestos que me des.</p>
           )}
           <p>
             <textarea aria-label="Tu póliza de coche" rows={5} value={policyText} onChange={(event) => setPolicyText(event.target.value)} placeholder="Pega aquí tu póliza…" />
@@ -422,9 +343,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
             <button type="button" className="chip" onClick={() => policyText.trim() && void send({ action: 'ideasBCar', text: policyText }, 'Póliza leída y guardada.')}>
               Leer póliza
             </button>
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasBCarDo', do: 'buscar' }, 'En la cola de Helen: misma cobertura por menos.')}>
-              Misma cobertura por menos
-            </button>
           </p>
           {view.car.ranked.map((quote) => (
             <div key={quote.id}>
@@ -432,13 +350,11 @@ export default function IdeasB({ state }: { state: HelenState }) {
                 <strong>{quote.insurer}</strong>: {quote.why}.
               </p>
               <p>
-                <button
-                  type="button"
-                  className="chip"
-                  onClick={() => void send({ action: 'ideasBCarDo', do: 'cambiar_helen', quote: quote.id }, 'Cambio en la cola de Helen; parará antes de contratar o cancelar.')}
-                >
-                  Cambiar con Helen
-                </button>
+                {quote.url ? (
+                  <a className="chip" href={quote.url} target="_blank" rel="noreferrer">
+                    Ver el presupuesto
+                  </a>
+                ) : null}
                 <button type="button" className="chip" onClick={() => void send({ action: 'ideasBCarDo', do: 'ya_cambiado', quote: quote.id }, 'Apuntado: ya cambiaste.')}>
                   Ya cambié
                 </button>
@@ -508,7 +424,6 @@ export default function IdeasB({ state }: { state: HelenState }) {
             <button
               type="button"
               className="chip"
-
               onClick={() =>
                 habit.trim() &&
                 void send(

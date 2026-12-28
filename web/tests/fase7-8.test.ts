@@ -65,6 +65,8 @@ import { runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { NOW, token, World } from './fakes.ts';
 
 const MADRID = 'Europe/Madrid';
+/** He has turned on the two that start off. */
+const kitchen = (world: World) => world.lists.set('user_preferences_helen_switches', { id: 'user_preferences_helen_switches', name: 'user_preferences_helen_switches', version: 1, helen: { off: [], on: ['compra', 'despensa'] } });
 async function open(said = 'despensa precio ticket documentos noticias cocina familia casa conectada luces', now = NOW): Promise<Context> {
   const store = new RemoteStore(token());
   await store.load();
@@ -182,7 +184,7 @@ test('points 18/20: quantities per person minus pantry, unit prices, liked brand
     { usual: 'barrita de avena', touchesDiet: true },
   );
   assert.equal(compared.winner!.what, 'barrita de avena', 'the allergen never wins, even cheaper');
-  assert.ok(compared.proposal, 'a diet-touching change becomes a proposal for Nerea');
+  assert.ok(compared.proposal, 'a diet-touching change becomes a proposal for the nutritionist');
   const proposals = readHogar(ctx.docs);
   assert.ok(proposals);
   const cuerpo = ctx.docs.read('cuerpo', NO_CUERPO);
@@ -191,7 +193,7 @@ test('points 18/20: quantities per person minus pantry, unit prices, liked brand
 });
 
 test('points 18/20: price history also from a ticket photo, totals are not products', async () => {
-  new World();
+  kitchen(new World());
   const ctx = await open();
   const lines = parseTicket('MERCADONA\nLECHE ENTERA 1L 0,95\nHUEVOS 12UD 2,40\nTOTAL 3,35\nTARJETA 3,35');
   assert.deepEqual(lines.map((line) => [line.what, line.cents]), [['Leche entera', 95], ['Huevos', 240]]);
@@ -210,6 +212,7 @@ test('points 18/20: price history also from a ticket photo, totals are not produ
 
 test('points 21 and 61: tablet taps, opening and freezing recalculate expiry, low stock warns and lists', async () => {
   const world = new World();
+  kitchen(world);
   const ctx = await open();
   const milk = await addPantry(ctx, { name: 'Leche', qty: 2, unit: 'l', expires: '2027-01-10', min: 1 });
   const tapped = await tapPantry(ctx, milk.id, 'gastado');
@@ -233,17 +236,44 @@ test('points 21 and 61: tablet taps, opening and freezing recalculate expiry, lo
 });
 
 test('point 23: barcodes are checked and the own catalogue learns products', async () => {
-  new World();
+  kitchen(new World());
   const ctx = await open();
-  assert.equal(validBarcode('8412345678907'), true);
-  assert.equal(validBarcode('8412345678908'), false, 'check digit catches a misread');
-  await saveProduct(ctx, { barcode: '8412345678907', name: 'Leche entera', brand: 'DeCasa', amount: 1, unit: 'l' });
-  assert.equal(productOf(ctx, '8412345678907')!.name, 'Leche entera');
+  // Real ones, of the three lengths there are: EAN-13, UPC-A and EAN-8.
+  for (const code of ['4006381333931', '5901234123457', '036000291452', '96385074', '73513537']) assert.equal(validBarcode(code), true, code);
+  for (const code of ['4006381333937', '5901234123450', '036000291453', '96385070']) assert.equal(validBarcode(code), false, `${code}: the check digit catches a misread`);
+  await saveProduct(ctx, { barcode: '8412345678905', name: 'Leche entera', brand: 'DeCasa', amount: 1, unit: 'l' });
+  assert.equal(productOf(ctx, '8412345678905')!.name, 'Leche entera');
   await assert.rejects(saveProduct(ctx, { barcode: '123', name: 'Nada' }), /no cuadra/);
-  const out = await runTool('despensa', { hacer: 'codigo', codigo: '8412345678907' }, ctx);
+  const out = await runTool('despensa', { hacer: 'codigo', codigo: '8412345678905' }, ctx);
   assert.match(String(out.done), /Leche entera/);
-  const unknown = await runTool('despensa', { hacer: 'codigo', codigo: '4006381333937' }, ctx);
+  const unknown = await runTool('despensa', { hacer: 'codigo', codigo: '4006381333931' }, ctx);
   assert.match(String(unknown.done), /no está en tu catálogo/);
+});
+
+test('points 18 and 20: a pack counts whole and the price kept is the one of a unit', () => {
+  const read = (...lines: string[]) => parseTicket(lines.join('\n')).map(({ what, cents, amount, unit }) => [what, cents, amount, unit]);
+  assert.deepEqual(read('AGUA 6X1,5L 2,10', '2 x HUEVOS 12UD 1,20 2,40', 'CEREALES 500G 2,00'), [
+    ['Agua', 210, 9, 'l'],
+    ['Huevos', 120, 12, 'ud'],
+    ['Cereales', 200, 500, 'g'],
+  ]);
+  // Mercadona puts first how many, and the price of one before the whole.
+  assert.deepEqual(read('1 BOLSA PLASTICO 0,15', '2 LECHE SEMI 6X1L 5,04 10,08', '1 PIZZA 3 QUESOS 2,30', 'TOTAL 12,53'), [
+    ['Bolsa plastico', 15, undefined, undefined],
+    ['Leche semi', 504, 6, 'l'],
+    ['Pizza 3 quesos', 230, undefined, undefined],
+  ]);
+});
+
+test('point 74: the timer of each step is what the recipe says', () => {
+  const minutes = (step: string) => kitchenSteps(step)[0]!.timerMinutes;
+  const said: Array<[string, number | undefined]> = [
+    ['Hornea 1 hora y media', 90], ['Hornea una hora y media a 180 grados', 90], ['Hornea 1,5 horas', 90], ['Deja 1 h 20 a fuego lento', 80], ['Asa 1h30', 90],
+    ['Deja reposar media hora', 30], ['Tres cuartos de hora en el horno', 45], ['Hora y cuarto en el horno', 75], ['Cuece 10-12 minutos', 10],
+    ['Hornea 1 hora y deja reposar 10 minutos', 60], ['Precalienta a 180 grados y hornea 20 min', 20], ['Hornea 1 hora 180 grados', 60],
+    ['Reposa 12 horas en la nevera', 720], ['30 segundos en el micro', undefined], ['Añade 2 huevos y mezcla', undefined],
+  ];
+  assert.deepEqual(said.map(([step]) => [step, minutes(step)]), said);
 });
 
 // ---------------------------------------------------------------- 31: Home Assistant
@@ -273,9 +303,6 @@ test('point 31: Home Assistant is optional, token only in the environment, fakes
     assert.match(seen[0]!.auth ?? '', /^Bearer /);
     const changed = await haService(ctx, 'light', 'turn_on', 'light.salon');
     assert.equal(changed[0]!.state, 'on');
-    // Turning things on asks first: the tool answers with his yes pending.
-    const asked = await runTool('casa_conectada', { hacer: 'encender', entidad: 'light.salon' }, ctx);
-    assert.ok(asked.ask, 'needs his yes before touching the house');
   } finally {
     haTransport.fetch = real;
     delete process.env.HELEN_HOME_ASSISTANT_URL;
@@ -368,11 +395,14 @@ test('point 74: kitchen mode in big steps, timers found, hands-free words unders
 
 // ---------------------------------------------------------------- switches and actions
 
-test('everything new can be switched off without deleting, and shopping stays on by default', async () => {
+test('what is new can be switched off without deleting; the shopping specialist and the pantry wait for him, and his list does not', async () => {
   new World();
   const ctx = await open();
-  const offered = toolDeclarations(ctx).map(({ name }) => name);
-  for (const tool of ['documentos', 'noticias', 'despensa', 'especialista_compra', 'casa_conectada', 'familia', 'cocina', 'compra']) assert.ok(offered.includes(tool), tool);
+  const offered = async () => toolDeclarations(await open()).map(({ name }) => name);
+  for (const tool of ['documentos', 'noticias', 'casa_conectada', 'familia', 'cocina', 'compra']) assert.ok((await offered()).includes(tool), tool);
+  for (const tool of ['despensa', 'especialista_compra']) assert.ok(!(await offered()).includes(tool), tool);
+  await setFeature(ctx, 'despensa', true);
+  assert.ok((await offered()).includes('despensa'));
   await addPantry(ctx, { name: 'Leche', qty: 1, unit: 'l' });
   await setFeature(ctx, 'despensa', false);
   const refused = await runTool('despensa', { hacer: 'ver' }, await open());

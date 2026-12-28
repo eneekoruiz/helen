@@ -66,7 +66,7 @@ test('the terminal talks to the same Helen, and a yes with the id does it', asyn
 test('a key for the iPhone: shown once, works alone, and dies when he removes it', async () => {
   const cookie = (await signIn(request('/api/session', { email: EMAIL, password: PASSWORD }), undefined)).headers.get('set-cookie')!.split(';')[0]!;
   const { token: key } = (await (await make(request('/api/devices', { name: 'iPhone' }, { cookie }), undefined)).json()) as any;
-  assert.match(key, /^hln_[\w-]{55}$/);
+  assert.match(key, /^hln_[\w-]{55}(\.[\w-]+)?$/);
   const list = async () => ((await (await keys(request('/api/devices', undefined, { cookie }), undefined)).json()) as any).devices;
   const [saved] = await list();
   assert.deepEqual(Object.keys(saved).sort(), ['createdAt', 'id', 'kind', 'name']);
@@ -85,7 +85,10 @@ test('a key for the iPhone: shown once, works alone, and dies when he removes it
   assert.equal((await make(request('/api/devices', { name: 'x' }), undefined)).status, 401, 'nobody makes one without signing in');
   assert.equal((await make(request('/api/devices', { name: 'x' }, { cookie, origin: 'https://malo.example' }), undefined)).status, 403);
   delete process.env.RECORDATORIOS_PASSWORD;
-  assert.equal((await make(request('/api/devices', { name: 'x' }, { cookie }), undefined)).status, 503);
+  assert.equal((await make(request('/api/devices', { name: 'x' }, { cookie }), undefined)).status, 503, 'a device key still waits for the channel account');
+  const agentReply = await make(request('/api/devices', { name: 'Agente externo', agent: { scopes: ['ask'] } }, { cookie }), undefined);
+  assert.equal(agentReply.status, 200, 'an agent key is made from his session, without RECORDATORIOS_PASSWORD in Vercel');
+  assert.match(((await agentReply.json()) as any).token, /^hln_[\w-]{55}(\.[\w-]+)?$/);
 });
 
 test('who has no business here gets a sentence, not his data', async () => {

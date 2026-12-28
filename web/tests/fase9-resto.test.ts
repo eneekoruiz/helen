@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
-  alarmAfterRing,
+  alarmStopped,
   cleanStreamUrl,
   findDevice,
   handover,
@@ -10,17 +13,16 @@ import {
   quickAnswer,
   rainChange,
   snooze,
-  whoSpeaks,
   type Alarm,
 } from '../src/lib/altavoz.ts';
-import { classifySession, decide, failureTest, handoffOrder, spendView } from '../src/lib/permisos.ts';
+import { classifySession, decide, failureTest, spendView } from '../src/lib/permisos.ts';
 import { canAnswer, how, moves } from '../src/lib/sessions.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import {
   addAlarm,
+  nextAlarm,
   addBook,
   addStation,
-  addVoiceProfile,
   addVoiceRoutine,
   altavozView,
   broadcast,
@@ -30,10 +32,8 @@ import {
   playBook,
   playSleepSound,
   playStation,
-  proposeBooking,
   registerDevice,
   snoozeAlarm,
-  stepBooking,
   tickAlarms,
   tickRain,
   triggerRoutine,
@@ -41,12 +41,11 @@ import {
 import { createContext, type Context } from '../src/server/context.ts';
 import { NO_PC } from '../src/server/docs.ts';
 import { note } from '../src/server/failures.ts';
-import { handoffPending, pauseAll, pendingItems, permisosView, recordSpend, resumeAll, setCap, setLevel, testForFailure, todayReport } from '../src/server/permisos.ts';
+import { pauseAll, pendingItems, permisosView, recordSpend, resumeAll, setCap, setLevel, testForFailure, todayReport } from '../src/server/permisos.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
-import { spotifyAuthorizeUrl, spotifyPlayback } from '../src/server/spotify.ts';
 import { setFeature } from '../src/server/switches.ts';
 import { suggest } from '../src/server/suggestions.ts';
-import { tick } from '../src/server/tick.ts';
+import { nextBeat, tick } from '../src/server/tick.ts';
 import { runApproved, runTool, toolDeclarations } from '../src/server/tools/index.ts';
 import { NOW, token, World } from './fakes.ts';
 
@@ -65,7 +64,7 @@ async function pcOn(ctx: Context, can: string[] = ['media', 'volume', 'notify'])
     devices: {
       torre: {
         at: ctx.now.toISOString(),
-        report: { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: [], tasks: [], sessions: [], quotas: [], can: can as never, tools: ['browse'] as never },
+        report: { device: { id: 'torre', name: 'Torre', kind: 'sobremesa' as const }, version: '1', projects: [], tasks: [], sessions: [], quotas: [], can: can as never },
       },
     },
     jobs: [],
@@ -74,41 +73,18 @@ async function pcOn(ctx: Context, can: string[] = ['media', 'volume', 'notify'])
 
 // ---------------------------------------------------------------- 81: music
 
-test('point 81: music by computer keys, session kept, artist without a computer goes to Helen', async () => {
+test('point 81: the media keys of the computer, and choosing an artist is said to be Muse\'s', async () => {
   new World();
-  const ctx = await open();
-  const delegated = await music(ctx, { do: 'poner', artist: 'Rosalía', mood: 'tranquilo' });
-  assert.match(delegated.done, /en su cola/);
-  assert.equal(delegated.playback?.source, 'helen');
-  assert.equal((await open()).docs.read('iniciativa', { helenQueue: [] as unknown[] }).helenQueue.length, 1);
-
-  await pcOn(ctx);
-  const paused = await music(await open(), { do: 'pausar', source: 'pc' });
-  assert.match(paused.done, /Pausada en Torre/);
-  const jobs = (await open()).docs.read('pc', NO_PC).jobs;
-  assert.deepEqual(jobs.map((job) => (job.kind === 'do' ? job.arg : job.kind)), ['play']);
-  const skipped = await music(await open(), { do: 'saltar', source: 'pc' });
-  assert.match(skipped.done, /Siguiente/);
-});
-
-test('point 81: Spotify is official OAuth, Premium said plainly, token only from the environment', async () => {
-  new World();
-  await assert.rejects(spotifyPlayback('poner', { query: 'x' }), /Premium/);
-  process.env.HELEN_SPOTIFY_CLIENT_ID = 'cliente-de-prueba';
-  assert.match(spotifyAuthorizeUrl('https://example.com/callback', 'estado'), /accounts\.spotify\.com\/authorize.*user-modify-playback-state/);
-  process.env.HELEN_SPOTIFY_ACCESS_TOKEN = 'token-de-prueba';
-  const forbidden = (async () => new Response('{}', { status: 403 })) as typeof fetch;
-  await assert.rejects(spotifyPlayback('seguir', {}, forbidden), /necesita Premium/);
-  const calls: string[] = [];
-  const ok = (async (url: string) => {
-    calls.push(url);
-    return url.includes('/search')
-      ? Response.json({ tracks: { items: [{ uri: 'spotify:track:1', name: 'Tema', artists: [{ name: 'Artista' }] }] } })
-      : new Response(null, { status: 204 });
-  }) as typeof fetch;
-  const out = await spotifyPlayback('poner', { query: 'Artista' }, ok);
-  assert.match(out.done, /Tema.*Artista/);
-  assert.ok(calls.some((url) => url.includes('/me/player/play')));
+  await assert.rejects(music(await open(), { do: 'pausar' }), /ningún ordenador encendido/);
+  await pcOn(await open());
+  await assert.rejects(music(await open(), { do: 'poner', artist: 'Rosalía' }), /todavía no puedo: eso lo hace Muse con tu Spotify.*Torre/);
+  assert.match((await music(await open(), { do: 'poner' })).done, /Le doy al play en Torre/);
+  assert.match((await music(await open(), { do: 'saltar' })).done, /Siguiente/);
+  assert.match((await music(await open(), { do: 'pausar' })).done, /Pausada en Torre/);
+  assert.match((await music(await open(), { do: 'pausar' })).done, /Ya estaba parada/, 'the same key again would start it');
+  const { jobs } = (await open()).docs.read('pc', NO_PC);
+  assert.deepEqual(jobs.map((job) => (job.kind === 'do' ? job.arg : job.kind)), ['play', 'siguiente', 'play']);
+  assert.equal(altavozView(await open()).playback?.state, 'pausado');
 });
 
 // ---------------------------------------------------------------- 82: radio and podcasts
@@ -152,11 +128,12 @@ test('point 83: rain warns once when it becomes likely, and the switch stops it'
 
 // ---------------------------------------------------------------- 84: alarms
 
-test('point 84: named alarms with snooze, repeating alarms move on, reminders stay tasks', async () => {
+test('point 84: named alarms with snooze, and a reminder stays a task', async () => {
   const alarm: Alarm = { id: 'a', label: 'Entrenar', at: '2026-12-23T06:00:00.000Z', days: [3], snoozeMinutes: 10, state: 'pendiente' };
   assert.equal(snooze(alarm, NOW).snoozedUntil, new Date(NOW.getTime() + 600_000).toISOString());
-  assert.equal(alarmAfterRing(alarm, NOW).state, 'pendiente');
-  assert.equal(alarmAfterRing({ ...alarm, days: [] }, NOW).state, 'hecha');
+  assert.equal(alarmStopped({ ...alarm, state: 'sonando' }).state, 'pendiente', 'one that repeats stays for its next day');
+  assert.equal(alarmStopped({ ...alarm, state: 'sonando', days: [] }).state, 'hecha');
+  assert.equal(alarmStopped({ ...alarm, state: 'sonando' }, true).state, 'hecha', 'and it can be taken away');
 
   const world = new World();
   telegram(world);
@@ -168,6 +145,39 @@ test('point 84: named alarms with snooze, repeating alarms move on, reminders st
   assert.equal(pospuesta.state, 'pospuesta');
   const out = await runTool('altavoz', { hacer: 'alarma', que: 'ver' }, await open());
   assert.match(String(out.done), /Pasta/);
+});
+
+test('point 84: the next look is there on time for an alarm, and for one put off', async () => {
+  new World();
+  const ring = new Date(NOW.getTime() + 7 * 60_000);
+  const { id } = await addAlarm(await open(), { label: 'Tren', at: ring.toISOString() });
+  assert.equal(nextBeat(await open()), ring.getTime());
+  await tickAlarms(await open(undefined, ring));
+  await snoozeAlarm(await open(undefined, ring), id, 5);
+  assert.equal(nextBeat(await open(undefined, ring)), ring.getTime() + 5 * 60_000);
+});
+
+test('point 84: one that repeats rings every day at the hour of his clock, even if he never answers it', async () => {
+  const world = new World();
+  telegram(world);
+  const said = 'ponme una alarma de lunes a viernes';
+  // Friday: the clocks change on Sunday.
+  const friday = new Date('2027-03-26T06:00:00Z');
+  const out = await runTool('altavoz', { hacer: 'alarma', nombre: 'Clase', cuando: '2027-03-29 07:15', dias: ['lunes', 'martes', 'miercoles', 'jueves', 'viernes'] }, await open(said, friday));
+  assert.match(String(out.done), /«Clase» hoy a las 7:15 y luego cada lunes, martes, miercoles, jueves y viernes/);
+  const rung: string[] = [];
+  for (let at = friday.getTime(); at < Date.parse('2027-03-31T00:00:00Z'); at += 15 * 60_000) {
+    const before = world.messages.length;
+    await tickAlarms(await open(said, new Date(at)));
+    if (world.messages.length > before) rung.push(new Date(at).toISOString());
+  }
+  assert.deepEqual(rung, ['2027-03-26T06:15:00.000Z', '2027-03-29T05:15:00.000Z', '2027-03-30T05:15:00.000Z']);
+  // Out of time, it says so.
+  await tickAlarms(await open(said, new Date('2027-03-31T07:00:00Z')));
+  assert.match(world.messages.at(-1)!.text, /era a las 7:15 y son las 9:00/);
+  assert.match(String((await runTool('altavoz', { hacer: 'alarma', que: 'parar', nombre: 'clase' }, await open(said, new Date('2027-03-31T07:01:00Z')))).done), /Vuelve a sonar mañana a las 7:15/);
+  assert.match(String((await runTool('altavoz', { hacer: 'alarma', que: 'quitar', nombre: 'clase' }, await open(said, new Date('2027-03-31T07:02:00Z')))).done), /Alarma quitada/);
+  assert.equal(nextAlarm(await open(said, new Date('2027-03-31T07:03:00Z'))), null);
 });
 
 // ---------------------------------------------------------------- 85/86/90: wake, routines, kiosk handover
@@ -238,51 +248,23 @@ test('point 91: sleep sounds generated in the client, audiobook library with pos
   assert.match(String(out.done), /Lluvia.*sin archivos ni red/);
 });
 
-// ---------------------------------------------------------------- 92: bookings
-
-test('point 92: a booking is a proposal until his yes, and paying is never a step', async () => {
-  new World();
-  const ctx = await open();
-  const booking = await proposeBooking(ctx, { what: 'Cena para dos', where: 'Restaurante Ejemplo', when: 'viernes 21:00', people: 2, priceCents: 6000 });
-  assert.equal(booking.status, 'propuesta');
-  assert.equal(booking.payment, 'nunca_sola');
-  const asked = await runTool('reserva', { hacer: 'proponer', que: 'Hotel una noche', precio_euros: 80 }, await open());
-  assert.ok(asked.ask, 'confirmation before anything');
-  assert.match(asked.ask!.detail!, /nunca paga sola/);
-  const done = await runApproved(asked.ask!.run, await open());
-  assert.match(String(done.done), /cola de Helen.*total exacto/);
-  const stepped = await stepBooking(await open(), booking.id, 'cancelar');
-  assert.equal(stepped.status, 'cancelada');
-});
-
-// ---------------------------------------------------------------- 93: who speaks
-
-test('point 93: voice profiles are opt-in and local, unclear speakers are not guessed', async () => {
-  new World();
-  const ctx = await open();
-  await assert.rejects(addVoiceProfile(ctx, { name: 'Eneko', consent: false }), /consentimiento/);
-  const profile = await addVoiceProfile(ctx, { name: 'Eneko', consent: true });
-  assert.equal(profile.localOnly, true);
-  assert.deepEqual(whoSpeaks([{ name: 'Eneko', score: 0.95 }, { name: 'Otra', score: 0.4 }]), { name: 'Eneko' });
-  assert.deepEqual(whoSpeaks([{ name: 'Eneko', score: 0.9 }, { name: 'Otra', score: 0.85 }]), { unclear: true });
-  assert.deepEqual(whoSpeaks([{ name: 'Eneko', score: 0.5 }]), { unclear: true });
-});
-
 // ---------------------------------------------------------------- 94: call or write
 
-test('point 94: draft whole, his yes, then a WhatsApp left prepared for Helen de Muse; calls only with the provider configured', async () => {
+test('point 94: a WhatsApp is left written for him to send, a mail waits for his yes, and calling is not promised', async () => {
   new World();
-  const ctx = await open('llama a Ane');
-  await ctx.docs.update('contacts', { contacts: [] }, () => ({ contacts: [{ id: 'c1', name: 'Ane', phone: '+34600112233', whatsapp: true }] }));
-  await pcOn(await open(), ['notify']);
-  const asked = await runTool('contacto_voz', { contacto: 'Ane', via: 'whatsapp', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
-  assert.ok(asked.ask);
-  assert.match(asked.ask!.detail!, /Llego en diez minutos/);
-  const sent = await runApproved(asked.ask!.run, await open());
-  assert.match(String(sent.done), /Preparado para Ane por WhatsApp, sin enviar/);
-  assert.match(String(sent.done), /se lo encargas a Helen de Muse/);
+  const ctx = await open();
+  await ctx.docs.update('contacts', { contacts: [] }, () => ({ contacts: [{ id: 'c1', name: 'Ane', phone: '+34600112233', email: 'ane@example.com' }] }));
+  const ready = await runTool('contacto_voz', { contacto: 'Ane', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
+  assert.equal(ready.ask, undefined, 'writing it is not sending it');
+  assert.match(String(ready.done), /Escrito para Ane, sin enviar/);
+  const card = ready.cards?.find((one) => one.kind === 'draft');
+  assert.ok(card && card.kind === 'draft');
+  assert.deepEqual([card.draft.direct, card.draft.status, card.draft.link], [false, 'draft', 'https://wa.me/34600112233?text=Llego%20en%20diez%20minutos']);
+  const mail = await runTool('contacto_voz', { contacto: 'Ane', via: 'correo', texto: 'Llego en diez minutos' }, await open('escribe a Ane'));
+  assert.match(mail.ask!.question, /¿Le mando esto a Ane por correo\?/);
+  assert.equal(mail.ask!.detail, '«Llego en diez minutos»');
   const call = await runTool('contacto_voz', { contacto: 'Ane', via: 'llamada', texto: 'Hola' }, await open('llama a Ane'));
-  assert.match(JSON.stringify(call.result), /no_puedo_llamar|falta_su_si/);
+  assert.match(String(call.done), /Llamar todavía no puedo/);
 });
 
 // ---------------------------------------------------------------- 15: levels
@@ -290,7 +272,7 @@ test('point 94: draft whole, his yes, then a WhatsApp left prepared for Helen de
 test('point 15: levels per function, money and calls ask at any level, never blocks', async () => {
   assert.equal(decide({}, 'musica'), 'hacer');
   assert.equal(decide({ musica: 'nunca' }, 'musica'), 'nunca');
-  assert.equal(decide({ compra: 'sola' }, 'compra'), 'preguntar', 'spending asks even alone');
+  assert.equal(decide({ compra: 'sola' }, 'compra', { spends: true }), 'preguntar', 'spending asks even alone');
   assert.equal(decide({ llamadas: 'sola' }, 'llamadas'), 'preguntar');
   new World();
   const ctx = await open();
@@ -311,12 +293,15 @@ test('point 53: what she did today, what it cost, monthly cap without invented e
   assert.equal(view.overCap, true);
   assert.equal(view.todayEuros, null, 'no price, no euros');
   assert.equal(spendView([{ day: '2026-12-22', tokens: 2_000_000 }], '2026-12-22', 0, 0.5).todayEuros, 1);
-  new World();
-  const ctx = await open();
-  await recordSpend(ctx, 123_456);
+  const world = new World();
+  const day = '2026-12-22';
+  // What is talked and what she spends by herself are different, and both count.
+  world.list('user_preferences_helen_chat', '', { helen: { turns: [], usage: { day, tokens: 1_000, history: [{ day: '2026-12-21', tokens: 500 }, { day, tokens: 900 }] }, live: { day, seconds: 720 } } });
+  await recordSpend(await open(), 123_000);
+  await recordSpend(await open(), 456);
   await setCap(await open(), 100_000);
   const report = todayReport(await open());
-  assert.match(report.text, /123\.456 tokens.*tope/);
+  assert.match(report.text, /124\.456 tokens .*, y 12 min de voz en directo, que van aparte\. Del mes: 124\.956 de 100\.000/);
   const out = await runTool('permisos', { hacer: 'hoy' }, await open());
   assert.match(String(out.done), /tokens/);
   assert.equal(permisosView(await open()).spend.overCap, true);
@@ -359,7 +344,7 @@ test('point 95: disconnected and unclear states, hard cases, never guessing', ()
 
 // ---------------------------------------------------------------- 100, 2, 26
 
-test('points 100, 2 and 26: Coach inventoried, pending handed to Helen, test per failure', async () => {
+test('points 100, 2 and 26: Coach inventoried, what is pending, and a test per failure', async () => {
   new World();
   const ctx = await open();
   const coach = await runTool('permisos', { hacer: 'coach' }, ctx);
@@ -368,14 +353,22 @@ test('points 100, 2 and 26: Coach inventoried, pending handed to Helen, test per
   await suggest(await open(), { text: 'Que la tablet enseñe el tiempo', from: 'eneko' });
   const pending = pendingItems(await open());
   assert.equal(pending.length, 2);
-  assert.match(handoffOrder(pending), /sin fusionar y sin subir nada sin el sí de Eneko/);
-  const asked = await runTool('permisos', { hacer: 'pasar_a_helen' }, await open());
-  assert.ok(asked.ask, 'his yes before handing anything over');
-  const handed = await handoffPending(await open());
-  assert.equal(handed.items.length, 2);
   const made = testForFailure(await open(), pending.find(({ kind }) => kind === 'fallo')!.code);
-  assert.match(made.test, /Datos inventados.*altavoz/s);
-  assert.match(failureTest({ n: 7, what: 'Algo', tool: 'altavoz' }), /F-7 no vuelve/);
+  assert.match(made.test, /altavoz/);
+  assert.doesNotMatch(made.test, /pon música|Falló con una frase/, 'his words do not go to a public repository');
+});
+
+test('point 26: the test it writes for a failure runs, and needs an invented sentence', () => {
+  const file = new URL(`./.generada-${process.pid}.test.ts`, import.meta.url);
+  const passes = (said: string): boolean => {
+    writeFileSync(file, failureTest({ n: 7, what: 'Algo', tool: 'altavoz' }, said));
+    return spawnSync(process.execPath, ['--test', fileURLToPath(file)], { env: { ...process.env, NODE_TEST_CONTEXT: undefined } }).status === 0;
+  };
+  try {
+    assert.deepEqual(['', 'dame los buenos días', 'pon música tranquila'].map(passes), [false, false, true]);
+  } finally {
+    rmSync(file, { force: true });
+  }
 });
 
 // ---------------------------------------------------------------- switches and actions

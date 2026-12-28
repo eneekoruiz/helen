@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 
 import { toast } from 'sonner';
 
+import type { MirrorOp } from '@/lib/appleMirror';
 import type { Failure } from '@/lib/failures';
 import type { Suggestion } from '@/lib/suggestions';
 import type { BackupMeta, RelevoPackage, RelevoState } from '@/lib/contract';
@@ -27,6 +28,8 @@ export interface Live {
   status: string;
   text: string;
   cards: Card[];
+  /** The specialist that is on it. */
+  who?: Turn['who'];
 }
 
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -48,6 +51,7 @@ export interface Problem {
 
 /** What a button did. queued: it is on its way, a computer has to do it. */
 export interface Done {
+  ops?: MirrorOp[];
   leave?: { left: boolean; url: string };
   queued?: boolean;
   recap?: Recap;
@@ -64,6 +68,7 @@ export interface Done {
   relevo?: RelevoState;
   relevoPackages?: RelevoPackage[];
   project?: string;
+  nights?: boolean;
   code?: string;
   /** The line of the history that takes it back. */
   undo?: string;
@@ -436,7 +441,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
             const heard = hide(event.text, message.id);
             words = heard?.covered ?? event.text;
             update({ said: heard?.kept ?? words, status: '' });
-          } else if (event.type === 'status') update({ status: event.label });
+          } else if (event.type === 'status') update({ status: event.label, ...(event.who ? { who: event.who } : {}) });
           else if (event.type === 'text') {
             update({ text: current.text + event.delta, status: '' });
             aloud()?.say(event.delta);

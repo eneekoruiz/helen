@@ -15,18 +15,21 @@ import {
   Lightbulb,
   ListChecks,
   Mail as Envelope,
+  MapPin,
   MessageSquarePlus,
   Monitor,
   NotebookPen,
   Plane,
   Repeat,
   ShieldCheck,
+  ShieldQuestion,
   Speaker,
   UsersRound,
   Utensils,
   type LucideIcon,
 } from 'lucide-react';
 
+import Approvals from '@/components/Approvals';
 import Actividad from '@/components/control/Actividad';
 import Agents from '@/components/control/Agents';
 import Altavoz from '@/components/control/Altavoz';
@@ -39,6 +42,7 @@ import Failures from '@/components/control/Failures';
 import History from '@/components/control/History';
 import Ideas from '@/components/control/Ideas';
 import Inbox from '@/components/control/Inbox';
+import Lugar from '@/components/control/Lugar';
 import Repos from '@/components/control/Repos';
 import Signups from '@/components/control/Signups';
 import Status from '@/components/control/Status';
@@ -74,6 +78,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Pendiente de ti',
     items: [
+      { id: 'aprobar', label: 'Por decidir', Icon: ShieldQuestion, tint: '#c2410c', View: Approvals },
       { id: 'gestiones', label: 'Gestiones', Icon: HandHelping, tint: '#d9650a', View: Chores },
       { id: 'correo', label: 'Correo', Icon: Envelope, tint: '#2f6fed', View: Mail },
       { id: 'ideas', label: 'Ideas', Icon: Lightbulb, tint: '#a87000', View: Ideas },
@@ -82,6 +87,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
   {
     title: 'Tu vida',
     items: [
+      { id: 'lugar', label: 'Avisos por lugar', Icon: MapPin, tint: '#c43d3d', View: Lugar },
       { id: 'casa', label: 'Casa', Icon: House, tint: '#0d8793', View: Casa },
       { id: 'comida', label: 'Comida', Icon: Utensils, tint: '#268a45', href: '/recipes' },
       { id: 'altavoz', label: 'Altavoz', Icon: Speaker, tint: '#cf3d78', View: Altavoz },

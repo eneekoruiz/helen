@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { writePrivate } from "./home.js";
@@ -216,6 +217,12 @@ export function answerPermission(
 // --------------------------------------------------------------------------------------- in Claude Code
 
 const OURS = "assistant permiso";
+
+export const claudeSettings = (): string =>
+  path.join(
+    process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"),
+    "settings.json",
+  );
 
 /** Puts the hook in Claude Code's settings, or takes it away, and leaves the rest as it was. */
 export function setPermissionHook(

@@ -119,6 +119,9 @@ export async function buildStatus(ctx: Context): Promise<StatusLine[]> {
       how: env.geminiKey ? 'bien' : 'mal',
       detail: env.geminiKey ? 'La clave del modelo está en el servidor.' : 'Falta la clave del modelo en el servidor: no puedo pensar.',
     },
+    ...(env.borrowedSecret && !ctx.demo
+      ? [{ id: 'secreto', label: 'Clave de cifrado', how: 'mal' as const, detail: 'Falta HELEN_SECRET en el servidor: ahora hace de clave la de Gemini, y si la cambias se cierran tus sesiones y hace falta tu código para volver a leer tus datos. Crea HELEN_SECRET en Vercel con el mismo valor que tiene hoy GEMINI_API_KEY.' }]
+      : []),
     {
       id: 'equipo',
       label: 'Equipo',

@@ -5,7 +5,7 @@ import { lower } from '../../lib/logs.ts';
 import { listed } from '../../lib/money.ts';
 import { own, type Context } from '../context.ts';
 import { NO_CHAT } from '../docs.ts';
-import { alternative, exerciseInfo, guidedFrom, healthLimit, muscleMap, progression, sayMinutes, sleepDebt } from '../../lib/cuerpo.ts';
+import { alternative, exerciseInfo, guidedFrom, healthLimit, muscleMap, nextTarget, progression, sayMinutes, sayTarget, sleepDebt } from '../../lib/cuerpo.ts';
 import { addProposal, readCuerpo, saveGuided, savePhoto } from '../cuerpo.ts';
 import { personaOf } from '../equipo.ts';
 import { settingsOf, SLEEP_HOURS } from '../extras/details.ts';
@@ -22,7 +22,7 @@ import { digits, fold, understandSpan, understandWhen } from '../when.ts';
 
 interface Said {
   nombre: string;
-  series?: Array<{ cuantas?: number; repeticiones?: number; kilos?: number }>;
+  series?: Array<{ cuantas?: number; repeticiones?: number; kilos?: number; reserva?: number }>;
   igual?: boolean;
   notas?: string;
 }
@@ -41,7 +41,7 @@ interface Args {
 interface Entry {
   exercise: string;
   taskId?: string;
-  sets: Array<{ weightKg?: number; reps?: number }>;
+  sets: Array<{ weightKg?: number; reps?: number; rir?: number }>;
   notes?: string;
 }
 interface Logged {
@@ -97,6 +97,29 @@ async function replace(before: Raw[], entries: Entry[], day: string, ctx: Contex
   }));
 }
 
+/** «le quedaban 2», «al límite». '' when he has not said. */
+function effort(sets: Entry['sets']): string {
+  const left = sets.flatMap(({ rir }) => (rir === undefined ? [] : [rir]));
+  if (!left.length) return '';
+  const least = Math.min(...left);
+  return least ? `le ${least === 1 ? 'quedaba 1' : `quedaban ${least}`} en reserva` : 'al límite';
+}
+
+/** Next to each of the sets that have just gone in, so that the next target knows whether he can take more. */
+async function keepEffort(ctx: Context, { logged }: Logged, entries: Entry[], day: string): Promise<void> {
+  const hard = logged.flatMap(({ taskId }, i) => (taskId && entries[i]!.sets.some(({ rir }) => rir !== undefined) ? [{ id: taskId, sets: entries[i]!.sets }] : []));
+  if (!hard.length) return;
+  await ctx.store.write(({ tasks }) => ({
+    tasks: hard.flatMap(({ id, sets }): Raw[] => {
+      const raw = tasks.get(id);
+      const logs: Array<{ date?: string }> = Array.isArray(raw?.weightLogs) ? raw.weightLogs : [];
+      const mine = logs.flatMap(({ date }, at) => (stamps([date]).some((one) => dayOf(one, ctx.timeZone) === day) ? [at] : [])).slice(-sets.length);
+      if (!raw || mine.length !== sets.length) return [];
+      return [{ ...raw, weightLogs: logs.map((log, at) => { const rir = sets[mine.indexOf(at)]?.rir; return rir === undefined ? log : { ...log, rir }; }) }];
+    }),
+  }));
+}
+
 /** More than this in the counter of an exercise is not sets but repetitions: "Abs 50". */
 const MAX_SETS = 12;
 
@@ -118,7 +141,7 @@ async function note({ ejercicios = [], corrige, dia_entero, cuando }: Args, ctx:
     if (igual && !last) throw new ToolError(`De «${nombre}» no hay nada apuntado de antes. Pregúntale cuánto ha hecho.`);
     const sets = last
       ? last.map(({ kilos, reps }) => ({ ...(kilos ? { weightKg: kilos } : {}), ...(reps ? { reps } : {}) }))
-      : series.flatMap(({ cuantas = 1, repeticiones, kilos }) => Array.from({ length: cuantas }, () => ({ ...(kilos !== undefined && said(kilos) ? { weightKg: kilos } : {}), ...(repeticiones ? { reps: repeticiones } : {}) })));
+      : series.flatMap(({ cuantas = 1, repeticiones, kilos, reserva }) => Array.from({ length: cuantas }, () => ({ ...(kilos !== undefined && said(kilos) ? { weightKg: kilos } : {}), ...(repeticiones ? { reps: repeticiones } : {}), ...(reserva === undefined ? {} : { rir: reserva }) })));
     // "Tres con 60, y luego dos más con 70": the app takes each exercise once.
     const twin = entries.find(({ taskId, exercise }) => (task ? taskId === task.id : fold(exercise) === fold(nombre)));
     if (twin) Object.assign(twin, { sets: [...twin.sets, ...sets].slice(0, 20), ...(notas ? { notes: [twin.notes, notas].filter(Boolean).join(', ') } : {}) });
@@ -137,8 +160,11 @@ async function note({ ejercicios = [], corrige, dia_entero, cuando }: Args, ctx:
   const marks = entries.map(({ taskId = '' }) => sessions(byId.has(taskId) ? same(byId.get(taskId)!, his) : [], ctx.timeZone).filter((session) => !corrige || session.day !== day).flatMap(({ sets }) => sets));
   const { logged } = await ctx.tasks.through(
     async () => {
-      const done = (await ctx.store.mcp('log_workout', { date, entries })) as Logged;
+      // The app has no field for how hard it was: it is said in its note and kept next to each set.
+      const plain = entries.map(({ sets, notes, ...entry }) => ({ ...entry, sets: sets.map(({ rir: _, ...set }) => set), ...((words) => (words ? { notes: words } : {}))([notes, effort(sets)].filter(Boolean).join(', ')) }));
+      const done = (await ctx.store.mcp('log_workout', { date, entries: plain })) as Logged;
       if (corrige) await replace(before, entries, day, ctx);
+      await keepEffort(ctx, done, entries, day);
       return done;
     },
     (raw, old, done) => (old ? done.logged.some(({ taskId }) => taskId === raw.id) || (LOOSE.test(raw.title) && Boolean(raw.deleted_at)) : done.logged.some(({ created }) => created) && LOOSE.test(raw.title)),
@@ -150,7 +176,7 @@ async function note({ ejercicios = [], corrige, dia_entero, cuando }: Args, ctx:
   });
   if (whole.length) await ctx.tasks.setDone(whole.map(({ taskId }) => taskId!), true);
 
-  const lines = logged.map(({ exercise, matched }, i) => ({ name: capital(matched ?? exercise), note: [saySets(asSets(entries[i]!.sets)), entries[i]!.notes].filter(Boolean).join(', ') }));
+  const lines = logged.map(({ exercise, matched }, i) => ({ name: capital(matched ?? exercise), note: [saySets(asSets(entries[i]!.sets)), effort(entries[i]!.sets), entries[i]!.notes].filter(Boolean).join(', ') }));
   const tell = ({ name, note }: (typeof lines)[number]) => [spoken(name), note].filter(Boolean).join(', ');
   const loose = logged.filter(({ created }) => created).map(({ exercise }) => spoken(exercise));
   const records = logged.flatMap(({ matched = '' }, i) => {
@@ -169,13 +195,14 @@ async function note({ ejercicios = [], corrige, dia_entero, cuando }: Args, ctx:
 function sheet({ name, exercises: raws }: RoutineDay, ctx: Context): { card: Card; told: string[] } {
   const all = exercises(ctx);
   const lines = raws.map((raw) => {
-    const last = sessions(same(raw, all), ctx.timeZone)[0];
+    const before = sessions(same(raw, all), ctx.timeZone);
+    const target = nextTarget(before);
     const sets = Number(raw.targetCount) > 1 && raw.targetCount <= MAX_SETS ? `${raw.targetCount} series` : '';
-    return { name: nameOf(raw), sets, last: last ? saySets(last.sets) : '' };
+    return { name: nameOf(raw), sets, last: before[0] ? saySets(before[0].sets) : '', aim: target ? sayTarget(target) : '' };
   });
   return {
-    card: { kind: 'lines', title: capital(name), lines: lines.map((line) => ({ name: line.name, note: [line.sets, line.last && `${line.sets ? 'la' : 'La'} última vez ${line.last}`].filter(Boolean).join('; ') })), place: 'gimnasio' },
-    told: lines.map((line) => `${capital(spoken(line.name))}${line.last ? `, la última vez ${line.last}` : ''}`),
+    card: { kind: 'lines', title: capital(name), lines: lines.map((line) => ({ name: line.name, note: [line.sets, line.last && `${line.sets ? 'la' : 'La'} última vez ${line.last}`, line.aim && `ahora, ${line.aim}`].filter(Boolean).join('; ') })), place: 'gimnasio' },
+    told: lines.map((line) => `${capital(spoken(line.name))}${line.last ? `, la última vez ${line.last}` : ''}${line.aim ? `; ahora, ${line.aim}` : ''}`),
   };
 }
 
@@ -213,15 +240,16 @@ function progress({ ejercicio, cuando }: Args, ctx: Context): ToolOutcome {
   const [last, first] = [days[0], days.at(-1)];
   if (!last || !first) return { result: { nada: name }, done: `De ${name} no tienes nada apuntado${span ? ' en ese tiempo' : ''}.` };
   const [then, now] = [best(first.sets), best(last.sets)];
+  const target = span ? null : nextTarget(days);
   const top = days.map(({ day, sets }) => ({ day, set: best(sets) })).reduce((a, b) => (best([a.set, b.set]) === b.set ? b : a));
   const mark = top.set.kilos === now.kilos && top.set.reps === now.reps ? 'Es tu mejor marca.' : `Tu mejor marca es ${sayOne(top.set)}, ${when(top.day)}.`;
   const done =
     days.length === 1
-      ? `De ${name} solo tienes apuntado un día, ${when(last.day)}: ${saySets(last.sets)}.`
-      : `En ${name}, ${when(first.day)} hacías ${sayOne(then)} y la última vez, ${when(last.day)}, ${sayOne(now)}. ${mark}`;
+      ? `De ${name} solo tienes apuntado un día, ${when(last.day)}: ${saySets(last.sets)}.${target ? ` La próxima, ${sayTarget(target)}.` : ''}`
+      : `En ${name}, ${when(first.day)} hacías ${sayOne(then)} y la última vez, ${when(last.day)}, ${sayOne(now)}. ${mark}${target ? ` La próxima, ${sayTarget(target)}.` : ''}`;
   const lines = days.slice(0, 10).map(({ day, sets }) => ({ name: capital(when(day)), note: saySets(sets) }));
   return {
-    result: { resumen: done, dias: lines.map((line) => `${line.name}: ${line.note}`), ...(days.length > 10 ? { antes_hay: days.length - 10 } : {}) },
+    result: { resumen: done, ...(target ? { proxima_vez: { kilos: target.kilos, repeticiones_minimas: target.reps, por_que: target.why } } : {}), dias: lines.map((line) => `${line.name}: ${line.note}`), ...(days.length > 10 ? { antes_hay: days.length - 10 } : {}) },
     cards: [{ kind: 'lines', title: nameOf(raw), lines, place: ctx.tasks.kind(raw.categoryId) === 'gym' ? `tarea:${raw.id}` : 'gimnasio' }],
     done,
   };
@@ -246,14 +274,15 @@ async function guided(ctx: Context): Promise<ToolOutcome> {
   const prefs = readCuerpo(ctx.docs).prefs;
   const accepted = (readCuerpo(ctx.docs).proposals ?? []).filter((one) => one.kind === 'progresion' && one.status === 'aceptada');
   const session = guidedFrom(days?.now.name ?? 'Entreno', today(ctx), raws.map((raw) => {
-    const last = sessions(same(raw, all), ctx.timeZone)[0];
-    const top = last?.sets.length ? best(last.sets) : undefined;
+    const before = sessions(same(raw, all), ctx.timeZone);
+    const last = before[0];
+    const aim = nextTarget(before);
     const up = accepted.find((one) => fold(one.exercise ?? '') === fold(nameOf(raw)));
     return {
       name: nameOf(raw),
       sets: Math.min(10, Math.max(1, Number(raw.targetCount) > 1 && Number(raw.targetCount) <= MAX_SETS ? Number(raw.targetCount) : last?.sets.length || 3)),
-      kilos: up?.kilos ?? top?.kilos,
-      reps: top?.reps,
+      kilos: up?.kilos ?? aim?.kilos,
+      reps: aim?.reps,
     };
   }), prefs?.restSeconds ?? 90, `guiado-${today(ctx)}`);
   await saveGuided(ctx, session);
@@ -296,7 +325,7 @@ async function proposeProgression({ ejercicio }: Args, ctx: Context): Promise<To
     const up = progression(exercise, done);
     return up ? [up] : [];
   });
-  if (!found.length) return { result: { propuestas: [] }, done: 'Todavía no toca subir peso: hacen falta dos sesiones seguidas llenando todas las series arriba del rango. Sigue igual y lo reviso.' };
+  if (!found.length) return { result: { propuestas: [] }, done: 'Todavía no toca subir peso: primero, llegar a 12 en todas las series con el que llevas. Con «qué me toca» te digo a cuántas ir.' };
   const who = personaOf(ctx, 'coach').name;
   for (const up of found) await addProposal(ctx, { kind: 'progresion', who, text: `Subir ${up.exercise.toLowerCase()} de ${up.from} a ${up.to} kg.`, detail: up.why, exercise: up.exercise, kilos: up.to });
   return { result: { propuestas: found.map(({ exercise, from, to, why }) => ({ ejercicio: exercise, de_kg: from, a_kg: to, por_que: why })) }, done: `${found.map(({ why }) => why).join(' ')} Queda como propuesta hasta que digas que sí.` };
@@ -377,7 +406,7 @@ function hisExercise(ctx: ToolContext): boolean {
 export const entrenoTools: HelenTool[] = [
   {
     name: 'entreno',
-    description: 'Su gimnasio y su deporte: apunta serie a serie, dice qué toca, guía el entreno ejercicio a ejercicio con descansos, busca alternativa si la máquina está ocupada, enseña el mapa de músculos, propone subir peso solo con su sí, guarda fotos de progreso en privado, y dice la deuda de sueño y los datos del reloj. Nunca inventes pesos ni repeticiones. Con dolor o lesión, al médico.',
+    description: 'Su gimnasio y su deporte: apunta serie a serie y cuánto le ha costado, dice qué toca y con qué peso y repeticiones, guía el entreno ejercicio a ejercicio con descansos, busca alternativa si la máquina está ocupada, enseña el mapa de músculos, propone subir peso solo con su sí, guarda fotos de progreso en privado, y dice la deuda de sueño y los datos del reloj. Nunca inventes pesos ni repeticiones. Con dolor o lesión, al médico.',
     status: 'Con tu entreno',
     when: (ctx) => mentions(ctx, SPOKEN) || sets(ctx) || hisExercise(ctx),
     parameters: {
@@ -398,7 +427,7 @@ export const entrenoTools: HelenTool[] = [
                 description: '«3 de 10 con 60» es una línea: cuantas 3, repeticiones 10, kilos 60. «80 por 8 y 85 por 6» son dos: kilos 80, repeticiones 8, y kilos 85, repeticiones 6',
                 items: {
                   type: 'object',
-                  properties: { cuantas: { type: 'integer', minimum: 1, maximum: 20, description: 'Series iguales' }, repeticiones: { type: 'integer', minimum: 1, maximum: 1000 }, kilos: { type: 'number', minimum: 0, maximum: 1000, description: 'Solo si lo dice: «22 y medio» es 22.5' } },
+                  properties: { cuantas: { type: 'integer', minimum: 1, maximum: 20, description: 'Series iguales' }, repeticiones: { type: 'integer', minimum: 1, maximum: 1000 }, kilos: { type: 'number', minimum: 0, maximum: 1000, description: 'Solo si lo dice: «22 y medio» es 22.5' }, reserva: { type: 'integer', minimum: 0, maximum: 10, description: 'Cuánto le ha costado, solo si lo dice: las que aún podía haber hecho. «Al fallo» es 0, «me sobraban dos» es 2, RPE 8 es 2' } },
                 },
               },
               igual: { type: 'boolean', description: 'Dice que ha hecho lo mismo que la última vez' },

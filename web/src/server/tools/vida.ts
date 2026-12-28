@@ -19,7 +19,7 @@ const PASSWORD = /contrase[ñn]a|password|\bpin\b|clave de/i;
 const CARD = /\bcvv\b|(?:\d[ -]?){12,}/i;
 /** What is never written anywhere of hers. */
 export const SECRET = new RegExp(`${PASSWORD.source}|${CARD.source}`, 'i');
-const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+export const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
 
 const closest = <T>(items: T[], name: (item: T) => string, words: string): T | undefined =>
   items.map((item) => ({ item, score: likeness(name(item), words) })).filter(({ score }) => score >= 0.6).sort((a, b) => b.score - a.score)[0]?.item;

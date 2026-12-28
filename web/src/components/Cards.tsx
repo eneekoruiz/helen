@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import Link from 'next/link';
 
-import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, Globe, MessageCircle, Phone, Repeat, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
+import { AlarmClock, ChevronRight, CloudFog, CloudLightning, CloudRain, CloudSun, ExternalLink, Eye, MessageCircle, Phone, Repeat, ShoppingBasket, Snowflake, Sun } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
 import type { Card, Draft, EmergencyPlan, Errand, Proposal, RecipeSummary, TaskItem } from '@/lib/contract';
@@ -67,13 +67,13 @@ export function EmergencyCard({ plan }: { plan: EmergencyPlan }) {
   );
 }
 
-const VIA = { whatsapp: MessageCircle, llamada: Phone, navegador: Globe } as const;
+const VIA = { whatsapp: MessageCircle, llamada: Phone } as const;
 const STAGE: Record<Errand['status'], string> = { active: 'En ello', waiting: 'Esperando respuesta', needs_you: 'Te necesita', done: 'Hecho', failed: 'No ha salido', cancelled: 'Cancelado' };
 
 export function ErrandCard({ errand }: { errand: Errand }) {
   const { act } = useData();
   const now = useNow();
-  const Icon = errand.kind === 'compra' ? ShoppingBasket : VIA[errand.via];
+  const Icon = VIA[errand.via];
   const open = errand.status === 'active' || errand.status === 'waiting' || errand.status === 'needs_you';
   return (
     <section className="errand" data-status={errand.status} aria-label={errand.title}>
@@ -84,26 +84,10 @@ export function ErrandCard({ errand }: { errand: Errand }) {
           {STAGE[errand.status]}, {ago(errand.updatedAt, now)}
         </p>
         <p>{errand.at && errand.status === 'done' ? `${errand.detail} Es ${when(errand.at, false, now)}.` : errand.detail}</p>
-        {errand.basket && (
-          <details>
-            <summary>
-              {errand.basket.added.length} en el carro{errand.basket.total ? `, ${euros(errand.basket.total * 100)}` : ''}
-            </summary>
-            <ul>
-              {errand.basket.added.map((item) => (
-                <li key={item.product}>
-                  {item.product}
-                  {item.price ? `, ${euros(item.price * 100)}` : ''}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {errand.basket && errand.basket.missing.length > 0 && <p>No he encontrado: {errand.basket.missing.join(', ')}.</p>}
         <div className="chips">
           {errand.link && (
             <a className="chip" href={errand.link} target="_blank" rel="noreferrer">
-              <ExternalLink aria-hidden="true" /> {errand.kind === 'compra' ? 'Revisar y pagar' : 'Abrir'}
+              <ExternalLink aria-hidden="true" /> Abrir
             </a>
           )}
           {open && (

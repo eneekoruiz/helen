@@ -38,13 +38,15 @@ import { quotaOf } from './devices.ts';
 import { NO_MEMORY } from './docs.ts';
 import { env } from './env.ts';
 import { checkUrl, htmlText, transport } from './extras/page.ts';
+import { handBack } from './gestiones/close.ts';
 import { isOpen, readErrands } from './gestiones/store.ts';
 import { callable } from './gestiones/contacts.ts';
 import { readMoney } from './money.ts';
-import { asleep } from './notices.ts';
+import { museLink } from './muse.ts';
 import { nextRun } from './settings.ts';
 import { isOff } from './switches.ts';
 import { addDays, DAY, dayOf, HOUR, mondayOf, wall } from './time.ts';
+import { asleep } from './notices.ts';
 import { ToolError, type Docs } from './tool.ts';
 
 export interface IniciativaDoc {
@@ -173,9 +175,8 @@ export async function revokeNeverAsk(ctx: Context, idOrTopic: string): Promise<N
   return found;
 }
 
-/** For anything about to ask him something: the rule that says not to, with the answer to assume. */
-export const silenced = (ctx: Pick<Context, 'docs'>, question: string): NeverAsk | undefined =>
-  isOff(ctx as Context, 'iniciativa') ? undefined : neverAskFor(readIniciativa(ctx.docs).neverAsk, question);
+/** For anything about to ask him something: the rule that says not to, with the answer to assume. Every notice goes through it in `notify`. */
+export const silenced = (ctx: Pick<Context, 'docs'>, question: string): NeverAsk | undefined => neverAskFor(readIniciativa(ctx.docs).neverAsk, question);
 
 // ---------------------------------------------------------------- forgetting what no longer serves (34)
 
@@ -237,7 +238,7 @@ export async function tickPatterns(ctx: Context): Promise<void> {
   if (off(ctx) || asleep(ctx)) return;
   const { hh } = wall(ctx.now, ctx.timeZone);
   if (hh < 10 || hh >= 22) return;
-  const open = ctx.tasks.all().filter((task) => !task.done);
+  const open = ctx.tasks.all().filter((task) => !task.done && !silenced(ctx, task.title));
   const found = repeatedPattern(open.map((task) => ({ text: task.title, at: task.due ?? ctx.now.toISOString() })), ctx.now);
   if (!found) return;
   if (!(await claimTodayPattern(ctx, found.key))) return;
@@ -245,7 +246,7 @@ export async function tickPatterns(ctx: Context): Promise<void> {
     id: `${found.key}-${dayOf(ctx.now, ctx.timeZone)}`,
     title: 'Esto se repite',
     text: `«${found.text}» aparece ${found.count} veces entre lo pendiente. ¿Lo convertimos en rutina, o lo dejamos?`,
-    buttons: [{ label: 'No me lo preguntes más', say: `Esto no me lo preguntes más: ${found.text}` }],
+    buttons: [{ label: 'No me lo preguntes más', act: { action: 'neverAsk', topic: found.text.slice(0, 200) } }],
   });
 }
 
@@ -406,7 +407,7 @@ export async function tickRecurring(ctx: Context): Promise<void> {
         : {}),
     }));
     if (task.agent === 'helen')
-      await ctx.notify({ id: `periodica-helen-${run.id}`, title: `Encargo periódico para Helen: ${task.name}`, text: 'Queda en su cola con los permisos fijados. Te aviso con el resultado o con su pregunta.', sensitive: true });
+      await ctx.notify({ id: `periodica-helen-${run.id}`, title: `Encargo periódico para Muse: ${task.name}`, text: museLink(ctx).on ? 'Está en su lista, con los permisos que le pusiste. Te aviso con lo que diga.' : 'Muse no está conectada conmigo ahora: se queda en su lista hasta que venga a por él.', sensitive: true });
   }
 
   // 2) Waiting runs → out when computer and quota allow; finished jobs → result or pending question.
@@ -472,13 +473,11 @@ export async function answerHelenQueue(ctx: Context, id: string, answer: { resul
       runs: doc.runs.map((r) => (r.id === item!.runId ? { ...r, status: answer.question ? ('pregunta' as const) : ('hecha' as const), updatedAt: ctx.now.toISOString(), ...(answer.result ? { result: answer.result.slice(0, 600) } : {}), ...(answer.question ? { question: answer.question.slice(0, 300) } : {}) } : r)),
     };
   });
-  if (!item) throw new ToolError('Ese encargo de la cola de Helen ya no está pendiente.');
-  await ctx.notify({
-    id: `helen-cola-${id}`,
-    title: answer.question ? 'Helen tiene una pregunta' : 'Helen ha terminado un encargo',
-    text: answer.question ?? answer.result ?? 'Hecho.',
-    sensitive: true,
-  });
+  if (!item) throw new ToolError('Ese encargo ya no está en la lista de Muse.');
+  const said = answer.question ?? answer.result ?? 'Hecho.';
+  // The errand that was waiting for it tells him itself.
+  if (!item.errand || !(await handBack(ctx, item.errand, `Muse: ${said}`)))
+    await ctx.notify({ id: `helen-cola-${id}`, title: answer.question ? 'Muse tiene una pregunta' : 'Muse ha terminado un encargo', text: said, sensitive: true });
   return { ...item, status: answer.question ? 'pregunta' : 'hecha' };
 }
 
@@ -498,7 +497,7 @@ export function activityOf(ctx: Context): ActivityItem[] {
     items.push({ id: `periodica-${run.id}`, kind: 'periodica', title: task?.name ?? 'Tarea periódica', detail: run.question ?? task?.what.slice(0, 160) ?? '', status: run.status, stop: 'Parar esta ejecución' });
   }
   for (const item of doc.helenQueue.filter((q) => q.status === 'pendiente'))
-    items.push({ id: `helen-${item.id}`, kind: 'helen', title: 'En la cola de Helen', detail: item.what.slice(0, 160), status: 'pendiente', stop: 'Retirar de la cola' });
+    items.push({ id: `helen-${item.id}`, kind: 'helen', title: 'En la lista de Muse', detail: item.what.slice(0, 160), status: 'pendiente', stop: 'Quitárselo' });
   for (const watch of doc.watches.filter((w) => w.on))
     items.push({ id: `fuente-${watch.id}`, kind: 'vigilancia', title: `Vigilo: ${watch.name}`, detail: watch.last ?? 'Sin mirar todavía', status: watch.fails ? 'fallando' : 'vigilando', stop: 'Dejar de vigilar' });
   return items;

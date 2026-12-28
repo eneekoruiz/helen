@@ -147,13 +147,13 @@ test('al llegar: said when he arrives, then gone; anything else goes on to the c
   assert.equal(await arrivedAt('he llegado a casa', await open()), 'No tenías nada apuntado para casa.');
 });
 
-test('cuando_pase: by topic and agent, once; «cuando conteste» is Helen de Muse\'s', async () => {
+test('cuando_pase: by topic and agent, once; «cuando conteste» is Muse\'s', async () => {
   new World();
   sent.length = 0;
   await run('guardar_contacto', { nombre: 'Javi', telefono: '600111222' });
   await run('cuando_pase', { hacer: 'apuntar', al: 'tema', de: 'TFG', recordar: 'Preguntar por el tribunal' });
   await run('cuando_pase', { hacer: 'apuntar', al: 'ia', de: 'Claude' });
-  assert.match((await run('cuando_pase', { hacer: 'apuntar', al: 'mensaje', de: 'Javi', recordar: 'Pedirle los apuntes' })).error, /WhatsApp lo lleva Helen de Muse/);
+  assert.match((await run('cuando_pase', { hacer: 'apuntar', al: 'mensaje', de: 'Javi', recordar: 'Pedirle los apuntes' })).error, /WhatsApp lo lleva Muse/);
   assert.deepEqual(await intentsFor('qué tal va todo', await open()), []);
   assert.deepEqual(await intentsFor('vamos con el tfg', await open()), ['Preguntar por el tribunal']);
   assert.deepEqual(await intentsFor('otra vez el TFG', await open(later(48))), []);

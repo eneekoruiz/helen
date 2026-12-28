@@ -7,6 +7,7 @@ import { listed } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import type { ChatDoc } from './docs.ts';
 import { env } from './env.ts';
+import { speaks } from './equipo.ts';
 import { stepOf } from './failures.ts';
 import type { Step } from '../lib/failures.ts';
 import { generate, type Answer, type Content, type Part } from './gemini.ts';
@@ -188,7 +189,7 @@ export async function* think({ said, files, doc, reply, ctx, signal, lane }: Tho
       await turn?.enter(!answer.calls.every(onlyLooks));
       for (const call of answer.calls) {
         const tool = findTool(call.name);
-        if (tool?.status) yield { type: 'status', label: tool.status };
+        if (tool?.status) yield { type: 'status', label: tool.status, ...speaks(ctx, [call.name]) };
         const outcome = await runTool(call.name, call.args ?? {}, ctx);
         (reply.steps ??= []).push(stepOf(call.name, call.args, outcome.result));
         if (failed(outcome)) deed.failed = true;

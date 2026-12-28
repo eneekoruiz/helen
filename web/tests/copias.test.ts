@@ -40,7 +40,7 @@ test('the export brings his documents decrypted and no credential of any kind', 
   assert.equal(typeof w.doc('memory').sealed, 'string', 'locked at rest');
 
   const file = await exportAll(await open());
-  assert.equal(file.format, 'ellen-export');
+  assert.equal(file.format, 'helen-export');
   assert.equal((file.documents.memory as any).facts[0].text, 'Es alérgico a las nueces', 'decrypted in the export');
   for (const name of ['access', 'google', 'vault', 'devices', 'backup'] as const) assert.equal(file.documents[name], undefined, name);
   assert.deepEqual(file.recordatorios.lists.map(({ id }) => id), ['casa'], 'no hidden rows');

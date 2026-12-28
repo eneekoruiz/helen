@@ -136,7 +136,7 @@ De una vez también vale: «Alexa, pídele a asistente helen que me recuerde ma�
 
 Es la misma conversación en todas partes: lo que te pregunta en el Echo lo puedes contestar en el móvil.
 
-- **Otro agente tuyo.** Con una clave de agente, limitada y con caducidad, puede consultarla y encargarle cosas por [`/api/agent/v1`](AGENT-API.md). Solo lee y crea tareas; lo demás te lo propone a ti.
+- **Muse, u otro agente tuyo.** Se conecta en Ajustes, Conexiones, «Muse», con una clave limitada y con caducidad. Mira tus cosas, apunta si le dejas y te propone lo demás: [`MUSE.md`](MUSE.md).
 
 ## App del móvil
 
@@ -210,7 +210,7 @@ Se le puede decir: «¿cuánto puedo gastar?», «a Ane le gustó aquel libro»,
 
 ## Sus fallos
 
-**Qué se le dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «¿qué has entendido?». Cada respuesta tiene además «Ha fallado».
+**Qué se le dice:** «has funcionado mal», «eso ha estado mal, guárdalo para Claude», «¿qué has entendido?». No hay botón en cada respuesta: también lo deduce de una corrección.
 
 **Dónde se ve:** Control › Fallos, con el informe de cada uno, su estado, «Pasárselo a Claude» y «Copiar informe». El proyecto en el que los arregla Claude se pone en Ajustes, «Fallos». Cómo se apuntan y se comprueban: `docs/FALLOS.md`.
 

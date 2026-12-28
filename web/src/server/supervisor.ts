@@ -22,7 +22,9 @@ import {
 } from '../lib/supervisor.ts';
 import { newId } from './crypto.ts';
 import { ask } from './gemini.ts';
+import { recordSpend } from './permisos.ts';
 import { isOff, setFeature } from './switches.ts';
+import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export interface SupervisorDoc {
@@ -31,7 +33,11 @@ export interface SupervisorDoc {
   spendLimitEuros?: number;
   /** His cap for one action, in tokens. 0 or missing is no cap. */
   tokenBudget?: number;
+  /** What each outside agent has changed today, by the id of its key. */
+  writes?: Record<string, { day: string; n: number }>;
 }
+/** A key that leaks, or an agent gone mad, stops here until tomorrow. */
+export const AGENT_DAILY_WRITES = 300;
 export const NO_SUPERVISOR: SupervisorDoc = {};
 export const readSupervisor = (docs: Docs): SupervisorDoc => docs.read('supervisor', NO_SUPERVISOR);
 const edit = (ctx: Pick<ToolContext, 'docs'>, change: (doc: SupervisorDoc) => SupervisorDoc) => ctx.docs.update('supervisor', NO_SUPERVISOR, change);
@@ -54,16 +60,8 @@ export async function setSupervisorLimits(ctx: Pick<ToolContext, 'docs'>, limits
 
 /** The `_ok` tools are the ones that actually do it, after his yes; the rest prepare, propose or read. */
 const EXECUTES: Record<string, ActionKind> = {
-  reserva_ok: 'reservar',
-  viajes_buscar_ok: 'reservar',
   pedir_cita_ok: 'reservar',
-  suscripciones_ok: 'cancelar',
   contacto_voz_ok: 'llamar',
-  resumen_instagram_ok: 'publicar',
-  comparador_ok: 'gastar',
-  factura_internet_ok: 'gastar',
-  seguro_coche_ok: 'gastar',
-  llenar_carro_ok: 'gastar',
   responder_gestion_ok: 'enviar',
   cuadernos_borrar_ok: 'borrar',
   borrar_tareas_ok: 'borrar',
@@ -75,7 +73,8 @@ export function kindOf(tool: string, args: Record<string, unknown>, readOnly = f
   // Safety tools are in no function and no pause: closing, pausing, resuming and undoing always work.
   if (['cerrar_todo', 'parar_todo', 'reanudar_todo', 'deshacer'].includes(tool)) return 'leer';
   if (tool === 'supervisor') return args.hacer === 'ver' ? 'leer' : 'supervisor';
-  if (tool === 'permisos') return args.hacer === 'nivel' || args.hacer === 'tope' ? 'permisos' : args.hacer === 'pasar_a_helen' ? 'escribir' : 'leer';
+  // Something new in it that nobody has thought of here counts as a change.
+  if (tool === 'permisos') return /^(ver|hoy|pendientes|prueba|coach)$/.test(String(args.hacer)) ? 'leer' : 'permisos';
   if (tool === 'contrasena') return 'leer'; // the card he fills in himself; she never sees the value
   // Tools that both look and change things say which with `hacer`: looking is reading.
   if (typeof args.hacer === 'string' && /^(ver|buscar|leer|comparar|que_toca|progreso|hoy|pendientes|coach|prueba)$/.test(args.hacer)) return 'leer';
@@ -113,8 +112,8 @@ const SHAPE = {
  * other people's text is in front of her and the argument names, never their
  * values: the doubt is about the shape of the action, not its contents.
  */
-const askModel: Reviewer = async (action, rules) => {
-  const { text } = await ask({
+const askModel = (ctx: ToolContext): Reviewer => async (action, rules) => {
+  const { text, tokens } = await ask({
     light: true,
     json: SHAPE,
     system:
@@ -137,6 +136,7 @@ const askModel: Reviewer = async (action, rules) => {
       },
     ],
   });
+  await recordSpend(ctx, tokens);
   return text;
 };
 
@@ -150,8 +150,12 @@ const argKeys = (args: unknown): string[] => (args && typeof args === 'object' &
  */
 export async function supervise(ctx: ToolContext, action: SupervisedAction, reviewer?: Reviewer): Promise<Verdict> {
   const doc = readSupervisor(ctx.docs);
+  const day = dayOf(ctx.now, ctx.timeZone);
+  const outside = action.actor === 'agente_externo' ? action.actorId : undefined;
+  const usedBy = (writes: SupervisorDoc['writes']): number => (outside && writes?.[outside]?.day === day ? writes[outside].n : 0);
   const whole: SupervisedAction = {
     ...action,
+    ...(outside ? { dailyLeft: AGENT_DAILY_WRITES - usedBy(doc.writes) } : {}),
     spendLimitEuros: action.spendLimitEuros ?? doc.spendLimitEuros,
     tokenBudget: action.tokenBudget ?? (doc.tokenBudget || undefined),
   };
@@ -164,7 +168,7 @@ export async function supervise(ctx: ToolContext, action: SupervisedAction, revi
       final = { decision: 'preguntar', code: 'dudoso_sin_ia', why: `${rules.why} La capa de IA del supervisor está apagada, así que te lo pregunto a ti.` };
     } else {
       try {
-        const verdict: AiVerdict = parseAiVerdict(await (reviewer ?? aiReviewer.current ?? askModel)(whole, rules));
+        const verdict: AiVerdict = parseAiVerdict(await (reviewer ?? aiReviewer.current ?? askModel(ctx))(whole, rules));
         ai = verdict;
         final = applyAiVerdict(whole, verdict);
       } catch {
@@ -188,7 +192,11 @@ export async function supervise(ctx: ToolContext, action: SupervisedAction, revi
       ...(whole.approvedByEneko ? { approvedByEneko: true } : {}),
     };
     try {
-      await edit(ctx, (current) => ({ ...current, audit: [...(current.audit ?? []), entry].slice(-200) }));
+      await edit(ctx, (current) => ({
+        ...current,
+        audit: [...(current.audit ?? []), entry].slice(-200),
+        ...(outside && final.decision === 'permitir' ? { writes: { ...Object.fromEntries(Object.entries(current.writes ?? {}).filter(([, one]) => one.day === day)), [outside]: { day, n: usedBy(current.writes) + 1 } } } : {}),
+      }));
     } catch (error) {
       // The audit never breaks the action it reviewed; the decision already stands.
       console.error('[helen] supervisor audit:', error instanceof Error ? error.message : 'unknown error');

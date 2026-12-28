@@ -4,6 +4,7 @@ import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { env, redact } from './env.ts';
 import { lifeMode } from './equipo.ts';
+import { silenced } from './iniciativa.ts';
 import { readQuiet } from './settings.ts';
 import { isOff } from './switches.ts';
 import { telegram, webhookSecret } from './telegramApi.ts';
@@ -87,7 +88,8 @@ export function keyboard(doc: NudgesDoc, buttons: NonNullable<Notice['buttons']>
  */
 export async function notify(ctx: Context, notice: Notice): Promise<boolean> {
   if (ctx.demo) return false;
-  const off = !notice.loud && isOff(ctx, 'avisos');
+  // Turned off, or a question he has said not to ask him any more.
+  const off = !notice.loud && (isOff(ctx, 'avisos') || (/¿/.test(`${notice.title}${notice.text}`) && Boolean(silenced(ctx, `${notice.title} ${notice.text}`))));
   const meeting = !notice.loud && !off && !asleep(ctx) && (await inMeeting(ctx));
   const { max } = readQuiet(ctx.docs);
   const today = dayOf(ctx.now, ctx.timeZone);
@@ -105,11 +107,11 @@ export async function notify(ctx: Context, notice: Notice): Promise<boolean> {
     return {
       ...doc,
       told,
-      held: wait ? [...doc.held, notice].slice(-20) : doc.held,
+      held: wait && !notice.fleeting ? [...doc.held, notice].slice(-20) : doc.held,
       sent: !notice.loud && !wait ? { day: today, n: sent.n + 1 } : sent,
     };
   });
-  return mine && !off && (wait || deliver(ctx, notice));
+  return mine && !off && (wait ? !notice.fleeting : deliver(ctx, notice));
 }
 
 /** What waited, in one message, once he is up, out of his meeting and under his daily maximum. It counts as one. */

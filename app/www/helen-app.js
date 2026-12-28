@@ -17,6 +17,20 @@
     setKey: (key) => ask('setKey', { key }),
     watch: (places) => ask('watch', { places }),
     ring: (timers) => ask('ring', { timers }),
+    still: (how) => ask('still', how),
+    reminders: {
+      list: () => ask('remindersList'),
+      save: (what) => ask('remindersSave', what),
+      complete: (id) => ask('remindersComplete', { id }),
+      remove: (id) => ask('remindersDelete', { id }),
+    },
+    health: {
+      summary: () => ask('healthSummary'),
+    },
+    home: {
+      list: () => ask('homeList'),
+      set: (id, on) => ask('homeSet', { id, on }),
+    },
     cars: () => ask('cars').then(({ cars }) => cars),
     setCar: (id) => ask('setCar', { id }),
     openSettings: () => ask('openSettings'),

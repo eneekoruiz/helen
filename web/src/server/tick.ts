@@ -19,6 +19,7 @@ import { tickHouse } from './extras/house.ts';
 import { tickOut, tickPcOff } from './extras/out.ts';
 import { tickWatches } from './extras/watch.ts';
 import { offerFor, tickErrands } from './gestiones/index.ts';
+import { forgetStays } from './frecuentes.ts';
 import { record } from './history.ts';
 import { crashed } from './failures.ts';
 import { tickInbox } from './inbox.ts';
@@ -28,6 +29,9 @@ import { nightShift } from './noche.ts';
 import { review, verify } from './verify.ts';
 import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
+import { tickKeys } from './keys.ts';
+import { nextPerf, tickPerf } from './potencia.ts';
+import { reglasNext, tickHours, tickReglas } from './reglas.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
 import { FACTORY, previousRun, readQuiet, readSettings } from './settings.ts';
@@ -36,7 +40,8 @@ import { syncAppleMirror } from './appleMirror.ts';
 import { nextAway, tickAway } from './spots.ts';
 import { tickThreads } from './threads.ts';
 import { tickPantry } from './hogar.ts';
-import { tickAlarms, tickRain } from './altavoz.ts';
+import { tickHome, waitingToGoOff } from './homeDevices.ts';
+import { nextAlarm, tickAlarms, tickRain } from './altavoz.ts';
 import { isPaused, tickCap } from './permisos.ts';
 import { tickIdeas } from './ideas.ts';
 import { tickIdeasB } from './ideasB.ts';
@@ -66,10 +71,14 @@ const books: Beat = async (ctx) => (await syncBooks(ctx), false);
 
 /** What happens by itself, in order, and whose it is: `null` is hers. `false` says nothing about how its owner is: it was not its time. */
 export const BEATS: Array<[Specialist | null, Beat]> = [
+  [null, tickHome],
   [null, timers],
   [null, tickAlarms],
+  [null, tickReglas],
+  ['calle', tickHours],
   ['calle', tickRain],
   [null, tickCap],
+  [null, tickKeys],
   [null, dueTasks],
   [null, wakeUp],
   [null, ensureWebhook],
@@ -86,6 +95,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['dinero', tickDebts],
   [null, reviewFacts],
   ['ordenadores', tickSessions],
+  ['ordenadores', tickPerf],
   ['correo', tickInbox],
   ['correo', tickThreads],
   ['correo', tickCleanup],
@@ -96,6 +106,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['estudio', tickUni],
   ['calle', tickTrips],
   ['calle', tickAway],
+  ['calle', forgetStays],
   ['correo', books],
   ['casa', tickHouse],
   ['casa', tickPantry],
@@ -110,14 +121,16 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, review],
 ];
 
+/** With everything stopped (71): what heats goes off, timers and alarms ring, and his data is still locked and copied. */
+const ALWAYS: ReadonlySet<Beat> = new Set<Beat>([tickHome, timers, tickAlarms, locks, copies]);
+
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo || isShut(ctx.store)) return;
   const jobs: Array<Promise<unknown>> = [];
   const well = new Map<Specialist, boolean>();
-  // Gentle stop (71): timers and alarms still ring, the rest waits for «reanuda todo».
   const paused = isPaused(ctx);
   for (const [who, beat] of BEATS) {
-    if (paused && beat !== timers && beat !== tickAlarms) continue;
+    if (paused && !ALWAYS.has(beat)) continue;
     if (who && away(ctx, who)) continue;
     try {
       const job = beat(ctx);
@@ -151,6 +164,8 @@ export function nextBeat(ctx: Context): number {
   const coming = [
     nextTimer(ctx) ?? Infinity,
     nextSession(ctx) ?? Infinity,
+    // One that does not go off is tried again every minute.
+    ...waitingToGoOff(docs).map(({ offAt }) => Math.max(Date.parse(offAt), now.getTime() + MINUTE)),
     // Half way through his mail it goes on soon.
     pending(ctx) || sweeping(ctx) ? now.getTime() + MINUTE : Infinity,
     nextAway(ctx),
@@ -160,16 +175,18 @@ export function nextBeat(ctx: Context): number {
     ...comebacks(ctx),
     Date.parse(readUni(ctx).wake ?? '') || Infinity,
     ...detailTimes(ctx),
+    ...reglasNext(ctx),
+    ...nextPerf(ctx),
     // While he talks, the computers come back often.
     lastTurn + TALKING,
   ].filter((at) => at > now.getTime());
   return Math.min(now.getTime() + REST, settled(docs.read('pc', NO_PC).jobs, ctx.pc.state()), ...coming);
 }
 
-/** When the next timer rings, to be there on time. */
+/** When the next timer or alarm rings, to be there on time. */
 export function nextTimer(ctx: Context): number | null {
-  const ends = ctx.docs.read('settings', FACTORY).timers.map(({ endsAt }) => Date.parse(endsAt));
-  return ends.length ? Math.min(...ends) : null;
+  const next = Math.min(nextAlarm(ctx) ?? Infinity, ...ctx.docs.read('settings', FACTORY).timers.map(({ endsAt }) => Date.parse(endsAt)));
+  return Number.isFinite(next) ? next : null;
 }
 
 async function timers(ctx: Context): Promise<void> {

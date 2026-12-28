@@ -87,6 +87,8 @@ export interface DayLook {
   plan: Sum | null;
   /** The main meals he has not noted. */
   missing: Moment[];
+  /** How many of what he has eaten do not say their protein: he has had at least the rest. */
+  blank: number;
   noted: boolean;
   /** Everything is there, so it counts for the averages. */
   whole: boolean;
@@ -123,9 +125,10 @@ function lookDay(day: string, meals: Meal[], diets: Diet[], timeZone: string): D
   // The ones from before she worked it out for him: a day with one of them cannot be added up.
   const blind = meals.some((meal) => meal.kcal === undefined);
   const whole = meals.length > 0 && !missing.length && !blind;
+  const blank = meals.filter(({ protein, state }) => protein === undefined && state !== 'saltada').length;
   const told = slots.filter((slot) => slot.eaten.length && slot.plan);
   const part = { ate: add(told.map((slot) => slot.ate)), plan: add(told.map((slot) => slot.plan!)) };
-  return { day, ...(diet ? { diet } : {}), slots, ate, plan, missing, noted: meals.length > 0, whole, fair: whole && plan ? { ate, plan } : !blind && part.plan.kcal ? part : null };
+  return { day, ...(diet ? { diet } : {}), slots, ate, plan, missing, blank, noted: meals.length > 0, whole, fair: whole && plan ? { ate, plan } : !blind && part.plan.kcal ? part : null };
 }
 
 /** Every day from one to another, both included, and the empty ones too. */
@@ -206,10 +209,13 @@ export function sumUp(days: DayLook[]): Period {
   const planned = all.filter(({ plan }) => plan);
   const whole = planned.length ? planned : all;
   const pairs = (planned.length ? planned : all.length ? [] : compared).map(({ fair }) => fair!);
+  const counted = whole.length ? whole : noted;
+  // The protein, only from the days that say it all: a day without it would bring the average down.
+  const told = counted.filter(({ blank }) => !blank);
   return {
     noted: noted.length,
     whole,
-    ate: mean(pairs.length ? pairs.map(({ ate }) => ate) : (whole.length ? whole : noted).map(({ ate }) => ate)),
+    ate: { kcal: mean(pairs.length ? pairs.map(({ ate }) => ate) : counted.map(({ ate }) => ate)).kcal, protein: told.length ? mean(told.map(({ ate }) => ate)).protein : 0 },
     plan: pairs.length ? mean(pairs.map(({ plan }) => plan)) : null,
     over: sides.filter((value) => value > 0).length,
     under: sides.filter((value) => value < 0).length,

@@ -24,79 +24,30 @@ function world(routines: object[] = []): World {
 }
 const offered = async () => toolDeclarations(await open()).map(({ name }) => name);
 
-test('everything starts on, and the safety tools belong to no feature', async () => {
+test('everything he uses starts on, and the safety tools belong to no feature', async () => {
   world();
   const features = readFeatures(await open());
-  assert.deepEqual(
-    features.map(({ id, off }) => [id, off]),
-    [
-      ['compra', false],
-      ['tareas', false],
-      ['memoria', false],
-      ['rutinas', false],
-      ['sugerencias', false],
-      ['avisos', false],
-      ['copias', false],
-      ['noche', false],
-      ['equipo', false],
-      ['modos', false],
-      ['nutricion', false],
-      ['profesora', false],
-      ['iniciativa', false],
-      ['informacion', false],
-      ['despensa', false],
-      ['casa_conectada', false],
-      ['altavoz', false],
-      ['reservas', false],
-      ['llamadas_contacto', false],
-      ['suscripciones', false],
-      ['triaje', false],
-      ['comparador', false],
-      ['estilo', false],
-      ['vigilancia_precios', false],
-      ['importar_memoria', false],
-      ['panel', false],
-      ['viajes_buscar', false],
-      ['seguimiento_vuelos', false],
-      ['ahorro', false],
-      ['factura_internet', false],
-      ['seguro_coche', false],
-      ['habitos', false],
-      ['crucigramas', false],
-      ['quiz_personalidad', false],
-      ['podcast_tema', false],
-      ['juegos_selfie', false],
-      ['videos_generados', false],
-      ['resumen_instagram', false],
-      ['habitacion_3d', false],
-      ['clonar_web', false],
-      ['novedades_locales', false],
-      ['tour_capacidades', false],
-      ['supervisor_ia', false],
-      ['apple_espejo', false],
-      ['aprendizaje', false],
-    ],
-  );
+  assert.deepEqual(features.filter(({ off }) => off).map(({ id }) => id), ['compra', 'despensa', 'apple_espejo'], 'only what he does not use yet waits for him');
+  assert.equal(new Set(features.map(({ id }) => id)).size, features.length);
   for (const tool of ['contrasena', 'cerrar_todo', 'parar_todo', 'reanudar_todo', 'permisos', 'equipo', 'fallo', 'deshacer', 'supervisor']) assert.equal(featureOf(tool), undefined, tool);
-  assert.ok((await offered()).includes('compra'), 'shopping is on until he turns it off');
+  assert.ok((await offered()).includes('compra'), 'his shopping list is always there');
+  for (const on of [true, false, true]) {
+    await setFeature(await open(), 'compra', on);
+    assert.equal(readFeatures(await open()).find(({ id }) => id === 'compra')!.off, !on);
+  }
 });
 
-test('turning shopping off hides its tools and stops them, without deleting his list', async () => {
+test('turning a feature off hides its tools and stops them, without deleting what he had', async () => {
   const w = world();
-  assert.equal((await runTool('compra', { poner: ['leche'] }, await open())).done, 'En la compra: Leche.');
-  await setFeature(await open(), 'compra', false);
-
-  const names = await offered();
-  assert.ok(!names.includes('compra') && !names.includes('llenar_carro'), 'not offered to the model');
-  const refused = await runTool('compra', { poner: ['huevos'] }, await open());
-  assert.match((refused.result as { error: string }).error, /^La compra está apagada\./);
-  assert.equal(w.titled('Huevos'), undefined, 'nothing was written');
-  assert.ok(w.titled('Leche'), 'what he had stays');
+  await runTool('memoria', { guardar: ['Es celíaco'] }, await open());
+  await setFeature(await open(), 'memoria', false);
+  assert.ok(!(await offered()).includes('memoria'), 'not offered to the model');
+  const refused = await runTool('memoria', { guardar: ['Le gusta el café'] }, await open());
+  assert.match((refused.result as { error: string }).error, /^La memoria está apagada\./);
+  assert.equal(w.doc('memory').facts.length, 1, 'nothing was written and nothing was lost');
   assert.ok((await offered()).includes('apuntar'), 'the rest goes on');
-
-  await setFeature(await open(), 'compra', true);
-  assert.ok((await offered()).includes('compra'));
-  assert.equal((await runTool('compra', { poner: ['huevos'] }, await open())).done, 'En la compra: Huevos.');
+  await setFeature(await open(), 'memoria', true);
+  assert.ok((await offered()).includes('memoria'));
 });
 
 test('with notices off the quiet ones are dropped and the loud ones still ring', async () => {

@@ -7,6 +7,7 @@ import { mentions } from '../extras/shared.ts';
 import { ask as askModel } from '../gemini.ts';
 import { append, bin, contentOf, DOC, extension, fileName, find, firstRows, FOLDER, get, herFolder, inFolder, KINDS, kindOf, move, open, put, rename, share, SHEET, whereabouts, XLSX, type DriveFile, type Kind } from '../google/drive.ts';
 import { ApiError } from '../http.ts';
+import { recordSpend } from '../permisos.ts';
 import { likeness, refOf } from '../tasks.ts';
 import { dayOf, sayDay } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
@@ -206,7 +207,9 @@ async function read(args: Args, ctx: Context): Promise<ToolOutcome> {
   let text = part.text;
   if (text === undefined || text.length > SHORT) {
     const question = pregunta ?? 'Di qué es y lo más importante que pone, en seis frases como mucho.';
-    ({ text } = await askModel({ light: true, system: READER, contents: [{ role: 'user', parts: [text === undefined ? part : { text: `<archivo>\n${text.slice(0, 400_000)}\n</archivo>` }, { text: question }] }] }));
+    const read = await askModel({ light: true, system: READER, contents: [{ role: 'user', parts: [text === undefined ? part : { text: `<archivo>\n${text.slice(0, 400_000)}\n</archivo>` }, { text: question }] }] });
+    await recordSpend(ctx, read.tokens);
+    text = read.text;
   }
   return { result: { aviso: DATA, archivo: file.name, ...(file.mimeType === SHEET ? { nota: 'es la primera pestaña' } : {}), pone: text.slice(0, SHORT) || 'nada: está vacío' }, cards: [link(file)] };
 }

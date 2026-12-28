@@ -1,10 +1,12 @@
 # API para un agente externo
 
-Para que otro agente tuyo, como Helen/Muse, pueda consultar a esta Helen y encargarle cosas sin ser tú. Es una puerta aparte de `/api/ask`: la clave de agente no vale allí, y la clave del iPhone no vale aquí.
+Para que otro agente tuyo pueda consultar a Helen y encargarle cosas sin ser tú. Es una puerta aparte de `/api/ask`: la clave de agente no vale allí, y la clave del iPhone no vale aquí.
+
+**Para Muse hay algo mejor: [`MUSE.md`](MUSE.md)**, con un conector MCP que ya trae todas las herramientas. Lo de aquí es la versión 1, para un programa que solo tenga que preguntar o encargar algo; la 2 está en [`API-CAPACIDADES-V2.md`](API-CAPACIDADES-V2.md).
 
 ## La clave
 
-En Ajustes, «Siri en el iPhone», «Crear la clave de agente». Se enseña una sola vez; guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código. Por defecto: permisos `ask`, `tools:read`, `tasks:create` y `tasks:read`, caduca en 90 días y puede gastar 50 turnos de modelo al día. Se quita en la misma lista de claves, y «bloquéalo todo» también las mata.
+La de Muse se crea en Ajustes, Conexiones, «Muse». Se enseña una sola vez; guárdala en el almacén seguro del otro agente, nunca en un chat ni en el código. Caduca en 90 días y puede gastar 50 turnos de modelo al día. Se quita en la misma lista, y «bloquéalo todo» también las mata.
 
 Con sesión iniciada también se puede crear por API, eligiendo permisos, caducidad (1-365 días) y presupuesto diario (1-1000):
 
@@ -52,3 +54,23 @@ curl -X POST https://<tu web>/api/agent/v1/tasks \
 - Máximo 60 peticiones por minuto y clave, contadas en memoria de cada instancia.
 - Se guardan las últimas 100 tareas y 100 líneas de auditoría (qué clave, qué acción, si salió bien; nunca el texto).
 - Sin webhooks todavía: el agente pregunta por el estado de su tarea.
+
+## Token de servicio (sin contraseña en Vercel)
+
+La clave de agente nace en Ajustes, desde la sesión de Eneko, con un token de servicio derivado de esa sesión: su token de sesión de Recordatorios sellado con el secreto del servidor y atado al id de la clave, dentro de la propia clave. Nunca se guarda su contraseña, ni en claro ni en Vercel, por esta vía. En sus datos solo quedan las fechas del token (caducidad y revocación), visibles en Ajustes junto a los scopes.
+
+- Scopes, caducidad de la clave (90 días por defecto), presupuesto diario y supervisor en escrituras siguen mandando igual.
+- El token de servicio caduca con la sesión de Recordatorios (30 días) o con la clave, lo primero que llegue; por eso la clave se autorrenueva antes (abajo). Si caduca del todo sin renovar, la API responde 503 honesto: ya no se puede autorrenovar sin sesión viva y hace falta la sesión de Eneko una vez en Ajustes para crear una clave nueva.
+- Revocar: quitar la clave en Ajustes la revoca al momento (clave, token de servicio y toda su cadena de renovaciones); el registro queda para auditoría. Cerrar sesión en todos los dispositivos o cambiar la contraseña de Recordatorios también mata el token, porque la sesión deja de valer.
+- Las claves antiguas sin token de servicio solo funcionan si la cuenta de canales (`RECORDATORIOS_EMAIL`/`RECORDATORIOS_PASSWORD`) está en Vercel; si no, 503 honesto pidiendo una clave nueva. La clave de dispositivo (Atajos/Siri) no cambia.
+
+## Autorrenovación de la clave (`keys:renew`)
+
+Helen/Muse se renueva la clave ella sola cada mes, sin Eneko: `POST /api/agent/v2/keys/renew` con la clave vigente (que debe llevar el scope `keys:renew`, incluido al crearla en Ajustes) y cuerpo opcional `{scopes?, expiresDays?, dailyBudget?}`. Devuelve `201` con la clave nueva (se enseña esa única vez: al almacén seguro) y las fechas de la anterior.
+
+- Nunca amplía: scopes iguales o menos (pedir uno que la clave no tiene es `403`), caducidad no mayor que la vida de la clave actual y presupuesto diario no mayor que el actual; lo que se pida de más se recorta a ese tope, salvo los scopes, que se deniegan.
+- La clave nueva nace con token de servicio sellado desde la sesión viva con la que se cargaron los datos en esa llamada (la más fresca que Recordatorios haya devuelto), así que renovar antes de que caduque la sesión la mantiene viva sin contraseña en Vercel.
+- Confirmación: la primera llamada autenticada con la clave nueva la confirma y revoca la anterior (clave y token) en la misma escritura. Mientras tanto la anterior sigue valiendo una ventana de gracia de 7 días; si la nueva nunca se usa, caduca sola al acabar esa ventana y la anterior también deja de valer.
+- Frenos contra abuso si roban la clave: una renovación como mucho cada 7 días por clave (`429` con `retryAfter`), máximo 12 renovaciones por cadena (después, clave nueva de Eneko en Ajustes), una sola sustituta viva, y cada renovación y confirmación queda en la auditoría (`agent-key:renewed`, `agent-key:renew-confirmed`) y visible en Ajustes.
+- Las claves de pedidos (`finance:request`, por persona) no se autorrenuevan nunca. La sesión de Eneko tampoco renueva por esta vía: él crea claves en Ajustes.
+- Honestidad: sin token de servicio vivo (sesión caducada del todo o clave antigua sin sellar) la respuesta es `503` diciendo que hace falta la sesión de Eneko una vez en Ajustes. La cuenta de canales de Vercel no sustituye a la sesión para renovar.

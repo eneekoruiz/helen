@@ -10,8 +10,11 @@
  * A state that cannot be read back is `unknown`, never success.
  */
 import { capError } from './capabilities.ts';
+import { newId } from './crypto.ts';
 import { haService, haState, haStates, homeAssistantReady, type HaEntity } from './hogar.ts';
-import type { Docs, ToolContext } from './tool.ts';
+import { likeness } from './tasks.ts';
+import { clock, DAY, MINUTE } from './time.ts';
+import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export type AdapterId = 'home_assistant' | 'alexa';
 export type DeviceKind = 'light' | 'heater' | 'switch' | 'climate' | 'other';
@@ -25,20 +28,17 @@ export interface HomeDevice {
   /** 'on' | 'off' | 'unknown' | whatever the adapter honestly reports. */
   state: string;
   temperature?: number;
+  /** The one it has been told to reach. */
+  target?: number;
 }
 
-export interface HomeApproval {
-  id: string;
-  adapter: AdapterId;
+/** What has to be done with one of them. */
+export interface HomeOrder {
+  adapter?: AdapterId;
   entityId: string;
   action: HomeAction;
+  minutes?: number;
   temperature?: number;
-  minutes: number;
-  requestedBy: string;
-  requestedAt: string;
-  expiresAt: string;
-  status: 'pending' | 'approved' | 'denied' | 'used' | 'expired';
-  decidedAt?: string;
 }
 
 export interface HomeTimer {
@@ -47,16 +47,18 @@ export interface HomeTimer {
   entityId: string;
   offAt: string;
   createdAt: string;
-  status: 'pending' | 'done' | 'unknown' | 'failed';
+  /** failed: a whole day trying and it never read back as off. */
+  status: 'pending' | 'done' | 'failed';
+  /** How it is called, to say it. */
+  name?: string;
   error?: string;
 }
 
 export interface HomeDevicesDoc {
-  approvals: HomeApproval[];
   timers: HomeTimer[];
   audit: Array<{ at: string; actor: string; action: string; entityId?: string; ok: boolean; detail?: string }>;
 }
-export const NO_HOME_DEVICES: HomeDevicesDoc = { approvals: [], timers: [], audit: [] };
+export const NO_HOME_DEVICES: HomeDevicesDoc = { timers: [], audit: [] };
 
 export const HEATER_MAX_MINUTES = 120;
 export const HEATER_DEFAULT_MINUTES = 45;
@@ -109,6 +111,7 @@ export function policyFor(kind: DeviceKind, action: HomeAction, input: { minutes
 const view = (entity: HaEntity): HomeDevice => {
   const name = String(entity.attributes?.friendly_name ?? entity.entity_id);
   const temperature = Number(entity.attributes?.current_temperature ?? entity.attributes?.temperature);
+  const target = Number(entity.attributes?.temperature);
   return {
     adapter: 'home_assistant',
     entityId: entity.entity_id,
@@ -116,6 +119,7 @@ const view = (entity: HaEntity): HomeDevice => {
     kind: kindOf(entity.entity_id, name),
     state: entity.state || 'unknown',
     ...(Number.isFinite(temperature) ? { temperature } : {}),
+    ...(entity.attributes?.temperature != null && Number.isFinite(target) ? { target } : {}),
   };
 };
 
@@ -148,9 +152,9 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
     apply: async (ctx, entityId, action, temperature) => {
       const domain = entityId.split('.')[0]!;
       if (action === 'set_temperature') {
-        // haService only carries entity_id; temperature needs the climate service with data.
-        // Until hogar.ts grows that, say so instead of pretending the temperature was set.
-        throw capError(501, 'adapter_unavailable', 'Fijar temperatura por Home Assistant aún no está conectado en este adaptador; encender/apagar sí, con aprobación y temporizador.', { adapter: 'home_assistant' });
+        if (domain !== 'climate') throw capError(400, 'validation_failed', 'Ese aparato solo se enciende y se apaga: la temperatura se pone en un termostato.');
+        await haService(ctx, domain, action, entityId, { temperature });
+        return view(await haState(ctx, entityId));
       }
       await haService(ctx, domain, action, entityId);
       // Read back: a service call that "worked" while the device stayed off is unknown, not success.
@@ -173,12 +177,12 @@ export const adapterOf = (id: string): HomeAdapter => {
 };
 
 /** Did the device end where the action wanted? Unknown state is never a yes. */
-export function verified(device: HomeDevice, action: HomeAction): 'verified' | 'unknown' | 'mismatch' {
+export function verified(device: HomeDevice, action: HomeAction, temperature?: number): 'verified' | 'unknown' | 'mismatch' {
   const state = device.state.toLowerCase();
   if (!state || state === 'unknown' || state === 'unavailable') return 'unknown';
   if (action === 'turn_off') return state === 'off' ? 'verified' : 'mismatch';
   if (action === 'turn_on') return state !== 'off' ? 'verified' : 'mismatch';
-  return 'unknown';
+  return device.target === undefined ? 'unknown' : device.target === temperature ? 'verified' : 'mismatch';
 }
 
 export async function auditHome(docs: Docs, actor: string, action: string, ok: boolean, now: Date, entityId?: string, detail?: string): Promise<void> {
@@ -188,4 +192,73 @@ export async function auditHome(docs: Docs, actor: string, action: string, ok: b
       audit: [...(current.audit ?? []), { at: now.toISOString(), actor: actor.slice(0, 80), action, ...(entityId ? { entityId } : {}), ok, ...(detail ? { detail: detail.slice(0, 200) } : {}) }].slice(-200),
     }))
     .catch(() => undefined);
+}
+
+const editHome = (ctx: ToolContext, change: (doc: HomeDevicesDoc) => HomeDevicesDoc) => ctx.docs.update('homedevices', NO_HOME_DEVICES, change);
+export const waitingToGoOff = (docs: Docs): HomeTimer[] => (docs.read('homedevices', NO_HOME_DEVICES).timers ?? []).filter(({ status }) => status === 'pending');
+
+/** «la estufa del salón», or its id. Throws when it is not clear which. */
+export async function findDevice(ctx: ToolContext, words: string): Promise<HomeDevice> {
+  if (/^[a-z_]+\.[a-z0-9_]+$/.test(words)) return homeAdapters.home_assistant.state(ctx, words);
+  const devices = await homeAdapters.home_assistant.list(ctx);
+  const [best, next] = devices.map((device) => ({ device, score: likeness(device.name, words) })).sort((a, b) => b.score - a.score);
+  if (best && best.score >= 0.6 && best.score > (next?.score ?? 0)) return best.device;
+  throw new ToolError(devices.length ? `¿Cuál? En tu casa hay: ${devices.slice(0, 10).map(({ name }) => name).join(', ')}.` : 'Tu Home Assistant no me enseña ninguna luz, enchufe ni termostato.');
+}
+
+/**
+ * Does it, reads it back and, if it heats, leaves written when it goes off by itself. Everything that turns something
+ * on or off at home comes through here, whoever asks. It throws when the state cannot be read back: that is not done.
+ */
+export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder): Promise<{ device: HomeDevice; timer?: HomeTimer }> {
+  const { entityId, action } = order;
+  const adapter = adapterOf(order.adapter ?? 'home_assistant');
+  const ready = adapter.available(ctx);
+  if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
+  const before = await adapter.state(ctx, entityId);
+  const { minutes, temperature } = policyFor(before.kind, action, order);
+  let timer: HomeTimer | undefined;
+  if (minutes > 0) {
+    // Written before it is turned on: if the server dies in between, it goes off all the same.
+    timer = { id: newId(), adapter: adapter.id, entityId, name: before.name, offAt: new Date(ctx.now.getTime() + minutes * MINUTE).toISOString(), createdAt: ctx.now.toISOString(), status: 'pending' };
+    await editHome(ctx, (doc) => ({ ...doc, timers: [...(doc.timers ?? []).filter((one) => !(one.entityId === entityId && one.status === 'pending')), timer!].slice(-100) }));
+  }
+  const device = await adapter.apply(ctx, entityId, action, temperature);
+  const ok = verified(device, action, temperature) === 'verified';
+  await auditHome(ctx.docs, actor, `home:${action}`, ok, ctx.now, entityId, ok ? timer && `apagado automático ${timer.offAt}` : `estado ${device.state}`);
+  if (!ok) throw capError(502, 'device_state_unknown', `No he podido comprobar que ${device.name} haya cambiado: consta «${device.state}». No lo des por hecho.`, { device });
+  if (action === 'turn_off') await editHome(ctx, (doc) => ({ ...doc, timers: (doc.timers ?? []).map((one) => (one.entityId === entityId && one.status === 'pending' ? { ...one, status: 'done' as const } : one)) }));
+  return { device, ...(timer ? { timer } : {}) };
+}
+
+/** «Encendida, y se apaga sola a las 21:40». */
+export const homeDone = ({ device, timer }: Awaited<ReturnType<typeof runHome>>, { action, temperature }: Pick<HomeOrder, 'action' | 'temperature'>, timeZone: string): string =>
+  `${device.name}: ${action === 'turn_off' ? 'apagado' : action === 'turn_on' ? 'encendido' : `a ${temperature} °C`}${timer ? `, y se apaga solo a las ${clock(new Date(timer.offAt), timeZone)}` : ''}.`;
+
+/** When he hears that something that heats does not go off, counted from its hour. */
+const INSIST = [0, 15 * MINUTE, 60 * MINUTE, 180 * MINUTE, 480 * MINUTE];
+
+/** Part of the heartbeat, also with everything stopped: what heats goes off at its hour, and it is tried until it reads back as off. */
+export async function tickHome(ctx: ToolContext): Promise<void> {
+  const now = ctx.now.getTime();
+  for (const timer of waitingToGoOff(ctx.docs).filter(({ offAt }) => Date.parse(offAt) <= now)) {
+    let error: string | undefined;
+    try {
+      const after = await adapterOf(timer.adapter).apply(ctx, timer.entityId, 'turn_off');
+      if (verified(after, 'turn_off') !== 'verified') error = `consta «${after.state}»`;
+    } catch (caught) {
+      error = caught instanceof Error ? caught.message : 'sin respuesta';
+    }
+    const late = now - Date.parse(timer.offAt);
+    const status = !error ? 'done' : late > DAY ? 'failed' : 'pending';
+    if (!error || status !== timer.status || error !== timer.error) await editHome(ctx, (doc) => ({ ...doc, timers: (doc.timers ?? []).map((one) => (one.id === timer.id ? { ...one, status, error } : one)) }));
+    if (!error || !timer.error) await auditHome(ctx.docs, 'helen', 'home:timer:off', !error, ctx.now, timer.entityId, error);
+    if (error)
+      await ctx.notify({
+        id: `home-off-${timer.id}-${INSIST.filter((after) => after <= late).length}`,
+        title: `No consigo apagar ${timer.name ?? timer.entityId}`,
+        text: `Le tocaba apagarse sola y no puedo comprobar que lo haya hecho: ${error}. Apágala tú. Yo lo sigo intentando.`,
+        loud: true,
+      });
+  }
 }

@@ -1,5 +1,6 @@
 /** Everything the screens show, in one go. */
 import type { Card, HelenState, LogBook, TaskItem } from '../lib/contract.ts';
+import { readApprovals } from './approvals.ts';
 import { bookStates } from './books.ts';
 import type { Context } from './context.ts';
 import { alive, view } from './chat.ts';
@@ -27,6 +28,7 @@ import { readWhens } from './byHand.ts';
 import { openOnes, readFailures } from './failures.ts';
 import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
+import { readInterventions } from './interventions.ts';
 import { readCleanup } from './cleanup.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -34,13 +36,19 @@ import { readLives } from './extras/lives.ts';
 import { nudgesOff } from './nudges.ts';
 import { NO_PEOPLE } from './people.ts';
 import { newRecap } from './recap.ts';
-import { readQuiet, readSettings } from './settings.ts';
+import { FACTORY, readLater, readQuiet, readSettings } from './settings.ts';
 import { balanceOf } from './balance.ts';
+import { often } from './frecuentes.ts';
 import { publicPlaces, readSpots } from './spots.ts';
 import { readTeam } from './team.ts';
 import { addDays, DAY, dayOf, startOfDay } from './time.ts';
 import { hourThere, readTrips, spentOn } from './trips.ts';
 import { uniState } from './uni.ts';
+import { bunkerView, pullClips } from './bunker.ts';
+import { devicesView } from './monitor.ts';
+import { museLink } from './muse.ts';
+import { perfNow } from './potencia.ts';
+import { reglasView } from './reglas.ts';
 import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
@@ -61,6 +69,9 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const tomorrow = startOfDay(addDays(today, 1), timeZone);
   const emergency = emergencyPlan(store, tasks, now, timeZone);
   const devices = ctx.pc.state();
+  const bunker = bunkerView(docs);
+  const clips = pullClips(docs, now);
+  const later = readLater(docs, now);
 
   const open = tasks.all().filter((task) => !task.done);
   const toDo = open.filter((task) => ['plain', 'expiry', 'goals'].includes(tasks.kind(task.listId)));
@@ -80,7 +91,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const lines = new Map(money.movements.map((m) => [m.id, m]));
   const logs = readLogs(docs);
   const spots = readSpots(ctx);
-  const places = publicPlaces(ctx);
+  const places = publicPlaces(ctx, often(ctx));
   /** Cards from before, with today's data: what he ticked since then is ticked. */
   const refresh = (card: Card): Card => {
     if (card.kind === 'tasks') return { ...card, items: card.items.map((item) => current.get(item.id) ?? item) };
@@ -131,6 +142,15 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     contacts: docs.read('contacts', NO_CONTACTS).contacts,
     watches: publicWatches(docs),
     devices,
+    blind: devicesView(ctx).flatMap(({ id, name, observable, why = '' }) => (observable ? [] : [{ id, name, why }])),
+    perf: perfNow(ctx),
+    ...(bunker ? { bunker } : {}),
+    ...(clips.length ? { clips } : {}),
+    ...(Object.keys(later).length ? { later } : {}),
+    muse: museLink(ctx),
+    reglas: reglasView(ctx),
+    approvals: readApprovals(ctx).slice(0, 30),
+    interventions: readInterventions(docs).slice(0, 30),
     automations,
     timers,
     policy,
@@ -176,6 +196,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     features: readFeatures(ctx),
     quiet: readQuiet(docs),
     quietSent: quietSent(ctx),
+    ...((look) => (look ? { look } : {}))(docs.read('settings', FACTORY).look),
     status: await buildStatus(ctx),
     backups: readBackups(docs),
     relevo: relevoState(ctx),

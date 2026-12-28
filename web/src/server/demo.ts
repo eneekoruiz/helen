@@ -218,7 +218,6 @@ function invent(now: Date, timeZone: string): DemoState {
     load: { cpu: 34, memory: 52 },
     projects: ['tfg-robot', 'gestor-notas', 'practicas-so'],
     can: ['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake'],
-    tools: ['browse'],
     tasks: [
       { id: 'demo-ia-1', agent: 'claude', goal: 'Arreglar los tests que fallan en gestor-notas', project: 'gestor-notas', status: 'running', runAt: null },
       { id: 'demo-ia-2', agent: 'codex', goal: 'Añadir pruebas al analizador de la práctica 2', project: 'practicas-so', status: 'done', runAt: null, answer: 'He añadido 14 pruebas y pasan todas.', finishedAt: ago(3 * HOUR) },

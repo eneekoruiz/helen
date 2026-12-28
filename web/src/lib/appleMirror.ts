@@ -11,9 +11,8 @@ import type { Repeats } from './contract.ts';
 /** The one Apple list every mirror lives in, so captures elsewhere stand out. */
 export const APPLE_LIST = 'Helen';
 /** Written into the notes of every mirror: how Helen tells a mirror from a capture. */
-/** Marker kept as `ellen:` for compatibility with mirrors already created in Apple; she is Helen now. */
-export const markerOf = (taskId: string): string => `ellen:${taskId}`;
-export const taskIdIn = (notes: string | undefined): string | null => /(?:^|\s)ellen:([\w.:-]+)/.exec(notes ?? '')?.[1] ?? null;
+export const markerOf = (taskId: string): string => `helen:${taskId}`;
+export const taskIdIn = (notes: string | undefined): string | null => /(?:^|\s)helen:([\w.:-]+)/.exec(notes ?? '')?.[1] ?? null;
 
 /** List kinds that never mirror: their fields do not fit in Apple (gym sets, library, log, goals, tour). */
 export const NEVER_MIRROR = new Set(['gym', 'library', 'log', 'goals', 'guide']);
@@ -64,9 +63,18 @@ export const payloadOf = (task: MirrorTask): ApplePayload => ({
   repeats: task.repeats ?? null,
 });
 
+/** How many there is room for in one round: with more, nobody can say that the ones missing are gone. */
+export const SEEN_MAX = 1000;
+
 /** Fingerprint of what Apple should show; a different one means an update is owed. */
 export const fingerprint = (payload: ApplePayload): string =>
   JSON.stringify([payload.title, payload.notes, payload.due, payload.allDay, payload.priority, payload.repeats]);
+
+/** What a fingerprint says there was there. */
+const shownBy = (hash: string): Pick<ApplePayload, 'title' | 'due' | 'allDay'> => {
+  const [title, , due, allDay] = JSON.parse(hash) as [string, string, string | null, boolean];
+  return { title, due, allDay };
+};
 
 export type LinkState = 'pendiente' | 'espejado' | 'conflicto' | 'error' | 'no_espejar';
 
@@ -152,13 +160,44 @@ export interface AppleSeen {
   title: string;
   notes?: string;
   due?: string | null;
+  allDay?: boolean;
   completed?: boolean;
   listName?: string;
   priority?: number;
 }
 
+export const HALF_DAY = 12 * 3600_000;
+
+/** Hers, wherever he has put them, and what he writes where Siri does. His other lists may be shared with somebody: they are not touched. */
+export function whatCounts({ lists, reminders, done = [] }: { lists: HelenReminderList[]; reminders: HelenReminder[]; done?: HelenReminder[] }): AppleSeen[] {
+  const own = new Set(lists.filter(({ isDefault, title }) => isDefault || title === APPLE_LIST).map(({ id }) => id));
+  return [...reminders, ...done]
+    .filter(({ listId, notes }) => own.has(listId) || taskIdIn(notes))
+    .map(({ id, title, notes, due, allDay, completed, list, priority }) => ({
+      appleId: id,
+      title,
+      // Of a whole day only the day counts, wherever the phone is: at noon it is the same one in his town.
+      due: due === undefined ? null : new Date(due + (allDay ? HALF_DAY : 0)).toISOString(),
+      allDay: Boolean(allDay),
+      completed,
+      listName: list,
+      priority,
+      ...(notes ? { notes } : {}),
+    }));
+}
+
+/** Whether it is as it was left. The phone keeps minutes, and of a whole day only the day. */
+function shows(seen: AppleSeen, { title, due, allDay }: Pick<ApplePayload, 'title' | 'due' | 'allDay'>): boolean {
+  if (seen.title !== title || Boolean(seen.due) !== Boolean(due)) return false;
+  if (!due || !seen.due) return true;
+  const after = Date.parse(seen.due) - Date.parse(due);
+  if (!allDay) return Math.abs(after) < 60_000 && !seen.allDay;
+  return after >= 0 && after < 86_400_000 && seen.allDay !== false;
+}
+
 export type Reconcile =
-  | { kind: 'espejo'; taskId: string; action: 'completado_en_apple' | 'editado_en_apple' | 'en_sitio' }
+  /** `hallado`: it has her marker and nobody had told her that it was there. */
+  | { kind: 'espejo'; taskId: string; seen: AppleSeen; action: 'completado_en_apple' | 'editado_en_apple' | 'hallado' | 'en_sitio' }
   | { kind: 'captura'; seen: AppleSeen }
   | { kind: 'huerfano'; seen: AppleSeen };
 
@@ -166,19 +205,31 @@ export type Reconcile =
  * Sorting what Helen found in Apple: mirrors (they carry the marker),
  * captures (his, by Siri or by hand, no marker) and orphans (marker of a
  * task Helen no longer has: Helen deletes them, they ring for nothing).
+ * What is already ticked off there only counts while it is the mirror: the
+ * last one of something that repeats would tick off the next one too.
  */
 export function reconcile(seen: AppleSeen[], links: MirrorLink[], tasks: MirrorTask[]): Reconcile[] {
   const byApple = new Map(links.filter((link) => link.appleId).map((link) => [link.appleId!, link]));
+  const byId = new Map(links.map((link) => [link.taskId, link]));
   const byTask = new Map(tasks.map((task) => [task.id, task]));
-  return seen.map((one) => {
-    const taskId = taskIdIn(one.notes) ?? byApple.get(one.appleId)?.taskId ?? null;
+  const there = new Set(seen.map(({ appleId }) => appleId));
+  return seen.map((one): Reconcile => {
+    const link = byApple.get(one.appleId);
+    const taskId = link?.taskId ?? taskIdIn(one.notes);
     if (!taskId) return { kind: 'captura', seen: one };
+    const mirror = (action: Extract<Reconcile, { kind: 'espejo' }>['action']): Reconcile => ({ kind: 'espejo', taskId, seen: one, action });
     const task = byTask.get(taskId);
-    if (!task || task.deleted) return { kind: 'huerfano', seen: one };
-    if (one.completed && !task.done) return { kind: 'espejo', taskId, action: 'completado_en_apple' };
-    const payload = payloadOf(task);
-    const edited = one.title !== payload.title || (one.due ?? null) !== payload.due;
-    return { kind: 'espejo', taskId, action: edited ? 'editado_en_apple' : 'en_sitio' };
+    if (!task || task.deleted) return one.completed ? mirror('en_sitio') : { kind: 'huerfano', seen: one };
+    if (link) {
+      if (one.completed) return mirror(task.done ? 'en_sitio' : 'completado_en_apple');
+      // What has not got there yet is not something that he has changed.
+      return mirror(link.state === 'espejado' && link.hash && !shows(one, shownBy(link.hash)) ? 'editado_en_apple' : 'en_sitio');
+    }
+    if (one.completed || !mirrors(task)) return mirror('en_sitio');
+    const real = byId.get(taskId)?.appleId;
+    if (!real || !there.has(real)) return mirror('hallado');
+    // A copy: if he has made it to write something else in it, that is his.
+    return shows(one, payloadOf(task)) ? { kind: 'huerfano', seen: one } : { kind: 'captura', seen: { ...one, notes: one.notes?.replace(/(?:^|\s)helen:[\w.:-]+/g, '').trim() } };
   });
 }
 

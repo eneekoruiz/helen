@@ -8,7 +8,7 @@
  * worked out from his movements on reading. Everything here can be switched
  * off (see switches.ts) without deleting what she knows; nothing is ever paid
  * by herself, and a shopping change that touches the diet becomes a proposal
- * for Nerea, the nutritionist, instead of being applied.
+ * for la nutricionista, the nutritionist, instead of being applied.
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
@@ -49,7 +49,7 @@ import {
   type RankedOffer,
   type RouteLearn,
 } from '../lib/hogar.ts';
-import { allergenWarning, watchedIn } from '../lib/cuerpo.ts';
+import { allergenWarning, watchedIn } from '../lib/alimentos.ts';
 import type { RecipeSummary } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { addProposal, readCuerpo } from './cuerpo.ts';
@@ -256,7 +256,7 @@ export async function tapPantry(ctx: Context, id: string, what: 'gastado' | 'rep
   if (!item) throw new ToolError('Eso ya no está en la despensa.');
   const low = what === 'gastado' && runningLow(item);
   let listed = false;
-  if (low && !isOff(ctx, 'compra')) {
+  if (low) {
     const waiting = ctx.tasks.all().filter((task) => !task.done && ctx.tasks.kind(task.listId) === 'shopping');
     if (!waiting.some((task) => plain(task.title) === plain(item!.name))) {
       await ctx.tasks.add([{ title: item.name, list: await ctx.tasks.shoppingList() }]);
@@ -326,7 +326,7 @@ export const pricesOf = (ctx: ToolContext, what?: string) => priceStats(readHoga
 /**
  * Compares offers and, when the winner changes what he eats (a different brand
  * or product than the one he usually has, or anything touching the diet), the
- * change is proposed to Nerea instead of applied (18/20). Watched allergens
+ * change is proposed to la nutricionista instead of applied (18/20). Watched allergens
  * never win. Nothing is bought or paid here: at most, with his yes elsewhere,
  * the list or the cart.
  */
@@ -337,7 +337,8 @@ export async function compareShopping(
 ): Promise<{ ranked: RankedOffer[]; winner?: RankedOffer; proposal?: string; warning?: string }> {
   const doc = readHogar(ctx.docs);
   const watched = readCuerpo(ctx.docs).allergens ?? [];
-  const blocked = offers.flatMap((offer) => watchedIn(`${offer.what} ${offer.brand ?? ''}`, watched).map(({ word }) => word));
+  // What only usually has it goes with its warning: it depends on the brand, and the label says so.
+  const blocked = offers.flatMap((offer) => watchedIn(`${offer.what} ${offer.brand ?? ''}`, watched).filter(({ sure }) => sure).map(({ word }) => word));
   const ranked = compareOffers(offers, doc.likes ?? [], blocked);
   const winner = ranked.find((offer) => !offer.blocked && !offer.disliked);
   if (!winner) return { ranked, warning: 'Todas llevan algo de lo que vigilas o una marca que no te gustó: no te propongo ninguna.' };
@@ -346,9 +347,9 @@ export async function compareShopping(
   if (changes && !isOff(ctx, 'nutricion')) {
     const made = await addProposal(ctx, {
       kind: 'compra',
-      who: 'Nerea',
+      who: 'la nutricionista',
       text: `Cambiar ${options.usual ?? winner.what} por ${winner.what}${winner.brand ? ` de ${winner.brand}` : ''} (${winner.unitCents} céntimos/${winner.per}${winner.shop ? ` en ${winner.shop}` : ''}): ${winner.why}.`,
-      detail: 'La compra propone gastar menos; Nerea valida que no rompa tu dieta ni tus alérgenos antes de aplicarlo.',
+      detail: 'La compra propone gastar menos; la nutricionista valida que no rompa tu dieta ni tus alérgenos antes de aplicarlo.',
     });
     proposal = made.id;
   }
@@ -498,11 +499,11 @@ export async function haStates(ctx: ToolContext, domain?: string): Promise<HaEnt
 
 export const haState = (ctx: ToolContext, entityId: string): Promise<HaEntity> => haCall(ctx, `/api/states/${encodeURIComponent(entityId)}`) as Promise<HaEntity>;
 
-/** Turning something on or off at home needs his yes: the tool asks before this runs. */
-export async function haService(ctx: ToolContext, domain: string, service: string, entityId: string): Promise<HaEntity[]> {
+/** Only `runHome` and `tickHome` (`homeDevices.ts`) call it: that is where the limits and the going off are. */
+export async function haService(ctx: ToolContext, domain: string, service: string, entityId: string, data: object = {}): Promise<HaEntity[]> {
   if (!/^[a-z_]+$/.test(domain) || !/^[a-z_]+$/.test(service) || !/^[a-z_]+\.[a-z0-9_]+$/.test(entityId))
     throw new ToolError('Eso no parece una entidad de Home Assistant («light.salon», «switch.enchufe»).');
-  const changed = (await haCall(ctx, `/api/services/${domain}/${service}`, { method: 'POST', body: JSON.stringify({ entity_id: entityId }) })) as HaEntity[];
+  const changed = (await haCall(ctx, `/api/services/${domain}/${service}`, { method: 'POST', body: JSON.stringify({ entity_id: entityId, ...data }) })) as HaEntity[];
   return Array.isArray(changed) ? changed : [];
 }
 

@@ -113,7 +113,7 @@ export async function look(ctx: Context, day: string): Promise<Partial<Record<Th
     };
   }
 
-  // People: WhatsApp is Helen de Muse's, so who waits for an answer is not counted here.
+  // People: WhatsApp is Muse's, so who waits for an answer is not counted here.
 
   const wanted = new Set(balanceOf(ctx).things);
   return Object.fromEntries(Object.entries(out).filter(([thing]) => wanted.has(thing as Thing)));

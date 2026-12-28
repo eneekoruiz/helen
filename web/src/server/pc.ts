@@ -40,7 +40,7 @@ export class StorePc implements Pc {
       quotas: report.quotas ?? [],
       projects: report.projects ?? [],
       can: report.can ?? [],
-      tools: (report.tools ?? []).filter((tool) => tool === 'browse'),
+      ...(report.asks === undefined ? {} : { asks: report.asks }),
     }));
     states.sort((a, b) => Number(b.online) - Number(a.online) || Number(b.always ?? 0) - Number(a.always ?? 0) || (b.at ?? '').localeCompare(a.at ?? ''));
     // What nobody has picked up yet is shown too, on the one it is for or on the first.

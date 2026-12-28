@@ -20,6 +20,10 @@ export const env = {
   get secret() {
     return read('HELEN_SECRET') ?? this.geminiKey;
   },
+  /** It is still the key of the model: changing that key would shut him out of what is encrypted. */
+  get borrowedSecret() {
+    return !read('HELEN_SECRET') && Boolean(this.geminiKey);
+  },
   /** What she calls him. */
   get name() {
     return read('HELEN_USER_NAME') ?? 'Eneko';

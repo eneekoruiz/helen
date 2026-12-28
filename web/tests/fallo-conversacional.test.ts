@@ -37,6 +37,24 @@ test('detector: explicit order, implicit correction, normal, ambiguous, joke and
   assert.equal(detectFailure('no sé, igual', ctx).kind, 'ambiguous');
 });
 
+test('detector: what he says every day is not a failure of hers, and what puts her right is', () => {
+  const ctx = { hasPreviousAnswer: true, minutesSincePrevious: 1, redid: true };
+  const everyDay = [
+    'No, hoy no voy al gimnasio', 'no, gracias', 'no la compres todavía', 'no, mejor el jueves', 'no puedo a esa hora', 'no, déjalo', 'no hace falta', 'no, a las cinco no puedo',
+    'apunta que ha fallado la caldera', 'apunta: revisar el fallo de la caldera', 'así no me lío', '¿te he dicho que mañana tengo examen?', 'como te dije ayer, tengo examen',
+    'no, los deberes ya los he hecho', 'no el lunes no, que tengo médico', 'no me lo creo', 'no te preocupes', 'no era tan difícil',
+  ];
+  assert.deepEqual(everyDay.filter((said) => shouldRecord(detectFailure(said, ctx))), []);
+  // She did nothing again after them: they were not about what she had done.
+  const still = { ...ctx, redid: false };
+  assert.deepEqual(['no, con eso me vale', 'no la conozco', 'no, para nada', 'no, de momento nada', 'no es para tanto'].filter((said) => shouldRecord(detectFailure(said, still))), []);
+  const wrong = [
+    'no, eso es una cita', 'no, he dicho el jueves', 'no, el viernes', 'no, a las cinco', 'no, para Jon', 'no era eso', 'así no', 'eso no, lo otro', 'te has equivocado', 'no me has entendido',
+    'pero si te he dicho mañana', 'no, me refiero a la de casa', 'eso está mal', 'no, en la lista de casa', 'no, eso era para el lunes', 'apunta que has fallado', 'apúntalo como fallo', 'apunta el fallo',
+  ];
+  assert.deepEqual(wrong.filter((said) => !shouldRecord(detectFailure(said, ctx))), []);
+});
+
 test('implicit correction records her failure without any button, and deduplicates', async () => {
   const world = new World();
   await talks(world, 0, 'recuérdame quedar con jon el viernes', jot('Quedar con Jon'), say('Hecho.'));

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 
 import { MessageCircle, Settings, SlidersHorizontal, WalletCards } from 'lucide-react';
 
+import { useNow } from '@/hooks/useNow';
 import { needsHim } from '@/lib/greeting';
 
 import { useData } from './HelenProvider';
@@ -23,8 +24,9 @@ export default function Nav() {
   // What has no place of its own down here is opened from Control.
   const at = PAGES.some(({ href }) => href === path) ? path : '/control';
   const { state } = useData();
+  const now = useNow();
   const badge: Record<string, number> = {
-    '/control': state ? needsHim(state) : 0,
+    '/control': state ? needsHim(state, now) : 0,
   };
   return (
     <nav className="nav" aria-label="Secciones">
@@ -38,7 +40,7 @@ export default function Nav() {
           {badge[href] ? <span className="sr"> ({badge[href]} por atender)</span> : null}
         </Link>
       ))}
-      <MicButton className="nav__mic" />
+      <MicButton className={path === '/' ? 'nav__mic nav__mic--chat' : 'nav__mic'} />
     </nav>
   );
 }

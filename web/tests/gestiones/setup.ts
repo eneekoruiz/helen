@@ -30,9 +30,9 @@ export function doc(world: World, name: string, helen: object): void {
   world.lists.set(id, { id, name: id, version: 1, helen });
 }
 
-export function computer(world: World, tools: string[] = ['browse'], at = NOW): void {
-  doc(world, 'pc', { devices: { casa: { report: { device: { id: 'casa', name: 'PC de casa', kind: 'sobremesa' }, version: '1', tools }, at: at.toISOString() } }, jobs: [] });
-}
+/** Muse has her key and has just come for what there is. */
+export const muse = (world: World, lastUsedAt = NOW): void =>
+  doc(world, 'devices', { devices: [{ id: 'clavedemuse1', name: 'Muse', kind: 'agent', createdAt: NOW.toISOString(), scopes: ['local:read', 'jobs:write'], expiresAt: new Date(NOW.getTime() + 90 * 86_400_000).toISOString(), lastUsedAt: lastUsedAt.toISOString() }] });
 
 export const contacts = (world: World): void =>
   doc(world, 'contacts', {
@@ -42,6 +42,7 @@ export const contacts = (world: World): void =>
     ],
   });
 
-export const jobs = (world: World): any[] => world.doc('pc')?.jobs ?? [];
+/** What waits for Muse. */
+export const jobs = (world: World): any[] => (world.doc('iniciativa')?.helenQueue ?? []).filter((one: any) => one.status === 'pendiente');
 export const errand = (world: World): any => world.doc('errands').errands.at(-1);
 export const model = (value: object) => say(JSON.stringify(value));

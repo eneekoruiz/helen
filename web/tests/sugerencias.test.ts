@@ -21,18 +21,18 @@ test('his ideas and hers are written down, the same one twice counts once, and t
   assert.match(first.done!, /Apuntada como S-1/);
   const again = await runTool(
     'sugerencia',
-    { hacer: 'apuntar', texto: 'que avise antes de los examenes.', de_quien: 'ellen' },
+    { hacer: 'apuntar', texto: 'que avise antes de los examenes.', de_quien: 'helen' },
     await open({ now: new Date(NOW.getTime() + 60_000), said: 'se me ocurre una idea' }),
   );
   assert.match(again.done!, /ya estaba apuntada como S-1: van 2 veces/);
-  await runTool('sugerencia', { hacer: 'apuntar', texto: 'Resumir la semana los domingos', de_quien: 'ellen' }, await open({ said: 'tengo una idea de mejora' }));
+  await runTool('sugerencia', { hacer: 'apuntar', texto: 'Resumir la semana los domingos', de_quien: 'helen' }, await open({ said: 'tengo una idea de mejora' }));
 
   const doc = readSuggestions((await open()).docs);
   assert.deepEqual(
     doc.list.map(({ n, from, status, count }) => [n, from, status, count]),
     [
       [1, 'eneko', 'pendiente', 2],
-      [2, 'ellen', 'pendiente', 1],
+      [2, 'helen', 'pendiente', 1],
     ],
   );
   assert.equal(doc.list[0]!.last, new Date(NOW.getTime() + 60_000).toISOString(), 'the last time it was said');
@@ -52,7 +52,7 @@ test('done, discarded and forgotten; the same idea after done is a new one, and 
   let doc = readSuggestions(ctx.docs);
   assert.deepEqual([doc.list[0]!.status, doc.list[0]!.since, pendingCount(doc)], ['hecha', later.now.toISOString(), 0]);
 
-  const fresh = await suggest(ctx, { text: 'Que ponga música al llegar', from: 'ellen' });
+  const fresh = await suggest(ctx, { text: 'Que ponga música al llegar', from: 'helen' });
   assert.notEqual(fresh.id, one.id, 'only pending ones join together');
   await setSuggestionStatus(ctx, fresh.id, 'descartada');
   doc = await forgetSuggestion(ctx.docs, one.id);
@@ -72,7 +72,7 @@ test('done, discarded and forgotten; the same idea after done is a new one, and 
     count: 1,
   }));
   await ctx.docs.update('suggestions', NO_SUGGESTIONS, () => ({ list: held, next: 101 }));
-  await suggest(ctx, { text: 'La que hace ciento una', from: 'ellen' });
+  await suggest(ctx, { text: 'La que hace ciento una', from: 'helen' });
   doc = readSuggestions(ctx.docs);
   assert.equal(doc.list.length, 100);
   assert.ok(!doc.list.some(({ id }) => id === 's0'), 'the oldest done one went');

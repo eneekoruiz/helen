@@ -24,7 +24,9 @@
   --lifted: #ffffff;
   --round: 20px;
   --round-in: 14px;
-  --nav: 64px;
+  --mine: #2340c7;
+  --on-mine: #ffffff;
+  --nav: 68px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -46,6 +48,7 @@
     --red: #ff938c;
     --red-soft: #3a1e20;
     --lifted: #2b3146;
+    --mine: #3450cf;
   }
 }
 
@@ -359,7 +362,6 @@ audio {
   transition: height 0.35s var(--ease);
 }
 
-.home[data-away] .stage,
 :root[data-keyboard] .stage {
   height: calc(140px + env(safe-area-inset-top, 0px));
 }
@@ -404,31 +406,406 @@ audio {
   transition: transform 0.35s var(--ease);
 }
 
-.home[data-away] .stage__helen,
-:root[data-keyboard] .stage__helen {
+:root[data-keyboard] .stage .stage__helen {
   transform: translateY(env(safe-area-inset-top, 0px)) scale(0.36);
   transform-origin: 50% 0;
 }
 
-/* In the corner: the pencil in her bun needs the middle. */
-.stage__tools {
+.chat {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Her face, what she is on, and a button on each side. */
+.face {
+  display: grid;
+  flex: none;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: start;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 6px;
+}
+
+.face__who {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  border-radius: 16px;
+}
+
+.face__photo {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  transition:
+    width 0.35s var(--ease),
+    height 0.35s var(--ease);
+}
+
+.face__photo .stage__set {
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  overflow: clip;
+}
+
+/* Closer than at the door: a head, not a bust. */
+.face__photo .stage__helen {
+  inset: -4% -18% -32%;
+  width: 136%;
+  height: 136%;
+}
+
+/* One of her animals: the drawing already comes framed. */
+.stage__animal {
   position: absolute;
-  top: calc(10px + env(safe-area-inset-top, 0px));
-  right: 12px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: arrive 0.4s var(--ease);
+}
+
+.animal {
+  display: block;
+}
+
+.animal__body {
+  transform-origin: 50% 100%;
+  animation: breathe 2.6s ease-in-out infinite alternate;
+}
+
+.animal__eyes,
+.animal__ear,
+.animal__arm,
+.animal__talk,
+.animal__beak,
+.animal__ring {
+  transform-box: fill-box;
+}
+
+.animal__eyes {
+  transform-origin: 50% 50%;
+  animation: blink 5.4s linear infinite;
+}
+
+.animal__ear {
+  transform-origin: 60% 100%;
+  animation: twitch 7.3s ease-in-out infinite;
+}
+
+.animal__arm {
+  transform-origin: 0 100%;
+  animation: sway 2.2s ease-in-out infinite alternate;
+}
+
+.animal__arm--left {
+  transform-origin: 100% 100%;
+  animation-delay: -1.3s;
+}
+
+.animal__talk,
+.animal__beak {
+  transform-origin: 50% 0;
+  animation: talk 0.19s ease-in-out infinite alternate;
+}
+
+.animal__ring {
+  transform-origin: 50% 80%;
+  animation: ring 2.8s linear infinite;
+}
+
+.animal[data-mood='happy'] .animal__body {
+  animation: hop 0.42s ease-in-out 4 alternate;
+}
+
+.animal[data-mood='surprised'] .animal__body {
+  animation: hop 0.18s ease-out 2 alternate;
+}
+
+.animal[data-mood='sleeping'] .animal__body {
+  animation-duration: 4s;
+}
+
+.animal[data-still] * {
+  animation: none;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(12%) scale(0.9);
+  }
+}
+
+@keyframes breathe {
+  to {
+    transform: scale(1.012, 1.028);
+  }
+}
+
+@keyframes blink {
+  0%,
+  95%,
+  100% {
+    transform: none;
+  }
+
+  97.5% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes twitch {
+  0%,
+  90%,
+  100% {
+    transform: none;
+  }
+
+  93%,
+  97% {
+    transform: rotate(-9deg);
+  }
+
+  95% {
+    transform: rotate(3deg);
+  }
+}
+
+@keyframes sway {
+  from {
+    transform: rotate(-4deg);
+  }
+
+  to {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes talk {
+  from {
+    transform: scaleY(0.45);
+  }
+
+  to {
+    transform: scaleY(1.15);
+  }
+}
+
+@keyframes ring {
+  0%,
+  22%,
+  100% {
+    transform: none;
+  }
+
+  3%,
+  9%,
+  15% {
+    transform: rotate(-7deg);
+  }
+
+  6%,
+  12%,
+  18% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes hop {
+  to {
+    transform: translateY(-5%) scale(0.99, 1.03);
+  }
+}
+
+/* What waits for him, with a way out that is not deciding now. */
+.wait > .link {
+  display: block;
+  min-height: 44px;
+  margin-inline-start: auto;
+  padding-inline: 12px;
+}
+
+/* Choosing her face. */
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 14px 8px;
+}
+
+.faces__one {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.faces__photo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  overflow: hidden;
+  overflow: clip;
+  border-radius: 50%;
+  outline: 3px solid transparent;
+  outline-offset: 3px;
+  background: radial-gradient(90% 75% at 50% 42%, #7d9bfa, transparent 70%), linear-gradient(#2f50da, #1d37b4);
+  transition: outline-color 0.2s var(--ease);
+}
+
+.faces__photo > .animal {
+  width: 100%;
+  height: 100%;
+}
+
+.faces__photo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+
+.faces__one:has(:checked) {
+  color: var(--text);
+  font-weight: 650;
+}
+
+.faces__one:has(:checked) .faces__photo {
+  outline-color: var(--ink);
+}
+
+.faces__one:has(:focus-visible) .faces__photo {
+  outline: 3px dashed var(--ink);
+}
+
+.faces__small,
+.turn__who .animal {
+  flex: none;
+  border-radius: 50%;
+  background: var(--wash);
+}
+
+.faces__small {
+  width: 44px;
+  height: 44px;
+}
+
+/* A specialist answers. */
+.turn__who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 -2px;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.turn__who .animal {
+  width: 30px;
+  height: 30px;
+}
+
+/* Blue and turning while she is on something; yellow and still when it is for him. */
+.face__photo::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 2.5px solid transparent;
+  border-radius: 50%;
+}
+
+.face__photo[data-tone='hers']::after {
+  border-color: var(--ink) var(--ink) var(--rule) var(--rule);
+  animation: spin 1.6s linear infinite;
+}
+
+.face__photo[data-tone='his']::after {
+  border-color: var(--pencil);
+}
+
+.face__level {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0.22;
+  transform: scale(calc(1 + var(--level, 0) * 0.35));
+}
+
+.face__line {
+  max-width: 100%;
+  min-height: 20px;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.face__line[data-tone='his'] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* Talking aloud she comes closer, like in a call. */
+.face[data-call] .face__photo {
+  width: min(52vw, 220px);
+  height: min(52vw, 220px);
+}
+
+:root[data-keyboard] .face {
+  padding-bottom: 2px;
+}
+
+:root[data-keyboard] .face__photo {
+  width: 40px;
+  height: 40px;
+}
+
+:root[data-keyboard] .face__line {
+  display: none;
 }
 
 .round {
+  position: relative;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  background: rgb(12 18 56 / 0.42);
-  color: #fff;
+  color: var(--soft);
 }
 
-.round:focus-visible {
-  outline-color: #fff;
+.round:active {
+  background: var(--wash);
+}
+
+.round__n {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
 }
 
 /* What they say slides over her studio. */
@@ -443,34 +820,64 @@ audio {
   background: var(--paper);
 }
 
-.talk {
+.talk__frame {
   position: relative;
+  display: flex;
   flex: 1;
   min-height: 0;
-  padding: 24px 20px 16px;
+}
+
+.talk {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 16px 12px;
   overflow: hidden auto;
   overscroll-behavior-y: contain;
-  mask: linear-gradient(transparent 4px, #000 24px, #000 calc(100% - 12px), transparent);
+  mask: linear-gradient(transparent, #000 16px);
+}
+
+/* With little to say it stays down, next to where he writes. */
+.talk::before {
+  content: '';
+  margin-top: auto;
+}
+
+.talk__down {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--rule);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
 }
 
 .log {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 28px;
-  padding-bottom: 36px;
+  gap: 20px;
+  padding-bottom: 20px;
 }
 
 .now {
   display: flex;
+  flex: none;
   flex-direction: column;
-  gap: 20px;
-  min-height: 100%;
+  gap: 12px;
 }
 
 .log__day {
-  margin-bottom: 16px;
+  margin: 4px 0 16px;
   color: var(--soft);
-  font-size: 15px;
+  font-size: 14px;
   text-align: center;
 }
 
@@ -481,30 +888,43 @@ audio {
 .turn {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  align-items: start;
+  gap: 8px;
   overflow-wrap: anywhere;
 }
 
-.turn__from {
-  align-self: end;
-  margin-top: -8px;
+.turn > .card,
+.turn > section,
+.turn > form {
+  align-self: stretch;
+}
+
+.turn__at {
+  margin: -2px 6px 0;
   color: var(--soft);
-  font-size: 14px;
+  font-size: 13px;
   line-height: 18px;
 }
 
-.turn__from::first-letter {
-  text-transform: uppercase;
+/* His on the right, in ink. Hers on the left, on paper. */
+.said,
+.words,
+.hearing {
+  max-width: min(86%, 60ch);
+  padding: 10px 15px;
+  border-radius: 21px;
 }
 
 /* His, on the right and in a bubble. Hers, straight on the paper. */
 .said {
   align-self: end;
-  max-width: 86%;
-  padding: 10px 16px;
-  border-radius: 20px 20px 6px;
-  background: var(--wash);
-  color: var(--text);
+  border-bottom-right-radius: 7px;
+  background: var(--mine);
+  color: var(--on-mine);
+}
+
+.said .link {
+  color: inherit;
 }
 
 .said p[data-short] {
@@ -518,7 +938,6 @@ audio {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--soft);
 }
 
 .said__file svg {
@@ -529,8 +948,11 @@ audio {
 .words {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  max-width: 62ch;
+  gap: 10px;
+  border: 1px solid var(--rule);
+  border-bottom-left-radius: 7px;
+  background: var(--sheet);
+  text-wrap: pretty;
 }
 
 .words ul {
@@ -545,47 +967,43 @@ audio {
   color: var(--ink);
 }
 
-.now .turn > .words {
-  font-size: 20px;
-  line-height: 29px;
-  letter-spacing: -0.003em;
-  text-wrap: pretty;
-}
-
-/* When the app opens: her greeting, and how the day is. */
-.hello span {
-  display: block;
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 36px;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-
-.hello .hello__day {
-  margin-top: 6px;
+.words.status {
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   color: var(--soft);
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 26px;
-  letter-spacing: 0;
-  text-wrap: pretty;
 }
 
-.status {
-  color: var(--soft);
-  animation: waiting 1.4s ease-in-out infinite alternate;
+.status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink);
+  animation: waiting 0.9s ease-in-out infinite alternate;
+}
+
+.status i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.status i:nth-child(3) {
+  margin-right: 5px;
+  animation-delay: 0.36s;
 }
 
 @keyframes waiting {
   to {
-    opacity: 0.45;
+    opacity: 0.25;
   }
 }
 
+.words--wait {
+  width: 70%;
+}
+
 .words--wait span {
-  height: 26px;
-  border-radius: 10px;
+  height: 16px;
+  border-radius: 8px;
   background: var(--fill);
 }
 
@@ -594,10 +1012,9 @@ audio {
 }
 
 .hearing {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 32px;
-  letter-spacing: -0.01em;
+  align-self: end;
+  border-bottom-right-radius: 7px;
+  background: var(--wash);
 }
 
 .problem {
@@ -613,6 +1030,113 @@ audio {
 
 .problem p {
   flex: 1 1 220px;
+}
+
+/* ------------------------------------------------------------------ his yes */
+
+.ok {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
+}
+
+.ok + .ok {
+  margin-top: 12px;
+}
+
+.ok__by {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.ok__by svg {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 50%;
+  background: var(--pencil);
+  color: var(--on-pencil);
+}
+
+.ok__what {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+/* Word by word what would go out. */
+.ok__detail {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.ok__answers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ok__answers .button {
+  align-self: auto;
+  min-width: 96px;
+}
+
+/* ------------------------------------------------------------------ what there is behind her */
+
+.behind__tabs {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  background: var(--sheet);
+  scrollbar-width: none;
+}
+
+.behind__tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  color: var(--soft);
+  font-size: 16px;
+}
+
+.behind__tab svg {
+  width: 19px;
+  height: 19px;
+}
+
+.behind__tab[aria-selected='true'] {
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.behind__tab b {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--pencil);
+  color: var(--on-pencil);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
 }
 
 /* ------------------------------------------------------------------ small pieces */
@@ -706,13 +1230,6 @@ p a:not(.chip, .button) {
   text-underline-offset: 3px;
 }
 
-.link--quiet {
-  align-self: start;
-  color: var(--soft);
-  font-size: 15px;
-  font-weight: 400;
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -722,9 +1239,9 @@ p a:not(.chip, .button) {
 .chips--scroll {
   flex: none;
   flex-wrap: nowrap;
-  max-width: calc(100% + 40px);
-  margin: auto -20px 0;
-  padding: 2px 20px;
+  max-width: calc(100% + 32px);
+  margin: 4px -16px 0;
+  padding: 2px 16px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -757,6 +1274,13 @@ p a:not(.chip, .button) {
 .chip:disabled {
   opacity: 0.55;
   cursor: default;
+}
+
+.chip[aria-checked='true'] {
+  border-color: var(--ink);
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 650;
 }
 
 .chip svg {
@@ -817,10 +1341,6 @@ p a:not(.chip, .button) {
 
 .seg button::first-letter {
   text-transform: uppercase;
-}
-
-.seg--wide {
-  display: flex;
 }
 
 /* More and less of something, with how much there is in the middle. */
@@ -1567,6 +2087,11 @@ select {
   flex: 1;
 }
 
+a.plain__open {
+  color: inherit;
+  text-decoration: none;
+}
+
 .plain a:not([class]) {
   color: var(--ink);
   font-weight: 500;
@@ -1894,6 +2419,7 @@ select {
 
 .page > section,
 .panel > section,
+.over__body > section,
 .today > section {
   display: flex;
   flex-direction: column;
@@ -1901,6 +2427,7 @@ select {
 }
 
 .page h2,
+.over__body h2,
 .today h2 {
   font-size: 20px;
   font-weight: 700;
@@ -2004,6 +2531,11 @@ select {
 .job__write textarea {
   field-sizing: content;
   resize: vertical;
+}
+
+.field--short select {
+  min-height: 48px;
+  border-radius: 24px;
 }
 
 .field input[type='range'] {
@@ -2243,7 +2775,7 @@ select {
 }
 
 /* How far what he saves for is. */
-.goal {
+.savings {
   display: block;
   max-width: 260px;
   height: 8px;
@@ -2252,7 +2784,7 @@ select {
   background: var(--fill);
 }
 
-.goal span {
+.savings span {
   display: block;
   height: 100%;
   border-radius: inherit;
@@ -2626,6 +3158,27 @@ select {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+/* What he has drunk each day: a full bar is a day with all of it. */
+.drops {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 64px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.drops span {
+  flex: 1;
+  min-width: 0;
+  border-radius: 4px 4px 0 0;
+  background: var(--ink);
+  opacity: 0.4;
+}
+
+.drops [data-full] {
+  opacity: 1;
 }
 
 .fill__track {
@@ -3158,21 +3711,21 @@ select {
   text-align: right;
 }
 
-form.keys {
+.gkeys {
   display: grid;
   gap: 1rem;
   justify-items: start;
 }
 
-.keys .field {
+.gkeys .field {
   width: 100%;
 }
 
-.keys code {
+.gkeys code {
   overflow-wrap: anywhere;
 }
 
-.keys__wrong {
+.gkeys__wrong {
   color: var(--red);
 }
 
@@ -4032,7 +4585,18 @@ a.back {
   }
 
   .nav__mic {
+    flex: none;
+    align-self: center;
+    margin-top: 6px;
+  }
+
+  /* There is room for it where he writes. */
+  .nav__mic--chat {
     display: none;
+  }
+
+  .composer__mic {
+    display: grid;
   }
 
   .home {
@@ -4040,36 +4604,17 @@ a.back {
   }
 
   /* Her studio is a window on one side, and the conversation breathes on the other. */
-  .stage,
-  .home[data-away] .stage {
+  .stage {
     width: min(36%, 480px);
     height: auto;
-    margin: 16px 0;
+    margin: 16px 0 16px 16px;
     border-radius: 32px;
     transition: none;
   }
 
-  .stage__set {
+  .stage .stage__set {
     inset: 0;
     height: 100%;
-  }
-
-  .home[data-away] .stage__helen {
-    transform: none;
-  }
-
-  .stage__tools,
-  .view[data-page='helen'] > .notice {
-    top: 32px;
-  }
-
-  .stage__tools {
-    right: 16px;
-    top: 16px;
-  }
-
-  .view[data-page='helen'] > .notice {
-    left: 16px;
   }
 
   .paper {
@@ -4080,42 +4625,36 @@ a.back {
     background: none;
   }
 
+  .face {
+    padding: 18px 24px 8px;
+  }
+
+  .face__photo {
+    width: 72px;
+    height: 72px;
+  }
+
+  .round:hover {
+    background: var(--wash);
+  }
+
+  /* One column in the middle: long lines are hard to read. */
   .talk {
-    width: 100%;
-    padding: 48px max(32px, calc(50% - 340px)) 24px;
+    padding: 20px max(24px, calc(50% - 380px)) 12px;
+  }
+
+  .composer {
+    width: calc(100% - 48px);
+    max-width: 760px;
+    margin: 0 auto 24px;
   }
 
   .chips--scroll {
     flex-wrap: wrap;
     max-width: none;
-    margin: auto 0 0;
+    margin: 4px 0 0;
     padding: 2px 0;
     overflow: visible;
-  }
-
-  .composer {
-    width: min(680px, calc(100% - 64px));
-    margin: 0 0 28px;
-  }
-
-  .composer__mic {
-    display: grid;
-  }
-
-  .hello span {
-    font-size: 38px;
-    line-height: 44px;
-  }
-
-  .hello .hello__day {
-    margin-top: 8px;
-    font-size: 20px;
-    line-height: 29px;
-  }
-
-  .hearing {
-    font-size: 30px;
-    line-height: 38px;
   }
 
   .login {
@@ -4146,10 +4685,9 @@ a.back {
   }
 }
 
-@media (min-width: 1360px) {
-  .stage,
-  .home[data-away] .stage {
-    width: 32%;
+@media (min-width: 1200px) {
+  .stage {
+    width: 35%;
   }
 
   .today {
@@ -4158,7 +4696,8 @@ a.back {
     flex-direction: column;
     gap: 28px;
     width: 360px;
-    padding: 48px 24px 28px 0;
+    padding: 28px 24px;
+    border-left: 1px solid var(--rule);
     overflow: hidden auto;
   }
 }
@@ -4349,8 +4888,31 @@ a.back {
   transition: rotate 0.2s var(--ease);
 }
 
-.topic[open] summary > svg {
+.topic[open] summary > svg:last-child {
   rotate: 180deg;
+}
+
+/* How an exercise goes: the best of each day. */
+.climb {
+  flex: none;
+  width: 72px;
+  height: 28px;
+}
+
+.topic summary > .climb {
+  color: var(--ink);
+}
+
+.climb polyline {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.climb circle {
+  fill: currentcolor;
 }
 
 .topic__body {
@@ -4715,6 +5277,13 @@ a.back {
 
 .signups__one small {
   display: block;
+}
+
+.signups[data-home] .signups__one {
+  padding: 14px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--sheet);
 }
 
 .signups__one > :not(svg, p) {

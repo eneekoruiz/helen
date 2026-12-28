@@ -4,48 +4,33 @@ import { useMemo, useRef, useState } from 'react';
 
 import { toast } from 'sonner';
 
+import { useAsk } from '@/hooks/useAsk';
 import { useNow } from '@/hooks/useNow';
+import { aloud, hush } from '@/lib/client/aloud';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { dayName } from '@/lib/dates';
 import { FURNITURE_KINDS, isoProject, LOCAL_KINDS, QUIZ_PROFILES, type Furniture, type QuizProfile, type RoomPlan } from '@/lib/ideasC';
-import { pickVoice } from '@/lib/speech';
 
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
 
-/**
- * For fun and for him: the crossword and the test of the day, a podcast, videos, his year, his room and the web he
- * likes. His photos stay his: nothing is uploaded to anybody, published or paid for by herself.
- */
+/** For fun and for him: the crossword and the test of the day, a podcast, his room, the web he likes and what is new nearby. */
 
-function speak(text: string) {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voice = pickVoice(window.speechSynthesis.getVoices(), null);
-  utterance.lang = voice?.lang ?? 'es-ES';
-  if (voice) utterance.voice = voice;
-  window.speechSynthesis.speak(utterance);
-}
-const stopSpeaking = () => {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+const speak = (text: string) => {
+  hush();
+  aloud(text);
 };
 
 export default function IdeasC({ state }: { state: HelenState }) {
   const { act, refresh } = useData();
+  const ask = useAsk();
   const now = useNow();
   const view = state.ideasC;
   const [guesses, setGuesses] = useState<Record<string, string>>({});
   const [quizAnswers, setQuizAnswers] = useState<Record<string, QuizProfile>>({});
   const [topic, setTopic] = useState('');
   const [cadence, setCadence] = useState('7');
-  const [minutes, setMinutes] = useState('5');
-  const [template, setTemplate] = useState('baile');
-  const [inputRef, setInputRef] = useState('');
-  const [want, setWant] = useState('');
-  const [consent, setConsent] = useState(false);
-  const [yearForm, setYearForm] = useState({ posts: '', reels: '', stories: '', moments: '', themes: '' });
-  const [roomForm, setRoomForm] = useState({ name: '', widthM: '4', depthM: '3,5', photoRef: '' });
+  const [roomForm, setRoomForm] = useState({ name: '', widthM: '4', depthM: '3,5' });
   const [pieceKind, setPieceKind] = useState('sofa');
   const [webUrl, setWebUrl] = useState('');
   const [webGoal, setWebGoal] = useState('');
@@ -79,13 +64,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
   }, [view, guesses]);
 
   if (!view) return null;
-  const { crossword, quiz, podcast, creations, templates, year, rooms, webs, local, tour } = view;
-  const allTemplates = [
-    ...templates.video.map((one) => ({ ...one, kind: 'video' as const, group: 'Vídeo' })),
-    ...templates.selfie.map((one) => ({ ...one, kind: 'juego_selfie' as const, group: 'Juego con selfie' })),
-    ...templates.navidad.map((one) => ({ ...one, kind: 'juego_navidad' as const, group: 'Juego navideño' })),
-  ];
-  const chosen = allTemplates.find(({ id }) => id === template) ?? allTemplates[0]!;
+  const { crossword, quiz, podcast, rooms, webs, local, tour } = view;
   const tourStep = tour.steps[tour.progress?.step ?? 0] ?? tour.steps[0]!;
   const number = (text: string) => (text.trim() ? Number(text.replace(',', '.')) : undefined);
 
@@ -157,7 +136,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
             <button
               type="button"
               className="chip"
-
               onClick={() => void send({ action: 'ideasCCrossword', guesses: { ...crossword.progress?.guesses, ...guesses } }, 'Crucigrama comprobado.')}
             >
               Comprobar
@@ -194,7 +172,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
                 <button
                   type="button"
                   className="chip"
-
                   disabled={Object.keys(quizAnswers).length < quiz.today.questions.length}
                   onClick={() => void send({ action: 'ideasCQuiz', answers: quizAnswers }, 'Quiz hecho.')}
                 >
@@ -202,173 +179,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
                 </button>
               </p>
             </>
-          )}
-        </Topic>
-        <Topic title="Vídeos y juegos con tus fotos" text={creations.length ? `${creations.length === 1 ? 'Un encargo' : `${creations.length} encargos`}` : 'Bailes, selfis y Navidad'}>
-          <p className="empty">Preparo el encargo y lo hace Helen de Muse. Si cuesta dinero o hay que subir tu foto a algún sitio, te lo dice antes. No se publica nada.</p>
-          <div className="asks">
-            <label className="field">
-              Qué preparo
-              <select value={template} onChange={(event) => setTemplate(event.target.value)}>
-                {allTemplates.map((one) => (
-                  <option key={`${one.kind}-${one.id}`} value={one.id}>
-                    {one.group}: {one.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              Dónde está tu foto o vídeo
-              <input placeholder="Drive, el móvil o un enlace" value={inputRef} onChange={(event) => setInputRef(event.target.value)} />
-            </label>
-            <label className="field">
-              Cómo lo quieres
-              <input placeholder="Con tus palabras" value={want} onChange={(event) => setWant(event.target.value)} />
-            </label>
-          </div>
-          <p className="empty">
-            {chosen.skeleton} {chosen.note}
-          </p>
-          <label className="field">
-            <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} /> Sí, usa mi foto/vídeo solo para este encargo y encárgaselo a Helen.
-          </label>
-          <p>
-            <button
-              type="button"
-              className="chip"
-
-              onClick={() =>
-                void send(
-                  { action: 'ideasCCreation', kind: chosen.kind, template: chosen.id, prompt: want.trim() || undefined, inputRef: inputRef.trim() || undefined, consent },
-                  consent ? 'Encargado a Helen.' : 'Guardado como borrador.',
-                )
-              }
-            >
-              {consent ? 'Encargar a Helen' : 'Guardar borrador'}
-            </button>
-          </p>
-          {creations.length ? (
-            <ul className="plain">
-              {creations.map((order) => (
-                <li key={order.id}>
-                  <span className="plain__two">
-                    {order.title}
-                    <small>
-                      {order.status}
-                      {order.resultNote ? `. ${order.resultNote}` : ''}
-                    </small>
-                  </span>
-                  {order.resultUrl ? (
-                    <a className="chip" href={order.resultUrl}>
-                      Verlo
-                    </a>
-                  ) : null}
-                  {order.status === 'borrador' ? (
-                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCreationDo', id: order.id, do: 'encargar' }, 'Encargado a Helen.')}>
-                      Encargar con mi sí
-                    </button>
-                  ) : null}
-                  {order.status === 'listo' ? (
-                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCreationDo', id: order.id, do: 'publicado' }, 'Apuntado como publicado por ti.')}>
-                      Ya lo publiqué yo
-                    </button>
-                  ) : null}
-                  {order.status !== 'descartado' ? (
-                    <button type="button" className="chip" onClick={() => void send({ action: 'ideasCCreationDo', id: order.id, do: 'descartar' }, 'Descartado.')}>
-                      Descartar
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </Topic>
-        <Topic title="Tu año en Instagram" text={year ? String(year.summary.year) : 'El resumen, listo para publicar'}>
-          <div className="asks">
-            <label className="field">
-              Publicaciones
-              <input inputMode="numeric" value={yearForm.posts} onChange={(event) => setYearForm({ ...yearForm, posts: event.target.value })} />
-            </label>
-            <label className="field">
-              Reels
-              <input inputMode="numeric" value={yearForm.reels} onChange={(event) => setYearForm({ ...yearForm, reels: event.target.value })} />
-            </label>
-            <label className="field">
-              Historias
-              <input inputMode="numeric" value={yearForm.stories} onChange={(event) => setYearForm({ ...yearForm, stories: event.target.value })} />
-            </label>
-            <label className="field">
-              Momentos
-              <input placeholder="Separados por comas" value={yearForm.moments} onChange={(event) => setYearForm({ ...yearForm, moments: event.target.value })} />
-            </label>
-            <label className="field">
-              Temas
-              <input placeholder="Separados por comas" value={yearForm.themes} onChange={(event) => setYearForm({ ...yearForm, themes: event.target.value })} />
-            </label>
-            <button
-              type="button"
-              className="chip"
-
-              onClick={() =>
-                void send(
-                  {
-                    action: 'ideasCYear',
-                    posts: number(yearForm.posts),
-                    reels: number(yearForm.reels),
-                    stories: number(yearForm.stories),
-                    topMoments: yearForm.moments
-                      .split(',')
-                      .map((one) => one.trim())
-                      .filter(Boolean),
-                    themes: yearForm.themes
-                      .split(',')
-                      .map((one) => one.trim())
-                      .filter(Boolean),
-                  },
-                  'Datos guardados.',
-                )
-              }
-            >
-              Guardar datos
-            </button>
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCYearDo', do: 'reunir' }, 'Encargado a Helen.')}>
-              Que lo reúna Helen
-            </button>
-          </div>
-          {year ? (
-            <div>
-              <p>
-                <strong>
-                  {year.summary.year}
-                  {year.summary.account ? ` · ${year.summary.account}` : ''}
-                </strong>
-                (datos de {year.summary.from === 'helen' ? 'Helen' : 'ti'}){year.proposal.missing.length ? ` · falta: ${year.proposal.missing.join('; ')}` : ' · propuesta lista'}
-              </p>
-              <ol>
-                {year.proposal.slides.map((slide) => (
-                  <li key={slide}>{slide}</li>
-                ))}
-              </ol>
-              <details>
-                <summary>Texto de la publicación</summary>
-                <pre>{year.proposal.caption}</pre>
-              </details>
-              <p>
-                <button
-                  type="button"
-                  className="chip"
-
-                  disabled={Boolean(year.proposal.missing.length)}
-                  onClick={() => {
-                    if (window.confirm('¿Publicar este resumen exacto en Instagram, a través de Helen?')) void send({ action: 'ideasCYearDo', do: 'publicar' }, 'Publicación encargada a Helen.');
-                  }}
-                >
-                  Publicar con mi sí
-                </button>
-              </p>
-            </div>
-          ) : (
-            <p className="empty">Dime los números o que los reúna Helen. Se publica solo si tú quieres.</p>
           )}
         </Topic>
       </Topics>
@@ -383,15 +193,10 @@ export default function IdeasC({ state }: { state: HelenState }) {
               Cada cuántos días
               <input inputMode="numeric" value={cadence} onChange={(event) => setCadence(event.target.value)} />
             </label>
-            <label className="field">
-              Minutos
-              <input inputMode="numeric" value={minutes} onChange={(event) => setMinutes(event.target.value)} />
-            </label>
             <button
               type="button"
               className="chip"
-
-              onClick={() => topic.trim() && void send({ action: 'ideasCPodcast', topic: topic.trim(), cadenceDays: number(cadence), minutes: number(minutes) }, 'Pódcast creado.')}
+              onClick={() => topic.trim() && void send({ action: 'ideasCPodcast', topic: topic.trim(), cadenceDays: number(cadence) }, 'Pódcast creado.')}
             >
               Crear pódcast
             </button>
@@ -403,7 +208,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
                   {show.title}
                   <small>{show.status === 'activo' ? `Cada ${show.cadenceDays} días, el siguiente ${dayName(`${show.nextDay}T12:00:00`, now)}` : 'En pausa'}</small>
                 </span>
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: 'episodio' }, 'Episodio preparado o encargado.')}>
+                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', show: show.id, do: 'episodio' }, 'Episodio listo.')}>
                   Episodio de hoy
                 </button>
                 <button
@@ -426,10 +231,9 @@ export default function IdeasC({ state }: { state: HelenState }) {
                 <button type="button" className="chip" onClick={() => speak(episode.script.join(' '))}>
                   Escuchar
                 </button>
-                <button type="button" className="chip" onClick={stopSpeaking}>
+                <button type="button" className="chip" onClick={hush}>
                   Parar
                 </button>
-                {episode.audioUrl ? <a href={episode.audioUrl}>Audio</a> : null}
                 <button type="button" className="chip" onClick={() => void send({ action: 'ideasCPodcastDo', do: 'escuchado' }, 'Apuntado como escuchado.')}>
                   Ya lo he oído
                 </button>
@@ -446,11 +250,11 @@ export default function IdeasC({ state }: { state: HelenState }) {
         <Topic title="Novedades cerca de ti" text={local.area ?? 'Dime tu zona'}>
           <p>
             <input aria-label="Tu zona" placeholder={local.area ?? 'Tu barrio o pueblo'} value={area} onChange={(event) => setArea(event.target.value)} />
-            <button type="button" className="chip" onClick={() => area.trim() && void send({ action: 'ideasCLocal', area: area.trim() }, 'Zona guardada.')}>
+            <button type="button" className="chip" onClick={() => area.trim() && void send({ action: 'ideasCLocal', area: area.trim() }, 'Hecho. Lo miro cada día.')}>
               Guardar zona
             </button>
-            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCLocalDo', do: 'buscar' }, 'Novedades encargadas a Helen.')}>
-              Buscar novedades
+            <button type="button" className="chip" onClick={() => void send({ action: 'ideasCLocalDo', do: 'buscar' }, 'Mirado.')}>
+              Mirar ahora
             </button>
           </p>
           <div className="asks">
@@ -460,12 +264,12 @@ export default function IdeasC({ state }: { state: HelenState }) {
             </label>
             <label className="field">
               Su dirección
-              <input placeholder="https://… (si la sabes)" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />
+              <input type="url" placeholder="https://… su RSS" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} />
             </label>
             <button
               type="button"
               className="chip"
-              onClick={() => sourceName.trim() && void send({ action: 'ideasCLocalSource', name: sourceName.trim(), url: sourceUrl.trim() || undefined }, 'Fuente guardada.')}
+              onClick={() => sourceName.trim() && sourceUrl.trim() && void send({ action: 'ideasCLocalSource', name: sourceName.trim(), url: sourceUrl.trim() }, 'Fuente guardada.')}
             >
               Añadir fuente
             </button>
@@ -489,7 +293,7 @@ export default function IdeasC({ state }: { state: HelenState }) {
               ))}
             </ul>
           ) : (
-            <p className="empty">Todavía nada. Cada novedad dirá quién la cuenta.</p>
+            <p className="empty">{local.area ? `Nada nuevo por ${local.area}.` : 'Dime tu zona y miro cada día cortes, avisos, planes gratis y sitios nuevos.'}</p>
           )}
         </Topic>
         <Topic title="Mover los muebles de una habitación" text={rooms.length ? rooms.map(({ plan }) => plan.name).join(', ') : 'En plano y en 3D'}>
@@ -506,14 +310,9 @@ export default function IdeasC({ state }: { state: HelenState }) {
               Fondo en metros
               <input inputMode="decimal" value={roomForm.depthM} onChange={(event) => setRoomForm({ ...roomForm, depthM: event.target.value })} />
             </label>
-            <label className="field">
-              Foto
-              <input placeholder="Dónde está, si quieres usarla" value={roomForm.photoRef} onChange={(event) => setRoomForm({ ...roomForm, photoRef: event.target.value })} />
-            </label>
             <button
               type="button"
               className="chip"
-
               onClick={() =>
                 roomForm.name.trim() &&
                 void send(
@@ -522,8 +321,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
                     name: roomForm.name.trim(),
                     widthM: number(roomForm.widthM) ?? 0,
                     depthM: number(roomForm.depthM) ?? 0,
-                    photoRef: roomForm.photoRef.trim() || undefined,
-                    consent: Boolean(roomForm.photoRef.trim()),
                   },
                   'Plano creado.',
                 )
@@ -545,16 +342,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
                 </select>
                 <button type="button" className="chip" onClick={() => void send({ action: 'ideasCRoomPiece', room: plan.id, kind: pieceKind }, 'Mueble añadido.')}>
                   Añadir mueble
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  onClick={() => {
-                    if (window.confirm('¿Encargar a Helen la foto del nuevo diseño? Tu foto solo se usa para esto.'))
-                      void send({ action: 'ideasCRoomPhoto', room: plan.id }, 'Foto encargada a Helen.');
-                  }}
-                >
-                  Foto del nuevo diseño
                 </button>
               </p>
               <p className="empty">Arrastra los muebles en el plano. {text}</p>
@@ -664,27 +451,17 @@ export default function IdeasC({ state }: { state: HelenState }) {
               Para qué la quieres
               <input value={webGoal} onChange={(event) => setWebGoal(event.target.value)} />
             </label>
-            <button type="button" className="chip" onClick={() => webUrl.trim() && void send({ action: 'ideasCWeb', url: webUrl.trim(), goal: webGoal.trim() || undefined }, 'Web guardada.')}>
-              Guardar web
+            <button type="button" className="chip" onClick={() => webUrl.trim() && void send({ action: 'ideasCWeb', url: webUrl.trim(), goal: webGoal.trim() || undefined }, 'Mirada. Abajo tienes la propuesta.')}>
+              Mirarla
             </button>
           </div>
-          <p className="empty">Hago una tuya con esa idea, sin copiar código, textos ni imágenes. Ponerla en marcha lo decides tú.</p>
+          <p className="empty">Miro su estructura, sus colores y su letra, y te propongo una tuya. Ni textos, ni imágenes, ni código suyos.</p>
           {webs.map((clone) => (
             <div key={clone.id}>
               <p>
-                <strong>{clone.url}</strong> · {clone.status}
-                {clone.goal ? ` · ${clone.goal}` : ''}
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasCWebDo', id: clone.id, do: 'analizar_helen' }, 'Análisis encargado a Helen.')}>
-                  Analizar con Helen
-                </button>
-                <button
-                  type="button"
-                  className="chip"
-                  onClick={() => {
-                    if (window.confirm('¿Encargar a Helen tu versión propia en una rama, sin copiar nada de la original?'))
-                      void send({ action: 'ideasCWebDo', id: clone.id, do: 'construir' }, 'Versión propia encargada.');
-                  }}
-                >
+                <strong>{clone.url}</strong>
+                {clone.goal && <small>{clone.goal}</small>}
+                <button type="button" className="chip" onClick={() => ask(`Construye mi versión de ${clone.url}`)}>
                   Construir la mía
                 </button>
               </p>
@@ -722,7 +499,6 @@ export default function IdeasC({ state }: { state: HelenState }) {
             <button
               type="button"
               className="chip"
-
               disabled={(tour.progress?.step ?? 0) >= tour.steps.length - 1}
               onClick={() => void send({ action: 'ideasCTour', step: (tour.progress?.step ?? 0) + 1 }, 'Siguiente paso.')}
             >

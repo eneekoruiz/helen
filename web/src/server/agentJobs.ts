@@ -10,6 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { capError } from './capabilities.ts';
+import type { Context } from './context.ts';
 import { cleanTitle, customCycle, listOf, repeatsOf } from './lists.ts';
 import type { Raw, Snapshot } from './recordatorios.ts';
 import type { Docs } from './tool.ts';
@@ -136,9 +137,17 @@ export async function claimJob(docs: Docs, id: string, worker: string, leaseMinu
   }));
 }
 
-export async function failJob(docs: Docs, id: string, worker: string, error: string, retryable: boolean, now: Date): Promise<AgentJob> {
+/** The job, when this worker may close it: nobody else has it claimed. */
+export function mineToClose(docs: Docs, id: string, worker: string, now: Date): AgentJob {
   const job = readJob(docs, id);
   if (!job) throw capError(404, 'job_not_found', 'Ese trabajo no existe en la cola #lo_hace_helen.');
+  if (job.status === 'claimed' && job.claimedBy !== worker && job.leaseUntil && Date.parse(job.leaseUntil) > now.getTime())
+    throw capError(409, 'job_conflict', 'Ese trabajo lo tiene reclamado otro agente.', { claimedBy: job.claimedBy });
+  return job;
+}
+
+export async function failJob(docs: Docs, id: string, worker: string, error: string, retryable: boolean, now: Date): Promise<AgentJob> {
+  const job = mineToClose(docs, id, worker, now);
   if (job.status === 'done') throw capError(409, 'job_conflict', 'Ese trabajo ya está hecho; no se puede marcar fallido.');
   return patchJob(docs, id, now, (current) => ({
     ...current,
@@ -168,6 +177,16 @@ export async function auditJob(docs: Docs, actor: string, action: string, ok: bo
       audit: [...(current.audit ?? []), { at: now.toISOString(), actor: actor.slice(0, 80), action, ...(jobId ? { jobId } : {}), ok }].slice(-KEEP_AUDIT),
     }))
     .catch(() => undefined);
+}
+
+/** Fields of the app that `tasks.change` does not know about, like the tags. It can be taken back like any other change. */
+export async function patchReminder(ctx: Context, id: string, patch: Partial<Raw>): Promise<Raw> {
+  await ctx.tasks.write((data) => {
+    const raw = data.tasks.get(id);
+    if (!raw || raw.deleted_at) throw capError(404, 'reminder_not_found', 'Ese recordatorio no existe.');
+    return [{ ...raw, ...patch }];
+  });
+  return ctx.tasks.raw(id)!;
 }
 
 /** The reminder as the API shows it: list, section, cycle and tags included, unknown app fields left alone on write. */

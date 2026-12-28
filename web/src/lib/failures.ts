@@ -60,8 +60,8 @@ export interface Failure {
   used?: string;
   /** What he said right after explains what he wanted: still waiting for it. */
   awaits?: true;
-  /** The night shift's diagnosis and how many nights it has prepared it (point 47). */
-  night?: { at: string; attempts: number; diagnosis: string };
+  /** What the night shift knows of it, and how many nights it has really been handed to one of his AIs (point 47). */
+  night?: { at: string; diagnosis: string; tries?: number };
 }
 
 export const code = ({ n }: Pick<Failure, 'n'>): string => `F-${n}`;
@@ -79,7 +79,7 @@ export function report(failure: Failure): string {
     wanted && `### Qué esperaba\n${wanted}`,
     error && `### Error\n${error.message}${error.where ? `\nDónde: ${error.where}` : ''}`,
     why && `### Por qué cree ella que falló\n${why}`,
-    night && `### Diagnóstico del turno de noche (${night.attempts} ${night.attempts === 1 ? 'intento' : 'intentos'})\n${night.diagnosis}`,
+    night && `### Diagnóstico del turno de noche${night.tries ? ` (pasado ${night.tries === 1 ? 'una noche' : `${night.tries} noches`} a tus IA)` : ''}\n${night.diagnosis}`,
     did.length && `### Qué hizo\n${did.map(step).join('\n')}`,
     test && `### Frase para probar\n«${test.said}» → ${test.want.length ? test.want.map(({ tool, hacer, main }) => `${tool}(${[hacer, ...main].filter(Boolean).join(', ')})`).join(' + ') : 'alguna herramienta'}`,
     convo.length && `### Conversación\n${convo.map(({ role, text }) => `**${role === 'user' ? 'Él' : 'Helen'}:** ${text}`).join('\n\n')}`,

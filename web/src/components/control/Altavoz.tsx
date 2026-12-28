@@ -6,6 +6,7 @@ import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { useNow } from '@/hooks/useNow';
+import { alarmSays } from '@/lib/altavoz';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { ago, clock } from '@/lib/dates';
 
@@ -16,7 +17,6 @@ import Topic, { Topics } from '../Topic';
  * What he would ask a speaker for (music, alarms, something to fall asleep to) and how far she goes on her own.
  * The tablet left on in a room lives at /tablet.
  */
-const SOURCES = { pc: 'el ordenador', spotify: 'Spotify', helen: 'Helen' } as const;
 const LEVELS = { sola: 'Sola', consultando: 'Pregunta', nunca: 'Nunca' } as const;
 
 export default function Altavoz({ state }: { state: HelenState }) {
@@ -98,15 +98,7 @@ export default function Altavoz({ state }: { state: HelenState }) {
   return (
     <>
       <Topics title="Escuchar">
-        <Topic title="Música" text={playback ? playback.title : 'Desde el ordenador, Spotify o aquí mismo'}>
-          <div className="seg seg--wide" role="group" aria-label="De dónde sale la música">
-            {(['pc', 'spotify', 'helen'] as const).map((source) => (
-              <button key={source} type="button" aria-pressed={view.source === source} onClick={() => void send({ action: 'musicSource', source }, `La pongo desde ${SOURCES[source]}.`)}>
-                {SOURCES[source].charAt(0).toUpperCase() + SOURCES[source].slice(1)}
-              </button>
-            ))}
-          </div>
-          {view.source === 'spotify' && <p className="empty">{view.spotify.premiumNote}</p>}
+        <Topic title="Música" text={playback ? playback.title : 'Lo que suena en el ordenador o aquí'}>
           {playback ? (
             <p>
               <strong>{playback.title}</strong>
@@ -117,7 +109,7 @@ export default function Altavoz({ state }: { state: HelenState }) {
               {playback.url ? <audio ref={audio} controls src={playback.url} /> : null}
             </p>
           ) : (
-            <p className="empty">Dime «pon música tranquila» o elige una emisora.</p>
+            <p className="empty">Elige una emisora, o dime «sigue» para darle al play en el ordenador.</p>
           )}
         </Topic>
         <Topic title="Radio y pódcast" text={view.stations.length ? view.stations.map(({ name }) => name).join(', ') : 'Tus emisoras'}>
@@ -200,14 +192,21 @@ export default function Altavoz({ state }: { state: HelenState }) {
               {view.alarms.map((alarm) => (
                 <li key={alarm.id}>
                   <p>
-                    <strong>{alarm.label}</strong>, a las {clock(alarm.snoozedUntil ?? alarm.at)}
+                    <strong>{alarm.label}</strong>, {alarmSays(alarm, now)}
                   </p>
                   <p>
-                    <button type="button" className="chip" onClick={() => void send({ action: 'alarmSnooze', id: alarm.id }, 'Pospuesta.')}>
-                      Posponer {alarm.snoozeMinutes} min
-                    </button>
-                    <button type="button" className="chip" onClick={() => void send({ action: 'alarmStop', id: alarm.id }, 'Alarma parada.')}>
-                      Ya estoy
+                    {alarm.state !== 'pendiente' && (
+                      <>
+                        <button type="button" className="chip" onClick={() => void send({ action: 'alarmSnooze', id: alarm.id }, 'Pospuesta.')}>
+                          Posponer {alarm.snoozeMinutes} min
+                        </button>
+                        <button type="button" className="chip" onClick={() => void send({ action: 'alarmStop', id: alarm.id }, 'Alarma parada.')}>
+                          Ya estoy
+                        </button>
+                      </>
+                    )}
+                    <button type="button" className="chip" aria-label={`Quitar la alarma ${alarm.label}`} onClick={() => void send({ action: 'alarmDrop', id: alarm.id }, 'Alarma quitada.')}>
+                      Quitar
                     </button>
                   </p>
                 </li>
@@ -273,28 +272,6 @@ export default function Altavoz({ state }: { state: HelenState }) {
             </ul>
           ) : null}
         </Topic>
-        <Topic title="Reservas" text={view.bookings.length ? `${view.bookings.length}` : 'Mesa, peluquería, lo que sea'}>
-          {view.bookings.length ? (
-            <ul className="plain">
-              {view.bookings.map((booking) => (
-                <li key={booking.id}>
-                  <span className="plain__two">
-                    {booking.what}
-                    <small>{[booking.where, booking.when, booking.status].filter(Boolean).join(', ')}</small>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="empty">Dime dónde y cuándo. La preparo, tú la confirmas y pagas tú.</p>
-          )}
-        </Topic>
-        <Topic title="Quién habla" text={view.voiceProfiles.length ? view.voiceProfiles.map(({ name }) => name).join(', ') : 'Distinguir tu voz de otra'}>
-          <p className="empty">
-            {view.voiceProfiles.length ? `Reconozco a ${view.voiceProfiles.map(({ name }) => name).join(', ')}.` : 'Todavía no distingo voces.'} Si no tengo claro quién habla, pregunto. La huella de
-            la voz no sale del aparato.
-          </p>
-        </Topic>
       </Topics>
       <section>
         <h2>Hasta dónde llega</h2>
@@ -336,7 +313,7 @@ export default function Altavoz({ state }: { state: HelenState }) {
                 </li>
               ))}
             </ul>
-            <p className="empty">Pagar, reservar y llamar te lo pregunto siempre.</p>
+            <p className="empty">Pagar y llamar te lo pregunto siempre.</p>
           </Topic>
           <Topic title="Lo de hoy y lo que gasta" text={permisos.today.length ? `${permisos.today.length} cambios` : 'Hoy no ha cambiado nada tuyo'}>
             <p>
@@ -376,17 +353,6 @@ export default function Altavoz({ state }: { state: HelenState }) {
               )}
             </p>
             <p className="empty">Dejo de hacer cosas hasta que me digas. Para echar a todo el mundo, está el cierre de Ajustes.</p>
-          </Topic>
-          <Topic title="Lo que queda por arreglar" text={permisos.pending.length > 1 ? `${permisos.pending.length} cosas` : permisos.pending.length ? 'Una cosa' : 'Nada'}>
-            <p>
-              {permisos.pending.length ? `Por arreglar: ${permisos.pending.map(({ code }) => code).join(', ')}.` : 'No queda ningún fallo ni sugerencia.'}
-              {permisos.pending.length ? (
-                <button type="button" className="chip" onClick={() => void send({ action: 'handoffPending' }, 'Pendientes en la cola de Helen.')}>
-                  Pasárselos a Helen
-                </button>
-              ) : null}
-            </p>
-            <p className="empty">{permisos.coach.note}</p>
           </Topic>
         </div>
       </section>

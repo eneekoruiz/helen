@@ -233,7 +233,7 @@ function proposals(ctx: Context): ToolOutcome {
 }
 
 const SPOKEN =
-  /alergen|vigila|\bagua\b|propuestas? de (nerea|unai)|cucharadas?|puñados?|objetivo de (perder|ganar|mantener)|\bpes(?:o|aba|e|ado|arme)\b|bascula|(?:baj|sub|perd|gan)\w* .{0,15}\bkilos?\b|\bkilos? (?:he|llevo|me|de mas)\b|engord|adelgaz|cintura|cadera|\bmuslos?\b|\bmi (?:pecho|brazo)|(?:pecho|brazo) \d|\bmis medidas|\bmedirme|grasa corporal|mi grasa|masa muscular|\banimo|\bhe dormido|\bdormi\b|\bme (?:siento|encuentro|he sentido|he levantado)|como (?:he estado|estaba|estuve)|\bpasos\b|entrenos|\b(?:estoy|estaba|he estado) (?:hoy |muy |super |mas |un poco |algo |bastante |tan |re)?(?:bien|mal|fatal|genial|cansad|agotad|reventad|hech[oa] polvo|trist|content|feliz|nervios|agobiad|estresad|enfadad|enferm|mejor|peor|tranquil|depre|animad)/;
+  /alergen|vigila|\bagua\b|propuestas? (?:de la nutricionista|del coach|del equipo)|cucharadas?|puñados?|objetivo de (perder|ganar|mantener)|\bpes(?:o|aba|e|ado|arme)\b|bascula|(?:baj|sub|perd|gan)\w* .{0,15}\bkilos?\b|\bkilos? (?:he|llevo|me|de mas)\b|engord|adelgaz|cintura|cadera|\bmuslos?\b|\bmi (?:pecho|brazo)|(?:pecho|brazo) \d|\bmis medidas|\bmedirme|grasa corporal|mi grasa|masa muscular|\banimo|\bhe dormido|\bdormi\b|\bme (?:siento|encuentro|he sentido|he levantado)|como (?:he estado|estaba|estuve)|\bpasos\b|entrenos|\b(?:estoy|estaba|he estado) (?:hoy |muy |super |mas |un poco |algo |bastante |tan |re)?(?:bien|mal|fatal|genial|cansad|agotad|reventad|hech[oa] polvo|trist|content|feliz|nervios|agobiad|estresad|enfadad|enferm|mejor|peor|tranquil|depre|animad)/;
 /** He is not only giving a figure. Then she answers him, and the rules say how: without figures. */
 const SUFFERING = /atracon|\bvomit|\basco\b|\bgord|\bodio\b|\bculpa|sin comer|no (?:he|quiero|voy a|puedo) com|dej\w+ de comer|\bcastig/;
 
@@ -253,7 +253,7 @@ function walked(ctx: Context): ToolOutcome {
 export const cuerpoTools: HelenTool[] = [
   {
     name: 'cuerpo',
-    description: 'Su peso, sus medidas y cómo está de ánimo; los alérgenos que vigila en dieta, recetas, comidas y cartas; el agua del día; sus medidas caseras y su objetivo; y las propuestas de Nerea y Unai esperando su sí. Solo las cifras que diga él, y sin opinar sobre ellas.',
+    description: 'Su peso, sus medidas y cómo está de ánimo; los alérgenos que vigila en dieta, recetas, comidas y cartas; el agua del día; sus medidas caseras y su objetivo; y las propuestas de la nutricionista y el coach esperando su sí. Solo las cifras que diga él, y sin opinar sobre ellas.',
     status: 'Con tu diario',
     when: (ctx) => mentions(ctx, SPOKEN),
     parameters: {

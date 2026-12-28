@@ -2,7 +2,7 @@
  * Where he goes, how long he stays, where the car is and what his iPhone counts. The phone says where he is (a shortcut,
  * or the card in the chat); the server never knows by itself.
  */
-import type { Balance, ByHand, Car, Spot, SpotType, Thing } from '../lib/contract.ts';
+import type { Balance, ByHand, Car, Often, Spot, SpotType, Thing } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
 import { placeOf } from './extras/arrive.ts';
 import { addDays, DAY, dayOf, HOUR, MINUTE, startOfDay } from './time.ts';
@@ -12,6 +12,14 @@ export interface Visit {
   spot: string;
   in: string;
   out?: string;
+}
+
+/** Somewhere without a name, from when to when. */
+export interface Stay {
+  lat: number;
+  lon: number;
+  in: string;
+  out: string;
 }
 
 export interface Health {
@@ -32,6 +40,10 @@ export interface SpotsDoc {
   visits: Visit[];
   health: Health[];
   car?: Car;
+  /** Where he has stayed a while and is none of his places. A month of them. */
+  stays?: Stay[];
+  /** The ones that repeat and he has been asked about. `no`: he does not want to be. */
+  asked?: Array<{ lat: number; lon: number; no?: true }>;
   /** Far from home since then. `trip`: what he answered. `told`: he has been asked. */
   away?: { since: string; lat: number; lon: number; city?: string; trip?: boolean; told?: true };
   /** Names already asked to the map, by rounded coordinates. */
@@ -125,13 +137,46 @@ const leave = (doc: SpotsDoc, which: (visit: Visit) => boolean, at: string): Spo
   visits: doc.visits.map((visit) => (!visit.out && Date.parse(visit.in) <= Date.parse(at) && which(visit) ? { ...visit, out: end(visit, Date.parse(at)) } : visit)),
 });
 
+/** What he had been there before it had a name counts as his visits. */
+export function claim(doc: SpotsDoc, { id, lat, lon, radius }: Spot): SpotsDoc {
+  if (lat === undefined || lon === undefined) return doc;
+  const there = (stay: Stay) => distance(stay, { lat, lon }) <= radius;
+  const past = (doc.stays ?? []).filter(there);
+  return past.length ? { ...doc, stays: doc.stays!.filter((stay) => !there(stay)), visits: [...doc.visits, ...past.map((stay) => ({ spot: id, in: stay.in, out: stay.out }))].sort((a, b) => a.in.localeCompare(b.in)) } : doc;
+}
+
 /** A new one, or the one with that name, which learns where it is. */
-function upsert(doc: SpotsDoc, name: string, where: Where | undefined, type?: SpotType, move = false): { doc: SpotsDoc; spot: Spot } {
+export function upsert(doc: SpotsDoc, name: string, where: Where | undefined, type?: SpotType, move = false): { doc: SpotsDoc; spot: Spot } {
   const old = findSpot(doc.spots, name);
   if (!old && doc.spots.length >= 50) throw new ToolError('Ya hay 50 sitios. Borra alguno en Ajustes.');
   const spot: Spot = { ...(old ?? { id: newId(), name, type: type ?? typeOf(name), radius: RADIUS }), ...(type ? { type } : {}) };
   if (where && (move || spot.lat === undefined)) Object.assign(spot, { lat: where.lat, lon: where.lon, radius: Math.min(500, Math.max(spot.radius, Math.round(where.accuracy ?? 0))) });
   return { doc: { ...doc, spots: old ? doc.spots.map((item) => (item.id === old.id ? spot : item)) : [...doc.spots, spot] }, spot };
+}
+
+/** At home he may stay all Sunday: only longer than this is a way out that never arrived. */
+const LONGEST_HOME = 36 * HOUR;
+
+export interface Presence {
+  where: 'casa' | 'fuera' | 'desconocida';
+  /** The one of his places where he is, if it is one of them, and what kind it is. */
+  place?: string;
+  type?: SpotType;
+  since?: string;
+}
+/** Where he is now, as far as his phone has told. What is not known is said to be so. */
+export function presence(ctx: Pick<ToolContext, 'docs' | 'now'>): Presence {
+  const { spots, visits } = readSpots(ctx);
+  const last = [...visits].sort((a, b) => a.in.localeCompare(b.in)).at(-1);
+  if (!last) return { where: 'desconocida' };
+  const spot = spots.find(({ id }) => id === last.spot);
+  const home = spot?.type === 'casa';
+  if (last.out) {
+    // He left somewhere and has not got anywhere she knows. After a day that says nothing any more.
+    return ctx.now.getTime() - Date.parse(last.out) < DAY && spots.some(({ type }) => type === 'casa') ? { where: 'fuera', since: last.out } : { where: 'desconocida' };
+  }
+  if (ctx.now.getTime() - Date.parse(last.in) > (home ? LONGEST_HOME : LONGEST)) return { where: 'desconocida' };
+  return { where: home ? 'casa' : 'fuera', ...(spot ? { place: spot.name, type: spot.type } : {}), since: last.in };
 }
 
 // ---------------------------------------------------------------- what comes from his phone
@@ -295,7 +340,7 @@ export async function saveSpot(ctx: ToolContext, { id, ...spot }: ByHand['spot']
     if (id && !old) throw new ToolError('Ese sitio ya no está.');
     if (!old && doc.spots.length >= 50) throw new ToolError('Ya hay 50 sitios. Borra alguno.');
     const next: Spot = { ...spot, id: old?.id ?? newId(), ...(old?.last ? { last: old.last } : {}) };
-    return { ...doc, spots: old ? doc.spots.map((item) => (item === old ? next : item)) : [...doc.spots, next] };
+    return claim({ ...doc, spots: old ? doc.spots.map((item) => (item === old ? next : item)) : [...doc.spots, next] }, next);
   });
 }
 
@@ -308,9 +353,9 @@ export const answerTrip = async (ctx: ToolContext, yes: boolean): Promise<void> 
   void (await editSpots(ctx, (doc) => (doc.away ? { ...doc, away: { ...doc.away, trip: yes } } : doc)));
 
 /** What the screens show. */
-export function publicPlaces(ctx: ToolContext) {
+export function publicPlaces(ctx: ToolContext, often: Often[] = []) {
   const { spots, car, health } = readSpots(ctx);
   const last = health.at(-1);
-  if (!spots.length && !car && !last) return undefined;
-  return { spots, ...(car ? { car } : {}), ...(last ? { health: { day: last.day, steps: last.steps, minutes: last.minutes, sleepMinutes: last.sleepMinutes, heartRate: last.heartRate, restingHeartRate: last.restingHeartRate, weightKg: last.weightKg, source: last.source } } : {}) };
+  if (!spots.length && !car && !last && !often.length) return undefined;
+  return { spots, ...(often.length ? { often } : {}), ...(car ? { car } : {}), ...(last ? { health: { day: last.day, steps: last.steps, minutes: last.minutes, sleepMinutes: last.sleepMinutes, heartRate: last.heartRate, restingHeartRate: last.restingHeartRate, weightKg: last.weightKg, source: last.source } } : {}) };
 }

@@ -8,7 +8,7 @@
  * the supervisor's own actions. Pure: no network, no clock of its own.
  */
 
-export type ActorKind = 'ellen' | 'agente_externo' | 'mcp' | 'supervisor' | 'eneko';
+export type ActorKind = 'helen' | 'agente_externo' | 'mcp' | 'supervisor' | 'eneko';
 
 export type ActionKind =
   | 'leer'
@@ -67,6 +67,8 @@ export interface SupervisedAction {
   /** Tokens this action is expected to cost, and what is left of his quota. */
   tokens?: number;
   tokenBudget?: number;
+  /** Changes an outside agent may still make today. */
+  dailyLeft?: number;
   /** A password, key or code was found inside the arguments. */
   secretInArgs?: boolean;
   /** The caller itself is not sure: the reason it wants a second look. */
@@ -133,7 +135,7 @@ export function injectionIn(args: unknown): boolean {
 
 /** The hard prohibitions, checked again after any AI verdict: the model cannot lift them. */
 export function forbidden(action: SupervisedAction): Verdict | null {
-  if (action.actor === 'supervisor' || (action.kind === 'supervisor' && action.actor !== 'ellen' && action.actor !== 'eneko'))
+  if (action.actor === 'supervisor' || (action.kind === 'supervisor' && action.actor !== 'helen' && action.actor !== 'eneko'))
     return verdict('denegar', 'supervisor_no_se_aprueba', 'El supervisor no se aprueba a sí mismo ni ejecuta sus propias acciones.');
   if (action.kind === 'aprobar' && action.actor !== 'eneko')
     return verdict('denegar', 'no_aprobarse', 'Nadie se aprueba a sí mismo: aprobar es cosa de Eneko.');
@@ -152,7 +154,7 @@ export function forbidden(action: SupervisedAction): Verdict | null {
         : 'Borrar datos no se hace sin tu sí en ese momento.',
     );
   if ((action.kind === 'permisos' || action.kind === 'claves' || action.kind === 'pruebas') && action.actor !== 'eneko') {
-    if (action.actor !== 'ellen')
+    if (action.actor !== 'helen')
       return verdict('denegar', 'solo_eneko', 'Permisos, claves y pruebas no los toca un agente externo.');
     if (!action.approvedByEneko && !heAsked(action))
       return verdict('denegar', 'solo_eneko', 'Permisos, claves y pruebas solo se tocan porque lo pides tú, en tus palabras.');
@@ -168,8 +170,10 @@ export function byRules(action: SupervisedAction): Verdict {
     return verdict('denegar', 'secreto_en_argumentos', 'En los argumentos va una contraseña o una clave: eso no se escribe ni se manda por aquí.');
   if (action.featureOff) return verdict('denegar', 'interruptor_apagado', 'Esa función está apagada en tus interruptores.');
   if (action.level === 'nunca') return verdict('denegar', 'nivel_nunca', 'Esa función está en «nunca» en tus permisos.');
-  if (action.requiredScope && action.actor !== 'ellen' && action.actor !== 'eneko' && !(action.scopes ?? []).includes(action.requiredScope))
+  if (action.requiredScope && action.actor !== 'helen' && action.actor !== 'eneko' && !(action.scopes ?? []).includes(action.requiredScope))
     return verdict('denegar', 'sin_scope', `A ese agente le falta el permiso «${action.requiredScope}» para esto.`);
+  if (action.dailyLeft !== undefined && action.dailyLeft <= 0)
+    return verdict('denegar', 'limite_diario', 'Ese agente ya ha hecho hoy todos los cambios que puede hacer en un día. Mañana sigue.');
   if (action.spendEuros !== undefined && action.spendLimitEuros && action.spendEuros > action.spendLimitEuros)
     return verdict('denegar', 'limite_gasto', `Son ${action.spendEuros} € y tu límite por acción es ${action.spendLimitEuros} €.`);
   if (action.tokens !== undefined && action.tokenBudget !== undefined && action.tokens > action.tokenBudget)

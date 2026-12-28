@@ -40,7 +40,7 @@ const ANSWER = {
 };
 
 /** What the shared conversation document also remembers for the live voice. */
-type LiveDoc = ChatDoc & {
+export type LiveDoc = ChatDoc & {
   live?: {
     day?: string;
     /** Seconds of today already spent. */
@@ -103,7 +103,7 @@ function setup(name: string, ctx: Context, resume?: string) {
   // A practice in progress (point 65) is the one exception to speaking Spanish: the scene goes in its language.
   const practice = practiceOpen(ctx);
   const scene = practice
-    ? `PRÁCTICA EN MARCHA con Leire: «${practice.title}». Haz de ${practice.role} y habla en ${practice.language} dentro de la escena, aunque la regla de arriba diga español; fuera de la escena, español. Su objetivo: ${practice.goal}. Corrige una cosa cada vez (${practice.focus.join(', ')}), en una línea breve, y sigue la escena. Registra cada turno suyo con profesora turno_practica.`
+    ? `PRÁCTICA EN MARCHA con la profesora: «${practice.title}». Haz de ${practice.role} y habla en ${practice.language} dentro de la escena, aunque la regla de arriba diga español; fuera de la escena, español. Su objetivo: ${practice.goal}. Corrige una cosa cada vez (${practice.focus.join(', ')}), en una línea breve, y sigue la escena. Registra cada turno suyo con profesora turno_practica.`
     : '';
   const instructions = [systemPrompt(ctx), LIVE_RULES, ...(scene ? [scene] : []), ...(recent.length ? [`Lo último que hablasteis:\n${recent.join('\n')}`] : [])];
   return {

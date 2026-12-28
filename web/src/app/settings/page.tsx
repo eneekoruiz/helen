@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-import { Bell, Brain, CircleUser, ContactRound, LockKeyhole, MapPin, MessageCircle, Plug, Smartphone, Trash, Volume2 } from 'lucide-react';
+import { Bell, Brain, CircleUser, ContactRound, LockKeyhole, MapPin, MessageCircle, Plug, Smartphone, Smile, Trash, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { GuestKeys, MuseLink, type Key } from '@/components/AgentKeys';
+import Cara from '@/components/Cara';
 import { Connection, CopyLine } from '@/components/Connection';
 import Contacts from '@/components/Contacts';
 import Details from '@/components/Details';
@@ -20,22 +22,12 @@ import Security from '@/components/Security';
 import Spots from '@/components/Spots';
 import { useNow } from '@/hooks/useNow';
 import { api } from '@/lib/client/api';
+import { ANIMAL_NAMES, LOOK } from '@/lib/cara';
 import { VAULT_APP, type BookState, type HelenState, type SessionInfo } from '@/lib/contract';
-import { ago, dayMonth } from '@/lib/dates';
+import { ago } from '@/lib/dates';
 import { DETAILS } from '@/lib/details';
 import { LiveSession } from '@/lib/live/session';
 import { listed } from '@/lib/money';
-
-interface Key {
-  id: string;
-  name: string;
-  createdAt: string;
-  kind?: 'device' | 'agent';
-  scopes?: string[];
-  person?: string;
-  expiresAt?: string;
-  revokedAt?: string;
-}
 
 const voicesChanged = (tick: () => void) => {
   if (!('speechSynthesis' in window)) return () => {};
@@ -126,62 +118,31 @@ function VoiceSettings({ live }: { live: boolean }) {
   );
 }
 
-/** The keys that open her from outside a browser. Each one is shown once, when it is made. */
-function useKeys() {
+/** The shortcut of his iPhone, with a key that opens her from outside a browser. It is shown once, when it is made. */
+function SiriSetup({ origin }: { origin: string }) {
+  const now = useNow();
   const [keys, setKeys] = useState<Key[]>([]);
+  const [fresh, setFresh] = useState('');
   const load = () =>
     api<{ devices: Key[] }>('/api/devices').then(
-      (reply) => setKeys(reply.devices),
+      (reply) => setKeys(reply.devices.filter(({ kind }) => kind !== 'agent')),
       () => setKeys([]),
     );
   useEffect(() => {
     void load();
   }, []);
-  const create = async (asked: object): Promise<string> => {
+  const create = async () => {
     try {
-      const { token } = await api<{ token: string }>('/api/devices', asked);
+      setFresh((await api<{ token: string }>('/api/devices', { name: 'iPhone' })).token);
       await load();
-      return token;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se ha podido crear la clave.');
-      return '';
     }
   };
   const revoke = async (id: string) => {
     await api('/api/devices', { id }, 'DELETE').catch(() => toast.error('No se ha podido quitar.'));
     await load();
   };
-  return { keys, create, revoke };
-}
-
-type Keys = ReturnType<typeof useKeys>;
-
-function KeyList({ keys, revoke }: { keys: Key[]; revoke: Keys['revoke'] }) {
-  const now = useNow();
-  if (!keys.length) return null;
-  return (
-    <ul className="plain">
-      {keys.map((key) => (
-        <li key={key.id}>
-          <span className="plain__two">
-            {key.person ?? key.name}
-            <small>
-              {key.revokedAt ? 'Ya no vale' : key.expiresAt ? `Vale hasta el ${dayMonth(key.expiresAt)}` : `Creada ${ago(key.createdAt, now)}`}
-              {key.scopes?.includes('home:control') ? ', controla la casa' : ''}
-              {key.scopes?.includes('gallery:review') ? ', revisa Smart Gallery' : ''}
-            </small>
-          </span>
-          <button type="button" className="icon" aria-label={`Quitar la clave de ${key.person ?? key.name}`} onClick={() => void revoke(key.id)}>
-            <Trash aria-hidden="true" />
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function SiriSetup({ origin, all: { keys, create, revoke } }: { origin: string; all: Keys }) {
-  const [fresh, setFresh] = useState('');
   return (
     <>
       <p>Con un atajo del iPhone dices «Oye Siri, Helen», le hablas y te contesta en voz alta, sin abrir nada.</p>
@@ -221,96 +182,25 @@ function SiriSetup({ origin, all: { keys, create, revoke } }: { origin: string; 
           </ol>
         </>
       ) : (
-        <button type="button" className="button" onClick={() => void create({ name: 'iPhone' }).then(setFresh)}>
+        <button type="button" className="button" onClick={() => void create()}>
           Crear la clave para el iPhone
         </button>
       )}
-      <KeyList keys={keys.filter(({ kind }) => kind !== 'agent')} revoke={revoke} />
-    </>
-  );
-}
-
-const READS = ['ask', 'tools:read', 'tasks:create', 'tasks:read', 'capabilities:read', 'reminders:read', 'reminders:write', 'jobs:read', 'jobs:write', 'failures:read', 'failures:write', 'home:read'];
-
-/** Another assistant of his, with a key of its own. */
-function AgentSetup({ all: { keys, create, revoke } }: { all: Keys }) {
-  const [fresh, setFresh] = useState('');
-  const [home, setHome] = useState(false);
-  const [gallery, setGallery] = useState(false);
-  const scopes = [...READS, ...(home ? ['home:control'] : []), ...(gallery ? ['gallery:review'] : [])];
-  return (
-    <>
-      <p>
-        Para que otro asistente tuyo, como Helen de Muse, me pregunte y me encargue cosas con su propia clave. Lee y crea tareas; lo demás te lo propone y lo apruebas tú. Vale 90 días y 50 preguntas
-        al día.
-      </p>
-      <label className="switch">
-        <span className="auto__name">
-          Controlar la casa
-          <small>Las luces. La estufa sigue pidiendo tu sí y se apaga sola.</small>
-        </span>
-        <input type="checkbox" role="switch" checked={home} onChange={(event) => setHome(event.target.checked)} />
-      </label>
-      <label className="switch">
-        <span className="auto__name">
-          Revisar Smart Gallery
-          <small>Encarga y lee el informe de cada mes. No borra nada sin tu permiso.</small>
-        </span>
-        <input type="checkbox" role="switch" checked={gallery} onChange={(event) => setGallery(event.target.checked)} />
-      </label>
-      {fresh ? (
-        <>
-          <p>Solo se enseña esta vez. Guárdala donde ese asistente guarde sus claves, nunca en un chat:</p>
-          <CopyLine text={`Bearer ${fresh}`} />
-        </>
-      ) : (
-        <button type="button" className="button" onClick={() => void create({ name: 'Agente externo', agent: { scopes, expiresDays: 90, dailyBudget: 50 } }).then(setFresh)}>
-          Crear su clave
-        </button>
+      {keys.length > 0 && (
+        <ul className="plain">
+          {keys.map((key) => (
+            <li key={key.id}>
+              <span className="plain__two">
+                {key.name}
+                <small>Creada {ago(key.createdAt, now)}</small>
+              </span>
+              <button type="button" className="icon" aria-label={`Quitar la clave de ${key.name}`} onClick={() => void revoke(key.id)}>
+                <Trash aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
-      <KeyList keys={keys.filter(({ kind, person }) => kind === 'agent' && !person)} revoke={revoke} />
-    </>
-  );
-}
-
-/** Someone who asks him for cards: his key only does that. */
-function GuestSetup({ all: { keys, create, revoke } }: { all: Keys }) {
-  const [name, setName] = useState('');
-  const [fresh, setFresh] = useState('');
-  const person = name.trim();
-  return (
-    <>
-      <p>Con su clave solo puede pedirte tarjetas, avisarte de un pago y ver sus pedidos. No ve tus cuentas ni lo de nadie más, y nada se apunta hasta que lo apruebes. Vale 180 días.</p>
-      {fresh ? (
-        <>
-          <p>Solo se enseña esta vez. Pásasela en privado, nunca en un grupo:</p>
-          <CopyLine text={`Bearer ${fresh}`} />
-          <button type="button" className="button" onClick={() => setFresh('')}>
-            Crear otra
-          </button>
-        </>
-      ) : (
-        <>
-          <label className="field">
-            Cómo se llama
-            <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Como sale en tus cuentas" maxLength={60} />
-          </label>
-          <button
-            type="button"
-            className="button"
-            disabled={!person}
-            onClick={() =>
-              void create({ name: `Pedidos · ${person}`, agent: { scopes: ['finance:request'], person, expiresDays: 180, dailyBudget: 1 } }).then((token) => {
-                setFresh(token);
-                if (token) setName('');
-              })
-            }
-          >
-            Crear su clave
-          </button>
-        </>
-      )}
-      <KeyList keys={keys.filter(({ person }) => person)} revoke={revoke} />
     </>
   );
 }
@@ -425,12 +315,9 @@ function VaultSetup({ vault }: { vault?: HelenState['vault'] }) {
 
 const Var = ({ children }: { children: string }) => <code>{children}</code>;
 
-const count = (keys: number) => (keys === 0 ? 'Nadie' : keys === 1 ? 'Una clave' : `${keys} claves`);
-
 function Connections({ features, origin }: { features: SessionInfo['features']; origin: string }) {
   const { state, act } = useData();
   const now = useNow();
-  const all = useKeys();
   const devices = state?.devices ?? [];
   const online = devices.filter((device) => device.online);
   return (
@@ -489,7 +376,7 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
           <CopyLine text="helen assistant oye install" />
         </Connection>
         <Connection name="Siri en el iPhone" on={features.channels} state={features.channels ? 'Lista para usar' : undefined}>
-          {features.channels ? <SiriSetup origin={origin} all={all} /> : <MissingAccount />}
+          {features.channels ? <SiriSetup origin={origin} /> : <MissingAccount />}
         </Connection>
         <Connection name="Telegram" on={features.telegram && features.channels}>
           {features.channels ? (
@@ -516,20 +403,11 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
             </>
           )}
         </Connection>
-        <Connection name="WhatsApp" on state="Lo hace Helen de Muse">
-          <p>De WhatsApp se encarga Helen de Muse, que no necesita ningún ordenador encendido. Pídeme el mensaje: te lo dejo escrito y se lo paso.</p>
-        </Connection>
-        <Connection name="Llamadas de teléfono" on={features.calls}>
-          <p>
-            {features.calls ? (
-              'Puede llamar para pedir una cita. Siempre te pregunta antes y se presenta como tu asistente virtual.'
-            ) : (
-              <>
-                Hace falta una cuenta de Twilio, que se paga por minuto. En Vercel, añade <Var>TWILIO_ACCOUNT_SID</Var>, <Var>TWILIO_AUTH_TOKEN</Var> y <Var>TWILIO_FROM</Var>.
-              </>
-            )}
-          </p>
-        </Connection>
+        {features.calls && (
+          <Connection name="Llamadas de teléfono" on>
+            <p>Puede llamar para pedir una cita. Siempre te pregunta antes y se presenta como tu asistente virtual.</p>
+          </Connection>
+        )}
         {!features.model && (
           <Connection name="Modelo de IA" on={false}>
             <p>
@@ -541,15 +419,11 @@ function Connections({ features, origin }: { features: SessionInfo['features']; 
       {features.channels && (
         <section>
           <h2>Quién más puede pedirme cosas</h2>
-          <Connection
-            name="Otro asistente tuyo"
-            on={all.keys.some(({ kind, person }) => kind === 'agent' && !person)}
-            state={count(all.keys.filter(({ kind, person }) => kind === 'agent' && !person).length)}
-          >
-            <AgentSetup all={all} />
+          <Connection id="agente" name="Muse" on={Boolean(state?.muse?.on)} state={state?.muse?.seen ? `Vino ${ago(state.muse.seen, now)}` : undefined}>
+            <MuseLink origin={origin} />
           </Connection>
-          <Connection name="Pedidos de tarjetas" on={all.keys.some(({ person }) => person)} state={count(all.keys.filter(({ person }) => person).length)}>
-            <GuestSetup all={all} />
+          <Connection name="Pedidos de una persona" on={false} state="Opcional">
+            <GuestKeys />
           </Connection>
         </section>
       )}
@@ -605,12 +479,14 @@ export default function SettingsPage() {
   const { features, signedIn } = session;
   const app = signedIn ? window.HelenApp : undefined;
   const { quiet, details, people, places, balance } = state ?? {};
+  const look = state?.look ?? LOOK;
   const spots = places?.spots.length ?? 0;
-  const on = [features.google === 'connected' && 'Google', features.channels && 'Siri', features.telegram && 'Telegram', features.alexa && 'Echo'].filter((name) => name !== false);
+  const on = [features.google === 'connected' && 'Google', features.channels && 'Siri', features.telegram && 'Telegram', features.alexa && 'Echo', state?.muse?.on && 'Muse'].filter((name): name is string => Boolean(name));
   const groups: Array<{ title: string; parts: Part[] }> = [
     {
       title: 'Cómo te habla',
       parts: [
+        { id: 'cara', label: 'Su cara', Icon: Smile, tint: '#e25a4b', text: look.who === 'momento' ? 'Cambia según el momento' : look.who === 'helen' ? 'Helen en 3D' : ANIMAL_NAMES[look.who] },
         { id: 'voz', label: 'Voz', Icon: Volume2, tint: '#cf3d78', text: voice.on ? 'Habla en voz alta' : 'Solo escribe' },
         {
           id: 'avisos',
@@ -634,7 +510,7 @@ export default function SettingsPage() {
     {
       title: 'Conexiones y seguridad',
       parts: [
-        { id: 'conexiones', label: 'Conexiones', Icon: Plug, tint: '#3b55d9', text: on.length ? listed(on) : 'Falta conectar Google', has: ['google'] },
+        { id: 'conexiones', label: 'Conexiones', Icon: Plug, tint: '#3b55d9', text: on.length ? listed(on) : 'Falta conectar Google', has: ['google', 'agente'] },
         ...(app ? [{ id: 'app', label: 'App del móvil', Icon: Smartphone, tint: '#5a6175', text: 'Lo que no puede hacer la web' }] : []),
         ...(signedIn ? [{ id: 'seguridad', label: 'Seguridad', Icon: LockKeyhole, tint: '#5a6175', text: 'Tu cara, el cifrado y dónde está abierta' }] : []),
         { id: 'cuenta', label: 'Cuenta', Icon: CircleUser, tint: '#5a6175', text: session.demo ? 'Modo de prueba' : session.email },
@@ -644,6 +520,7 @@ export default function SettingsPage() {
   return (
     <Sections title="Ajustes" groups={groups}>
       {(id) => {
+        if (id === 'cara') return <Cara />;
         if (id === 'voz') return <VoiceSettings live={features.live} />;
         if (id === 'avisos')
           return (

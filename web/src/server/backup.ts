@@ -24,7 +24,7 @@ export const EXPORT_DOCS: readonly DocName[] = [
   'chat', 'memory', 'meals', 'diet', 'pc', 'nudges', 'contacts', 'people', 'errands', 'watches', 'money', 'lives',
   'nudgeprefs', 'logs', 'places', 'spots', 'intents', 'study', 'settings', 'inbox', 'threads', 'cleanup', 'whatsapp',
   'history', 'signups', 'team', 'grades', 'quiz', 'trips', 'details', 'house', 'lessons', 'failures', 'suggestions',
-  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'bunker',
+  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'approvals', 'interventions', 'reglas', 'bunker',
 ];
 
 /** What stays out of the export, and why. It travels inside the file, so whoever opens it knows what is missing. */
@@ -44,7 +44,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 const KEEP = 3;
 
 export interface ExportFile {
-  format: 'ellen-export';
+  format: 'helen-export';
   version: 1;
   exportedAt: string;
   excluded: Array<{ name: string; why: string }>;
@@ -83,7 +83,7 @@ export async function exportAll(ctx: Context): Promise<ExportFile> {
   }
   const journal = await ctx.store.journal.search({ limit: JOURNAL_LIMIT });
   return {
-    format: 'ellen-export',
+    format: 'helen-export',
     version: 1,
     exportedAt: ctx.now.toISOString(),
     excluded: EXCLUDED,
@@ -157,7 +157,8 @@ export async function restoreBackup(ctx: Context, id: string): Promise<{ documen
 
 /** Puts an export back, with the same care as a copy: nothing newer is deleted, secrets are never touched. */
 export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ documents: number; tasks: number; lists: number }> {
-  if (file?.format !== 'ellen-export' || !file.documents || !file.recordatorios) throw new ToolError('Esa copia no es una exportación de Helen y no la he tocado.');
+  // The ones from before she was called Helen say «ellen».
+  if (!/^(?:helen|ellen)-export$/.test(String(file?.format)) || !file.documents || !file.recordatorios) throw new ToolError('Esa copia no es una exportación de Helen y no la he tocado.');
 
   let documents = 0;
   for (const name of EXPORT_DOCS) {

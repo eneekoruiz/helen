@@ -1,11 +1,12 @@
 /**
- * What Nerea and Unai keep: watched allergens, their proposals (nothing applied without his yes),
+ * What la nutricionista and el coach keep: watched allergens, their proposals (nothing applied without his yes),
  * recipes saved from links, progress photos, usual dishes, water, the guided workout, his measures
  * and preferences, and which weekly menu is already in his calendar. One hidden document, like the rest.
  */
 import type { BodyPrefs, BodyProposal, CuerpoView, GuidedSession, ProgressPhoto, RecipeSummary, UsualDish, WatchedAllergen } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
+import { lifts } from './gym.ts';
 import { after, type JournalEntry } from './recordatorios.ts';
 import { addDays, instant, startOfDay } from './time.ts';
 import { readSpots } from './spots.ts';
@@ -27,7 +28,7 @@ export const readCuerpo = (docs: Docs): CuerpoDoc => docs.read('cuerpo', NO_CUER
 export const editCuerpo = (ctx: Pick<ToolContext, 'docs'>, change: (doc: CuerpoDoc) => CuerpoDoc) => ctx.docs.update('cuerpo', NO_CUERPO, change);
 
 /** As the screens see it, with the health his phone or watch has counted (38). */
-export function cuerpoView(ctx: ToolContext): CuerpoView {
+export function cuerpoView(ctx: Context): CuerpoView {
   const doc = readCuerpo(ctx.docs);
   return {
     allergens: doc.allergens ?? [],
@@ -37,6 +38,7 @@ export function cuerpoView(ctx: ToolContext): CuerpoView {
     usual: doc.usual ?? [],
     water: (doc.water ?? []).slice(-31),
     ...(doc.guided ? { guided: doc.guided } : {}),
+    lifts: lifts(ctx),
     health: readSpots(ctx).health.map(({ day, steps, minutes, sleepMinutes, heartRate, restingHeartRate, weightKg, source }) => ({
       day,
       ...(steps === undefined ? {} : { steps }),

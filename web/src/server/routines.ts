@@ -6,7 +6,7 @@ import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { emergencyPlan } from './emergency.ts';
 import { pausing } from './equipo.ts';
-import { runMeeting } from './reunion.ts';
+import { runMeeting, sayMeeting } from './reunion.ts';
 import { redact } from './env.ts';
 import { failuresMorning } from './failures.ts';
 import { morningExtras } from './extras/index.ts';
@@ -135,7 +135,7 @@ export async function runRoutine(ctx: Context, item: Pick<Automation, 'kind' | '
   // The weekly review is the team meeting now: one summary, each persona's line underneath (point 16).
   if (item.id === 'semana') {
     const meeting = await runMeeting(ctx);
-    const said: Said = { text: `${meeting.summary} ${meeting.lines.map(({ name, role, text }) => `${name} (${role}): ${text}`).join(' ')}` };
+    const said: Said = { text: sayMeeting(meeting) };
     const at = ctx.now.toISOString();
     await remember(ctx, { user: { id: newId(), at, channel: 'cron', role: 'user', text: '' }, turn: { id: newId(), at, channel: 'cron', role: 'helen', text: said.text }, tokens: 0 });
     return said;

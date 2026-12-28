@@ -32,7 +32,7 @@ export function makeDraft(ctx: Context, given: Pick<Draft, 'via' | 'to' | 'toNam
   const fields = { ...rest, ...(from ? { from } : {}), ...(given.options?.length && !given.to ? { options: given.options } : {}) };
   const nonce = newId();
   const until = (ctx.now.getTime() + DAYS_30).toString(36);
-  // Only mail goes out from here. A WhatsApp draft is a text left written: he opens it, or Helen de Muse sends it.
+  // Only mail goes out from here. A WhatsApp draft is a text left written: he opens it and sends it.
   const direct = !ctx.demo && fields.to !== '' && fields.via === 'gmail' && ctx.google === 'connected';
   return { ...fields, id: `${nonce}.${until}.${seal(ctx.store.accountId, nonce, until, fields)}`, direct, link: linkFor(fields), status: 'draft' };
 }
@@ -72,7 +72,7 @@ export async function sendDraft(draft: Draft, context: ToolContext): Promise<voi
   if (mail && ctx.google !== 'connected') throw new ToolError('Google no está conectado. Ábrelo en tu correo, que va escrito.');
   const owner = draft.from ? ownerOf(ctx.docs, draft.from) : undefined;
   if (mail && draft.from && !owner) throw new ToolError('La cuenta desde la que iba a salir ya no está conectada. Elige otra.');
-  if (!mail) throw new ToolError('WhatsApp lo lleva Helen de Muse, no yo: te dejo el texto preparado para encargárselo a ella o abrirlo tú en WhatsApp.');
+  if (!mail) throw new ToolError('Los WhatsApp no los mando yo: ábrelo desde la tarjeta y lo mandas tú.');
 
   // Claimed before it goes out: a second tap, or another tab, finds it taken.
   let taken = false;

@@ -1,6 +1,7 @@
 /** What he eats, what his diet says and how the two compare. The model only guesses the kcal of a dish: every sum is done here. */
 import type { Card, Diet, DietAuthorKind, DietMeal, Meal, MealState, Moment } from '../../lib/contract.ts';
-import { allergenWarning, calorieProposal, healthLimit, menuWeek, substitution, watchedIn, withHomeMeasures } from '../../lib/cuerpo.ts';
+import { allergenWarning, watchedIn, withHomeMeasures } from '../../lib/alimentos.ts';
+import { calorieProposal, healthLimit, menuWeek, substitution } from '../../lib/cuerpo.ts';
 import { about, away, capital, dish, eatenAt, either, lookAt, lookOne, MOMENTS, momentOf, ORDER, soFar, sumUp, tell, thousands, timeOf, WEEK, type DayLook, type Food } from '../../lib/diet.ts';
 import { listed } from '../../lib/money.ts';
 import { own } from '../context.ts';
@@ -401,7 +402,7 @@ function look({ cuando, momento }: Args, food: Food, ctx: ToolContext): ToolOutc
       opciones: options.map(({ text, kcal, protein }) => ({ que: withHomeMeasures(text, readCuerpo(ctx.docs).prefs), kcal, proteina_g: protein })),
       ...(eaten.length ? { ya_ha_comido: eaten.map(({ text }) => text) } : {}),
     })),
-    ...(look.plan ? { previsto_kcal: Math.round(look.plan.kcal), previsto_proteina_g: Math.round(look.plan.protein), lleva_kcal: Math.round(look.ate.kcal), lleva_proteina_g: Math.round(look.ate.protein) } : {}),
+    ...(look.plan ? { previsto_kcal: Math.round(look.plan.kcal), previsto_proteina_g: Math.round(look.plan.protein), lleva_kcal: Math.round(look.ate.kcal), lleva_proteina_g: Math.round(look.ate.protein), ...(look.blank ? { comidas_sin_proteina_apuntada: look.blank } : {}) } : {}),
     ...(look.diet?.notes ? { notas: look.diet.notes } : {}),
   };
   const say = (done: string): ToolOutcome => ({ result: { resumen: done, ...result }, cards: planned.length ? cards : [], ...(finer(ctx.said.replace(cuando ?? '', '')) ? {} : { done }) });
@@ -433,11 +434,11 @@ function compare({ cuando }: Args, food: Food, ctx: ToolContext): ToolOutcome {
   const { noted, whole, ate, plan, over, under, close, moments, weekdays, foods } = sumUp(days);
   const done = `${tell(days, label, ctx.now, ctx.timeZone)}${noted && days.length > 1 && !food.diets.length ? ` ${NO_DIET_YET}` : ''}`;
   const drift = (kcal: number, times: number) => `${kcal > 0 ? '+' : ''}${Math.round(kcal / times)} kcal de media, ${times} ${times === 1 ? 'vez' : 'veces'}`;
-  const rounded = ({ kcal, protein }: { kcal: number; protein: number }) => ({ kcal: Math.round(kcal), proteina_g: Math.round(protein) });
-  const each = ({ day, ate: eaten, fair, missing }: DayLook) => {
+  const rounded = ({ kcal, protein }: { kcal: number; protein: number }) => ({ kcal: Math.round(kcal), ...(protein ? { proteina_g: Math.round(protein) } : {}) });
+  const each = ({ day, ate: eaten, fair, missing, blank }: DayLook) => {
     const compared = fair ? `, ${away(fair.ate.kcal - fair.plan.kcal, '')}` : '';
     const lost = missing.length ? ` (falta ${listed(missing.map((moment) => MOMENTS[moment].the))})` : '';
-    return `${sayDay(day, today(ctx))}: ${Math.round(eaten.kcal)} kcal y ${Math.round(eaten.protein)} g${compared}${lost}`;
+    return `${sayDay(day, today(ctx))}: ${Math.round(eaten.kcal)} kcal y ${blank ? 'al menos ' : ''}${Math.round(eaten.protein)} g${compared}${lost}`;
   };
   return {
     result: {
@@ -467,7 +468,7 @@ async function activate(args: Args, food: Food, ctx: ToolContext): Promise<ToolO
   return { result: { resumen: done, activa: saved.name }, done };
 }
 
-/** A diet of Nerea's own: written in her Drive folder and proposed. It never replaces the real plan alone. */
+/** A diet of the nutritionist of the team: written in her Drive folder and proposed. It never replaces the real plan alone. */
 async function proposeDiet(args: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
   const limit = healthLimit(ctx.said);
   if (limit) return { result: { limite_salud: limit }, done: limit };
@@ -482,7 +483,7 @@ async function proposeDiet(args: Args, food: Food, ctx: ToolContext): Promise<To
     meals,
     ...(args.notas?.trim() ? { notes: args.notas.trim().slice(0, 1000) } : {}),
     author: who,
-    authorKind: 'nerea',
+    authorKind: 'especialista',
     savedAt: ctx.now.toISOString(),
     source: 'propia',
   });

@@ -69,7 +69,7 @@ test('what she says when something happens, whatever it is about', async () => {
   await does({ action: 'saveWhen', when: { id: all[0]!.id, on: 'ia', about: 'Claude', what: 'Sacar la basura' } });
   assert.deepEqual(readWhens(await ctx()).map(({ on }) => on), ['tema', 'ia']);
   // If the new one cannot be, the old one stays.
-  await assert.rejects(does({ action: 'saveWhen', when: { id: all[1]!.id, on: 'mensaje', about: 'Javi', what: 'Ya' } }), /WhatsApp lo lleva Helen de Muse/);
+  await assert.rejects(does({ action: 'saveWhen', when: { id: all[1]!.id, on: 'mensaje', about: 'Javi', what: 'Ya' } }), /WhatsApp lo lleva Muse/);
   for (const { id } of readWhens(await ctx())) await does({ action: 'deleteWhen', id });
   assert.equal(readWhens(await ctx()).length, 0);
 });

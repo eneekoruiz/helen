@@ -5,11 +5,13 @@ import { useState } from 'react';
 import { BookOpen, ChevronDown, Dumbbell, House, Laptop, Mail, MapPin, Plus, Users, WalletCards, type LucideIcon } from 'lucide-react';
 
 import { useNow } from '@/hooks/useNow';
+import { OF_PERSONA } from '@/lib/cara';
 import { MODE_NAMES, type LifeModeKind } from '@/lib/equipo';
 import type { FeatureState, HelenState, HistoryLine, Specialist, Teammate } from '@/lib/contract';
 import { ago, clock } from '@/lib/dates';
 import { capital } from '@/lib/diet';
 
+import Animal from '../Animal';
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
 
@@ -90,7 +92,7 @@ function Features({ features }: { features: FeatureState[] }) {
   );
 }
 
-/** The personas over the areas: name, role, personality, voice and their own switch. */
+/** The specialists over the areas, each by its role and with its own switch. */
 function Personas({ state }: { state: HelenState }) {
   const { act } = useData();
   const equipo = state.equipo;
@@ -101,34 +103,34 @@ function Personas({ state }: { state: HelenState }) {
     <>
       <section>
         <h2>Especialistas</h2>
-        <p className="empty">Cada una sabe de lo suyo y todas saben lo que sabe Helen. Toca un nombre para cambiarlo.</p>
+        <p className="empty">Cada uno sabe de lo suyo y todos saben lo que sabe Helen. Apagar a uno no borra lo que sabe.</p>
         <ul className="plain" aria-label="Especialistas del equipo">
           {equipo.personas.map((persona) => (
             <li key={persona.id}>
+              <Animal who={OF_PERSONA[persona.id]} still className="faces__small" />
               <span className="plain__two">
-                <span>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => {
-                      const name = window.prompt(`Nombre para tu ${persona.role}`, persona.name)?.trim();
-                      if (name) void act({ action: 'persona', id: persona.id, name });
-                    }}
-                  >
-                    {persona.name}
-                  </button>
-                  , {persona.role}
-                </span>
+                {persona.name}
                 <small>{persona.personality}</small>
               </span>
               <span className="switch">
                 <input
                   type="checkbox"
                   role="switch"
-                  aria-label={`${persona.name}, ${persona.role}`}
+                  aria-label={persona.name}
                   checked={!persona.off}
                   onChange={(event) => void act({ action: 'persona', id: persona.id, off: !event.target.checked })}
                 />
+              </span>
+            </li>
+          ))}
+          {equipo.own.map(({ id, topic, off }) => (
+            <li key={id}>
+              <span className="plain__two">
+                {capital(topic)}
+                <small>Apunta en su cuaderno lo que le cuentas y lo mira antes de contestarte.</small>
+              </span>
+              <span className="switch">
+                <input type="checkbox" role="switch" aria-label={capital(topic)} checked={!off} onChange={(event) => void act({ action: 'persona', id, off: !event.target.checked })} />
               </span>
             </li>
           ))}
@@ -207,7 +209,7 @@ function Personas({ state }: { state: HelenState }) {
             {equipo.meeting.lines.map((line) => (
               <li key={line.persona}>
                 <span className="plain__two">
-                  {line.name}, {line.role}
+                  {line.name}
                   <small>{line.text}</small>
                 </span>
               </li>
@@ -224,7 +226,7 @@ function Personas({ state }: { state: HelenState }) {
                 {debate.positions.map((position) => (
                   <li key={position.persona}>
                     <span className="plain__two">
-                      {position.name}, {position.role}: {position.stance}
+                      {position.name}: {position.stance}
                       <small>{position.reason}</small>
                     </span>
                   </li>

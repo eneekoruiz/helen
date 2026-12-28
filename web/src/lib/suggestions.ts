@@ -10,7 +10,7 @@ export interface Suggestion {
   n: number;
   text: string;
   /** Whose idea it was. */
-  from: 'eneko' | 'ellen';
+  from: 'eneko' | 'helen';
   status: SuggestionStatus;
   /** First time and last one it was said. */
   at: string;

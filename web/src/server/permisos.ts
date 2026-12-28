@@ -1,24 +1,20 @@
 /**
  * The rest of phase 1 on the server: permission levels per function (15),
  * what she did today and what it cost with his monthly cap (53), the gentle
- * stop everything and resume (71), pending failures and suggestions handed to
- * Helen without applying anything by herself (2), a generated test for every
- * mended failure (26) and the Coach inventory (100). One hidden document
- * `permisos`; the Helen queue itself is the one from phase 6.
+ * stop everything and resume (71), what is pending of her failures and his
+ * ideas (2), a generated test for every mended failure (26) and the Coach
+ * inventory (100). One hidden document `permisos`.
  */
 import { code as failureCode } from '../lib/failures.ts';
-import { DEFAULT_PERMISSIONS, type HelenQueueItem } from '../lib/iniciativa.ts';
 import {
   COACH_NOTE,
   decide,
   failureTest,
   FUNCTIONS,
-  handoffOrder,
   levelOf,
   PAUSES,
   spendView,
   type DaySpend,
-  type HelenHandoff,
   type Level,
   type Levels,
   type Pause,
@@ -31,6 +27,7 @@ import { newId } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { openOnes, readFailures } from './failures.ts';
 import { readHistory } from './history.ts';
+import type { LiveDoc } from './live.ts';
 import { readSuggestions } from './suggestions.ts';
 import { dayOf } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
@@ -43,7 +40,6 @@ export interface PermisosDoc {
   eurosPerMillion?: number;
   days?: DaySpend[];
   paused?: Pause | null;
-  handoffs?: HelenHandoff[];
   capTold?: string;
 }
 export const NO_PERMISOS: PermisosDoc = {};
@@ -61,9 +57,7 @@ export async function setLevel(ctx: ToolContext, id: string, level: Level): Prom
 /** Which permission function a tool belongs to, for the supervisor too. */
 export const TOOL_FUNCTION: Record<string, string> = {
   compra: 'compra',
-  llenar_carro: 'compra',
   especialista_compra: 'compra',
-  reserva: 'reservas',
   contacto_voz: 'llamadas',
   casa_conectada: 'casa',
   altavoz: 'musica',
@@ -80,14 +74,11 @@ export const TOOL_FUNCTION: Record<string, string> = {
   comparador: 'compra',
   vigilancia_precios: 'compra',
   importar_memoria: 'memoria',
-  viajes_buscar: 'reservas',
   ahorro: 'compra',
   factura_internet: 'compra',
   seguro_coche: 'compra',
-  juego_selfie: 'helen',
-  video_generado: 'helen',
-  resumen_instagram: 'helen',
-  clonar_web: 'helen',
+  clonar_web: 'repos',
+  pasar_a_muse: 'helen',
   habitacion_3d: 'casa',
   podcast_tema: 'musica',
   novedades_locales: 'avisos',
@@ -117,18 +108,20 @@ export const levelWords = (ctx: ToolContext, id: string): Level => levelOf(readP
 
 // ---------------------------------------------------------------- 53: spend and cap
 
-/** Every turn's tokens land in the month ledger, so «cuánto ha costado» adds up. */
+/** What she spends out of the conversation, which keeps its own count: calls, watches, files, debates, the supervisor. */
 export async function recordSpend(ctx: Pick<ToolContext, 'docs' | 'now' | 'timeZone'>, tokens: number): Promise<void> {
   if (!tokens || tokens <= 0) return;
   const day = dayOf(ctx.now, ctx.timeZone);
   try {
-    await edit(ctx, (doc) => {
-      const days = [...(doc.days ?? [])];
-      const found = days.find((one) => one.day === day);
-      if (found) found.tokens += tokens;
-      else days.push({ day, tokens });
-      return { ...doc, days: days.filter((one) => one.day >= day.slice(0, 8) + '01' || one.day > day).slice(-62) };
-    });
+    await ctx.docs.update(
+      'permisos',
+      NO_PERMISOS,
+      (doc) => {
+        const before = (doc.days ?? []).find((one) => one.day === day)?.tokens ?? 0;
+        return { ...doc, days: [...(doc.days ?? []).filter((one) => one.day !== day && one.day >= `${day.slice(0, 8)}01`), { day, tokens: before + tokens }] };
+      },
+      true,
+    );
   } catch {
     // The ledger never breaks a turn.
   }
@@ -148,11 +141,9 @@ export function spendOf(ctx: ToolContext) {
   const doc = readPermisos(ctx.docs);
   const today = dayOf(ctx.now, ctx.timeZone);
   const chat = ctx.docs.read('chat', NO_CHAT).usage;
-  const byDay = new Map<string, number>();
-  for (const one of [...(doc.days ?? []), ...(chat.history ?? [])]) byDay.set(one.day, Math.max(byDay.get(one.day) ?? 0, one.tokens));
-  if (chat.day === today) byDay.set(today, Math.max(byDay.get(today) ?? 0, chat.tokens));
-  const days = [...byDay].map(([day, tokens]) => ({ day, tokens }));
-  return spendView(days, today, doc.capTokens ?? 0, doc.eurosPerMillion);
+  // Today's figure of the conversation is newer than the one in its history.
+  const talked = [...(chat.history ?? []).filter(({ day }) => day !== chat.day), { day: chat.day, tokens: chat.tokens }];
+  return spendView([...talked, ...(doc.days ?? [])], today, doc.capTokens ?? 0, doc.eurosPerMillion);
 }
 
 /** Over his monthly cap she drops to the cheap model and says so once. */
@@ -182,8 +173,11 @@ export function todayReport(ctx: ToolContext): { done: string[]; spend: ReturnTy
     .map(({ what, by, undone }) => `${what}${by === 'sola' ? ' (sola)' : ''}${undone ? ' (deshecho)' : ''}`);
   const spend = spendOf(ctx);
   const cost = spend.todayEuros !== null ? `, unos ${String(spend.todayEuros).replace('.', ',')} € según tu precio` : ' (sin precio puesto no invento los euros)';
+  const { live } = ctx.docs.read<LiveDoc>('chat', NO_CHAT);
+  const minutes = live?.day === today ? Math.round((live.seconds ?? 0) / 60) : 0;
+  const voice = minutes ? `, y ${minutes} min de voz en directo, que van aparte` : '';
   const cap = spend.capTokens ? ` Del mes: ${spend.monthTokens.toLocaleString('es-ES')} de ${spend.capTokens.toLocaleString('es-ES')} tokens de tu tope${spend.overCap ? ', alcanzado: voy con el modelo barato' : ''}.` : ` Del mes: ${spend.monthTokens.toLocaleString('es-ES')} tokens, sin tope puesto.`;
-  const text = `${done.length ? `Hoy he hecho: ${done.slice(0, 8).join('; ')}.` : 'Hoy todavía no he cambiado nada tuyo.'} Me ha costado ${spend.todayTokens.toLocaleString('es-ES')} tokens${cost}.${cap}`;
+  const text = `${done.length ? `Hoy he hecho: ${done.slice(0, 8).join('; ')}.` : 'Hoy todavía no he cambiado nada tuyo.'} Me ha costado ${spend.todayTokens.toLocaleString('es-ES')} tokens${cost}${voice}.${cap}`;
   return { done, spend, text };
 }
 
@@ -204,7 +198,7 @@ export async function resumeAll(ctx: ToolContext): Promise<boolean> {
   return Boolean(was);
 }
 
-// ---------------------------------------------------------------- 2: pending with Helen
+// ---------------------------------------------------------------- 2: what is pending
 
 export function pendingItems(ctx: ToolContext): PendingItem[] {
   const failures = openOnes(readFailures(ctx.docs).list).map((one) => ({
@@ -219,38 +213,6 @@ export function pendingItems(ctx: ToolContext): PendingItem[] {
     .list.filter(({ status }) => status === 'pendiente')
     .map((one) => ({ id: one.id, kind: 'sugerencia' as const, code: suggestionCode(one), text: one.text, status: one.status, at: one.last }));
   return [...failures, ...suggestions].sort((a, b) => b.at.localeCompare(a.at));
-}
-
-/** One order into Helen's queue (phase 6). Nothing is applied by Helen herself. */
-export async function delegateToHelen(ctx: ToolContext, what: string): Promise<HelenQueueItem> {
-  const item: HelenQueueItem = {
-    id: newId(),
-    what: what.slice(0, 2000),
-    permissions: { ...DEFAULT_PERMISSIONS, escribir: true, red: true, gastarPublicarLlamar: false },
-    at: ctx.now.toISOString(),
-    status: 'pendiente',
-  };
-  await ctx.docs.update('iniciativa', { watches: [] as never[], neverAsk: [] as never[], proposals: [] as never[], recurring: [] as never[], runs: [] as never[], helenQueue: [] as HelenQueueItem[], calls: [] as never[], debtTold: {} as Record<string, string> }, (doc) => ({
-    ...doc,
-    helenQueue: [...(doc.helenQueue ?? []), item].slice(-60),
-  }));
-  return item;
-}
-
-/** Hand the pending failures and suggestions to Helen, with his yes checked by the caller. */
-export async function handoffPending(ctx: Context, ids?: string[]): Promise<HelenHandoff> {
-  const items = pendingItems(ctx).filter((one) => !ids?.length || ids.includes(one.id) || ids.includes(one.code));
-  if (!items.length) throw new ToolError('No hay fallos ni sugerencias pendientes que pasarle a Helen.');
-  const handoff: HelenHandoff = { id: newId(), items: items.map(({ code }) => code), order: handoffOrder(items), status: 'pendiente', at: ctx.now.toISOString() };
-  await delegateToHelen(ctx, handoff.order);
-  await edit(ctx, (doc) => ({ ...doc, handoffs: [...(doc.handoffs ?? []), handoff].slice(-30) }));
-  await ctx.notify({
-    id: `pendientes-helen-${handoff.id}`,
-    title: 'Pendientes para Helen',
-    text: `Le he dejado ${items.length} pendientes (${handoff.items.join(', ')}) en su cola. Prepara la rama y las pruebas; nada se aplica ni se sube sin tu sí.`,
-    sensitive: true,
-  });
-  return handoff;
 }
 
 // ---------------------------------------------------------------- 26: generated test
@@ -273,7 +235,6 @@ export function permisosView(ctx: ToolContext): PermisosView {
     today: report.done,
     paused: doc.paused ?? null,
     pending: pendingItems(ctx),
-    handoffs: (doc.handoffs ?? []).slice(-10).reverse(),
     coach: { repo: 'eneekoruiz/coach', archived: true, note: COACH_NOTE },
   };
 }

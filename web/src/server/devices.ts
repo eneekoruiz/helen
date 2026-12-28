@@ -78,8 +78,6 @@ export function canDo(job: StoredJob, device: PcState): boolean {
       return device.tasks.some(({ id }) => id === job.taskId);
     case 'do':
       return device.can.includes(job.action);
-    case 'browse':
-      return device.tools.includes(job.kind);
     case 'file':
       return true;
   }
@@ -87,18 +85,17 @@ export function canDo(job: StoredJob, device: PcState): boolean {
 
 /** The one that is on, can do it and has less to do. Null: it waits for the first that can. */
 export function chooseDevice(job: StoredJob, devices: PcState[]): PcState | null {
-  const long = job.kind === 'queue' || job.kind === 'browse';
   const cost = ({ tasks, load, quotas, always }: PcState): number =>
     tasks.filter(({ status }) => status === 'running').length * 25 +
     (load?.cpu ?? 0) / 2 +
     (load?.battery && !load.battery.charging && load.battery.percent <= 30 ? 100 : 0) +
     (job.kind === 'queue' && !quotas.some(({ agent }) => agent === job.agent) ? 50 : 0) -
-    (long && always ? 40 : 0);
+    (job.kind === 'queue' && always ? 40 : 0);
   return devices.filter((device) => device.online && canDo(job, device)).sort((a, b) => cost(a) - cost(b))[0] ?? null;
 }
 
 /** Something that reaches other people or the outside is never done twice by mistake. */
-const ONCE = new Set<StoredJob['kind']>(['browse', 'do', 'permission']);
+const ONCE = new Set<StoredJob['kind']>(['do', 'permission']);
 /** "Sube el volumen" makes no sense ten minutes later. */
 const lasts = (job: StoredJob): number => (job.kind === 'do' || job.kind === 'permission' ? 5 * MINUTE : Infinity);
 

@@ -19,12 +19,14 @@ export const pendingCount = (doc: SuggestionsDoc): number => doc.list.filter(({ 
 
 const same = (text: string): string => fold(text).replace(/\s+/g, ' ').trim().replace(/[.¡!¿?]+$/, '');
 
-/** Room for one more: the oldest done or discarded go first, then the oldest. */
+/** Room for one more: the oldest that are over go first, then the oldest of hers. An idea of his that is still pending never goes by itself. */
 function prune(list: Suggestion[]): Suggestion[] {
   const kept = [...list];
+  const oldest = (is: (one: Suggestion) => boolean) => kept.filter(is).sort((a, b) => a.since.localeCompare(b.since))[0];
   while (kept.length > MOST) {
-    const closed = kept.filter(({ status }) => status !== 'pendiente').sort((a, b) => a.since.localeCompare(b.since))[0];
-    kept.splice(closed ? kept.indexOf(closed) : 0, 1);
+    const out = oldest(({ status }) => status !== 'pendiente') ?? oldest(({ from }) => from !== 'eneko');
+    if (!out) break;
+    kept.splice(kept.indexOf(out), 1);
   }
   return kept;
 }

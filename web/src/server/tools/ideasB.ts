@@ -1,31 +1,20 @@
 /**
- * Ideas B by voice and chat (lote 8): travel search and comparison, booking
- * as a proposal, saved itinerary, flight tracking, savings goal with
- * suggested cuts, internet bill and tariff, car insurance with the same
- * cover, and breaking a habit. Booking, switching and cancelling always ask
- * first and end in Helen's queue stopping before paying, or in his hands;
- * Helen never pays, books, switches or cancels alone, and never invents a
- * price, a tariff, a premium or a flight state.
+ * Ideas B by voice and chat (lote 8): comparing trips, itinerary, savings goal, internet bill, car insurance and breaking a
+ * habit. Helen never pays, books, switches or cancels, and never invents a price: booking and signing are his, with the link.
  */
-import { euros, flightWatchText, itineraryText } from '../../lib/ideasB.ts';
+import { euros, itineraryText } from '../../lib/ideasB.ts';
 import { own } from '../context.ts';
-import { mentions } from '../extras/shared.ts';
+import { link, mentions } from '../extras/shared.ts';
 import {
   addHabitPlan,
   addItineraryItem,
   addSaved,
   addSavingsGoal,
-  addTravelSource,
-  closeFlightWatch,
+  chooseTravel,
   compareCarQuotesAndSave,
   compareTariffsAndSave,
   compareTravelAndSave,
   decideCut,
-  delegateBooking,
-  delegateCarQuotes,
-  delegateFlightCheck,
-  delegateTariffSearch,
-  delegateTravelSearch,
   discardComparison,
   habitPatternOf,
   ideasBView,
@@ -36,15 +25,12 @@ import {
   noteHabitMoment,
   proposeCarSwitch,
   proposeTariffSwitch,
-  recordFlightUpdate,
   saveCarPolicy,
   saveInternetBill,
   saveItinerary,
   setGoalStatus,
   setHabitStatus,
   setItineraryItem,
-  travelProposal,
-  watchFlight,
 } from '../ideasB.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
 
@@ -85,13 +71,13 @@ export const ideasBTools: HelenTool[] = [
   {
     name: 'viajes_buscar',
     description:
-      'Viajes: buscar hoteles con ofertas, vuelos y coche de alquiler, compararlos y proponer la reserva. buscar: encarga a Helen buscar ofertas con total con tasas, cancelación y disponibilidad al mirarlas (no reserva). comparar: ofertas que ya tienes (nombre, proveedor, precio, tasas, cargos, si el precio ya es final, cancelación, qué incluye, reseñas con fuente, escalas, depósito y km); ordena por total real y nombra el más barato y la mejor relación calidad-precio. fuente: configura una fuente de viajes con su dirección pública de búsqueda con {q}, sin credenciales. reservar: propone reservar una oferta guardada y pide su sí; con el sí va a Helen parando antes de pagar con el total exacto, o queda propuesta con el enlace para él (via yo). ya_reservada/descartar/ver: estado. Nunca paga ni reserva sola ni inventa precios o disponibilidad. Para crear el viaje y la maleta, viaje.',
+      'Viajes: comparar hoteles, vuelos y coche de alquiler. Primero busca ofertas de verdad con buscar_en_internet (proveedor, precio, enlace) o usa las que traiga él, y luego comparar: ordena por total con tasas y cargos y nombra la más barata y la mejor relación calidad-precio. reservar: le das el enlace para reservarla él con su cuenta. ya_reservada/descartar/ver: estado. No reservas ni pagas, ni inventas precios o disponibilidad. Para crear el viaje y la maleta, viaje.',
     status: 'Buscando el viaje',
     when: (ctx) => mentions(ctx, /hotel|vuelo|alquiler de coche|coche de alquiler|ofertas de viaje|buscar.*(?:hotel|vuelo|coche)|reservar (?:un|el) (?:hotel|vuelo|coche)/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['buscar', 'comparar', 'fuente', 'reservar', 'ya_reservada', 'descartar', 'ver'] },
+        hacer: { type: 'string', enum: ['comparar', 'reservar', 'ya_reservada', 'descartar', 'ver'] },
         tipo: { type: 'string', enum: ['hotel', 'vuelo', 'coche', 'todo'] },
         desde: text(80),
         donde: text(80),
@@ -100,11 +86,8 @@ export const ideasBTools: HelenTool[] = [
         personas: { type: 'integer', minimum: 1, maximum: 20 },
         presupuesto_euros: money,
         necesita: { type: 'array', items: text(60), maxItems: 12 },
-        fuente: text(80),
-        url_busqueda: text(600),
         comparacion: text(120),
         oferta: text(120),
-        via: { type: 'string', enum: ['helen', 'yo'] },
         ofertas: {
           type: 'array',
           maxItems: 20,
@@ -141,7 +124,6 @@ export const ideasBTools: HelenTool[] = [
         const view = ideasBView(ctx);
         return {
           result: {
-            fuentes: view.sources,
             comparaciones: view.comparisons.map(({ id, kind, to, checkIn, checkOut, status, ranked }) => ({
               id, tipo: kind, donde: to, entrada: checkIn, salida: checkOut, estado: status,
               mejor: ranked[0] && { nombre: ranked[0].name, proveedor: ranked[0].provider, total: euros(ranked[0].totalCents), porque: ranked[0].why, avisos: ranked[0].warnings },
@@ -149,13 +131,9 @@ export const ideasBTools: HelenTool[] = [
             falta: view.missing,
           },
           done: view.comparisons.length
-            ? `Comparaciones de viaje: ${view.comparisons.slice(0, 4).map((one) => `${one.kind} en ${one.to} (${one.status})${one.ranked[0] ? `, mejor ${one.ranked[0].name} por ${euros(one.ranked[0].totalCents)} con tasas` : ', esperando ofertas de Helen'}`).join('; ')}.`
-            : 'Sin búsquedas de viaje todavía. Dime hotel, vuelo o coche, dónde y qué días, y se lo encargo a Helen o comparamos ofertas que tengas.',
+            ? `Comparaciones de viaje: ${view.comparisons.slice(0, 4).map((one) => `${one.kind} en ${one.to} (${one.status})${one.ranked[0] ? `, mejor ${one.ranked[0].name} por ${euros(one.ranked[0].totalCents)} con tasas` : ''}`).join('; ')}.`
+            : 'Sin búsquedas de viaje todavía. Dime hotel, vuelo o coche, dónde y qué días, y busco ofertas y te las comparo.',
         };
-      }
-      if (args.hacer === 'fuente') {
-        const source = await addTravelSource(ctx, { name: String(args.fuente ?? args.donde ?? ''), kind: args.tipo ?? 'todo', searchUrl: args.url_busqueda });
-        return { result: { fuente: source }, done: `Fuente de viajes guardada: ${source.name} (${source.kind})${source.searchUrl ? `, ${source.searchUrl}` : ''}. La usaré al encargar búsquedas a Helen.` };
       }
       if (args.hacer === 'ya_reservada' || args.hacer === 'descartar') {
         const comparison = args.hacer === 'ya_reservada' ? await markBooked(ctx, args.comparacion) : await discardComparison(ctx, args.comparacion);
@@ -165,18 +143,8 @@ export const ideasBTools: HelenTool[] = [
         };
       }
       if (args.hacer === 'reservar') {
-        const { comparison, offer, text: proposal } = travelProposal(ctx, args.comparacion, args.oferta);
-        const via = args.via === 'yo' ? 'yo' : 'helen';
-        return {
-          result: { propuesta: proposal, falta_su_si: true },
-          ask: {
-            question: `¿Reservo ${offer.name} con ${offer.provider} por ${euros(offer.totalCents)} en total con tasas?`,
-            detail: `${proposal} ${via === 'helen' ? 'Se lo dejo a Helen en su cola y para antes de pagar.' : 'Te dejo el enlace para reservarlo tú con tu cuenta.'}`,
-            confirm: 'Sí, reserva',
-            cancel: 'No',
-            run: { tool: 'viajes_buscar_ok', args: { comparacion: comparison.id, oferta: offer.id, via } },
-          },
-        };
+        const out = await chooseTravel(ctx, args.comparacion, args.oferta);
+        return { result: { comparacion: out.comparison.id, estado: out.comparison.status }, done: out.done, ...link(`Ver ${out.offer.name}`, out.offer.url) };
       }
       const input = {
         kind: (args.tipo === 'todo' ? 'hotel' : args.tipo) ?? 'hotel',
@@ -188,10 +156,6 @@ export const ideasBTools: HelenTool[] = [
         budgetEuros: args.presupuesto_euros,
         needs: args.necesita,
       };
-      if (args.hacer === 'buscar') {
-        const { comparison, done } = await delegateTravelSearch(ctx, input);
-        return { result: { busqueda: comparison.id, hecho: done }, done };
-      }
       const offers = (args.ofertas ?? []).map((offer: any) => ({
         name: offer.nombre,
         provider: offer.proveedor,
@@ -222,24 +186,14 @@ export const ideasBTools: HelenTool[] = [
           comparacion: comparison.id,
           ordenadas: comparison.ranked.map((one) => ({ id: one.id, nombre: one.name, proveedor: one.provider, total: euros(one.totalCents), porque: one.why, avisos: one.warnings, url: one.url })),
         },
-        done: `La mejor opción: ${best.name} con ${best.provider}, ${euros(best.totalCents)} en total con tasas. ${best.why}.${cheapest !== best ? ` La más barata es ${cheapest.name} por ${euros(cheapest.totalCents)}.` : ''}${best.warnings.length ? ` Ojo: ${best.warnings.join('; ')}.` : ''} No reservo nada sin tu sí.`,
+        done: `La mejor opción: ${best.name} con ${best.provider}, ${euros(best.totalCents)} en total con tasas. ${best.why}.${cheapest !== best ? ` La más barata es ${cheapest.name} por ${euros(cheapest.totalCents)}.` : ''}${best.warnings.length ? ` Ojo: ${best.warnings.join('; ')}.` : ''} Reservar, lo haces tú: dime «quiero esa» y te doy el enlace.`,
       };
-    },
-  },
-  {
-    name: 'viajes_buscar_ok',
-    description: 'Reserva la oferta que él aprobó delegando en Helen, parando antes de pagar, o la deja propuesta para él. Nunca paga.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { comparacion: text(120), oferta: text(120), via: { type: 'string', enum: ['helen', 'yo'] } }, required: ['comparacion', 'via'] },
-    async run({ comparacion, oferta, via }: { comparacion: string; oferta?: string; via: 'helen' | 'yo' }, context) {
-      const out = await delegateBooking(own(context), comparacion, oferta, via);
-      return { result: { comparacion: out.comparison.id, estado: out.comparison.status }, done: out.done };
     },
   },
   {
     name: 'itinerario',
     description:
-      'Itinerario guardado del viaje, ordenado por día y hora, integrado con el viaje y con los modos viaje/vacaciones que ya tiene. crear: nombre y días (se enlaza con su viaje si coincide). anadir: vuelo, hotel, coche, actividad o traslado con día, hora, sitio y referencia si la da. estado: propuesto, reservado_por_el, delegado_helen, cancelado o borrar. ver: el itinerario entero y cómo va el modo viaje. No reserva nada: para reservar, viajes_buscar con su sí.',
+      'Itinerario guardado del viaje, ordenado por día y hora, integrado con el viaje y con los modos viaje/vacaciones que ya tiene. crear: nombre y días (se enlaza con su viaje si coincide). anadir: vuelo, hotel, coche, actividad o traslado con día, hora, sitio y referencia si la da. estado: propuesto, reservado_por_el, cancelado o borrar. ver: el itinerario entero y cómo va el modo viaje. No reserva nada.',
     status: 'Ordenando el itinerario',
     when: (ctx) => mentions(ctx, /itinerario|plan del viaje|que hacemos en el viaje|ordenar el viaje/),
     parameters: {
@@ -257,7 +211,7 @@ export const ideasBTools: HelenTool[] = [
         sitio: text(120),
         referencia: text(60),
         url: text(1000),
-        estado: { type: 'string', enum: ['propuesto', 'reservado_por_el', 'delegado_helen', 'cancelado', 'borrar'] },
+        estado: { type: 'string', enum: ['propuesto', 'reservado_por_el', 'cancelado', 'borrar'] },
       },
       required: ['hacer'],
     },
@@ -283,7 +237,7 @@ export const ideasBTools: HelenTool[] = [
         return { result: { itinerario: itinerary.id, apunte: item }, done: `Al itinerario de ${itinerary.name}: ${item.day}${item.time ? ` ${item.time}` : ''} · ${item.title}${item.status === 'propuesto' ? ' (propuesto, sin reservar)' : ''}.` };
       }
       if (args.hacer === 'estado') {
-        if (!args.estado) throw new ToolError('¿Qué estado: propuesto, reservado_por_el, delegado_helen, cancelado o borrar?');
+        if (!args.estado) throw new ToolError('¿Cómo lo dejo: propuesto, reservado, cancelado o lo borro?');
         const itinerary = await setItineraryItem(ctx, args.viaje, String(args.que ?? ''), args.estado);
         return { result: { itinerario: itinerary.id }, done: itineraryText(itinerary).text };
       }
@@ -295,74 +249,6 @@ export const ideasBTools: HelenTool[] = [
       return {
         result: { itinerario: found.itinerary, avisos: found.warnings, modo: view.modeNote },
         done: `${found.text}\n${view.modeNote}${found.warnings.length ? `\nOjo: ${found.warnings.join('; ')}.` : ''}`,
-      };
-    },
-  },
-  {
-    name: 'vuelo_seguimiento',
-    description:
-      'Seguimiento de vuelos con aviso de cambios. vigilar: código, día, ruta y horas previstas. actualizar: una lectura que él, Helen o una fuente configurada han visto (estado, salida, llegada, terminal, puerta, quién lo dice); si cambia algo importante y no lo ha dicho él, se le avisa. revisar: encarga a Helen revisar los vuelos de hoy y mañana con sus conectores. ver/cerrar: estado. Helen no inventa el estado de un vuelo sin fuente.',
-    status: 'Mirando tu vuelo',
-    when: (ctx) => mentions(ctx, /seguimiento de vuelo|estado del vuelo|mi vuelo|vuelo.*(?:retras|cancel|puerta|terminal)|vigila.*vuelo/),
-    parameters: {
-      type: 'object',
-      properties: {
-        hacer: { type: 'string', enum: ['vigilar', 'ver', 'actualizar', 'revisar', 'cerrar'] },
-        codigo: text(20),
-        dia: dayText,
-        desde: text(40),
-        hasta: text(40),
-        salida_prevista: text(40),
-        llegada_prevista: text(40),
-        estado: { type: 'string', enum: ['programado', 'retrasado', 'embarcando', 'en_vuelo', 'aterrizado', 'cancelado', 'desviado', 'desconocido'] },
-        salida: text(40),
-        llegada: text(40),
-        puerta: text(20),
-        terminal: text(20),
-        nota: text(240),
-        fuente: text(60),
-      },
-      required: ['hacer'],
-    },
-    async run(args: Record<string, any>, context) {
-      const ctx = own(context);
-      if (args.hacer === 'vigilar') {
-        const watch = await watchFlight(ctx, {
-          code: String(args.codigo ?? ''),
-          day: String(args.dia ?? ''),
-          from: args.desde,
-          to: args.hasta,
-          scheduledDepart: args.salida_prevista,
-          scheduledArrive: args.llegada_prevista,
-        });
-        return { result: { vuelo: watch }, done: `Vigilando ${flightWatchText(watch)}. Te aviso si cambia la hora, la puerta o se cancela; la revisión la hace Helen con sus conectores o me la cuentas tú.` };
-      }
-      if (args.hacer === 'revisar') {
-        const done = await delegateFlightCheck(ctx, args.codigo);
-        return { result: { hecho: done }, done };
-      }
-      if (args.hacer === 'actualizar') {
-        if (!args.estado) throw new ToolError('¿Qué estado dice la fuente: programado, retrasado, embarcando, en_vuelo, aterrizado, cancelado o desviado?');
-        const { watch, change } = await recordFlightUpdate(ctx, args.codigo, {
-          status: args.estado,
-          depart: args.salida,
-          arrive: args.llegada,
-          gate: args.puerta,
-          terminal: args.terminal,
-          note: args.nota,
-          source: args.fuente ?? 'tú',
-        });
-        return { result: { vuelo: watch, cambio: change }, done: change.text };
-      }
-      if (args.hacer === 'cerrar') {
-        const watch = await closeFlightWatch(ctx, args.codigo);
-        return { result: { vuelo: watch }, done: `Dejo de vigilar el vuelo ${watch.code}.` };
-      }
-      const view = ideasBView(ctx);
-      const active = view.flightWatches.filter(({ done }) => !done);
-      return {
-        result: { vuelos: active },
-        done: active.length ? active.map(flightWatchText).join('\n') : 'No vigilo ningún vuelo. Dime el código y el día y lo sigo.',
       };
     },
   },
@@ -423,13 +309,13 @@ export const ideasBTools: HelenTool[] = [
   {
     name: 'factura_internet',
     description:
-      'Factura de internet y buscar mejor tarifa. guardar: sus datos actuales (compañía, €/mes, velocidad, móvil y GB, permanencia). pegar: lee la factura pegada y guarda solo lo que dice, nombrando lo que falta. comparar: ofertas que ya tienes (compañía, €/mes, velocidad, móvil, permanencia, instalación, promo); primer y segundo año y si es igual o mejor de verdad. buscar: encarga a Helen buscar tarifas con su factura como referencia. cambiar: propone el cambio y pide su sí; con el sí va a Helen parando antes de contratar, o queda propuesto para él (via yo). ya_cambiada/ver: estado. Nunca contrata sola ni inventa tarifas.',
+      'Factura de internet y buscar mejor tarifa. guardar: sus datos actuales (compañía, €/mes, velocidad, móvil y GB, permanencia). pegar: lee la factura pegada y guarda solo lo que dice, nombrando lo que falta. comparar: ofertas que ya tienes (compañía, €/mes, velocidad, móvil, permanencia, instalación, promo); primer y segundo año y si es igual o mejor de verdad. Las ofertas salen de buscar_en_internet, con su enlace, o de él. cambiar: le das el enlace para contratarla él. ya_cambiada/ver: estado. No contratas ni inventas tarifas.',
     status: 'Con tu factura de internet',
     when: (ctx) => mentions(ctx, /factura de internet|tarifa de internet|fibra|compania de internet|cambiar de internet|internet.*(?:caro|barato|tarifa)/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['guardar', 'pegar', 'ver', 'comparar', 'buscar', 'cambiar', 'ya_cambiada'] },
+        hacer: { type: 'string', enum: ['guardar', 'pegar', 'ver', 'comparar', 'cambiar', 'ya_cambiada'] },
         compania: text(60),
         euros_mes: money,
         velocidad_mb: { type: 'number', minimum: 0, maximum: 100_000 },
@@ -439,7 +325,6 @@ export const ideasBTools: HelenTool[] = [
         permanencia_hasta: dayText,
         texto_factura: text(20_000),
         oferta: text(120),
-        via: { type: 'string', enum: ['helen', 'yo'] },
         ofertas: {
           type: 'array', maxItems: 20,
           items: {
@@ -472,12 +357,8 @@ export const ideasBTools: HelenTool[] = [
         });
         return {
           result: { factura: bill, falta: missing },
-          done: `Internet apuntado: ${bill.provider}, ${euros(bill.monthlyCents)}/mes${bill.speedMbps ? `, ${bill.speedMbps} Mb` : ''}${bill.includesMobile ? `, con móvil${bill.mobileGb ? ` de ${bill.mobileGb} GB` : ''}` : ''}${bill.permanenceUntil ? `, permanencia hasta el ${bill.permanenceUntil}` : ''}.${missing.length ? ` No consta: ${missing.join(', ')}.` : ''} Dime «busca mejor tarifa» y se lo encargo a Helen.`,
+          done: `Internet apuntado: ${bill.provider}, ${euros(bill.monthlyCents)}/mes${bill.speedMbps ? `, ${bill.speedMbps} Mb` : ''}${bill.includesMobile ? `, con móvil${bill.mobileGb ? ` de ${bill.mobileGb} GB` : ''}` : ''}${bill.permanenceUntil ? `, permanencia hasta el ${bill.permanenceUntil}` : ''}.${missing.length ? ` No consta: ${missing.join(', ')}.` : ''} Dime «busca mejor tarifa» y miro ofertas en internet para compararlas.`,
         };
-      }
-      if (args.hacer === 'buscar') {
-        const done = await delegateTariffSearch(ctx);
-        return { result: { hecho: done }, done };
       }
       if (args.hacer === 'comparar') {
         const ranked = await compareTariffsAndSave(
@@ -499,24 +380,12 @@ export const ideasBTools: HelenTool[] = [
         const best = ranked[0]!;
         return {
           result: { ordenadas: ranked.map((one) => ({ id: one.id, compania: one.provider, porque: one.why, avisos: one.warnings, igual_o_mejor: one.sameOrBetter })) },
-          done: `La mejor: ${best.provider}, ${best.why}.${best.warnings.length ? ` Ojo: ${best.warnings.join('; ')}.` : ''} No cambio nada sin tu sí.`,
+          done: `La mejor: ${best.provider}, ${best.why}.${best.warnings.length ? ` Ojo: ${best.warnings.join('; ')}.` : ''} El cambio lo haces tú: dime «quiero esa» y te doy el enlace.`,
         };
       }
       if (args.hacer === 'cambiar') {
-        const view = ideasBView(ctx);
-        const offer = view.internet.ranked.find(({ id }) => id === args.oferta) ?? view.internet.ranked[0];
-        if (!offer) throw new ToolError('No hay ninguna tarifa comparada. Primero compara o encarga la búsqueda a Helen.');
-        const via = args.via === 'yo' ? 'yo' : 'helen';
-        return {
-          result: { propuesta: offer, falta_su_si: true },
-          ask: {
-            question: `¿Cambio tu internet a ${offer.provider} por ${euros(offer.monthlyCents)}/mes?`,
-            detail: `${offer.why}.${offer.warnings.length ? ` Ojo: ${offer.warnings.join('; ')}.` : ''} ${via === 'helen' ? 'Se lo dejo a Helen y para antes de contratar.' : 'Te dejo el enlace para contratarlo tú.'}`,
-            confirm: 'Sí, cambia',
-            cancel: 'No',
-            run: { tool: 'factura_internet_ok', args: { oferta: offer.id, via } },
-          },
-        };
+        const out = await proposeTariffSwitch(ctx, args.oferta);
+        return { result: { oferta: out.offer.id }, done: out.done, ...link(`Ver la tarifa de ${out.offer.provider}`, out.offer.url) };
       }
       if (args.hacer === 'ya_cambiada') {
         const bill = await markTariffSwitched(ctx, args.oferta);
@@ -531,25 +400,15 @@ export const ideasBTools: HelenTool[] = [
     },
   },
   {
-    name: 'factura_internet_ok',
-    description: 'Cambia la tarifa que él aprobó delegando en Helen, parando antes de contratar, o la deja propuesta para él. Nunca contrata sola.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { oferta: text(120), via: { type: 'string', enum: ['helen', 'yo'] } }, required: ['via'] },
-    async run({ oferta, via }: { oferta?: string; via: 'helen' | 'yo' }, context) {
-      const out = await proposeTariffSwitch(own(context), oferta, via);
-      return { result: { oferta: out.offer.id }, done: out.done };
-    },
-  },
-  {
     name: 'seguro_coche',
     description:
-      'Seguro de coche: misma cobertura por menos, comparada campo a campo. guardar: su póliza actual (aseguradora, prima anual, renovación, coberturas). pegar: lee la póliza pegada y guarda solo lo que dice. comparar: presupuestos que ya tienes con sus coberturas; «misma cobertura» solo si cada campo consta igual o mejor, «sin dato» no cuenta como igual. buscar: encarga a Helen presupuestos con su cobertura campo a campo. cambiar: propone el cambio y pide su sí; con el sí va a Helen parando antes de contratar o cancelar, o queda propuesto para él (via yo). ya_cambiado/ver: estado. Nunca contrata ni cancela sola ni inventa primas.',
+      'Seguro de coche: misma cobertura por menos, comparada campo a campo. guardar: su póliza actual (aseguradora, prima anual, renovación, coberturas). pegar: lee la póliza pegada y guarda solo lo que dice. comparar: presupuestos que ya tienes con sus coberturas; «misma cobertura» solo si cada campo consta igual o mejor, «sin dato» no cuenta como igual. Los presupuestos los pide él, porque hacen falta sus datos. cambiar: le das el enlace y lo que tiene que cuidar al cambiar. ya_cambiado/ver: estado. No contratas ni cancelas, ni inventas primas.',
     status: 'Con tu seguro de coche',
     when: (ctx) => mentions(ctx, /seguro de coche|seguro del coche|poliza|prima del seguro|cambiar de seguro/),
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['guardar', 'pegar', 'ver', 'comparar', 'buscar', 'cambiar', 'ya_cambiado'] },
+        hacer: { type: 'string', enum: ['guardar', 'pegar', 'ver', 'comparar', 'cambiar', 'ya_cambiado'] },
         aseguradora: text(60),
         prima_anual_euros: money,
         renueva: dayText,
@@ -557,7 +416,6 @@ export const ideasBTools: HelenTool[] = [
         texto_poliza: text(20_000),
         coberturas: coverageSchema,
         presupuesto: text(120),
-        via: { type: 'string', enum: ['helen', 'yo'] },
         presupuestos: {
           type: 'array', maxItems: 20,
           items: {
@@ -582,12 +440,8 @@ export const ideasBTools: HelenTool[] = [
         });
         return {
           result: { poliza: policy, falta: missing },
-          done: `Seguro apuntado: ${policy.insurer}, ${euros(policy.annualCents)}/año${policy.renewalDay ? `, renueva el ${policy.renewalDay}` : ''}.${missing.length ? ` No consta: ${missing.join(', ')}.` : ''} Dime «busca la misma cobertura por menos» y se lo encargo a Helen.`,
+          done: `Seguro apuntado: ${policy.insurer}, ${euros(policy.annualCents)}/año${policy.renewalDay ? `, renueva el ${policy.renewalDay}` : ''}.${missing.length ? ` No consta: ${missing.join(', ')}.` : ''} Cuando te pasen un presupuesto, dímelo o pégalo y lo comparo campo a campo.`,
         };
-      }
-      if (args.hacer === 'buscar') {
-        const done = await delegateCarQuotes(ctx);
-        return { result: { hecho: done }, done };
       }
       if (args.hacer === 'comparar') {
         const ranked = await compareCarQuotesAndSave(
@@ -603,24 +457,12 @@ export const ideasBTools: HelenTool[] = [
         const best = ranked[0]!;
         return {
           result: { ordenados: ranked.map((one) => ({ id: one.id, aseguradora: one.insurer, porque: one.why, misma_cobertura: one.sameCover, campos: one.rows })) },
-          done: `El mejor: ${best.insurer}, ${best.why}. No cambio nada sin tu sí.`,
+          done: `El mejor: ${best.insurer}, ${best.why}. El cambio lo haces tú: dime «quiero ese» y te doy el enlace.`,
         };
       }
       if (args.hacer === 'cambiar') {
-        const view = ideasBView(ctx);
-        const quote = view.car.ranked.find(({ id }) => id === args.presupuesto) ?? view.car.ranked[0];
-        if (!quote) throw new ToolError('No hay ningún presupuesto comparado. Primero compara o encarga la búsqueda a Helen.');
-        const via = args.via === 'yo' ? 'yo' : 'helen';
-        return {
-          result: { propuesta: quote, falta_su_si: true },
-          ask: {
-            question: `¿Cambio tu seguro de coche a ${quote.insurer} por ${euros(quote.annualCents)}/año?`,
-            detail: `${quote.why}. ${via === 'helen' ? 'Se lo dejo a Helen y para antes de contratar o cancelar el actual, sin dejarte ni un día sin seguro.' : 'Te dejo el enlace para contratarlo tú, ojo con no quedarte sin seguro entre uno y otro.'}`,
-            confirm: 'Sí, cambia',
-            cancel: 'No',
-            run: { tool: 'seguro_coche_ok', args: { presupuesto: quote.id, via } },
-          },
-        };
+        const out = await proposeCarSwitch(ctx, args.presupuesto);
+        return { result: { presupuesto: out.quote.id }, done: out.done, ...link(`Ver el seguro de ${out.quote.insurer}`, out.quote.url) };
       }
       if (args.hacer === 'ya_cambiado') {
         const policy = await markCarSwitched(ctx, args.presupuesto);
@@ -632,16 +474,6 @@ export const ideasBTools: HelenTool[] = [
         result: { poliza: view.car.policy, presupuestos: view.car.ranked, estado: view.car.status },
         done: `Pagas ${euros(view.car.policy.annualCents)}/año con ${view.car.policy.insurer}${view.car.policy.renewalDay ? `, renueva el ${view.car.policy.renewalDay}` : ''}.${view.car.ranked.length ? ` Mejor presupuesto: ${view.car.ranked[0]!.insurer}, ${view.car.ranked[0]!.why}.` : ' Sin presupuestos comparados todavía.'}`,
       };
-    },
-  },
-  {
-    name: 'seguro_coche_ok',
-    description: 'Cambia el seguro que él aprobó delegando en Helen, parando antes de contratar o cancelar, o lo deja propuesto para él. Nunca contrata ni cancela sola.',
-    approvedOnly: true,
-    parameters: { type: 'object', properties: { presupuesto: text(120), via: { type: 'string', enum: ['helen', 'yo'] } }, required: ['via'] },
-    async run({ presupuesto, via }: { presupuesto?: string; via: 'helen' | 'yo' }, context) {
-      const out = await proposeCarSwitch(own(context), presupuesto, via);
-      return { result: { presupuesto: out.quote.id }, done: out.done };
     },
   },
   {

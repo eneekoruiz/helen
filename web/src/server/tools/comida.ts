@@ -1,7 +1,8 @@
 /** Groceries and recipes. What he eats is in `dieta.ts`. */
 import type { TaskItem } from '../../lib/contract.ts';
 import { own } from '../context.ts';
-import { allergenWarning, recipeFromHtml, watchedIn } from '../../lib/cuerpo.ts';
+import { allergenWarning, watchedIn } from '../../lib/alimentos.ts';
+import { recipeFromHtml } from '../../lib/cuerpo.ts';
 import { readCuerpo, saveRecipe } from '../cuerpo.ts';
 import { newId } from '../crypto.ts';
 import { NO_MEALS } from '../docs.ts';

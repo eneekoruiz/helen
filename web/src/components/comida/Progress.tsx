@@ -36,6 +36,10 @@ export default function Progress() {
   const days = lookAt(from, to, state!, zone());
   const { noted, plan, ate, over, under, close, moments, weekdays, foods } = sumUp(days);
 
+  const drunk = (state!.cuerpo?.water ?? []).filter(({ day, ml }) => ml > 0 && day >= from && day <= to);
+  const goal = state!.cuerpo?.prefs.waterMl ?? 2000;
+  const full = drunk.filter(({ ml }) => ml >= goal).length;
+
   const notable = ({ kcal, times }: Drift<unknown>, least: number) => Math.abs(kcal / times) >= least;
   // A day of the week says something from the second time on.
   const places = [
@@ -89,6 +93,22 @@ export default function Progress() {
           </p>
         )}
       </section>
+      {drunk.length > 0 && (
+        <section>
+          <h2>Agua</h2>
+          <p className="empty">
+            {(drunk.reduce((sum, { ml }) => sum + ml, 0) / drunk.length / 1000).toLocaleString('es-ES', { maximumFractionDigits: 1 })} litros de media
+            {drunk.length < days.length ? ` en ${drunk.length === 1 ? 'el día que has apuntado' : `los ${drunk.length} días apuntados`}` : ''}.{' '}
+            {full === 0 ? 'Ninguno' : full === 1 ? 'Uno' : full} de {drunk.length} con tus {(goal / 1000).toLocaleString('es-ES')} litros.
+          </p>
+          <div className="drops" aria-hidden="true">
+            {days.map(({ day }) => {
+              const ml = drunk.find((one) => one.day === day)?.ml ?? 0;
+              return <span key={day} data-full={ml >= goal || undefined} style={{ height: `${Math.min(100, (ml / goal) * 100)}%` }} />;
+            })}
+          </div>
+        </section>
+      )}
       {sides.map(({ title, list }) =>
         list.length ? (
           <section key={title}>

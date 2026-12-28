@@ -7,7 +7,7 @@ export type PersonaId = 'nutricionista' | 'coach' | 'profesor' | 'correo' | 'gen
 /** A specialist as a person. The area underneath keeps its tools; two personas can share one (nutricionista and coach). */
 export interface Persona {
   id: PersonaId;
-  /** Proposed name; he can rename her in Control, Equipo. */
+  /** Role label shown to Eneko; specialists have no proper names. */
   name: string;
   role: string;
   area: Specialist;
@@ -87,8 +87,19 @@ export interface SpecialistProposal {
   status: 'pendiente' | 'aceptada' | 'descartada';
 }
 
+/** One he has said yes to. It is as good as what he tells it: that goes in a notebook of its own and comes back when he talks about it. */
+export interface OwnSpecialist {
+  id: string;
+  topic: string;
+  /** The notebook, by its id. */
+  book: string;
+  at: string;
+  off?: true;
+}
+
 export interface EquipoView {
   personas: Persona[];
+  own: OwnSpecialist[];
   goals: QuarterGoal[];
   quarter: string;
   mode: LifeMode | null;

@@ -1,11 +1,8 @@
 /**
- * Ideas A on the server (lote 7). One hidden document `ideas`. Detection reads
- * what she already has (mail matters, fixed lines, repeated charges); buying,
- * cancelling and claiming never happen here: with his yes they become an
- * order in Helen's queue (phase 6) or a link for him to finish himself, and
- * the state only says «cancelada» when he says it is done. Prices and reviews
- * come from him, from Helen or from a configured public source; without one,
- * the comparison is delegated, never invented.
+ * Ideas A on the server (lote 7). One hidden document `ideas`. Detection reads what she already has (mail matters, fixed
+ * lines, repeated charges) and the public pages of what he bought. Buying, cancelling and claiming never happen here: he
+ * gets the page or the text to do it, and it only counts as done when he says so. Without a price there is no comparison:
+ * it is never invented.
  */
 import { spoken } from '../lib/dates.ts';
 import type { CalendarItem } from '../lib/contract.ts';
@@ -31,7 +28,6 @@ import {
   type PriceWatch,
   type ProductOffer,
   type RankedProduct,
-  type ShopSource,
   type StyleProfile,
   type Subscription,
 } from '../lib/ideas.ts';
@@ -39,20 +35,20 @@ import { plain } from '../lib/hogar.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { NO_MEMORY } from './docs.ts';
+import { readPage } from './extras/page.ts';
+import { priceOn } from './extras/watch.ts';
 import { cityOf, forecast } from './extras/weather.ts';
 import { readHistory } from './history.ts';
 import { hogarView, newsQueue } from './hogar.ts';
 import { readInbox } from './inbox.ts';
 import { NO_INICIATIVA } from './iniciativa.ts';
 import { readMoney } from './money.ts';
-import { delegateToHelen } from './permisos.ts';
 import { isOff, type FeatureId } from './switches.ts';
 import { addDays, dayOf, longDay, startOfDay, wall } from './time.ts';
 import { ToolError } from './tool.ts';
 
 export interface IdeasDoc {
   decided?: Record<string, { status: Subscription['status']; decidedAt: string }>;
-  sources?: ShopSource[];
   comparisons?: Array<{ id: string; what: string; at: string; ranked: RankedProduct[] }>;
   style?: StyleProfile;
   garments?: Garment[];
@@ -148,7 +144,7 @@ function panelLines(ctx: Context, subscriptions: Subscription[]): PanelLine[] {
     { area: 'Estilo', text: `${(doc.garments ?? []).length} prendas en el look book, ${(doc.outfits ?? []).filter(({ saved }) => saved).length} conjuntos guardados` },
     { area: 'Memoria', text: pendingImports.length ? `${pendingImports.length} importación${pendingImports.length === 1 ? '' : 'es'} esperando tu elección` : 'sin importaciones esperando', waiting: pendingImports.length },
     { area: 'Casa', text: alerts ? `${alerts} avisos de despensa` : 'despensa sin avisos', waiting: alerts },
-    { area: 'Equipo y Helen', text: `${doneToday} cosas hechas hoy, ${queue.length} encargos en la cola de Helen`, waiting: queue.length },
+    { area: 'Equipo y Muse', text: `${doneToday} cosas hechas hoy, ${queue.length} encargos en la lista de Muse`, waiting: queue.length },
   ];
 }
 
@@ -161,14 +157,11 @@ export async function ideasView(ctx: Context, givenEvents?: CalendarItem[]): Pro
   const garments = doc.garments ?? [];
   const missing: string[] = [];
   if (ctx.google !== 'connected') missing.push('Conectar Google: con él leo tu correo, encuentro tus suscripciones y guardo las fotos de tu ropa en Drive.');
-  if (!(doc.sources ?? []).length) missing.push('Saber en qué tiendas miras, para comparar precios y reseñas de verdad.');
-  missing.push('Tu sí para comprar, cancelar o reclamar. Lo dejo preparado y pagar lo haces tú.');
   return {
     subscriptions,
     subscriptionsYearCents: subscriptionsYearCents(subscriptions),
     triage: { important: triage(readInbox(ctx).matters, today).important, waitingCount: triage(readInbox(ctx).matters, today).waiting.length },
     plan,
-    sources: doc.sources ?? [],
     comparisons: (doc.comparisons ?? []).slice(-10).reverse(),
     style,
     garments,
@@ -207,51 +200,19 @@ async function decideSubscription(ctx: Context, id: string, status: Subscription
 export const keepSubscription = (ctx: Context, idOrWho: string) => decideSubscription(ctx, findSubscription(ctx, idOrWho).id, 'queda');
 export const markCancelled = (ctx: Context, idOrWho: string) => decideSubscription(ctx, findSubscription(ctx, idOrWho).id, 'cancelada_por_el');
 
-/**
- * With his yes already checked by the caller (ask/approved tool or his tap):
- * delegate the cancellation to Helen, or leave it proposed with the service
- * page for him. She never logs in as him and never says it is cancelled.
- */
-export async function cancelSubscription(ctx: Context, idOrWho: string, via: 'helen' | 'yo'): Promise<{ subscription: Subscription; done: string }> {
+/** Where he cancels it with his own account. She never logs in as him, and it is not cancelled until he says so. */
+export async function cancelSubscription(ctx: Context, idOrWho: string): Promise<{ subscription: Subscription; done: string }> {
   const one = findSubscription(ctx, idOrWho);
   if (one.status === 'cancelada_por_el') throw new ToolError(`${one.who} ya consta cancelada por ti.`);
-  if (via === 'yo') {
-    const subscription = await decideSubscription(ctx, one.id, 'cancelar_propuesto');
-    return {
-      subscription,
-      done: one.link
-        ? `Te dejo ${one.who} propuesta para cancelar: se cancela en ${one.link} con tu cuenta. Cuando lo hagas dime «ya cancelé ${one.who}» y lo apunto. Yo no entro con tu contraseña.`
-        : `Te dejo ${one.who} propuesta para cancelar, pero su correo no traía la página de cancelación: entra en tu cuenta de ${one.who} y busca «suscripción» o «facturación». Cuando lo hagas dime «ya cancelé ${one.who}».`,
-    };
-  }
-  await delegateToHelen(
-    ctx,
-    [
-      `Cancela la suscripción de Eneko a ${one.who}${one.cents !== undefined ? ` (${euros(one.cents)}/${one.period}${one.annualCents ? `, ${euros(one.annualCents)} al año` : ''})` : ''}. Eneko ya dijo que sí a cancelarla.`,
-      one.link ? `Página que traía su correo: ${one.link}` : 'Su correo no traía página de cancelación: búscala en el servicio.',
-      'Reglas: si pide contraseña, código o pagar algo, para y pregúntale; no pagues nada ni aceptes ofertas de retención sin su sí. Al terminar, deja el resultado en la cola para que Helen lo apunte.',
-    ].join('\n'),
-  );
-  const subscription = await decideSubscription(ctx, one.id, 'delegada_helen');
-  return { subscription, done: `Cancelación de ${one.who} en la cola de Helen, con tu sí. Si el servicio pide tu contraseña o pagar, parará y te preguntará. No consta cancelada hasta que Helen lo confirme o me lo digas tú.` };
+  const subscription = await decideSubscription(ctx, one.id, 'cancelar_propuesto');
+  const after = `Cuando lo hagas dime «ya cancelé ${one.who}» y lo apunto. Si prefieres que lo tramite alguien, eso lo hace Muse.`;
+  return {
+    subscription,
+    done: one.link ? `${one.who} se cancela en su página, con tu cuenta. ${after}` : `El correo de ${one.who} no traía la página para cancelar: entra en tu cuenta y busca «suscripción» o «facturación». ${after}`,
+  };
 }
 
-// ---------------------------------------------------------------- comparator, sources and buying proposal
-
-export async function addSource(ctx: Context, input: { name: string; searchUrl?: string; note?: string }): Promise<ShopSource> {
-  const name = need(input.name, '¿Qué fuente o tienda es?', 80);
-  let searchUrl: string | undefined;
-  if (input.searchUrl?.trim()) {
-    const url = URL.parse(input.searchUrl.trim().replace('{q}', 'prueba'));
-    if (!url || url.protocol !== 'https:' || url.username || url.password)
-      throw new ToolError('La dirección de búsqueda tiene que ser https, sin usuario ni contraseña dentro. Usa {q} donde va lo que se busca.');
-    if (!input.searchUrl.includes('{q}')) throw new ToolError('Pon {q} en la dirección donde va el texto a buscar, como https://tienda.example/buscar?q={q}.');
-    searchUrl = input.searchUrl.trim().slice(0, 600);
-  }
-  const source: ShopSource = { id: newId(), name, ...(searchUrl ? { searchUrl } : {}), ...(input.note ? { note: need(input.note, '', 200) } : {}), at: ctx.now.toISOString() };
-  await edit(ctx, (doc) => ({ ...doc, sources: [...(doc.sources ?? []).filter((one) => plain(one.name) !== plain(name)), source].slice(-30) }));
-  return source;
-}
+// ---------------------------------------------------------------- comparator
 
 export interface OfferInput {
   what: string;
@@ -266,11 +227,10 @@ export interface OfferInput {
   returnDays?: number;
   tags?: string[];
   reviews?: ProductOffer['reviews'];
-  from?: ProductOffer['from'];
 }
 
 export async function compareAndSave(ctx: Context, what: string, offers: OfferInput[]): Promise<{ id: string; ranked: RankedProduct[] }> {
-  if (offers.length < 2) throw new ToolError('Para comparar hacen falta al menos dos ofertas con tienda y precio. Sin ofertas, encárgaselo a Helen: no invento precios.');
+  if (offers.length < 2) throw new ToolError('Para comparar hacen falta al menos dos ofertas con tienda y precio. Búscalas antes en internet: los precios no se inventan.');
   const cleanOffers: ProductOffer[] = offers.slice(0, 20).map((offer) => {
     const cents = centsOf(offer.euros);
     if (!cents) throw new ToolError(`La oferta de ${offer.shop || 'una tienda'} no trae precio válido.`);
@@ -289,42 +249,12 @@ export async function compareAndSave(ctx: Context, what: string, offers: OfferIn
       ...(offer.tags?.length ? { tags: list(offer.tags, 12) } : {}),
       ...(offer.reviews?.length ? { reviews: offer.reviews.slice(0, 10) } : {}),
       at: ctx.now.toISOString(),
-      from: offer.from ?? 'dicho',
     };
   });
   const ranked = compareProducts(cleanOffers, readIdeas(ctx).style ?? NO_STYLE);
   const comparison = { id: newId(), what: need(what, '¿Qué quieres comprar?', 160), at: ctx.now.toISOString(), ranked };
   await edit(ctx, (doc) => ({ ...doc, comparisons: [...(doc.comparisons ?? []), comparison].slice(-30) }));
   return { id: comparison.id, ranked };
-}
-
-/** No offers yet: Helen searches with her connectors and brings them back. Nothing is bought. */
-export async function delegateComparison(ctx: Context, what: string, budgetEuros?: number): Promise<string> {
-  const sources = readIdeas(ctx).sources ?? [];
-  await delegateToHelen(
-    ctx,
-    [
-      `Busca la mejor versión al mejor precio de: ${need(what, '¿Qué quieres comprar?', 200)}${budgetEuros ? `, hasta ${budgetEuros} €` : ''}.`,
-      sources.length ? `Fuentes que Eneko configuró: ${sources.map(({ name, searchUrl }) => `${name}${searchUrl ? ` (${searchUrl})` : ''}`).join('; ')}.` : 'Sin fuentes configuradas en Helen: usa tus conectores de compra.',
-      'Trae al menos tres ofertas con tienda, precio con envío, tamaño y €/unidad si aplica, y reseñas resumidas con su fuente y número de reseñas. No compres nada: la propuesta vuelve a Helen y Eneko decide.',
-    ].join('\n'),
-  );
-  return `Comparación de «${what}» en la cola de Helen. Traerá ofertas con reseñas y su fuente; no compra nada sin tu sí.`;
-}
-
-/** With his yes: Helen buys the chosen one, stopping before paying for the exact total. */
-export async function delegatePurchase(ctx: Context, comparisonId: string, offerId?: string): Promise<string> {
-  const comparison = (readIdeas(ctx).comparisons ?? []).find(({ id }) => id === comparisonId) ?? (readIdeas(ctx).comparisons ?? []).at(-1);
-  if (!comparison) throw new ToolError('No hay ninguna comparación guardada que comprar.');
-  const offer = comparison.ranked.find(({ id }) => id === offerId) ?? comparison.ranked[0]!;
-  await delegateToHelen(
-    ctx,
-    [
-      `Compra para Eneko: ${offer.what}${offer.brand ? ` de ${offer.brand}` : ''} en ${offer.shop}, total con envío ${euros(offer.totalCents)}${offer.url ? ` (${offer.url})` : ''}. Eneko ya dijo que sí a esta oferta.`,
-      'Reglas: si el total cambia, si hay que crear cuenta o si pide datos que no tienes, para y pregúntale con el total exacto antes de pagar. Nunca pagues un total distinto sin su sí.',
-    ].join('\n'),
-  );
-  return `Compra de ${offer.what} en ${offer.shop} (${euros(offer.totalCents)} con envío) en la cola de Helen. Si el total cambia, parará y te pedirá el sí con el total exacto.`;
 }
 
 // ---------------------------------------------------------------- style and look book
@@ -429,7 +359,7 @@ async function patchWatch(ctx: Context, id: string, patch: Partial<PriceWatch>):
   return found;
 }
 
-/** A current price from him or from Helen. Helen does not scrape shops behind logins. */
+/** The price it has now: he says it, or it is on the page of the shop. */
 export async function recordPrice(ctx: Context, idOrWhat: string, currentEuros: number): Promise<{ watch: PriceWatch; claim: ReturnType<typeof dropClaim> }> {
   const watch = findWatch(ctx, idOrWhat);
   const currentCents = centsOf(currentEuros);
@@ -437,50 +367,39 @@ export async function recordPrice(ctx: Context, idOrWhat: string, currentEuros: 
   const next = await patchWatch(ctx, watch.id, {
     currentCents,
     checkedAt: ctx.now.toISOString(),
+    problem: undefined,
     status: currentCents < watch.paidCents ? 'bajada' : 'vigilando',
   });
   return { watch: next, claim: dropClaim(next, dayOf(ctx.now, ctx.timeZone)) };
 }
 
-/** Ask Helen to check the watched prices with her connectors. One order for all of them. */
-export async function delegatePriceCheck(ctx: Context): Promise<string> {
-  const watches = (readIdeas(ctx).priceWatches ?? []).filter(({ status }) => status === 'vigilando' || status === 'bajada');
-  if (!watches.length) throw new ToolError('No hay precios vigilados que revisar.');
-  await delegateToHelen(
-    ctx,
-    [
-      'Revisa el precio de ahora de estas compras de Eneko y deja el resultado en la cola para que Helen lo apunte:',
-      ...watches.map((one) => `- ${one.what} en ${one.shop}, pagó ${euros(one.paidCents)} el ${one.boughtDay}${one.url ? ` (${one.url})` : ''}`),
-      'No reclames nada todavía: si bajó, Helen le propondrá la reclamación y él decide.',
-    ].join('\n'),
-  );
-  await edit(ctx, (doc) => ({
-    ...doc,
-    priceWatches: (doc.priceWatches ?? []).map((one) => (watches.some(({ id }) => id === one.id) ? { ...one, checkedAt: ctx.now.toISOString() } : one)),
-  }));
-  return `Revisión de ${watches.length} precio${watches.length === 1 ? '' : 's'} en la cola de Helen. No reclama nada sin tu sí.`;
+const following = ({ status }: PriceWatch): boolean => status === 'vigilando' || status === 'bajada';
+
+/** Reads the page of each thing he bought, when it has one. A page without a price says so in the watch and is tried again. */
+export async function checkPrices(ctx: Context, which: (watch: PriceWatch) => boolean = () => true): Promise<{ seen: PriceWatch[]; lost: PriceWatch[]; noPage: PriceWatch[] }> {
+  const all = (readIdeas(ctx).priceWatches ?? []).filter(following);
+  const out = { seen: [] as PriceWatch[], lost: [] as PriceWatch[], noPage: all.filter(({ url }) => !url) };
+  for (const watch of all.filter((one) => one.url && which(one)).slice(0, 5)) {
+    try {
+      const price = priceOn(await readPage(watch.url!), watch.what);
+      if (price === null) throw new ToolError('No encuentro el precio en esa página.');
+      out.seen.push((await recordPrice(ctx, watch.id, price)).watch);
+    } catch (error) {
+      if (!(error instanceof ToolError)) throw error;
+      out.lost.push(await patchWatch(ctx, watch.id, { checkedAt: ctx.now.toISOString(), problem: error.message.slice(0, 160) }));
+    }
+  }
+  return out;
 }
 
-/** With his yes: the claim goes to Helen, or he sends the draft himself. Never sent alone. */
-export async function claimDrop(ctx: Context, idOrWhat: string, via: 'helen' | 'yo'): Promise<{ watch: PriceWatch; done: string; draft: string }> {
+/** The text of the claim, for him to send to the shop. */
+export async function claimDrop(ctx: Context, idOrWhat: string): Promise<{ watch: PriceWatch; done: string; draft: string }> {
   const watch = findWatch(ctx, idOrWhat);
   const claim = dropClaim(watch, dayOf(ctx.now, ctx.timeZone));
-  if (!claim) throw new ToolError(`${watch.what} no ha bajado de los ${euros(watch.paidCents)} que pagaste, según el último precio apuntado.`);
+  if (!claim) throw new ToolError(`${watch.what} no ha bajado de los ${euros(watch.paidCents)} que pagaste, según el último precio.`);
   if (!claim.worth) throw new ToolError(`No compensa reclamar: ${claim.why}.`);
-  if (via === 'yo') {
-    const next = await patchWatch(ctx, watch.id, { status: 'reclamacion_propuesta' });
-    return { watch: next, draft: claim.draft, done: `Reclamación de ${watch.what} preparada (${claim.why}). Te dejo el texto para enviarlo tú a ${watch.shop}; dime «ya reclamé» cuando lo mandes.` };
-  }
-  await delegateToHelen(
-    ctx,
-    [
-      `Reclama a ${watch.shop} la diferencia de precio de «${watch.what}»: Eneko pagó ${euros(watch.paidCents)} el ${watch.boughtDay} y ahora está a ${euros(watch.currentCents!)}. Eneko ya dijo que sí a reclamar.`,
-      `Texto propuesto: ${claim.draft}`,
-      'Reglas: si la tienda pide datos que no tienes o entrar con su contraseña, para y pregúntale. Deja el resultado en la cola.',
-    ].join('\n'),
-  );
-  const next = await patchWatch(ctx, watch.id, { status: 'delegada_helen' });
-  return { watch: next, draft: claim.draft, done: `Reclamación de ${watch.what} (${euros(claim.dropCents)}) en la cola de Helen, con tu sí.` };
+  const next = await patchWatch(ctx, watch.id, { status: 'reclamacion_propuesta' });
+  return { watch: next, draft: claim.draft, done: `${claim.why.charAt(0).toUpperCase()}${claim.why.slice(1)}. Mándale esto a ${watch.shop} y dime «ya reclamé»: «${claim.draft}»` };
 }
 
 export const markClaimed = (ctx: Context, idOrWhat: string) => patchWatch(ctx, findWatch(ctx, idOrWhat).id, { status: 'reclamada_por_el' });
@@ -586,8 +505,8 @@ export async function refreshMorning(ctx: Context): Promise<void> {
 
 /**
  * Heartbeat beat: from 7:00 the panel and newspaper refresh once a day;
- * renewals within 3 days are told once; watched prices unchecked for 3 days
- * go to Helen in one order. Each feature switch gates its part, and the
+ * renewals within 3 days are told once; the pages of what he bought are read
+ * once a day. Each feature switch gates its part, and the
  * gentle stop already pauses the beat in tick.ts.
  */
 export async function tickIdeas(ctx: Context): Promise<boolean> {
@@ -614,16 +533,19 @@ export async function tickIdeas(ctx: Context): Promise<boolean> {
       did = true;
     }
   }
-  if (!isOff(ctx, 'vigilancia_precios')) {
-    const stale = (readIdeas(ctx).priceWatches ?? []).filter(
-      ({ status, checkedAt, boughtDay, claimDays }) =>
-        status === 'vigilando' &&
-        (!checkedAt || ctx.now.getTime() - Date.parse(checkedAt) > 3 * 86_400_000) &&
-        dayOf(ctx.now, ctx.timeZone) <= addDays(boughtDay, claimDays ?? 30),
-    );
-    if (stale.length && wall(ctx.now, ctx.timeZone).hh >= 9) {
-      await delegatePriceCheck(ctx);
-      did = true;
+  if (!isOff(ctx, 'vigilancia_precios') && wall(ctx.now, ctx.timeZone).hh >= 9) {
+    // Once a day, and only while the shop still lets him claim.
+    const { seen } = await checkPrices(ctx, ({ checkedAt, boughtDay, claimDays }) => (!checkedAt || dayOf(checkedAt, ctx.timeZone) < today) && today <= addDays(boughtDay, claimDays ?? 30));
+    did ||= seen.length > 0;
+    for (const watch of seen) {
+      const claim = dropClaim(watch, today);
+      if (claim?.worth)
+        await ctx.notify({
+          id: `bajada-${watch.id}-${watch.currentCents}`,
+          title: `${watch.what} ha bajado`,
+          text: `Pagaste ${euros(watch.paidCents)} en ${watch.shop} y ahora está a ${euros(watch.currentCents!)}: ${claim.why}.`,
+          buttons: [{ label: 'Prepárame la reclamación', say: `Prepárame la reclamación de ${watch.what}` }],
+        });
     }
   }
   return did;

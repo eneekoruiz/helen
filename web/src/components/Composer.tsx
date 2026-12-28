@@ -19,7 +19,7 @@ const WHAT_FOR = {
   file: ['Apunta lo que haga falta', 'Resúmemelo', 'Guárdalo en mi Drive'],
 };
 
-export default function Composer({ onBusy }: { onBusy(busy: boolean): void }) {
+export default function Composer() {
   const { wake, session } = useData();
   const { phase, open, files, setFiles, send, listenCancel } = useTalk();
   const [text, setText] = useState('');
@@ -27,7 +27,6 @@ export default function Composer({ onBusy }: { onBusy(busy: boolean): void }) {
   const [shared, setShared] = useState<keyof typeof WHAT_FOR | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const ready = text.trim() !== '' || files.length > 0;
-  useEffect(() => onBusy(shared !== null && ready), [onBusy, shared, ready]);
 
   // Shared from another app: it waits here until he says what it is for.
   const his = Boolean(session?.signedIn || session?.demo);

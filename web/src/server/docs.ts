@@ -1,4 +1,5 @@
 /** The hidden documents of Helen in his Recordatorios account, and what each one holds. */
+import type { Look } from '../lib/cara.ts';
 import { createHash } from 'node:crypto';
 import type { AgentPolicy, Automation, Contact, Diet, Errand, Fact, LogBook, LogEntry, Meal, Movement, PcJob, PcReport, Timer, Turn, Watch } from '../lib/contract.ts';
 import { tellEntry } from '../lib/logs.ts';
@@ -91,8 +92,10 @@ export interface PcDoc {
   asked?: string[];
   /** The ones he has removed: what they report is not looked at until he connects them again. */
   left?: string[];
-  /** What is known here of their conversations. `closed` and `sent`: when he did it. `since`: when it began to work. */
-  sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string }>;
+  /** What is known here of their conversations. `closed` and `sent`: when he did it. `since`: when it began to work. `tried`: when it was told to go on by itself. */
+  sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string; tried?: string[] }>;
+  /** The pace each one was told last. */
+  power?: Record<string, import('../lib/bunker.ts').PerfMode>;
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 
@@ -111,7 +114,11 @@ export interface SettingsDoc {
   gone?: string[];
   timers: Timer[];
   policy: AgentPolicy;
+  /** Which face she has. Without it, the usual one. */
+  look?: Look;
   quiet?: Quiet;
+  /** How hard his computers may work, when he has set it by hand. */
+  perf?: import('../lib/bunker.ts').PerfMode;
   /** The recaps he has already looked at, the last ones. */
   recaps?: string[];
   /** ID de la carpeta privada de Drive para el relevo entre ordenadores. Sin él, el relevo está apagado. */

@@ -10,12 +10,14 @@
  *
  * Conflicts, decided once:
  * - Completed in Apple completes in Helen, and the other way round.
- * - Edited in both: Helen wins (she is the source of truth); the Apple
- *   edit is kept as a conflict for him to see, never silently dropped.
+ * - Edited in Apple: it is his word, and it changes in Helen. Edited in
+ *   both: Helen wins (she is the source of truth); the Apple edit is kept
+ *   as a conflict for him to see, never silently dropped.
  * - Deleted in Apple: the task stays in Helen and stops mirroring
  *   (`no_espejar`); deleting a ring is not deleting the thing.
  * - Deleted in Helen: the mirror is queued for deletion in Apple.
  */
+import { z } from 'zod';
 import {
   classifyCapture,
   fingerprint,
@@ -23,6 +25,8 @@ import {
   payloadOf,
   planMirror,
   reconcile,
+  SEEN_MAX,
+  taskIdIn,
   type AppleMirrorView,
   type AppleSeen,
   type MirrorLink,
@@ -126,7 +130,8 @@ export async function confirmAppleOps(
       if (op.op === 'crear' && result.appleId)
         links.set(op.taskId, { taskId: op.taskId, appleId: result.appleId, hash: op.payload ? fingerprint(op.payload) : undefined, state: 'espejado', at: now });
       else if (op.op === 'actualizar' && link)
-        links.set(op.taskId, { ...link, state: 'espejado', hash: op.payload ? fingerprint(op.payload) : link.hash, at: now, error: undefined });
+        // The phone may have had to make it again: then it has another id.
+        links.set(op.taskId, { ...link, appleId: result.appleId ?? link.appleId, state: 'espejado', hash: op.payload ? fingerprint(op.payload) : link.hash, at: now, error: undefined });
       else if ((op.op === 'completar' || op.op === 'borrar') && link?.appleId === op.appleId) links.delete(op.taskId);
       return { ...op, status: 'hecha' as const, appleId: result.appleId ?? op.appleId };
     });
@@ -141,6 +146,9 @@ export async function confirmAppleOps(
   return { done, failed };
 }
 
+/** More than he writes between two looks. */
+const CAPTURES_AT_ONCE = 25;
+
 export interface AppleReport {
   /** Everything Helen saw in Apple: mirrors and captures alike. */
   seen: AppleSeen[];
@@ -150,9 +158,9 @@ export interface AppleReport {
 
 /**
  * Helen/Muse reports what Apple holds. Completions land in Helen,
- * captures are imported once and classified, Apple edits lose to Helen
- * but stay visible
- * as conflicts, and mirrors deleted in Apple stop mirroring.
+ * what he has changed there changes here (if Helen has changed it too, hers
+ * stays and he sees the conflict), captures are imported once and classified,
+ * and mirrors deleted in Apple stop mirroring.
  */
 export async function applyAppleReport(
   ctx: Context,
@@ -166,74 +174,115 @@ export async function applyAppleReport(
   const completed: string[] = [];
   const captured: Array<{ appleId: string; taskId: string; listId: string; why: string }> = [];
   const orphans: string[] = [];
-  const newConflicts: AppleDoc['conflicts'] = [];
-  const adopted = new Map<string, string>(); // taskId -> appleId, for captures that become mirrors
-  const capturedIds = new Set(doc.captured ?? []);
+  const conflicts: NonNullable<AppleDoc['conflicts']> = [];
+  /** taskId -> what there is of it in Apple: found with her marker, or a capture that becomes a mirror. */
+  const adopted = new Map<string, string>();
+  const known = new Set(doc.captured ?? []);
+  const byTask = new Map(tasks.map((task) => [task.id, task]));
+  const linkOf = new Map((doc.links ?? []).map((link) => [link.taskId, link]));
+
+  const fresh = sorted.flatMap((one) => (one.kind === 'captura' && !known.has(one.seen.appleId) && !one.seen.completed ? [one.seen] : []));
+  // So many at once are not things that he has just written: his list has changed, or iOS has renamed them all.
+  const flood = fresh.length > CAPTURES_AT_ONCE;
+  if (flood) for (const { appleId } of fresh) known.add(appleId);
 
   for (const one of sorted) {
     if (one.kind === 'huerfano') orphans.push(one.seen.appleId);
-    else if (one.kind === 'espejo' && one.action === 'completado_en_apple') completed.push(one.taskId);
-    else if (one.kind === 'espejo' && one.action === 'editado_en_apple') {
-      const task = tasks.find((t) => t.id === one.taskId);
-      newConflicts.push({
-        taskId: one.taskId,
-        what: `Editado en Apple («${report.seen.find((s) => s.appleId && (doc.links ?? []).some((l) => l.taskId === one.taskId && l.appleId === s.appleId))?.title ?? ''}»); manda Helen («${task?.title ?? ''}») y el espejo se reescribe.`,
-        at: now,
-      });
-    } else if (one.kind === 'captura' && !capturedIds.has(one.seen.appleId) && !one.seen.completed) {
-      const lists = ctx.tasks.lists().map((list) => ({ id: list.id, name: list.name, kind: list.kind }));
-      const { listId, why } = classifyCapture(one.seen, lists);
+    if (one.kind !== 'espejo') continue;
+    const task = byTask.get(one.taskId)!;
+    if (one.action === 'completado_en_apple') completed.push(one.taskId);
+    else if (one.action === 'hallado') adopted.set(one.taskId, one.seen.appleId);
+    else if (one.action === 'editado_en_apple') {
+      if (linkOf.get(one.taskId)?.hash === fingerprint(payloadOf(task)) && one.seen.title.trim())
+        await ctx.tasks.change(one.taskId, { title: one.seen.title, due: one.seen.due ?? null, allDay: one.seen.allDay ?? task.allDay });
+      else conflicts.push({ taskId: one.taskId, what: `Editado en Apple («${one.seen.title}»); manda Helen («${task.title}») y el espejo se reescribe.`, at: now });
+    }
+  }
+  if (!flood) {
+    const lists = ctx.tasks.lists().map((list) => ({ id: list.id, name: list.name, kind: list.kind }));
+    for (const seen of fresh) {
+      const { listId, why } = classifyCapture(seen, lists);
       const [task] = await ctx.tasks.add([
         {
-          title: one.seen.title.slice(0, 300),
+          title: seen.title.slice(0, 300),
           list: listId,
-          due: one.seen.due ?? null,
-          priority: one.seen.priority === 1 ? 'high' : one.seen.priority === 9 ? 'low' : 'normal',
-          notes: one.seen.notes?.slice(0, 1000),
+          due: seen.due ?? null,
+          allDay: seen.allDay,
+          priority: seen.priority === 1 ? 'high' : seen.priority === 9 ? 'low' : 'normal',
+          notes: seen.notes?.slice(0, 1000),
         },
       ]);
-      capturedIds.add(one.seen.appleId);
-      captured.push({ appleId: one.seen.appleId, taskId: task!.id, listId, why });
+      known.add(seen.appleId);
+      captured.push({ appleId: seen.appleId, taskId: task!.id, listId, why });
       // The capture itself becomes the mirror when the task should ring;
       // otherwise Helen completes it in Apple so it does not come back.
-      const fresh = mirrorTasks(ctx).find((t) => t.id === task!.id);
-      if (fresh && mirrors(fresh)) adopted.set(task!.id, one.seen.appleId);
+      const made = mirrorTasks(ctx).find((t) => t.id === task!.id);
+      if (made && mirrors(made)) adopted.set(task!.id, seen.appleId);
     }
   }
   if (completed.length) await ctx.tasks.setDone(completed, true);
 
   await edit(ctx, (current) => {
     const links = new Map((current.links ?? []).map((link) => [link.taskId, link]));
-    for (const [taskId, appleId] of adopted) {
-      const task = mirrorTasks(ctx).find((t) => t.id === taskId);
-      links.set(taskId, { taskId, appleId, hash: task ? fingerprint(payloadOf(task)) : undefined, state: 'pendiente', at: now });
-    }
-    for (const appleId of report.gone ?? []) {
-      const link = [...links.values()].find((one) => one.appleId === appleId);
-      if (link) links.set(link.taskId, { taskId: link.taskId, state: 'no_espejar', at: now });
-    }
-    for (const conflict of newConflicts) {
-      const link = links.get(conflict.taskId);
-      if (link) links.set(conflict.taskId, { ...link, state: 'conflicto', hash: undefined, at: now });
-    }
-    const queue = [...(current.queue ?? []).filter((op) => op.status === 'pendiente')];
-    for (const appleId of orphans)
-      queue.push({ id: newId(), op: 'borrar', taskId: `huerfano:${appleId}`, appleId, at: now, tries: 0, status: 'pendiente' });
-    for (const one of captured)
-      if (!adopted.has(one.taskId))
-        queue.push({ id: newId(), op: 'completar', taskId: one.taskId, appleId: one.appleId, at: now, tries: 0, status: 'pendiente' });
+    // Without a fingerprint it gets written again, now with her marker.
+    for (const [taskId, appleId] of adopted) links.set(taskId, { taskId, appleId, state: 'pendiente', at: now });
+    // Ticked off there: if it repeats, the next one is another reminder.
+    for (const taskId of completed) links.delete(taskId);
+    const gone = new Set(report.gone);
+    for (const { taskId, appleId } of [...links.values()]) if (appleId && gone.has(appleId)) links.set(taskId, { taskId, state: 'no_espejar', at: now });
+    for (const { taskId } of conflicts) links.set(taskId, { ...links.get(taskId)!, state: 'conflicto', hash: undefined, at: now });
+    const settled = new Set([...adopted.keys(), ...completed, ...[...links.values()].flatMap(({ taskId, state }) => (state === 'no_espejar' ? [taskId] : []))]);
+    const queue = (current.queue ?? []).filter((op) => op.status === 'pendiente' && !settled.has(op.taskId));
+    const waiting = new Set(queue.map(({ appleId }) => appleId));
+    const add = (op: 'borrar' | 'completar', taskId: string, appleId: string) => !waiting.has(appleId) && queue.push({ id: newId(), op, taskId, appleId, at: now, tries: 0, status: 'pendiente' });
+    for (const appleId of orphans) add('borrar', `huerfano:${appleId}`, appleId);
+    for (const one of captured) if (!adopted.has(one.taskId)) add('completar', one.taskId, one.appleId);
     return {
       ...current,
       links: [...links.values()],
       queue: queue.slice(-200),
-      captured: [...capturedIds].slice(-500),
-      conflicts: [...(current.conflicts ?? []), ...newConflicts].slice(-50),
+      captured: [...known].slice(-SEEN_MAX),
+      conflicts: [...(current.conflicts ?? []), ...conflicts, ...(flood ? [{ taskId: '', what: `Han aparecido ${fresh.length} recordatorios de golpe en Apple y no los he metido: serán de una lista tuya que ya tenías.`, at: now }] : [])].slice(-50),
       lastRun: now,
     };
   });
   // Rewriting mirrors edited in Apple, and anything the completions changed.
   await syncAppleMirror(ctx);
-  return { completed, captured, conflicts: newConflicts.length, orphans };
+  return { completed, captured, conflicts: conflicts.length, orphans };
+}
+
+export const appleSeen = z.object({
+  appleId: z.string().min(1).max(200),
+  title: z.string().max(1000),
+  notes: z.string().max(5000).optional(),
+  due: z.iso.datetime({ offset: true }).nullish(),
+  allDay: z.boolean().optional(),
+  completed: z.boolean().optional(),
+  listName: z.string().max(200).optional(),
+  priority: z.number().optional(),
+});
+export const appleResult = z.object({ opId: z.string().min(1).max(80), appleId: z.string().max(200).optional(), error: z.string().max(300).optional() });
+
+/** How many are done in one go: the rest goes in the next one. */
+export const APPLE_ROUND = 25;
+
+/**
+ * One round with whoever can touch his Apple Reminders, his iPhone or Muse. `seen`: everything there is there. `results`:
+ * how what was asked for has gone. Answers what has to be done there now. The first time, what he already had there is
+ * left alone: only what he writes from then on comes in.
+ */
+export async function appleRound(ctx: Context, { seen, results }: { seen?: AppleSeen[]; results?: Parameters<typeof confirmAppleOps>[1] }): Promise<MirrorOp[]> {
+  if (!appleOn(ctx)) throw new ToolError('El espejo de Apple está apagado. Se enciende en Ajustes, App del móvil.');
+  if (results?.length) await confirmAppleOps(ctx, results);
+  if (seen) {
+    const { captured, links = [] } = readApple(ctx.docs);
+    if (!captured) await edit(ctx, (doc) => ({ ...doc, captured: seen.filter(({ notes }) => !taskIdIn(notes)).map(({ appleId }) => appleId) }));
+    const there = new Set(seen.map(({ appleId }) => appleId));
+    const all = seen.length < SEEN_MAX;
+    await applyAppleReport(ctx, { seen, gone: all ? links.flatMap(({ appleId }) => (appleId && !there.has(appleId) ? [appleId] : [])) : [] });
+    if (all) await edit(ctx, (doc) => ({ ...doc, captured: doc.captured?.filter((appleId) => there.has(appleId)) }));
+  }
+  return (await syncAppleMirror(ctx)).slice(0, APPLE_ROUND);
 }
 
 export function appleMirrorView(ctx: Context): AppleMirrorView {

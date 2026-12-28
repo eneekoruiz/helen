@@ -111,7 +111,7 @@ function Place({ pot: { name, cents, counted }, money, onCount }: { pot: Pot; mo
         {name}
         {goal && words ? (
           <>
-            <span className="goal" aria-hidden="true">
+            <span className="savings" aria-hidden="true">
               <span style={{ width: `${Math.min(100, Math.max(0, (cents / goal.total) * 100))}%` }} />
             </span>
             <small>{words.charAt(0).toUpperCase() + words.slice(1)}</small>

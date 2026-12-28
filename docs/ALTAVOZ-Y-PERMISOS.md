@@ -10,8 +10,10 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
 ## Fase 9, punto a punto
 
 - **81 Música.** Poner, pausar, seguir, saltar, anterior, parar y volumen, por
-  artista o ambiente, con la sesión guardada. Fuente configurable: tu
-  ordenador (teclas multimedia que ya existían), Spotify o Helen. Spotify va
+  artista o ambiente, con la sesión guardada. Fuente: tu
+  ordenador (teclas multimedia) o una emisora. **Elegir en Spotify sale en
+  «Próximamente»: lo hace Muse con tu cuenta.** El código propio queda por si
+  algún día pones tu aplicación. Va
   por su Web API oficial con tu propia aplicación y tu OAuth
   (`HELEN_SPOTIFY_CLIENT_ID` y `HELEN_SPOTIFY_ACCESS_TOKEN` en el entorno del
   servidor, nunca en documentos ni en el repo; scopes mínimos
@@ -100,7 +102,7 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
   existe, está **archivado** y su último cambio (2026-11-10) lo transformó en
   el panel de Helen purgando 81 archivos legados de Coach y desacoplando
   Supabase. Inventario de lo integrado en Helen: dieta y comidas, entreno y
-  coach (Unai), hábitos y panel web viven ya en este repo. No se borra nada;
+  coach (el coach), hábitos y panel web viven ya en este repo. No se borra nada;
   si queda algo que rescatar de Coach, lo decides tú con el repo delante.
 - **2 Aplicar pendientes.** Fallos y sugerencias pendientes se le dejan a
   Helen en su cola con tu sí, con las reglas dentro (rama apilada, prueba por

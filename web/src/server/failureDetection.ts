@@ -18,32 +18,41 @@ export interface FailureSignal {
   reason: string;
 }
 
-const JOKE = /\b(?:es broma|era broma|de broma|jaja+|jeje+|jiji+|😂|🤣)\b/;
+const JOKE = /\b(?:es broma|era broma|de broma|jaja+|jeje+|jiji+)\b|[😂🤣]/u;
 const HIS_OWN = /\b(?:perdon|perdona|me he equivocado yo|me equivoque yo|fallo mio|culpa mia|error mio|he sido yo|lo he dicho mal yo)\b/;
 const ORDER = /\b(?:apunta(?:lo|te|melo)?|anota(?:lo|te)?|registra(?:lo)?|guarda(?:lo|te)?)\b/;
-const BAD = /\b(?:ha(?:s)? fallado|fallo|no lo has hecho bien|no lo estas haciendo bien|lo has hecho mal|has hecho mal|has funcionado mal|has contestado mal|eso (?:ha estado|esta|ha salido) mal|esto (?:ha estado|esta|ha salido) mal|te has (?:equivocado|confundido)|no me has entendido)\b/;
-const STRONG =
-  /\b(?:no lo estas haciendo bien|no lo has hecho bien|lo has hecho mal|has hecho mal|has fallado|has funcionado mal|has contestado mal|eso (?:ha estado|esta|ha salido) mal|esto (?:ha estado|esta|ha salido) mal|te has (?:equivocado|confundido)|no me has entendido|no era eso|eso no era|asi no|te he dicho|te dije|te he pedido|no te he (?:dicho|pedido))\b/;
-const CORRECTS =
-  /^(?:(?:pero|que|helen|elen|ellen|oye|jo|uf|ay|vale|bueno) )*(?:no\s*[,.;!]|no (?:no|eso|era|es|mejor|el|la|los|las|a|al|en|con|para|por|lo|digo|queria)\b|eso no\b)/;
+/** Hers, not the boiler's: «apunta que ha fallado la caldera» is something to write down. */
+const HERS =
+  /\b(?:has fallado|no lo (?:has hecho|estas haciendo) bien|(?:lo )?has (?:hecho|funcionado|contestado|entendido) mal|(?:eso|esto) (?:ha estado|esta|ha salido) mal|te has (?:equivocado|confundido)|no me (?:has entendido|entiendes|estas entendiendo))\b/;
+const MISTAKE = /\bfallo(?: tuyo| de helen| que has \w+)?(?:[.,;!]|$)|\btu fallo\b|\bcomo (?:un )?fallo\b/;
+const OPENING = String.raw`^(?:(?:pero|que|helen|elen|ellen|oye|jo|uf|ay|vale|bueno|a ver)[\s,]+)*`;
+/** «No, eso es una cita», «no, he dicho el jueves», «así no», «no era eso»: it can only be about what she understood. */
+const CORRECTS = new RegExp(
+  `${OPENING}(?:(?:no[\\s,.;!]+)+(?:es[aeo]s? (?:es|era|son|eran|va|iba|no)\\b|(?:he dicho|te he dicho|dije|digo|decia|me refiero|me referia|queria decir|quiero decir|hablo de|hablaba de)\\b)|(?:no[\\s,.;!]+)*(?:no era es[aeo]|es[aeo] no(?: era| es)?(?:[\\s,.;!]+(?:es[aeo]|lo|el|la|era|es)\\b|[.!]*$)|asi no(?:[.,;!]|$))|(?:(?:no|si|ya|que|pero)[\\s,.;!]+)*te (?:he|habia) (?:dicho|pedido)\\b|(?:(?:no|si|que|pero)[\\s,.;!]+)*no te (?:he dicho|he pedido)\\b)`,
+);
+/** «No, el viernes», «no, a las cinco», «no, para Jon»: another one in its place. It counts if she had just done something and now does it again. */
+const INSTEAD = new RegExp(`${OPENING}(?:no[\\s,.;!]+)+(?:el|la|los|las|a|al|en|con|para|por|de|del|es|son)\\b(?!.*\\bno\\b).{2,60}$`);
+/** He changes his mind, or says no to something: nobody has understood anything wrong. */
+const HIS_MIND = /\b(?:gracias|deja(?:lo|la|los|las)?|dejalo|mejor|prefiero|da igual|ya|hace falta|puedo|voy|vamos|tengo|quiero|apetece|gusta|sale|otro dia|todavia|aun|luego|ahora|hoy|paso|pasa nada|importa)\b/;
 const AMBIGUOUS = /^(?:no|vale|bueno|mmm+|eh|no se|igual|quizas|puede ser|a ver)(?:[.!?…,\s]+(?:igual|quizas|puede ser))?[.!?…\s]*$/;
 
 export function detectFailure(
   said: string,
-  context: { hasPreviousAnswer?: boolean; previousAskedQuestion?: boolean; minutesSincePrevious?: number } = {},
+  context: { hasPreviousAnswer?: boolean; previousAskedQuestion?: boolean; /** She changed or noted something then, and again now. */ redid?: boolean; minutesSincePrevious?: number } = {},
 ): FailureSignal {
   const text = fold(said).trim();
   if (!text) return { kind: 'none', confidence: 0, reason: 'Sin texto.' };
-  const explicit = ORDER.test(text) && BAD.test(text);
-  if (explicit) return { kind: 'explicit', confidence: 0.98, reason: 'Orden explícita de apuntar el fallo.' };
+  if (ORDER.test(text) && (HERS.test(text) || MISTAKE.test(text))) return { kind: 'explicit', confidence: 0.98, reason: 'Orden explícita de apuntar el fallo.' };
   if (JOKE.test(text)) return { kind: 'none', confidence: 0.9, reason: 'Suena a broma: no se apunta como fallo.' };
-  if (HIS_OWN.test(text) && !STRONG.test(text.replace(HIS_OWN, '')))
+  if (HIS_OWN.test(text) && !HERS.test(text.replace(HIS_OWN, '')))
     return { kind: 'none', confidence: 0.9, reason: 'Dice que el error es suyo, no de Helen.' };
   if (!context.hasPreviousAnswer) return { kind: 'none', confidence: 0.6, reason: 'No hay respuesta anterior a la que se refiera.' };
   if (AMBIGUOUS.test(text)) return { kind: 'ambiguous', confidence: 0.4, reason: 'Un «no» suelto puede ser respuesta a su pregunta.' };
-  if (STRONG.test(text)) return { kind: 'implicit', confidence: 0.92, reason: 'Dice que lo ha hecho mal o que no le ha entendido.' };
-  if (CORRECTS.test(text)) {
-    if (context.previousAskedQuestion && text.length < 30)
+  if (/\?/.test(said)) return { kind: 'none', confidence: 0.7, reason: 'Es una pregunta.' };
+  if (HERS.test(text)) return { kind: 'implicit', confidence: 0.92, reason: 'Dice que lo ha hecho mal o que no le ha entendido.' };
+  const corrects = CORRECTS.test(text);
+  if (corrects || (context.redid && INSTEAD.test(text) && !HIS_MIND.test(text))) {
+    if (context.previousAskedQuestion && !corrects)
       return { kind: 'ambiguous', confidence: 0.45, reason: 'Puede estar contestando a la pregunta anterior.' };
     const recent = context.minutesSincePrevious === undefined || context.minutesSincePrevious <= 10;
     return recent

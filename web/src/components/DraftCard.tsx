@@ -92,7 +92,7 @@ export default function DraftCard({ draft }: { draft: Draft }) {
             <ExternalLink aria-hidden="true" /> Abrir en {mail ? 'el correo' : 'WhatsApp'}
           </a>
         )}
-        {!mail && <small>Sin enviar: lo abres ya escrito o se lo encargas a Helen de Muse, que es quien lleva WhatsApp.</small>}
+        {!mail && <small>Sin enviar: ábrelo y lo mandas tú.</small>}
         {mail && !message.direct && !froms.length && (
           <small>
             Sale desde la cuenta que tengas puesta en tu app de correo. Para elegirla aquí,{' '}

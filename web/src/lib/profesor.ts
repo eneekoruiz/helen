@@ -1,5 +1,5 @@
 /**
- * Leire, the teacher (phase 5): gaps with related topics, general-knowledge games, visual explanations as data,
+ * la profesora, the teacher (phase 5): gaps with related topics, general-knowledge games, visual explanations as data,
  * confidence-aware repetition, role-play practice, missions and levels, habit strength, cautious correlations
  * and two-minute lessons. Pure sums and her own banks; the server keeps the documents. Nothing here is copied
  * from Loop (GPL) or DeepTutor: the scheduling is our own, from the public idea of spaced repetition.
@@ -54,7 +54,7 @@ export interface Gap {
   rights: number;
   /** `sospecha`: never tested, suspected because a related topic failed. It asks before believing it. */
   status: 'abierta' | 'sospecha' | 'cerrada';
-  /** He or Leire pinned the priority; without it, the score decides. */
+  /** He or la profesora pinned the priority; without it, the score decides. */
   pinned?: Priority;
   firstAt: string;
   lastAt: string;
@@ -580,7 +580,7 @@ export interface Scenario {
   title: string;
   /** The language of the scene; Spanish for the hard conversations. */
   language: string;
-  /** Who Leire plays. */
+  /** Who la profesora plays. */
   role: string;
   goal: string;
   /** Her first line, in the language of the scene. */

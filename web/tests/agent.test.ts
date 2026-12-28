@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 async function agentKey(agent: object = { scopes: ['ask', 'tools:read', 'tasks:create', 'tasks:read'] }): Promise<string> {
   const reply = await json(await make(request('/api/devices', { name: 'Helen/Muse', agent }, { cookie }), undefined));
-  assert.match(reply.token, /^hln_[\w-]{55}$/);
+  assert.match(reply.token, /^hln_[\w-]{55}(\.[\w-]+)?$/);
   return reply.token;
 }
 
@@ -41,7 +41,7 @@ test('an agent key only opens the agent door, and a device key does not', async 
   const device = (await json(await make(request('/api/devices', { name: 'iPhone' }, { cookie }), undefined))).token;
 
   assert.equal((await routes.capabilities(request('/api/agent/v1/capabilities'), undefined)).status, 401, 'no key, no door');
-  assert.equal((await routes.capabilities(request('/api/agent/v1/capabilities', undefined, auth(device)), undefined)).status, 401, 'his device key is not an agent key');
+  assert.equal((await routes.capabilities(request('/api/agent/v1/capabilities', undefined, auth(device)), undefined)).status, 403, 'his device key is not an agent key');
   assert.equal((await askRoute(later)(request('/api/ask', { text: 'hola' }, auth(key)))).status, 401, 'and the agent key is worthless on /api/ask');
 
   const capabilities = await json(await routes.capabilities(request('/api/agent/v1/capabilities', undefined, auth(key)), undefined));
@@ -95,20 +95,21 @@ test('ask runs with read-only tools and a write becomes his proposal, never the 
   assert.ok(answer.proposal.id);
   assert.ok(!world.titled('Uno')!.deleted_at, 'nothing was deleted');
   const offered = JSON.stringify(world.asked.at(-1)!.body.tools);
-  assert.ok(!offered.includes('borrar_tareas') && !offered.includes('contrasena'), 'only looking tools are offered');
+  assert.ok(!offered.includes('contrasena') && !offered.includes('cerrar_todo') && !offered.includes('borrar_tareas_ok'), 'what is only his is not even offered');
   assert.ok(offered.includes('ver_tareas'));
 
   // Saying yes itself does nothing: the proposal is still his to answer.
   world.replies = [say('Eso lo tiene que aprobar Eneko.')];
   await routes.ask(request('/api/agent/v1/ask', { text: 'vale, hazlo' }, auth(key)), undefined);
   assert.ok(!world.titled('Uno')!.deleted_at);
-  assert.equal(world.doc('chat').pending.length, 1);
+  assert.deepEqual(world.doc('approvals').list.map(({ status, run }: any) => [status, run.tool]), [['pending', 'borrar_tareas']], 'it waits in his inbox, not in his chat');
+  assert.equal(answer.proposal.detail, 'Borrar tareas. Cuales: uno', 'in words he can read');
   assert.equal(world.doc('agent').audit.filter((one: any) => one.action === 'ask' && one.ok).length, 2);
   assert.ok(!JSON.stringify(world.doc('agent').audit).includes('borra la tarea'), 'the audit keeps no text');
 });
 
 test('the daily budget is spent per turn and then it stops', async () => {
-  const key = await agentKey({ scopes: ['ask'], dailyBudget: 1 });
+  const key = await agentKey({ scopes: ['ask', 'tools:read'], dailyBudget: 1 });
   world.replies = [say('Hoy, nada.')];
   const first = await json(await routes.ask(request('/api/agent/v1/ask', { text: 'qué tengo hoy' }, auth(key)), undefined));
   assert.deepEqual(first.budget, { limit: 1, remaining: 0 });
@@ -149,4 +150,36 @@ test('a queued task can be cancelled and then it never runs', async () => {
   const after = await json(await routes.getTask(request(`/api/agent/v1/tasks/${task.id}`, undefined, auth(key)), { params: Promise.resolve({ id: task.id }) }));
   assert.equal(after.task.status, 'cancelled');
   assert.equal(world.asked.length, 0, 'the model was never asked');
+});
+
+test('service token: the agent key works without his password in Vercel, and dies honestly', async () => {
+  const key = await agentKey({ scopes: ['tools:read'] });
+  assert.ok(key.includes('.'), 'the key carries its sealed service token');
+  const saved = () => world.doc('devices').devices.find((one: any) => one.kind === 'agent');
+  assert.ok(saved().service?.expiresAt, 'its expiry is on record for Ajustes');
+  assert.ok(!JSON.stringify(world.doc('devices')).includes(key.split('.')[1]), 'the sealed token itself is not in his data');
+
+  // No channel account at all: the key alone loads his data.
+  delete process.env.RECORDATORIOS_EMAIL;
+  delete process.env.RECORDATORIOS_PASSWORD;
+  resetCopies();
+  resetService();
+  assert.equal((await routes.tools(request('/api/agent/v1/tools', undefined, auth(key)), undefined)).status, 200);
+  const denied = await routes.ask(request('/api/agent/v1/ask', { text: 'hola' }, auth(key)), undefined);
+  assert.equal(denied.status, 403, 'scopes still rule without the password');
+
+  // Service token expired on record: 503 saying how to renew, never a fake success.
+  saved().service.expiresAt = new Date(Date.now() - 1000).toISOString();
+  resetCopies();
+  const expired = await routes.tools(request('/api/agent/v1/tools', undefined, auth(key)), undefined);
+  assert.equal(expired.status, 503);
+  assert.match((await json(expired)).message, /token de servicio.*caducado.*ajustes/s);
+
+  // Revoked service token: same honest 503.
+  saved().service.expiresAt = new Date(Date.now() + 86_400_000).toISOString();
+  saved().service.revokedAt = new Date().toISOString();
+  resetCopies();
+  const revoked = await routes.tools(request('/api/agent/v1/tools', undefined, auth(key)), undefined);
+  assert.equal(revoked.status, 503);
+  assert.match((await json(revoked)).message, /revocado/);
 });

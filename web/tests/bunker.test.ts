@@ -1,69 +1,65 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addCheckpoint, heartbeat, inQuietNight, latestCheckpoint, nightRules, NO_BUNKER, restoreBrief, type BunkerCheckpoint } from '../src/lib/bunker.ts';
+import { addCheckpoint, addClip, clipHasSecret, handover, heartbeat, latestCheckpoint, liveClips, NO_BUNKER, perfRules, restoreBrief, type BunkerCheckpoint, type BunkerSession } from '../src/lib/bunker.ts';
+import { act, actionSchema } from '../src/server/actions.ts';
+import { createContext } from '../src/server/context.ts';
+import { RemoteStore } from '../src/server/recordatorios.ts';
+import { buildState } from '../src/server/state.ts';
+import { NOW, token, World } from './fakes.ts';
 
-const cp = (id: string, at: string): BunkerCheckpoint => ({
-  id, at, device: 'PC casa',
-  lines: [{ who: 'eneko', text: 'sigue con esto', at }],
-  sessions: [{ agent: 'claude', project: 'helen', goal: 'fusionar', state: 'working', device: 'PC casa' }],
-  left: ['desplegar'],
+const session: BunkerSession = { id: 's1', agent: 'claude', device: 'Torre', project: 'helen', goal: 'Arregla la portada', last: 'He visto dos caminos.', state: 'waiting', why: 'question', ask: '¿A o B?', left: { done: 1, total: 3, next: 'Probarlo' }, updatedAt: '2026-12-26T10:00:00Z' };
+const kept = (hour: number, extra: Partial<BunkerCheckpoint> = {}): BunkerCheckpoint => ({ id: `h${hour}`, at: `2026-12-26T${hour}:00:00Z`, sessions: [session], ...extra });
+
+test('the last ones are kept, one an hour, and the shared clipboard stays where it was', () => {
+  const clips = addClip([], { id: 'c', text: 'hola', from: 'Torre', at: '2026-12-26T10:00:00Z' });
+  let doc = { ...NO_BUNKER, clips };
+  for (let hour = 10; hour < 18; hour += 1) doc = { ...doc, ...addCheckpoint(doc, kept(hour)) };
+  assert.deepEqual([doc.checkpoints.length, latestCheckpoint(doc)!.id, addCheckpoint(doc, kept(18)).clips], [5, 'h17', clips]);
+  assert.equal(addCheckpoint(doc, kept(17, { at: '2026-12-26T17:30:00Z' })).checkpoints.length, 5);
 });
 
-test('búnker: conserva los últimos checkpoints y el brief permite retomar', () => {
-  let doc = NO_BUNKER;
-  for (let i = 0; i < 8; i++) doc = addCheckpoint(doc, cp(`c${i}`, `2026-12-26T1${i}:00:00Z`));
-  assert.equal(doc.checkpoints.length, 5);
-  assert.equal(latestCheckpoint(doc)?.id, 'c7');
-  const brief = restoreBrief(latestCheckpoint(doc)!);
-  assert.match(brief, /PC casa/);
-  assert.match(brief, /desplegar/);
-  assert.match(brief, /eneko: sigue con esto/);
+test('whoever goes on with it knows what was asked, what it said last and what he answers', () => {
+  const told = handover(session, 'La A');
+  assert.match(told, /empezó Claude en Torre, en helen/);
+  assert.match(told, /«Arregla la portada».*«He visto dos caminos.».*«¿A o B\?».*Lleva 1 de 3\. Sigue: Probarlo.*La respuesta es: «La A»/);
+  assert.match(told, /Si no está subido, dilo y para/);
+  assert.ok(handover({ ...session, goal: 'a'.repeat(3000), last: 'b'.repeat(3000), ask: 'c'.repeat(3000) }, 'd'.repeat(3000)).length < 2000, 'it fits in what a computer accepts');
+  assert.match(restoreBrief(kept(10)), /Claude, Torre, helen: te pregunta\./);
 });
 
-test('heartbeat: online, dudoso y caído según el último informe', () => {
+test('a computer is there, may be there or is not', () => {
   const now = new Date('2026-12-26T15:00:00Z');
-  assert.equal(heartbeat('2026-12-26T14:59:00Z', now), 'online');
-  assert.equal(heartbeat('2026-12-26T14:50:00Z', now), 'stale');
-  assert.equal(heartbeat('2026-12-26T14:00:00Z', now), 'offline');
-  assert.equal(heartbeat(null, now), 'offline');
+  assert.deepEqual(['2026-12-26T14:59:00Z', '2026-12-26T14:50:00Z', '2026-12-26T14:00:00Z', null].map((at) => heartbeat(at, now)), ['online', 'stale', 'offline', 'offline']);
 });
 
-test('modo silencioso nocturno: sin sonido ni pantalla y CPU con tope', () => {
-  const night = new Date('2026-12-26T23:30:00Z'); // 00:30 en Madrid
-  const day = new Date('2026-12-26T11:00:00Z'); // 12:00 en Madrid
-  assert.equal(inQuietNight(night), true);
-  assert.equal(inQuietNight(day), false);
-  const rules = nightRules(night);
-  assert.deepEqual([rules.sound, rules.screen, rules.heavyJobs], [false, false, false]);
-  assert.equal(rules.cpuCap, 25);
-  assert.equal(nightRules(day).cpuCap, 100);
+test('flat out when he is away, unnoticed at home, quiet while he sleeps, and by hand as he says', () => {
+  assert.deepEqual([perfRules('fuera', false).mode, perfRules('fuera', true).mode, perfRules('casa', false).mode, perfRules('casa', true).mode, perfRules('desconocida', true).mode], ['pleno', 'pleno', 'equilibrado', 'silencioso', 'silencioso']);
+  assert.deepEqual(perfRules('casa', true, 'pleno'), { mode: 'pleno', why: 'lo has puesto tú' });
 });
 
-import { addClip, clipHasSecret, liveClips, mergeConversation, perfRules } from '../src/lib/bunker.ts';
-
-test('rendimiento según presencia: fuera pleno, en casa equilibrado, de noche silencioso, manual manda', () => {
-  const day = new Date('2026-12-26T11:00:00Z');
-  const night = new Date('2026-12-26T23:30:00Z');
-  assert.equal(perfRules(day, 'fuera').mode, 'pleno');
-  assert.equal(perfRules(night, 'fuera').cpuCap, 100);
-  assert.equal(perfRules(day, 'casa').mode, 'equilibrado');
-  assert.equal(perfRules(day, 'casa').cpuCap, 70);
-  assert.equal(perfRules(night, 'casa').mode, 'silencioso');
-  assert.equal(perfRules(night, 'desconocida').mode, 'silencioso');
-  assert.equal(perfRules(night, 'casa', 'pleno').mode, 'pleno');
-});
-
-test('portapapeles compartido: caduca y rechaza secretos', () => {
+test('the shared clipboard forgets, and takes no secrets', () => {
   const at = '2026-12-26T15:00:00Z';
   const items = addClip([], { id: '1', text: 'hola desde el PC', from: 'PC casa', at });
   assert.equal(liveClips(items, new Date('2026-12-26T15:10:00Z')).length, 1);
   assert.equal(liveClips(items, new Date('2026-12-26T16:00:00Z')).length, 0);
   assert.equal(clipHasSecret('password: hunter2'), true);
-  assert.throws(() => addClip([], { id: '2', text: 'token=abc123456789', from: 'PC', at }));
+  assert.equal(clipHasSecret('token=abc123456789'), true);
 });
 
-test('relevo sin pérdida: fusionar dos dispositivos no se come mensajes', () => {
-  const a = [{ id: '1', who: 'eneko' as const, text: 'uno', at: '2026-12-26T15:00:00Z' }, { id: '3', who: 'helen' as const, text: 'tres', at: '2026-12-26T15:02:00Z' }];
-  const b = [{ id: '2', who: 'eneko' as const, text: 'dos', at: '2026-12-26T15:01:00Z' }, { id: '3', who: 'helen' as const, text: 'tres', at: '2026-12-26T15:02:00Z' }];
-  assert.deepEqual(mergeConversation(a, b).map((l) => l.id), ['1', '2', '3']);
+test('what he leaves on one device is there on another for half an hour, and never a password', async () => {
+  new World();
+  const at = async (minutes: number) => {
+    const store = new RemoteStore(token());
+    await store.load();
+    return createContext(store, { now: new Date(NOW.getTime() + minutes * 60_000), timeZone: 'Europe/Madrid' });
+  };
+  const seen = async (minutes: number) => ((await buildState(await at(minutes))).clips ?? []).map(({ text }) => text);
+  await act(actionSchema.parse({ action: 'clip', text: 'https://ejemplo.es/entrada' }), await at(0));
+  await assert.rejects(act(actionSchema.parse({ action: 'clip', text: 'clave: hunter2' }), await at(1)), /no viaja por el portapapeles/);
+  await act(actionSchema.parse({ action: 'clip', text: 'Calle Mayor 3' }), await at(20));
+  assert.deepEqual(await seen(29), ['https://ejemplo.es/entrada', 'Calle Mayor 3']);
+  assert.deepEqual(await seen(31), ['Calle Mayor 3']);
+  const [left] = (await buildState(await at(31))).clips!;
+  await act(actionSchema.parse({ action: 'dropClip', id: left!.id }), await at(32));
+  assert.deepEqual(await seen(33), []);
 });

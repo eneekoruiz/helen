@@ -29,6 +29,7 @@ const bare = (said: string): string =>
     .replace(/^(?:(?:a ver|oye|venga|vale|bueno|pues|hola|buenas|helen|elen|ellen|jelen|helena|dime|eh|mira|y) )+/, '')
     .replace(/(?: (?:y eso|y tal|por favor|porfa|helen|elen|ellen|jelen|anda|eh))+$/, '');
 
+const WHATS = (encargo: string) => ({ tool: 'pasar_a_muse', args: { encargo } });
 const MONEY = (que: string, more = {}): Request => ({ tool: 'finanzas', args: { hacer: 'ver', que, ...more } });
 const EAT = (hacer: 'ver' | 'comparar', when?: string, more = {}): Request => ({ tool: 'dieta', args: { hacer, ...(when ? { cuando: when.replace('manana', 'mañana') } : {}), ...more } });
 const RECAP = (de: string, cual?: string): Request => ({ tool: 'repaso', args: { de: de.replace('ano', 'año'), ...(cual ? { cual: cual.replace('ano', 'año') } : {}) } });
@@ -56,7 +57,7 @@ const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> =
   [/^(?:dime |ensename |ver )?(?:el |mi )?periodico(?: de hoy| matutino)?$/, () => ({ tool: 'panel_dia', args: { hacer: 'periodico' } })],
   [/^(?:dime |ensename |ver )?(?:el |mi )?panel(?: de hoy| personal)?$/, () => ({ tool: 'panel_dia', args: { hacer: 'panel' } })],
   [/^(?:dime |ensename |ver )?(?:el )?itinerario(?: del viaje)?$/, () => ({ tool: 'itinerario', args: { hacer: 'ver' } })],
-  [/^(?:como va|estado de) mi vuelo$|^mi vuelo$/, () => ({ tool: 'vuelo_seguimiento', args: { hacer: 'ver' } })],
+  [/^(?:como va|estado de) mi vuelo$|^mi vuelo$/, () => ({ tool: 'pasar_a_muse', args: { encargo: 'Mira cómo va mi vuelo' } })],
   [/^(?:como va|ver) mi (?:ahorro|objetivo de ahorro)$/, () => ({ tool: 'ahorro', args: { hacer: 'ver' } })],
   [/^(?:cuanto pago|que pago) de internet$|^mi factura de internet$/, () => ({ tool: 'factura_internet', args: { hacer: 'ver' } })],
   [/^(?:cuanto pago|que pago) de seguro(?: de coche)?$|^mi seguro de coche$/, () => ({ tool: 'seguro_coche', args: { hacer: 'ver' } })],
@@ -89,9 +90,9 @@ const ASKS: Array<[RegExp, (words: string[], ctx: Context) => Request | null]> =
   [/^(?:(?:que|cuales) cuentas (?:tengo|hay|me (?:quedan|faltan)) (?:sin|por) (?:guardar|apuntar)|(?:repasa|revisa|busca) (?:las |mis )?cuentas (?:sin|por) (?:guardar|apuntar))(?: en (?:el |mi )?gestor)?$/, () => ({ tool: 'cuentas', args: {} })],
   [/^(?:mira (?:a ver )?)?(?:si )?hay algo (?:bueno|importante) en (?:el )?spam$/, () => ({ tool: 'gmail', args: { hacer: 'spam' } })],
   [/^que (?:tengo|hay) sin leer que importe$/, () => ({ tool: 'gmail', args: { hacer: 'importa' } })],
-  [/^(?:a quien(?:es)?|que (?:whatsapps?|wasaps?|guasaps?|mensajes|audios)|quien(?:es)?) (?:me faltan?(?: por)?|(?:le |les )?debo|tengo (?:sin|por|que|pendientes? de)|no he|he dejado sin|me queda(?:n)? por|esta(?:n)? esperando(?: a que les?)?|espera(?:n)? (?:una |mi )?) ?(?:contestar?|contestad[oa]s?|responder?|respondid[oa]s?|respuesta|conteste|responda)(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$/, () => ({ tool: 'whatsapps', args: { hacer: 'sin_contestar' } })],
-  [/^(?:que )?me ha(?:n)? (?:contestado|respondido|escrito)(?: ya)?(?: algo)?(?: (?:alguien|algo))?(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$/, () => ({ tool: 'whatsapps', args: { hacer: 'leer' } })],
-  [/^(?:que )?me ha (?:contestado|respondido|escrito)(?: ya)?(?: algo)? ((?:(?:el|la|mi) )?[a-z]+(?: [a-z]+)?)(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$|^(?:leeme|ensename|abre|dime|ver) (?:el |los )?(?:whatsapps?|wasaps?|guasaps?|conversacion) (?:de|con) ((?:(?:el|la|mi) )?[a-z]+(?: [a-z]+)?)$/, ([one, other]) => ({ tool: 'whatsapps', args: { hacer: 'leer', quien: (one ?? other)! } })],
+  [/^(?:a quien(?:es)?|que (?:whatsapps?|wasaps?|guasaps?|mensajes|audios)|quien(?:es)?) (?:me faltan?(?: por)?|(?:le |les )?debo|tengo (?:sin|por|que|pendientes? de)|no he|he dejado sin|me queda(?:n)? por|esta(?:n)? esperando(?: a que les?)?|espera(?:n)? (?:una |mi )?) ?(?:contestar?|contestad[oa]s?|responder?|respondid[oa]s?|respuesta|conteste|responda)(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$/, () => WHATS('Mira a quién me falta por contestar en WhatsApp')],
+  [/^(?:que )?me ha(?:n)? (?:contestado|respondido|escrito)(?: ya)?(?: algo)?(?: (?:alguien|algo))?(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$/, () => WHATS('Mira si me ha contestado alguien por WhatsApp')],
+  [/^(?:que )?me ha (?:contestado|respondido|escrito)(?: ya)?(?: algo)? ((?:(?:el|la|mi) )?[a-z]+(?: [a-z]+)?)(?: (?:en|por) (?:el )?(?:whatsapp|wasap|guasap))?$|^(?:leeme|ensename|abre|dime|ver) (?:el |los )?(?:whatsapps?|wasaps?|guasaps?|conversacion) (?:de|con) ((?:(?:el|la|mi) )?[a-z]+(?: [a-z]+)?)$/, ([one, other]) => WHATS(`Léeme lo último de ${(one ?? other)!} en WhatsApp`)],
   [/^por donde (?:iba|voy|me quede)(?: en| con| de)? (.+)$/, ([titulo]) => ({ tool: 'biblioteca', args: { hacer: 'ver', titulo: titulo! } })],
   [/^(?:me )?he gastado (\d{1,5})(?: ?(?:euros?|e))?(?: ((?:con |y )?\d{1,2}))?(?: ?(?:euros?|centimos|e))? en (?:el |la |los |las |un |una |1 )?([a-z]+(?: [a-z]+){0,3})$/, (words) => {
     const [whole, cents, what] = words.length > 2 ? words : [words[0], '0', words[1]];

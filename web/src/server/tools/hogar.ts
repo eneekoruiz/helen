@@ -6,7 +6,7 @@
  * route through each shop (62), Home Assistant (31), family guests (73) and
  * kitchen mode (74). Nothing here pays for anything: the cart still needs his
  * yes elsewhere and never pays by herself. A shopping change that touches the
- * diet goes to Nerea as a proposal; watched allergens block.
+ * diet goes to la nutricionista as a proposal; watched allergens block.
  */
 import { euros } from '../../lib/money.ts';
 import { kitchenSay, plain } from '../../lib/hogar.ts';
@@ -23,7 +23,6 @@ import {
   findPantry,
   forgetDocument,
   guestView,
-  haService,
   haState,
   haStates,
   hogarView,
@@ -50,6 +49,7 @@ import {
   startKitchen,
   tapPantry,
 } from '../hogar.ts';
+import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeDone, policyFor, runHome } from '../homeDevices.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
@@ -275,7 +275,7 @@ export const despensaTool: HelenTool = {
 export const especialistaCompraTool: HelenTool = {
   name: 'especialista_compra',
   description:
-    'El especialista de la compra (18/20): gastar lo menos posible sin romper la dieta. plan: cantidades según las personas, descontando la despensa. comparar: ofertas con precio y tamaño; compara €/kg o €/litro, respeta las marcas que le gustaron (solo si cuestan casi lo mismo) y bloquea alérgenos vigilados; si el cambio toca la dieta, queda como propuesta para Nerea, no se aplica. marca: «el kétchup de X, ese sí/no». precio: apunta un precio dicho. ticket: el texto leído de la foto de un ticket, línea a línea al historial. precios: historial de un producto. recorrido: ordena la lista como camina ese súper; aprender_recorrido: el orden en que tachó. Nunca paga ni compra sola: llenar el carro sigue pidiendo su sí.',
+    'El especialista de la compra (18/20): gastar lo menos posible sin romper la dieta. plan: cantidades según las personas, descontando la despensa. comparar: ofertas con precio y tamaño; compara €/kg o €/litro, respeta las marcas que le gustaron (solo si cuestan casi lo mismo) y bloquea alérgenos vigilados; si el cambio toca la dieta, queda como propuesta para la nutricionista, no se aplica. marca: «el kétchup de X, ese sí/no». precio: apunta un precio dicho. ticket: el texto leído de la foto de un ticket, línea a línea al historial. precios: historial de un producto. recorrido: ordena la lista como camina ese súper; aprender_recorrido: el orden en que tachó. Nunca paga ni compra sola: llenar el carro sigue pidiendo su sí.',
   status: 'Con la compra, mirando precios',
   when: (ctx) => mentions(ctx, /precio|oferta|marca que|ticket|tique|recorrido|pasillo|ketchup|cuanto (compro|necesito)|compar|mas barato|gastar menos|plan de compra/),
   parameters: {
@@ -339,11 +339,11 @@ export const especialistaCompraTool: HelenTool = {
       return {
         result: {
           comparadas: compared.ranked.map((offer) => ({ que: offer.what, marca: offer.brand, super: offer.shop, precio: euros(offer.cents), por: `${euros(offer.unitCents)}/${offer.per}`, porque: offer.why })),
-          ...(compared.proposal ? { propuesta_para_nerea: compared.proposal, nota: 'El cambio toca la dieta: queda como propuesta para que Nerea lo valide. No se aplica ni se compra nada.' } : {}),
+          ...(compared.proposal ? { propuesta_para_la_nutricionista: compared.proposal, nota: 'El cambio toca la dieta: queda como propuesta para que la nutricionista lo valide. No se aplica ni se compra nada.' } : {}),
           ...(compared.warning ? { ojo: compared.warning } : {}),
         },
         done: winner
-          ? `Lo que menos cuesta: ${winner.what}${winner.brand ? ` de ${winner.brand}` : ''}${winner.shop ? ` en ${winner.shop}` : ''}, ${euros(winner.cents)} (${euros(winner.unitCents)}/${winner.per}). ${winner.why.charAt(0).toUpperCase()}${winner.why.slice(1)}.${compared.proposal ? ' Como cambia lo que comes, se lo dejo a Nerea para que lo valide antes de tocar nada.' : ''} No compro nada sin tu sí.`
+          ? `Lo que menos cuesta: ${winner.what}${winner.brand ? ` de ${winner.brand}` : ''}${winner.shop ? ` en ${winner.shop}` : ''}, ${euros(winner.cents)} (${euros(winner.unitCents)}/${winner.per}). ${winner.why.charAt(0).toUpperCase()}${winner.why.slice(1)}.${compared.proposal ? ' Como cambia lo que comes, se lo dejo a la nutricionista para que lo valide antes de tocar nada.' : ''}`
           : compared.warning,
       };
     }
@@ -390,24 +390,23 @@ export const especialistaCompraTool: HelenTool = {
 
 // ---------------------------------------------------------------- 31: Home Assistant
 
+const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' } as const;
+
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Casa conectada con Home Assistant (31), si Eneko lo ha configurado con su instancia y su token en el entorno. estado: si está configurado y qué falta. entidades: lo que hay (luces, enchufes, sensores). entidad: cómo está una. encender/apagar: pide su sí antes de tocar nada. direccion: guarda la dirección de su instancia (el token nunca se guarda aquí ni se pide por chat). Sin instancia configurada lo dice claro y no toca nada.',
-  status: 'Mirando la casa conectada',
-  when: (ctx) => mentions(ctx, /home assistant|domotica|luces|enchufe|persiana|termostato|casa conectada/),
-  asks: (args: Record<string, any>) =>
-    ['encender', 'apagar', 'servicio'].includes(String(args.hacer))
-      ? `${args.hacer === 'apagar' ? 'Apagar' : 'Encender'} ${args.entidad ?? 'eso'} en tu Home Assistant`
-      : args.hacer === 'direccion'
-        ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant`
-        : null,
+    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay. estado: si está configurado y qué falta. direccion: guarda la dirección de su instancia; el token nunca se pide por chat.',
+  status: 'Con la casa',
+  when: (ctx) => mentions(ctx, /home assistant|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
+  asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
     properties: {
-      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'direccion'] },
+      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'temperatura', 'direccion'] },
       dominio: text(40),
       entidad: text(120),
+      minutos: { type: 'integer', minimum: 1, maximum: HEATER_MAX_MINUTES, description: 'En cuánto se apaga, si lo dice' },
+      grados: { type: 'number', minimum: HEATER_MIN_TEMPERATURE, maximum: HEATER_MAX_TEMPERATURE },
       direccion: text(300),
     },
     required: ['hacer'],
@@ -431,14 +430,32 @@ export const casaConectadaTool: HelenTool = {
         done: entities.length ? `En tu casa hay ${entities.length} cosas${args.dominio ? ` de ${args.dominio}` : ''}: ${entities.slice(0, 8).map((entity) => `${entity.attributes?.friendly_name ?? entity.entity_id} (${entity.state})`).join(', ')}.` : 'Home Assistant no me enseña ninguna entidad.',
       };
     }
-    if (!args.entidad) throw new ToolError('¿Qué entidad? Como «light.salon».');
-    if (hacer === 'entidad') {
-      const entity = await haState(ctx, String(args.entidad));
+    if (!args.entidad) throw new ToolError('¿Qué aparato?');
+    if (hacer === 'entidad' && /^[a-z_]+\.[a-z0-9_]+$/.test(args.entidad)) {
+      const entity = await haState(ctx, args.entidad);
       return { result: { entidad: entity }, done: `${entity.attributes?.friendly_name ?? entity.entity_id} está ${entity.state}.` };
     }
-    const domain = String(args.entidad).split('.')[0]!;
-    const changed = await haService(ctx, domain, hacer === 'apagar' ? 'turn_off' : 'turn_on', String(args.entidad));
-    return { result: { cambiado: changed.map((entity) => ({ id: entity.entity_id, estado: entity.state })) }, done: `Hecho: ${args.entidad}, ${hacer === 'apagar' ? 'apagado' : 'encendido'}.` };
+    const ready = homeAssistantReady(ctx);
+    if (!ready.ready) throw new ToolError(ready.missing ?? 'Tu Home Assistant no está configurado.');
+    const device = await findDevice(ctx, String(args.entidad));
+    if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
+    const action = ORDERS[hacer as keyof typeof ORDERS];
+    if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
+    const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });
+    const order = { entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
+    if (risk === 'approval' && !ctx.behalf)
+      return {
+        result: { pendiente: 'Se lo he preguntado.' },
+        ask: {
+          question: action === 'set_temperature' ? `¿Pongo ${device.name} a ${temperature} °C?` : `¿Enciendo ${device.name}?`,
+          detail: minutes ? `Se apaga a los ${minutes} minutos.` : 'No se apaga por su cuenta.',
+          confirm: 'Sí',
+          cancel: 'No',
+          run: { tool: 'casa_ok', args: order },
+        },
+      };
+    const done = await runHome(ctx, ctx.behalf ?? 'eneko', order);
+    return { result: { aparato: done.device, ...(done.timer ? { se_apaga: done.timer.offAt } : {}) }, done: homeDone(done, order, ctx.timeZone) };
   },
 };
 

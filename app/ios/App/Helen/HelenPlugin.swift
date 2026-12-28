@@ -9,7 +9,9 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods = [
         #selector(address(_:)), #selector(setAddress(_:)), #selector(forget(_:)),
         #selector(canFace(_:)), #selector(addFace(_:)), #selector(showFace(_:)),
-        #selector(status(_:)), #selector(turn(_:)), #selector(setKey(_:)), #selector(watch(_:)), #selector(ring(_:)), #selector(openSettings(_:))
+        #selector(status(_:)), #selector(turn(_:)), #selector(setKey(_:)), #selector(watch(_:)), #selector(ring(_:)), #selector(still(_:)), #selector(openSettings(_:)),
+        #selector(remindersList(_:)), #selector(remindersSave(_:)), #selector(remindersComplete(_:)), #selector(remindersDelete(_:)),
+        #selector(healthSummary(_:)), #selector(homeList(_:)), #selector(homeSet(_:))
     ].map { CAPPluginMethod($0) }
 
     override func load() {
@@ -56,7 +58,8 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
         Keychain.write(Face.slot, nil)
         Places.shared.turn(false)
         Places.shared.watch([])
-        for what in ["steps", "timers", "siri"] { UserDefaults.standard.set(false, forKey: what) }
+        Task { await Moves.shared.turn(false) }
+        for what in ["steps", "timers", "siri", "reminders", "health", "home"] { UserDefaults.standard.set(false, forKey: what) }
         Timers.ring([])
         Reports.shared.forget()
     }
@@ -83,8 +86,12 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
     private func state() async -> [String: Any] {
         var all: [String: Any] = ["key": Reports.shared.keyName, "waiting": Reports.shared.waiting, "places": ["on": Places.shared.on, "allowed": Places.shared.allowed]]
         if Steps.can { all["steps"] = ["on": Steps.on, "allowed": Steps.allowed] }
+        if Moves.can { all["moves"] = ["on": Moves.shared.on, "allowed": Moves.shared.allowed] }
         all["timers"] = ["on": Timers.on, "allowed": await Timers.allowed()]
         all["siri"] = ["on": UserDefaults.standard.bool(forKey: "siri"), "allowed": "yes"]
+        all["reminders"] = ["on": Reminders.on, "allowed": Reminders.allowed]
+        if Health.can { all["health"] = ["on": Health.on, "allowed": await Health.allowed()] }
+        all["home"] = ["on": Home.on, "allowed": Home.allowed]
         return all
     }
 
@@ -96,8 +103,12 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
             switch call.getString("what") {
             case "places": Places.shared.turn(on)
             case "steps": await Steps.turn(on)
+            case "moves": await Moves.shared.turn(on)
             case "timers": await Timers.turn(on)
             case "siri": UserDefaults.standard.set(on, forKey: "siri")
+            case "reminders": await Reminders.turn(on)
+            case "health": await Health.turn(on)
+            case "home": await Home.turn(on)
             default: throw Refusal.failed
             }
             return await self.state()
@@ -128,6 +139,53 @@ final class HelenPlugin: CAPPlugin, CAPBridgedPlugin {
             return (id, label, Date(timeIntervalSince1970: seconds.doubleValue / 1000))
         })
         call.resolve()
+    }
+
+    /// When to tell him that he has been sitting too long.
+    @objc func still(_ call: CAPPluginCall) {
+        let old = Still()
+        Moves.shared.follow(Still(minutes: call.getInt("minutes", old.minutes), from: call.getInt("from", old.from), to: call.getInt("to", old.to), rings: call.getBool("rings", true)))
+        call.resolve()
+    }
+
+    // MARK: - Recordatorios, salud y casa
+
+    @objc func remindersList(_ call: CAPPluginCall) { answer(call) { try await Reminders.list() } }
+
+    @objc func remindersSave(_ call: CAPPluginCall) {
+        answer(call) {
+            let title = call.getString("title", "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { throw Refusal.failed }
+            return try await Reminders.save(id: call.getString("id"), title: title, list: call.getString("list"),
+                                            due: call.getDouble("due").map { Date(timeIntervalSince1970: $0 / 1000) },
+                                            allDay: call.getBool("allDay", false), notes: call.getString("notes"),
+                                            priority: call.getInt("priority", 0))
+        }
+    }
+
+    @objc func remindersComplete(_ call: CAPPluginCall) {
+        answer(call) {
+            guard let id = call.getString("id") else { throw Refusal.failed }
+            return try await Reminders.complete(id: id)
+        }
+    }
+
+    @objc func remindersDelete(_ call: CAPPluginCall) {
+        answer(call) {
+            guard let id = call.getString("id") else { throw Refusal.failed }
+            return try await Reminders.delete(id: id)
+        }
+    }
+
+    @objc func healthSummary(_ call: CAPPluginCall) { answer(call) { try await Health.summary() } }
+
+    @objc func homeList(_ call: CAPPluginCall) { answer(call) { try await Home.list() } }
+
+    @objc func homeSet(_ call: CAPPluginCall) {
+        answer(call) {
+            guard let id = call.getString("id") else { throw Refusal.failed }
+            return try await Home.set(id: id, on: call.getBool("on", false))
+        }
     }
 
     @objc func openSettings(_ call: CAPPluginCall) {

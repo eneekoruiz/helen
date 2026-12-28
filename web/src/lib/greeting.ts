@@ -1,6 +1,6 @@
-import type { Card, HelenState, TaskItem } from './contract.ts';
-import { clock, dayName, daysFrom } from './dates.ts';
-import { pressing } from './matters.ts';
+import { waits } from './ahora.ts';
+import type { Card, HelenState, TaskItem, Turn } from './contract.ts';
+import { clock, dayKey, dayName, daysFrom } from './dates.ts';
 import { people } from './money.ts';
 import { yours } from './sessions.ts';
 
@@ -62,22 +62,35 @@ export function greet(state: HelenState, name: string, now: Date): Greeting {
   return { hello: hello(now.getHours(), name), text: parts.join(' '), cards };
 }
 
-/** Things waiting for a decision of his: errands, mails that cannot wait and blocked jobs. */
-export function needsHim(state: HelenState, now = new Date()): number {
-  const agents = state.devices.reduce((sum, device) => sum + device.tasks.filter((task) => task.status === 'blocked').length + device.sessions.filter(yours).length, 0);
-  return state.errands.filter((errand) => errand.status === 'needs_you').length + (state.inbox?.matters ?? []).filter((matter) => pressing(matter, now)).length + agents;
-}
+/** Things waiting for a decision of his: what his agents ask for, errands, mails that cannot wait and blocked jobs. */
+export const needsHim = (state: HelenState, now = new Date()): number => waits(state, now).now.length;
 
 /** "limpiar" for the cleaning list; any other list keeps its name. */
 export const undone = (plan: { list: string }) => (/limpi/i.test(plan.list) ? 'limpiar' : `tocar «${plan.list}»`);
 
-/** Things worth saying right now. Tapping one sends it as if he had said it. */
+/** What he asks again and again, in his own words: something short he has said on two different days. */
+export function usual(turns: Turn[]): string[] {
+  const asked = new Map<string, { text: string; days: Set<string> }>();
+  for (const { role, text, at } of turns) {
+    const key = text.normalize('NFD').replaceAll(/[\u0300-\u036f¿?¡!.,]/g, '').trim().toLowerCase();
+    // A number is a time, an amount or a day: the next time it will be another one.
+    if (role !== 'user' || key.length < 6 || text.length > 48 || /\d/.test(key)) continue;
+    const one = asked.get(key) ?? { text: text.trim(), days: new Set() };
+    one.days.add(dayKey(at));
+    asked.set(key, one);
+  }
+  return [...asked.values()].filter(({ days }) => days.size > 1).sort((a, b) => b.days.size - a.days.size).map(({ text }) => text);
+}
+
+/** Three things worth saying right now. Tapping one sends it as if he had said it. */
 export function suggestions(state: HelenState | null, now: Date): string[] {
   const list: string[] = [];
   if (state) {
     const busy = state.devices.some((device) => device.sessions.some((session) => session.state === 'working' || yours(session)) || device.tasks.some((task) => task.status === 'running'));
     if (busy) list.push('¿Cómo van mis IA?');
     if (state.devices.some((device) => device.repos.some((repo) => repo.ci === 'failing'))) list.push('Arregla la CI que falla');
+    // At most two of what presses, so that what he always asks for has its place.
+    list.splice(2, 0, ...usual(state.turns).slice(0, 1));
     if (state.overdue.length > 0) list.push('Ayúdame con lo atrasado');
     if (state.shopping.length > 0) list.push('¿Qué me falta por comprar?');
     if (people(state.money.movements).some(({ cents }) => cents > 0)) list.push('¿Quién me debe dinero?');
@@ -85,6 +98,6 @@ export function suggestions(state: HelenState | null, now: Date): string[] {
   const hour = now.getHours();
   list.push(hour >= 18 ? '¿Qué ceno hoy?' : hour >= 11 ? '¿Qué como hoy?' : '¿Qué tengo hoy?');
   list.push(hour >= 18 ? '¿Qué tengo mañana?' : 'Recuérdame una cosa');
-  if (list.length < 5) list.push('Pídeme cita en el dentista');
-  return [...new Set(list)].slice(0, 5);
+  list.push('Pídeme cita en el dentista');
+  return [...new Set(list)].slice(0, 3);
 }

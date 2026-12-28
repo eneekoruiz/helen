@@ -8,7 +8,7 @@ import { clock, dayHeading, dayKey } from '@/lib/dates';
 
 import { useData } from '../HelenProvider';
 
-const BY: Record<HistoryLine['by'], string> = { voz: 'me lo pediste', boton: 'con un botón', sola: 'lo hice sola' };
+const BY: Record<HistoryLine['by'], string> = { voz: 'me lo pediste', boton: 'con un botón', sola: 'lo hice sola', agente: 'lo hizo un agente tuyo' };
 
 /** What she has changed of his, by day, and the way back of each thing. */
 export default function History({ state: { history } }: { state: HelenState }) {

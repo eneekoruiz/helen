@@ -2,7 +2,7 @@
 
 import { useNow } from '@/hooks/useNow';
 import type { DietMeal, Meal, Moment } from '@/lib/contract';
-import { withHomeMeasures } from '@/lib/cuerpo';
+import { withHomeMeasures } from '@/lib/alimentos';
 import { about, eatenAt, lookOne, MOMENTS, timeOf, type Slot } from '@/lib/diet';
 
 import { useData } from '../HelenProvider';

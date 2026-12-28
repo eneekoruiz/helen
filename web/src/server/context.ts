@@ -18,7 +18,7 @@ export interface Context extends ToolContext {
   readonly pc: StorePc;
 }
 
-export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; files?: Attachment[]; live?: boolean; now?: Date; saidAt?: Date; agent?: { keyId: string; name: string } } = {}): Context {
+export function createContext(store: Store, options: { timeZone?: string; channel?: Channel; said?: string; files?: Attachment[]; live?: boolean; now?: Date; saidAt?: Date; agent?: ToolContext['agent'] } = {}): Context {
   const now = options.now ?? new Date();
   const timeZone = safeTimeZone(options.timeZone ?? store.data.preferences.timeZone);
   const tasks = new StoreTasks(store, now, timeZone, options.saidAt);
@@ -34,7 +34,8 @@ export function createContext(store: Store, options: { timeZone?: string; channe
     ...(options.agent ? { agent: options.agent } : {}),
     demo: store.demo,
     google: googleState(docs),
-    others: { read: false },
+    // Whatever an agent says has been written by somebody who is not him.
+    others: { read: Boolean(options.agent) },
     crew: new Set(),
     store,
     tasks,

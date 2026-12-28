@@ -101,7 +101,8 @@ export interface NeverAsk {
 }
 
 const STOP = new Set('de la el los las un una unos unas que si te me se lo le es en a y o por para con sin del al tu su mi ya no mas esto eso cuando quieres quiero'.split(' '));
-export const topicWords = (text: string): string[] => [...new Set(normalizeText(text).split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !STOP.has(word)))];
+/** Without the plural: «bombilla» and «bombillas» are the same topic. */
+export const topicWords = (text: string): string[] => [...new Set(normalizeText(text).split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !STOP.has(word)).map((word) => word.replace(/(?<=\w{3}[aeiou])s$|(?<=\w{3}[^aeiou])es$/, '')))];
 
 /** The live rule that covers a question, if any: every topic word of the rule appears in the question. */
 export function neverAskFor(rules: NeverAsk[], question: string): NeverAsk | undefined {
@@ -242,6 +243,8 @@ export interface HelenQueueItem {
   id: string;
   taskId?: string;
   runId?: string;
+  /** The errand that waits for what she answers. */
+  errand?: string;
   what: string;
   permissions: RunPermissions;
   at: string;

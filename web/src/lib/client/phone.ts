@@ -10,18 +10,27 @@ async function giveKey(app: HelenApp): Promise<void> {
 
 export type What = Parameters<HelenApp['turn']>[0];
 
-/** Without a key nobody would hear it. The timers are the only thing that stays in the phone. */
+/** What the page tells for the app, or does not leave the phone: it needs no key of its own. */
+const ITS_OWN: ReadonlySet<What> = new Set<What>(['timers', 'health', 'reminders', 'home']);
+/** Without a key nobody would hear the rest. */
 export async function turn(app: HelenApp, what: What, on: boolean): Promise<HelenAppStatus> {
-  if (on && what !== 'timers' && !(await app.status()).key) await giveKey(app);
+  if (on && !ITS_OWN.has(what) && !(await app.status()).key) await giveKey(app);
   return app.turn(what, on);
 }
 
-/** His places and his timers as they are now, and another key if the one it had has been taken away. */
-export async function keepInStep(app: HelenApp, { spots, timers }: { spots: Spot[]; timers: Timer[] }): Promise<void> {
+export interface Step {
+  spots: Spot[];
+  timers: Timer[];
+  /** When he wants to be told that he has been sitting too long. */
+  still?: Parameters<NonNullable<HelenApp['still']>>[0];
+}
+/** His places, his timers and his notices as they are now, and another key if the one it had has been taken away. */
+export async function keepInStep(app: HelenApp, { spots, timers, still }: Step): Promise<void> {
+  if (still) await app.still?.(still);
   if (app.phone === 'ios') await app.ring(timers.map(({ id, label, endsAt }) => ({ id, label, at: Date.parse(endsAt) })));
   await app.watch(spots.flatMap(({ id, name, lat, lon, radius }) => (lat === undefined || lon === undefined ? [] : [{ id, name, lat, lon, radius }])));
-  const { key, places, steps, siri, car } = await app.status();
-  if (!key && [places, steps, siri, car].some((one) => one?.on)) await giveKey(app);
+  const { key, places, steps, moves, siri, car } = await app.status();
+  if (!key && [places, steps, moves, siri, car].some((one) => one?.on)) await giveKey(app);
 }
 
 /** He signs out: the app tells nothing else, and its key opens nothing. */

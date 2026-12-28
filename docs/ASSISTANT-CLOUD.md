@@ -23,7 +23,7 @@ helen assistant cloud share                            # carpeta común, con Syn
 helen assistant serve
 ```
 
-Sin `--tareas`, `--archivos` o `--control` no se permite nada de eso. `--control` admite una lista (`open,volume,media,lock,screenshot,notify,sleep,shutdown,wake`) o `todo`. `helen assistant service` imprime cómo arrancarlo al iniciar sesión. `cloud status` y `cloud disconnect` hacen lo que dicen.
+Sin `--tareas`, `--archivos` o `--control` no se permite nada de eso. `--control` admite una lista (`open,volume,media,lock,screenshot,notify,sleep,shutdown,wake,power`) o `todo`. `power` es el ritmo del procesador: sin él, el ordenador no baja el ruido de noche. `helen assistant service` imprime cómo arrancarlo al iniciar sesión. `cloud status` y `cloud disconnect` hacen lo que dicen.
 
 ## Qué sale del ordenador
 

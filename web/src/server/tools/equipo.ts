@@ -3,7 +3,7 @@ import type { PersonaId } from '../../lib/equipo.ts';
 import { listed } from '../../lib/money.ts';
 import { addGoal, currentGoals, equipoView, PERSONAS, readPersonas, setPersona, setProposal } from '../equipo.ts';
 import { mentions, notHis } from '../extras/shared.ts';
-import { runDebate, runMeeting } from '../reunion.ts';
+import { runDebate, runMeeting, sayMeeting } from '../reunion.ts';
 import { away, nameOf, readTeam, setMate, TEAM } from '../team.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { fold } from '../when.ts';
@@ -17,7 +17,7 @@ const SPOKEN = new RegExp(
 /** "Correo está apartado… y Dinero está apagado. Los demás, bien." plus the personas. */
 function tell(ctx: ToolContext): string {
   const out = TEAM.flatMap(({ id, name }) => (away(ctx, id) ? [`${name} está ${away(ctx, id)}`] : []));
-  const people = readPersonas(ctx).map(({ name, role, off }) => `${name} (${role}${off ? ', apagada' : ''})`);
+  const people = readPersonas(ctx).map(({ name, off }) => `${name}${off ? ' (apagado)' : ''}`);
   return `${out.length ? `${listed(out)}. ` : 'Las áreas están bien. '}Tu equipo: ${listed(people)}.`;
 }
 
@@ -32,7 +32,7 @@ export const equipoTools: HelenTool<Args>[] = [
   {
     name: 'equipo',
     description:
-      'Tu equipo de especialistas-persona: cómo va, apagar/encender/probar, reunión semanal, debate entre dos, objetivos trimestrales y propuestas. No es un ordenador.',
+      'Tu equipo de especialistas por rol, sin nombres propios: cómo va, apagar/encender/probar, reunión semanal, debate entre dos, objetivos trimestrales y propuestas. No es un ordenador.',
     status: 'Mirando el equipo',
     when: (ctx) => mentions(ctx, SPOKEN),
     asks: ({ hacer, quien }, ctx) => (['apagar', 'encender', 'probar'].includes(hacer) && notHis(ctx, SPOKEN) ? `En el equipo, ${hacer} a ${quien}.` : null),
@@ -40,7 +40,7 @@ export const equipoTools: HelenTool<Args>[] = [
       type: 'object',
       properties: {
         hacer: { type: 'string', enum: ['ver', 'apagar', 'encender', 'probar', 'reunion', 'debate', 'objetivos', 'apuntar_objetivo', 'propuestas', 'aceptar_propuesta', 'descartar_propuesta'] },
-        quien: { type: 'string', description: 'Área o persona: «Dinero», «Nerea», «la nutricionista»' },
+        quien: { type: 'string', description: 'Área o persona: «gerente», «informático», «la nutricionista»' },
         tema: { type: 'string', description: 'Para el debate: de qué no coinciden' },
         texto: { type: 'string', description: 'El objetivo trimestral, o el tema de la propuesta' },
       },
@@ -50,11 +50,11 @@ export const equipoTools: HelenTool<Args>[] = [
       const view = () => equipoView(ctx);
       if (hacer === 'reunion') {
         const meeting = await runMeeting(ctx as never);
-        return { result: { resumen: meeting.summary, lineas: meeting.lines }, done: meeting.summary };
+        return { result: { resumen: meeting.summary, lineas: meeting.lines }, done: sayMeeting(meeting) };
       }
       if (hacer === 'debate') {
         const debate = await runDebate(ctx as never, tema ?? texto ?? '');
-        const done = `Debate sobre ${debate.topic}: ${debate.positions.map(({ name, role, stance }) => `${name} (${role}): ${stance}`).join(' ')} Acuerdo: ${debate.agreement} Decisión por ahora: ${debate.decision}`;
+        const done = `Debate sobre ${debate.topic}: ${debate.positions.map(({ name, role, stance }) => `${name}: ${stance}`).join(' ')} Acuerdo: ${debate.agreement} Decisión por ahora: ${debate.decision}`;
         return { result: { debate }, done };
       }
       if (hacer === 'objetivos') return { result: { trimestre: view().quarter, objetivos: currentGoals(ctx).map(({ text }) => text) } };
@@ -66,13 +66,13 @@ export const equipoTools: HelenTool<Args>[] = [
       if (hacer === 'aceptar_propuesta' || hacer === 'descartar_propuesta') {
         const proposal = view().proposals.find(({ topic }) => !texto || fold(topic).includes(fold(texto)));
         if (!proposal) throw new ToolError('No hay ninguna propuesta así pendiente.');
-        await setProposal(ctx, proposal.id, hacer === 'aceptar_propuesta' ? 'aceptada' : 'descartada');
+        const made = await setProposal(ctx, proposal.id, hacer === 'aceptar_propuesta' ? 'aceptada' : 'descartada');
         return {
           result: { propuesta: proposal.topic, estado: hacer },
           done:
-            hacer === 'aceptar_propuesta'
-              ? `Vale: queda aceptado crear un especialista de ${proposal.topic}. Lo preparo como propuesta para Helen; no se crea solo.`
-              : `Descartado lo de un especialista de ${proposal.topic}. No te lo propongo otra vez por ese tema.`,
+            made
+              ? `Ya está: el especialista en ${proposal.topic} tiene su cuaderno. Lo que me cuentes de eso lo apunto ahí y lo miro antes de contestarte.`
+              : `Descartado lo de un especialista en ${proposal.topic}. No te lo propongo otra vez.`,
         };
       }
       const mate = TEAM.find(({ name }) => name === quien);
@@ -80,9 +80,9 @@ export const equipoTools: HelenTool<Args>[] = [
       if (hacer !== 'ver') {
         if (persona && hacer !== 'probar') {
           const changed = await setPersona(ctx, persona.id as PersonaId, { off: hacer === 'apagar' });
-          return { result: { quien: changed.name, papel: changed.role, apagada: Boolean(changed.off) }, done: hacer === 'apagar' ? `${changed.name} (${changed.role}) queda apagada: no opina ni gasta, y conserva lo que sabe.` : `${changed.name} (${changed.role}) vuelve al equipo.` };
+          return { result: { quien: changed.name, papel: changed.role, apagada: Boolean(changed.off) }, done: hacer === 'apagar' ? `${changed.name} queda apagado: no opina ni gasta, y conserva lo que sabe.` : `${changed.name} vuelve al equipo.` };
         }
-        if (!mate) throw new ToolError(`Falta a quién. Áreas: ${listed(NAMES)}. Personas: ${listed(readPersonas(ctx).map(({ name, role }) => `${name} (${role})`))}.`);
+        if (!mate) throw new ToolError(`Falta a quién. Áreas: ${listed(NAMES)}. Especialistas: ${listed(readPersonas(ctx).map(({ name }) => name))}.`);
         await setMate(ctx, mate.id, hacer);
       }
       const done = !mate || hacer === 'ver' ? tell(ctx) : { apagar: `${mate.name} queda apagado: ${mate.does.charAt(0).toLowerCase()}${mate.does.slice(1)}. Para que vuelva, dime «enciende a ${mate.name}».`, encender: `${mate.name} vuelve a estar.`, probar: `Vuelvo a contar con ${mate.name}. Si falla otra vez, te lo digo.` }[hacer];

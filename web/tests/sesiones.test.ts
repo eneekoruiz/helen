@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AgentSession, PcReport } from '../src/lib/contract.ts';
+import { nextMorning, waits } from '../src/lib/ahora.ts';
+import type { AgentSession, HelenState, PcReport } from '../src/lib/contract.ts';
 import { needsHim } from '../src/lib/greeting.ts';
-import { how, inTurn, moves } from '../src/lib/sessions.ts';
+import { how, inTurn, moves, turnOf } from '../src/lib/sessions.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext } from '../src/server/context.ts';
 import { receive } from '../src/server/pcRoute.ts';
-import { RemoteStore } from '../src/server/recordatorios.ts';
-import { nextSession, tickSessions } from '../src/server/sessions.ts';
+import { RemoteStore, resetCopies } from '../src/server/recordatorios.ts';
+import { answerSession, nextSession, tickSessions } from '../src/server/sessions.ts';
 import { buildState } from '../src/server/state.ts';
+import { tick } from '../src/server/tick.ts';
 import { runApproved, runTool } from '../src/server/tools/index.ts';
-import { NOW, token, World } from './fakes.ts';
+import { answer as telegram } from '../src/server/telegram.ts';
+import { EMAIL, NOW, token, World } from './fakes.ts';
 
 const MINUTE = 60_000;
 const at = (minutes: number) => new Date(NOW.getTime() + minutes * MINUTE);
@@ -28,8 +31,12 @@ async function tells(minutes: number, ...sessions: AgentSession[]) {
   await tickSessions(c);
   return reply;
 }
-const does = async (minutes: number, request: object) => act(actionSchema.parse({ action: 'session', id: 's1', ...request }), await ctx(minutes));
-const shown = async (minutes: number) => (await ctx(minutes)).pc.state()[0]!.sessions;
+const shown = async (minutes: number) => (await ctx(minutes)).pc.state().flatMap(({ sessions }) => sessions);
+/** He answers what he has in front of him now. */
+const does = async (minutes: number, request: object) => {
+  const now = (await shown(minutes)).find(({ id }) => id === 's1');
+  return act(actionSchema.parse({ action: 'session', id: 's1', ...(now ? { turn: turnOf(now) } : {}), ...request }), await ctx(minutes));
+};
 function phone(world: World) {
   process.env.TELEGRAM_BOT_TOKEN = '1:prueba';
   process.env.TELEGRAM_OWNER_ID = '7';
@@ -136,4 +143,149 @@ test('by voice he sees what is going to be said or done before it is', async () 
   assert.equal((await runTool('sesion_ia', { hacer: 'cerrar', cual: 'lo de documentar' }, await ctx(0, 'cierra lo de codex'))).done, 'Cerrada la conversación con Codex, en notas.');
   const state = await runTool('estado_ia', {}, await ctx(0, 'cómo van'));
   assert.match(JSON.stringify(state.result), /sale en un minuto con lo que le has dicho/);
+});
+
+test('a button pressed late never answers what it asks for now', async () => {
+  const world = new World();
+  phone(world);
+  Object.assign(process.env, { RECORDATORIOS_EMAIL: EMAIL, RECORDATORIOS_PASSWORD: 'una-clave-de-prueba' });
+  const tap = async (button: any) => {
+    resetCopies();
+    await telegram({ update_id: Math.random(), callback_query: { id: 'x', from: { id: 7 }, data: button.callback_data, message: { message_id: 1, chat: { id: 7 } } } } as never, () => undefined);
+    resetCopies();
+    return (await ctx(9)).docs.read('pc', { jobs: [] as Array<{ kind: string; request?: string; goal?: string }> }).jobs;
+  };
+  const button = (n: number, label: string) => world.messages[n]!.buttons.find((one: any) => one.text === label);
+
+  // Answered at the computer: now it wants something much worse.
+  const first = session({ why: 'permission', ask: 'Ejecutar: npm test', permission: 'p1' });
+  await tells(0, first);
+  await tells(2, first);
+  await tells(5, session({ why: 'permission', ask: 'Ejecutar: git push --force', permission: 'p2', updatedAt: at(5).toISOString() }));
+  assert.deepEqual(await tap(button(0, 'Permitir')), [], 'nothing is allowed');
+
+  const other = { id: 's2', why: 'question' as const, options: ['Sí', 'No'] };
+  await tells(6, session({ ...other, ask: '¿Uso Postgres?', updatedAt: at(6).toISOString() }));
+  await tells(8, session({ ...other, ask: '¿Uso Postgres?', updatedAt: at(6).toISOString() }));
+  const old = world.messages.find(({ text }) => /Postgres/.test(text))!.buttons.find((one: any) => one.text === 'Sí');
+  await tells(9, session({ ...other, ask: '¿Borro la base de datos?', updatedAt: at(9).toISOString() }));
+  assert.deepEqual(await tap(old), [], 'his «Sí» was about something else');
+
+  // The screen of an older version does not say what it showed.
+  await assert.rejects(does(9, { id: 's2', do: 'contestar', text: 'Sí', turn: undefined }), /Eso era de antes/);
+  // The file of the conversation changes and the question is the same one: it is still good.
+  const [asked] = (await shown(9)).filter(({ id }) => id === 's2');
+  await tells(9, session({ ...other, ask: '¿Borro la base de datos?', updatedAt: at(9.5).toISOString() }));
+  await does(9, { id: 's2', do: 'contestar', text: 'No', turn: turnOf(asked!) });
+});
+
+test('from two devices at the same time only one answer goes out', async () => {
+  new World();
+  await tells(0, session({ why: 'question', ask: '¿Uso Postgres?', options: ['Sí', 'No'] }));
+  const turn = turnOf((await shown(0))[0]!);
+  resetCopies();
+  const phoneOf = await ctx(1);
+  resetCopies();
+  const tablet = await ctx(1);
+  const both = await Promise.allSettled([answerSession(phoneOf, 's1', 'contestar', 'Sí', turn), answerSession(tablet, 's1', 'contestar', 'No', turn)]);
+  assert.deepEqual(both.map(({ status }) => status).sort(), ['fulfilled', 'rejected']);
+  resetCopies();
+  assert.equal((await ctx(1)).docs.read('pc', { jobs: [] }).jobs.length, 1);
+});
+
+test('it goes on with another computer or another AI, with what is known of it, and never in two places at once', async () => {
+  const world = new World();
+  const both = async (minutes: number, one: AgentSession, extra: Partial<PcReport> = {}) => {
+    await receive(report(one), await ctx(minutes));
+    return receive({ device: { id: 'portatil', name: 'Portátil', kind: 'portatil' }, version: '1', projects: ['Helen'], sessions: [], ...extra }, await ctx(minutes));
+  };
+  await both(1, session({ state: 'working', last: 'Voy por la mitad.' }));
+  await assert.rejects(does(1, { do: 'mover', to: { device: 'portatil' } }), /Está en marcha en Torre/);
+  // Half an hour later the tower has gone: how it was is still known, and it goes on in the other one.
+  await receive({ device: { id: 'portatil', name: 'Portátil', kind: 'portatil' }, version: '1', projects: ['Helen'], sessions: [] }, await ctx(40));
+  const state = await buildState(await ctx(40));
+  assert.match(state.bunker!.brief, /Claude, Torre, helen/);
+  await does(40, { do: 'mover', to: { device: 'Portátil' }, text: 'Hazlo con la A' });
+  const { jobs, sessions } = world.doc('pc');
+  assert.deepEqual([jobs.length, jobs[0].device, jobs[0].agent, jobs[0].project, jobs[0].resume], [1, 'portatil', 'claude', 'Helen', undefined]);
+  assert.match(jobs[0].goal, /empezó Claude en Torre.*«Arregla la portada».*«Voy por la mitad\.».*La respuesta es: «Hazlo con la A»/);
+  assert.ok(sessions.find(({ id }: any) => id === 's1').closed, 'the one it came from is put away');
+  assert.equal(world.doc('interventions').list.at(-1).do, 'mover');
+});
+
+test('without quota there, another of his AIs takes it on the same computer', async () => {
+  const world = new World();
+  await tells(1, session({ state: 'stopped', why: 'quota' }));
+  await assert.rejects(does(1, { do: 'mover' }), /Ningún otro ordenador encendido/);
+  await assert.rejects(does(1, { do: 'mover', to: { agent: 'antigravity' } }), /Antigravity/);
+  const asked = await runTool('sesion_ia', { hacer: 'mover', ia: 'codex' }, await ctx(1, 'que siga codex con eso'));
+  assert.equal(asked.ask!.question, '¿Sigue Codex en Torre?');
+  assert.equal((await runApproved(asked.ask!.run, await ctx(1))).done, 'Se lo paso a Codex con lo que se sabe. Empieza en un minuto.');
+  assert.deepEqual([world.doc('pc').jobs[0].agent, world.doc('pc').jobs[0].device], ['codex', 'torre']);
+});
+
+test('if he has said so, the one without quota goes on by itself when it comes back: twice, and then it is told', async () => {
+  const world = new World();
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '123:abc', TELEGRAM_OWNER_ID: '7' });
+  const out = (minutes: number) => session({ state: 'stopped', why: 'quota', updatedAt: at(minutes).toISOString() });
+  const jobs = () => (world.doc('pc').jobs ?? []).filter(({ resume }: any) => resume === 's1');
+  await tells(1, out(1));
+  assert.equal(jobs().length, 0, 'without his yes it asks');
+  assert.match(world.messages.at(-1)!.text, /se quedó sin cupo/);
+  await runTool('preferencias_ia', { sin_cupo: 'sola' }, await ctx(1, 'si una IA se queda sin cuota, que siga sola'));
+  await tells(2, out(1));
+  assert.deepEqual([jobs().length, jobs()[0].runAt], [1, 'quota']);
+  assert.match(world.messages.at(-1)!.text, /seguirá sola/);
+  assert.equal(world.doc('interventions').list.at(-1).by, 'Helen, por tu ajuste', 'and it is written down');
+  await tells(3, out(1));
+  assert.equal(jobs().length, 1, 'once for each time');
+  // It did not get in, and neither the second time.
+  await tells(120, out(120));
+  assert.equal(jobs().length, 2);
+  await tells(240, out(240));
+  assert.equal(jobs().length, 2);
+  assert.match(world.messages.at(-1)!.text, /se quedó sin cupo/);
+});
+
+test('his computers roar when he is out and are quiet while he sleeps, and each one is told once', async () => {
+  const world = new World();
+  const paces: string[] = [];
+  const watch = async (minutes: number) => {
+    await receive({ ...report(), can: ['power'] }, await ctx(minutes));
+    await tick(await ctx(minutes));
+    paces.push(world.doc('pc').power?.torre);
+  };
+  await watch(0);
+  await watch(10 * 60);
+  assert.deepEqual(paces, ['equilibrado', 'silencioso']);
+  await act(actionSchema.parse({ action: 'perf', mode: 'pleno' }), await ctx(10 * 60));
+  assert.equal(world.doc('pc').power.torre, 'pleno');
+  const { perf } = await buildState(await ctx(10 * 60));
+  assert.deepEqual(perf, { manual: 'pleno', mode: 'pleno', why: 'lo has puesto tú' });
+  const sent = world.doc('pc').jobs.length;
+  await watch(10 * 60 + 1);
+  assert.equal(world.doc('pc').jobs.filter(({ action }: any) => action === 'power').length, sent, 'nothing new to say');
+});
+
+test('what he leaves for later does not count until the morning, and comes back if it asks for something new', async () => {
+  const waiting = (id: string, until: string) => ({ id, by: 'Muse', question: `¿${id}?`, confirm: 'Sí', cancel: 'No', at: NOW.toISOString(), until, status: 'pending' as const });
+  const asks = session({ state: 'waiting', why: 'question', ask: '¿Uso la rama nueva?' });
+  const state = (now: Date, later = {}, ask = asks) => ({ approvals: [waiting('a', at(60).toISOString())], errands: [], devices: [{ sessions: [ask], tasks: [] }], later }) as unknown as HelenState;
+  const all = waits(state(NOW), NOW);
+  assert.deepEqual([all.now.length, all.later.length], [2, 0]);
+  const id = all.now[1]!.id;
+  const left = { [id]: nextMorning(NOW).toISOString() };
+  assert.deepEqual([needsHim(state(NOW, left), NOW), waits(state(NOW, left), NOW).later.length], [1, 1]);
+  assert.equal(needsHim(state(NOW, left, { ...asks, ask: '¿Y borro la vieja?' }), NOW), 2, 'another question is another thing');
+  const tomorrow = new Date(nextMorning(NOW).getTime() + 1000);
+  assert.equal(needsHim(state(tomorrow, left), tomorrow), 1, 'it is there again, and what expired is not');
+
+  new World();
+  const kept = async (minutes: number) => (await buildState(await ctx(minutes, ''))).later;
+  await act(actionSchema.parse({ action: 'later', id: 'x 1', until: at(600).toISOString() }), await ctx(0, ''));
+  assert.deepEqual(await kept(1), { 'x 1': at(600).toISOString() });
+  assert.equal(await kept(601), undefined);
+  await act(actionSchema.parse({ action: 'later', id: 'x 1' }), await ctx(2, ''));
+  assert.equal(await kept(3), undefined);
+  await assert.rejects(act(actionSchema.parse({ action: 'later', id: 'x 1', until: at(60 * 24 * 30).toISOString() }), await ctx(4, '')), /una semana/);
 });

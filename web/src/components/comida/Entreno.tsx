@@ -5,10 +5,30 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { advanceGuided, sayMinutes, sleepDebt, swapGuided } from '@/lib/cuerpo';
-import type { GuidedSession } from '@/lib/contract';
+import type { GuidedSession, Lift } from '@/lib/contract';
+import { dayMonth } from '@/lib/dates';
 
 import { useData, useTalk } from '../HelenProvider';
+import Topic, { Topics } from '../Topic';
 import Attach from './Attach';
+
+const figure = ({ kilos, reps }: Lift['days'][number]): string => (kilos ? `${kilos.toLocaleString('es-ES', { maximumFractionDigits: 1 })} kg${reps ? ` × ${reps}` : ''}` : `${reps} repeticiones`);
+
+/** Its best of each day, at its distance in time. The figures are in the words around it and inside. */
+function Climb({ days }: Lift) {
+  const heavy = days.some(({ kilos }) => kilos > 0);
+  const points = days.map(({ day, kilos, reps = 0 }) => ({ x: Date.parse(day), y: heavy ? kilos : reps }));
+  const [from, to] = [points[0]!.x, points.at(-1)!.x];
+  const [low, high] = [Math.min(...points.map(({ y }) => y)), Math.max(...points.map(({ y }) => y))];
+  const spots = points.map(({ x, y }) => [5 + (62 * (x - from)) / (to - from), high === low ? 14 : 23 - (18 * (y - low)) / (high - low)] as const);
+  const [x, y] = spots.at(-1)!;
+  return (
+    <svg className="climb" viewBox="0 0 72 28" aria-hidden="true">
+      <polyline points={spots.map((spot) => spot.join(',')).join(' ')} />
+      <circle cx={x} cy={y} r="4" />
+    </svg>
+  );
+}
 
 /**
  * The guided workout, exercise by exercise with rests. It runs from the state already on the phone,
@@ -23,6 +43,7 @@ export default function Entreno() {
   const guided = state?.cuerpo?.guided;
   const health = state?.cuerpo?.health ?? [];
   const photos = state?.cuerpo?.photos ?? [];
+  const lifts = state?.cuerpo?.lifts ?? [];
   const debt = sleepDebt(health, state?.details?.sleepHours ?? 8);
   const last = health.at(-1);
 
@@ -112,6 +133,22 @@ export default function Entreno() {
           </>
         )}
       </section>
+      {lifts.length > 0 && (
+        <Topics title="Cómo subes">
+          {lifts.map((lift) => (
+            <Topic key={lift.name} title={lift.name} text={`${figure(lift.days.at(-1)!)}. Empezaste con ${figure(lift.days[0]!)}`} mark={<Climb {...lift} />}>
+              <ul className="plain">
+                {lift.days.toReversed().map((one) => (
+                  <li key={one.day}>
+                    <span>{dayMonth(`${one.day}T12:00`)}</span>
+                    <span>{figure(one)}</span>
+                  </li>
+                ))}
+              </ul>
+            </Topic>
+          ))}
+        </Topics>
+      )}
       <section>
         <h2>Sueño y reloj</h2>
         {debt ? (

@@ -88,14 +88,14 @@ function Drawn({ visual }: { visual: Visual }) {
   );
 }
 
-/** Leire: today's missions, what he is weak at, the game, the lessons, his habits and what goes with what. */
+/** The teacher: today's missions, what he is weak at, the game, the lessons, his habits and what goes with what. */
 export default function Profesora({ state: { profesor } }: { state: HelenState }) {
   if (!profesor) return null;
   const { gaps, suspected, game, level, missions, lessons, habits, correlations, visual, practice } = profesor;
   const weak = gaps.length + suspected.length;
   return (
     <section>
-      <h2>Leire, tu profesora</h2>
+      <h2>Tu profesora</h2>
       <p className="empty">
         Vas por el nivel {level.level}. Te faltan {level.missing} puntos para el {level.level + 1}.
       </p>

@@ -2,6 +2,7 @@
 import type { Card, Errand, Slot } from '../../lib/contract.ts';
 import { newId } from '../crypto.ts';
 import { NO_PC } from '../docs.ts';
+import { NO_INICIATIVA } from '../iniciativa.ts';
 import { DAY } from '../time.ts';
 import { ToolError, type Docs, type ToolContext } from '../tool.ts';
 
@@ -26,8 +27,6 @@ export interface Gestion extends Errand {
   calls?: string[];
   /** What has been said on the call in progress. */
   talk?: Array<{ who: 'helen' | 'ellos'; text: string }>;
-  /** Groceries asked for. */
-  items?: string[];
 }
 
 export interface ErrandsDoc {
@@ -38,7 +37,8 @@ export const NONE: ErrandsDoc = { errands: [] };
 const CLOSED = new Set<Errand['status']>(['done', 'failed', 'cancelled']);
 export const isOpen = (errand: Pick<Errand, 'status'>): boolean => !CLOSED.has(errand.status);
 
-export const readErrands = (docs: Docs): Gestion[] => docs.read('errands', NONE).errands;
+/** Without the ones that went through the browser of his computer: Muse does that now. */
+export const readErrands = (docs: Docs): Gestion[] => docs.read('errands', NONE).errands.filter(({ via }) => (via as string) !== 'navegador');
 
 export function newErrand(data: Pick<Gestion, 'kind' | 'title' | 'via' | 'detail'> & Partial<Gestion>, now: Date): Gestion {
   return { id: newId(), status: 'active', reason: '', duration: 45, sent: 0, received: 0, seen: [], jobs: [], createdAt: now.toISOString(), updatedAt: now.toISOString(), ...data };
@@ -90,14 +90,18 @@ export async function expireErrands(docs: Docs, now: Date): Promise<Gestion[]> {
 }
 
 /** What goes on screen: without the machinery. */
-export function errandCard({ reason: _r, duration: _d, sent: _s, received: _v, seen: _n, jobs: _j, calls: _c, talk: _t, items: _i, ...errand }: Gestion): Extract<Card, { kind: 'errand' }> {
+export function errandCard({ reason: _r, duration: _d, sent: _s, received: _v, seen: _n, jobs: _j, calls: _c, talk: _t, ...errand }: Gestion): Extract<Card, { kind: 'errand' }> {
   return { kind: 'errand', errand };
 }
 
 /** Drops an errand and takes back what no computer has picked up yet. */
 export async function cancelErrand(ctx: ToolContext, id: string): Promise<Gestion | null> {
   const errand = await changeErrand(ctx.docs, id, ctx.now, () => ({ status: 'cancelled', detail: 'Lo has cancelado tú.' }));
-  if (errand?.jobs.length) await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => !errand.jobs.includes(job.id)) }));
+  if (errand?.jobs.length) {
+    await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => !errand.jobs.includes(job.id)) }));
+    // What Muse has not picked up yet, too.
+    await ctx.docs.update('iniciativa', NO_INICIATIVA, (doc) => ({ ...doc, helenQueue: (doc.helenQueue ?? []).filter((one) => !errand.jobs.includes(one.id)) }));
+  }
   return errand;
 }
 

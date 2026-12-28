@@ -20,7 +20,7 @@ function world(): World {
   });
   return made;
 }
-const action = (extra: Partial<SupervisedAction>): SupervisedAction => ({ tool: 'apuntar', kind: 'escribir', actor: 'ellen', ...extra });
+const action = (extra: Partial<SupervisedAction>): SupervisedAction => ({ tool: 'apuntar', kind: 'escribir', actor: 'helen', ...extra });
 
 test('supervisor: the fixed rules allow the ordinary and ask before spending, booking, cancelling, publishing or calling', () => {
   assert.equal(byRules(action({})).decision, 'permitir');
@@ -57,7 +57,7 @@ test('supervisor: forbidden alone — paying, deleting data or repos, self-appro
   assert.equal(byRules(action({ kind: 'borrar_datos' })).code, 'borrar_sin_su_si');
   assert.equal(byRules(action({ kind: 'borrar_repo', approvedByEneko: true })).decision, 'permitir', 'con su sí en ese momento');
   assert.equal(byRules(action({ kind: 'aprobar' })).code, 'no_aprobarse');
-  assert.equal(byRules(action({ approvedBy: 'ellen' })).code, 'no_aprobarse');
+  assert.equal(byRules(action({ approvedBy: 'helen' })).code, 'no_aprobarse');
   assert.equal(byRules(action({ actor: 'supervisor', kind: 'escribir' })).code, 'supervisor_no_se_aprueba');
   assert.equal(byRules(action({ actor: 'agente_externo', kind: 'supervisor' })).code, 'supervisor_no_se_aprueba');
   assert.equal(byRules(action({ kind: 'supervisor' })).code, 'supervisor_solo_eneko');
