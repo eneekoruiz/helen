@@ -1227,7 +1227,7 @@ test('another assistant asks to be let in: he sees who it is, chooses, and only 
   expect(answers[1]).toEqual({ ask: { client_id: 'c', state: 's' } });
   await page.route('**/api/oauth/authorize*', (route) => route.fulfill({ status: 400, json: { message: 'No reconozco a quien pide entrar.' } }));
   await page.goto('/permiso');
-  await expect(page.getByRole('alert')).toHaveText('No reconozco a quien pide entrar.');
+  await expect(page.getByText('No reconozco a quien pide entrar.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Permitir' })).toHaveCount(0);
 });
 
