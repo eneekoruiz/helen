@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { toast } from 'sonner';
 
 import { useAsk } from '@/hooks/useAsk';
 import type { ActionRequest, HelenState } from '@/lib/contract';
 import { spoken } from '@/lib/dates';
-import { euros, ITEM_STATUS, sortedItems } from '@/lib/ideasB';
+import { capital } from '@/lib/diet';
+import { euros, inDays, ITEM_STATUS, MILESTONES, sortedItems } from '@/lib/ideasB';
 
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
@@ -39,6 +40,8 @@ export default function IdeasB({ state }: { state: HelenState }) {
   const [habitTimes, setHabitTimes] = useState('');
   const [habitContexts, setHabitContexts] = useState('');
   const [habitReplacement, setHabitReplacement] = useState('');
+  /** The habit he has just said he fell into: she asks what set it off, once and without insisting. */
+  const [fell, setFell] = useState('');
 
   const send = async (request: ActionRequest, done: string) => {
     const answer = await act(request);
@@ -47,6 +50,10 @@ export default function IdeasB({ state }: { state: HelenState }) {
       await refresh();
     }
     return answer;
+  };
+  const relapse = (habit: string, context?: string) => {
+    setFell('');
+    void send({ action: 'ideasBHabitDo', habit, do: 'recaida', ...(context ? { context } : {}) }, 'Recaída apuntada, sin castigo.');
   };
   const split = (text: string) =>
     text
@@ -374,16 +381,30 @@ export default function IdeasB({ state }: { state: HelenState }) {
             </div>
           ))}
         </Topic>
-        <Topic title="Dejar un hábito" text={view.habits[0]?.plan.habit ?? 'Te aviso antes de que pique'}>
+        <Topic title="Dejar un hábito" text={view.habits.map(({ plan, clean }) => `${capital(plan.habit)}, ${inDays(clean)}`).join('; ') || 'Te aviso antes de que pique'}>
           {view.habits.map((one) => (
-            <div key={one.plan.id}>
-              <p>{one.text}</p>
+            <Fragment key={one.plan.id}>
+              <h3>{capital(one.plan.habit)}</h3>
+              <div className="fill">
+                <span>{one.clean ? `Llevas ${inDays(one.clean)} sin recaídas apuntadas` : 'La cuenta empieza hoy'}</span>
+                {one.next && (
+                  <div className="fill__track" role="meter" aria-label="Hasta la siguiente marca" aria-valuemin={0} aria-valuemax={one.next} aria-valuenow={one.clean} aria-valuetext={`${one.clean} de ${inDays(one.next)}`}>
+                    <span className="fill__bar" style={{ width: `${(one.clean / one.next) * 100}%` }} />
+                  </div>
+                )}
+                <small>
+                  {one.next && `Lo siguiente, ${MILESTONES[one.next]!.toLowerCase()}.`}
+                  {one.best > one.clean && ` Tu mejor marca, ${inDays(one.best)}.`}
+                </small>
+              </div>
+              <p>{one.plan.ifThen}</p>
+              {one.nextTrigger && <p className="empty">Te aviso a las {one.nextTrigger.warnAt}, antes de que pique.</p>}
               {one.referral ? <p className="empty">{one.referral}</p> : null}
-              <p>
+              <div className="chips">
                 <button type="button" className="chip" onClick={() => void send({ action: 'ideasBHabitDo', habit: one.plan.id, do: 'resistio' }, 'Día resistido, apuntado.')}>
                   Hoy he resistido
                 </button>
-                <button type="button" className="chip" onClick={() => void send({ action: 'ideasBHabitDo', habit: one.plan.id, do: 'recaida' }, 'Recaída apuntada, sin castigo.')}>
+                <button type="button" className="chip" aria-expanded={fell === one.plan.id} onClick={() => setFell(fell === one.plan.id ? '' : one.plan.id)}>
                   Hoy he recaído
                 </button>
                 <button type="button" className="chip" onClick={() => void send({ action: 'ideasBHabitDo', habit: one.plan.id, do: 'pica' }, 'Momento apuntado para el patrón.')}>
@@ -401,9 +422,25 @@ export default function IdeasB({ state }: { state: HelenState }) {
                 >
                   {one.plan.status === 'activo' ? 'Pausar' : 'Reanudar'}
                 </button>
-              </p>
-            </div>
+              </div>
+              {fell === one.plan.id && (
+                <>
+                  <p id="why">¿Qué lo provocó?</p>
+                  <div className="chips" role="group" aria-labelledby="why">
+                    {[...new Set([...one.plan.triggerContexts, 'Estrés', 'Aburrimiento', 'Estaba con gente', 'Tenía ganas'])].map((why) => (
+                      <button key={why} type="button" className="chip" onClick={() => relapse(one.plan.id, why)}>
+                        {why}
+                      </button>
+                    ))}
+                    <button type="button" className="chip" onClick={() => relapse(one.plan.id)}>
+                      No lo sé
+                    </button>
+                  </div>
+                </>
+              )}
+            </Fragment>
           ))}
+          {view.habits.length > 0 && <h3>Otro hábito</h3>}
           <div className="asks">
             <label className="field">
               Qué quieres dejar

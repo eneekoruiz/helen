@@ -1,18 +1,42 @@
 /** Groceries and recipes. What he eats is in `dieta.ts`. */
-import type { TaskItem } from '../../lib/contract.ts';
+import type { RecipeSummary, TaskItem } from '../../lib/contract.ts';
 import { own } from '../context.ts';
 import { allergenWarning, watchedIn } from '../../lib/alimentos.ts';
 import { recipeFromHtml } from '../../lib/cuerpo.ts';
-import { readCuerpo, saveRecipe } from '../cuerpo.ts';
+import { deleteRecipe, readCuerpo, saveRecipe } from '../cuerpo.ts';
 import { newId } from '../crypto.ts';
 import { NO_MEALS } from '../docs.ts';
 import { linksOf } from '../extras/link.ts';
+import { mentions } from '../extras/shared.ts';
 import { readPage } from '../extras/page.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness, tokens } from '../tasks.ts';
 import { DAY } from '../time.ts';
-import { ToolError, type HelenTool, type ToolOutcome } from '../tool.ts';
+import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { askToRemove, card } from './tareas.ts';
+
+interface Kept {
+  hacer: 'guardar' | 'quitar';
+  nombre: string;
+  ingredientes?: Array<{ nombre: string; cantidad?: number; unidad?: string }>;
+  pasos?: string;
+  momento?: string;
+  raciones?: number;
+  kcal?: number;
+  proteina_g?: number;
+  hidratos_g?: number;
+  grasas_g?: number;
+}
+
+/** Into his recipe book, saying which of the allergens he watches it has. */
+async function keepRecipe(ctx: ToolContext, recipe: RecipeSummary): Promise<ToolOutcome> {
+  const hits = watchedIn(`${recipe.name} ${recipe.ingredients.map(({ name }) => name).join(' ')}`, readCuerpo(ctx.docs).allergens ?? []);
+  const saved = await saveRecipe(ctx, { ...recipe, ...(hits.length ? { allergens: hits.map(({ name }) => name) } : {}) });
+  const warning = allergenWarning(hits);
+  const count = saved.ingredients.length;
+  const done = `Guardada en tu recetario: ${saved.name.toLowerCase()}${saved.kcal ? `, unas ${saved.kcal} kcal` : ''}, con ${count === 1 ? 'un ingrediente' : `${count} ingredientes`}.${warning ? ` ${warning}` : ''}`;
+  return { result: { guardada: saved.name, ingredientes: saved.ingredients.map((item) => `${item.name} (${item.amount || ''} ${item.unit})`.trim()), ...(warning ? { ojo_alergenos: warning } : {}) }, cards: [{ kind: 'recipe', recipe: saved }], done };
+}
 
 const WORDS = (description: string) => ({ type: 'array', maxItems: 40, items: { type: 'string' }, description });
 /** "Huevos" and "huevo" are the same thing on the list; "leche" and "leche de avena" are not. */
@@ -105,11 +129,7 @@ export const comidaTools: HelenTool[] = [
         const page = await readPage(link);
         const recipe = recipeFromHtml(page.html, page.url, newId());
         if (!recipe) throw new ToolError('En esa página no veo una receta que pueda guardar: ni datos estructurados ni lista de ingredientes. Dile que te mande una captura o te pegue el texto.');
-        const hits = watchedIn(`${recipe.name} ${recipe.ingredients.map(({ name }) => name).join(' ')}`, readCuerpo(ctx.docs).allergens ?? []);
-        const saved = await saveRecipe(ctx, { ...recipe, ...(hits.length ? { allergens: hits.map(({ name }) => name) } : {}) });
-        const warning = allergenWarning(hits);
-        const done = `Guardada en tu recetario: ${saved.name.toLowerCase()}${saved.kcal ? `, unas ${saved.kcal} kcal` : ''}, con ${saved.ingredients.length} ingredientes.${warning ? ` ${warning}` : ''}`;
-        return { result: { guardada: saved.name, ingredientes: saved.ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`.trim()), ...(warning ? { ojo_alergenos: warning } : {}) }, cards: [{ kind: 'recipe', recipe: saved }], done };
+        return keepRecipe(ctx, recipe);
       }
       const eaten = ctx.docs.read('meals', NO_MEALS).meals.filter((meal) => ctx.now.getTime() - Date.parse(meal.at) < 3 * DAY);
       const all = [...(readCuerpo(ctx.docs).recipes ?? []), ...RECIPES];
@@ -125,7 +145,7 @@ export const comidaTools: HelenTool[] = [
       const warning = allergenWarning(watchedIn(`${found[0]!.name} ${found[0]!.ingredients.map(({ name }) => name).join(' ')}`, readCuerpo(ctx.docs).allergens ?? []));
       return {
         result: {
-          recetas: found.slice(0, 3).map(({ name, kcal, protein, ingredients, sourceUrl }) => ({ nombre: name, kcal, proteina_g: protein, ingredientes: ingredients.map((item) => `${item.name} (${item.amount} ${item.unit})`), ...(sourceUrl ? { guardada_de: sourceUrl } : {}) })),
+          recetas: found.slice(0, 3).map(({ name, kcal, protein, ingredients, sourceUrl }) => ({ nombre: name, ...(kcal ? { kcal, proteina_g: protein } : {}), ingredientes: ingredients.map((item) => `${item.name} (${item.amount || ''} ${item.unit})`), ...(sourceUrl ? { guardada_de: sourceUrl } : {}) })),
           se_ve_en_pantalla: found[0]!.name,
           otras: all.filter((recipe) => !found.slice(0, 3).includes(recipe)).map(({ name }) => name),
           ...(warning ? { ojo_alergenos: warning } : {}),
@@ -133,6 +153,56 @@ export const comidaTools: HelenTool[] = [
         cards: [{ kind: 'recipe', recipe: found[0]! }],
         ...(warning ? { done: warning } : {}),
       };
+    },
+  },
+  {
+    name: 'mi_receta',
+    description: 'Una receta suya. guardar: la que dicta, pega o manda en una foto; la del mismo nombre se sustituye. quitar: una de las que ha guardado.',
+    status: 'Con tu recetario',
+    when: (ctx) => mentions(ctx, /receta/),
+    parameters: {
+      type: 'object',
+      properties: {
+        hacer: { type: 'string', enum: ['guardar', 'quitar'] },
+        nombre: { type: 'string', maxLength: 120 },
+        ingredientes: {
+          type: 'array',
+          maxItems: 60,
+          description: 'Al guardar, todos y con la cantidad que diga; sin ella, nada',
+          items: { type: 'object', properties: { nombre: { type: 'string', maxLength: 120 }, cantidad: { type: 'number', minimum: 0, maximum: 100_000 }, unidad: { type: 'string', maxLength: 20 } }, required: ['nombre'] },
+        },
+        pasos: { type: 'string', maxLength: 4000 },
+        momento: { type: 'string', enum: ['desayuno', 'almuerzo', 'cena', 'snack'] },
+        raciones: { type: 'integer', minimum: 1, maximum: 50 },
+        kcal: { type: 'integer', minimum: 0, maximum: 10_000, description: 'Por ración, como las tres siguientes: las que ponga o, si no, aproximadas' },
+        proteina_g: { type: 'integer', minimum: 0, maximum: 1000 },
+        hidratos_g: { type: 'integer', minimum: 0, maximum: 1000 },
+        grasas_g: { type: 'integer', minimum: 0, maximum: 1000 },
+      },
+      required: ['hacer', 'nombre'],
+    },
+    async run({ hacer, nombre, ingredientes = [], pasos = '', momento = 'almuerzo', ...per }: Kept, ctx) {
+      if (hacer === 'quitar') {
+        const his = readCuerpo(ctx.docs).recipes ?? [];
+        const gone = his.map((recipe) => ({ recipe, score: likeness(recipe.name, nombre) })).sort((a, b) => b.score - a.score)[0];
+        if (!gone || gone.score < 0.6) throw new ToolError(his.length ? `¿Cuál? Guardadas por él: ${his.map(({ name }) => name).join(', ')}.` : 'No tiene ninguna receta guardada por él.');
+        await deleteRecipe(ctx, gone.recipe.id);
+        return { result: { quitada: gone.recipe.name, se_puede_deshacer: true }, done: `Quitada de tu recetario: ${gone.recipe.name.toLowerCase()}.` };
+      }
+      if (!nombre.trim() || !ingredientes.length) throw new ToolError('Falta cómo se llama o qué lleva. Pregúntaselo.');
+      return keepRecipe(ctx, {
+        id: newId(),
+        name: title(nombre),
+        category: title(momento),
+        kcal: per.kcal ?? 0,
+        protein: per.proteina_g ?? 0,
+        carbs: per.hidratos_g ?? 0,
+        fats: per.grasas_g ?? 0,
+        ingredients: ingredientes.map(({ nombre: name, cantidad = 0, unidad = '' }) => ({ name: title(name), amount: cantidad, unit: unidad })),
+        instructions: pasos.trim(),
+        tags: [],
+        ...(per.raciones ? { servings: per.raciones } : {}),
+      });
     },
   },
 ];

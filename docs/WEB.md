@@ -185,7 +185,7 @@ Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo
 
 **Fechas por correo.** Si escribe un dominio de su universidad (se pone en Control › Universidad) o el correo habla de una asignatura suya, el examen o la revisión van al calendario y la entrega a tareas, con «Deshacer». De cualquier otro, pregunta. Un cambio de fecha mueve lo apuntado.
 
-**Apuntes.** «Hazme preguntas de los apuntes de Redes», con un PDF, una foto, un documento de Drive o un cuaderno. De una en una; las falladas vuelven a los 1, 3, 7 y 16 días («repasa conmigo Redes»).
+**Apuntes.** «Hazme preguntas de los apuntes de Redes», con un PDF, una foto, un documento de Drive o un cuaderno. De una en una; las falladas vuelven a los 1, 3, 7 y 16 días («repasa conmigo Redes»). «Quiero aprenderme que…» lo guarda para el repaso sin preguntar en ese momento.
 
 **Clase.** Al acabar la última clase del día (un evento con «clase» o el nombre de una asignatura) pregunta si le han mandado algo; se apaga en Control. La víspera de un examen y una hora antes de salir dice aula, qué llevar y, si sabe lo que tarda, a qué hora salir.
 

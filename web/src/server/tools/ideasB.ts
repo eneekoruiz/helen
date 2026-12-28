@@ -479,7 +479,7 @@ export const ideasBTools: HelenTool[] = [
   {
     name: 'romper_habito',
     description:
-      'Romper un hábito con avisos antes del desencadenante, sin juicio. crear: hábito, horas y contextos en los que pica, plan si-entonces y sustituto; avisa unos minutos antes. pica: apunta un momento en que pica y el patrón (horas y contextos) sale contando. patron: el patrón y la racha. resistio/recaida: marca el día; una recaída es un dato, sin castigo y sin borrar lo ganado, y la fuerza del hábito nuevo es la de la profesora (lote 3). ver/pausar/reanudar/cerrar. Si hay dependencia o síntomas, se dice claro y se manda a un profesional.',
+      'Romper un hábito con avisos antes del desencadenante, sin juicio. crear: hábito, horas y contextos en los que pica, plan si-entonces y sustituto; avisa unos minutos antes. pica: apunta un momento en que pica y el patrón (horas y contextos) sale contando. patron: el patrón y cuánto lleva. resistio/recaida: marca el día, y en contexto lo que la provocó si lo dice (estrés, aburrimiento, gente, ganas); una recaída es un dato, sin castigo y sin borrar lo ganado. Los días sin recaídas se cuentan solos, aunque no marque nada. ver/pausar/reanudar/cerrar. Si hay dependencia o síntomas, se dice claro y se manda a un profesional.',
     status: 'Con tu hábito',
     when: (ctx) => mentions(ctx, /romper.*habito|dejar de|recaida|resisti|me pica|desencadenante|habito que quiero/),
     parameters: {
@@ -521,12 +521,12 @@ export const ideasBTools: HelenTool[] = [
         return { result: { patron: pattern, vista: view }, done: `${pattern.text} ${view.text}` };
       }
       if (args.hacer === 'resistio' || args.hacer === 'recaida') {
-        const { plan, done } = await markHabitDay(ctx, args.habito, args.hacer === 'resistio' ? 'resistio' : 'recaida', args.dia);
+        const { plan, done } = await markHabitDay(ctx, args.habito, args.hacer === 'resistio' ? 'resistio' : 'recaida', args.dia, args.contexto);
         return { result: { habito: plan.id }, done };
       }
       if (args.hacer === 'pausar' || args.hacer === 'reanudar' || args.hacer === 'cerrar') {
         const plan = await setHabitStatus(ctx, args.habito, args.hacer === 'pausar' ? 'pausado' : args.hacer === 'reanudar' ? 'activo' : 'cerrado');
-        return { result: { habito: plan }, done: `Hábito «${plan.habit}» ${plan.status}: ${plan.status === 'activo' ? 'vuelvo a avisar antes del desencadenante' : 'no aviso ni cuento días, y lo ganado queda guardado'}.` };
+        return { result: { habito: plan }, done: `Hábito «${plan.habit}» ${plan.status}: ${plan.status === 'activo' ? 'vuelvo a avisar antes del desencadenante' : 'no aviso, y lo ganado queda guardado'}.` };
       }
       const view = ideasBView(ctx);
       if (!view.habits.length) return { result: { habitos: [] }, done: 'Sin hábito que romper todavía. Dime cuál, cuándo pica y qué harás en vez de eso.' };

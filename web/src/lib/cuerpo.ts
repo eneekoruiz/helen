@@ -326,6 +326,36 @@ export function calorieProposal(input: { planKcal: number; intakeKcal: number; d
   };
 }
 
+// ---------------------------------------------------------------- where to start without a plan
+
+/** What an ordinary week adds to what a body spends at rest. */
+const MOVES: Record<NonNullable<BodyPrefs['activity']>, number> = { poca: 1.2, ligera: 1.375, media: 1.55, alta: 1.725 };
+export interface Start {
+  kcal: number;
+  protein: number;
+  why: string;
+}
+
+/**
+ * A figure to start with when nobody has given him one: the Mifflin-St Jeor equation times how much he moves. It is an
+ * average of adults, so it only starts: from the second week his own weight rules (`calorieProposal`). Never below what
+ * he spends at rest. In words when it is not for her to say: a minor, or somebody thin who wants to lose.
+ */
+export function startingPoint(input: { sex: 'hombre' | 'mujer'; age: number; heightCm: number; weightKg: number; activity: NonNullable<BodyPrefs['activity']>; goal?: BodyPrefs['goal'] }): Start | string {
+  const { sex, age, heightCm, weightKg, activity, goal = 'mantener' } = input;
+  if (age < 18) return 'Con menos de 18 años esa cuenta no vale: lo que necesitas lo tiene que mirar tu médico.';
+  if (goal === 'perder' && weightKg / (heightCm / 100) ** 2 < 18.5) return 'Con tu altura y lo que pesas no te propongo comer menos: háblalo antes con tu médico.';
+  const rest = 10 * weightKg + 6.25 * heightCm - 5 * age + (sex === 'hombre' ? 5 : -161);
+  const spent = rest * MOVES[activity];
+  const kcal = Math.round(Math.max(rest, spent * { mantener: 1, perder: 0.85, ganar: 1.1 }[goal]) / 50) * 50;
+  const protein = Math.round((weightKg * (activity === 'poca' ? 1 : 1.6)) / 5) * 5;
+  return {
+    kcal,
+    protein,
+    why: `Para empezar, unas ${kcal} kcal y ${protein} g de proteína al día, con objetivo de ${goal}: en reposo gastas unas ${Math.round(rest / 50) * 50} y con lo que te mueves, unas ${Math.round(spent / 50) * 50}. Es la media de gente como tú (fórmula de Mifflin-St Jeor), no una medida tuya: en dos semanas lo ajusto con tu peso, y si te lleva un nutricionista, manda lo suyo.`,
+  };
+}
+
 // ---------------------------------------------------------------- weekly menu in the calendar (41)
 
 const MENU_AT: Partial<Record<Moment, [number, number]>> = { desayuno: [9, 0], media_manana: [11, 30], comida: [14, 30], merienda: [18, 0], cena: [21, 30] };

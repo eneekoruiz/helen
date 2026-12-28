@@ -1,9 +1,10 @@
 /**
  * la profesora's own document and workings (phase 5): the culture game, two-minute lessons, missions and levels,
  * role-play practice, the last visual explanation, and what the screens show. Gaps live with the quiz cards
- * (`quiz.ts`); habit strength and correlations are read from his notebooks, never stored twice.
+ * (`quiz.ts`); habit strength and correlations are read from his notebooks and his days, never stored twice.
  */
 import type { LogBook } from '../lib/contract.ts';
+import { lookAt } from '../lib/diet.ts';
 import { inOrder, mainField, towards, type Dated } from '../lib/logs.ts';
 import {
   cleanVisual,
@@ -32,14 +33,21 @@ import {
   type PracticeError,
   type ProfesorView,
   type Scenario,
+  type Series,
   type StudyEvent,
   type Visual,
 } from '../lib/profesor.ts';
+import { own } from './context.ts';
 import { newId } from './crypto.ts';
+import { readCuerpo } from './cuerpo.ts';
+import { readFood } from './diet.ts';
 import { lifeMode } from './equipo.ts';
+import { everDone, sessions } from './gym.ts';
 import { clockOf, readLogs } from './logs.ts';
 import { dueCards, gapsOf, NO_QUIZ } from './quiz.ts';
-import { addDays, dayOf } from './time.ts';
+import type { JournalEntry } from './recordatorios.ts';
+import { readSpots } from './spots.ts';
+import { addDays, dayOf, startOfDay } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 import { fold } from './when.ts';
 import { PAUSING } from '../lib/equipo.ts';
@@ -265,12 +273,7 @@ export async function keepVisual(ctx: ToolContext, value: unknown): Promise<stri
   return `${visualText(visual)}\n(Queda en pantalla, en Control, Universidad, como datos que se dibujan; sin imágenes de fuera.)`;
 }
 
-// ---------------------------------------------------------------- habits and correlations from his notebooks (points 45, 46)
-
-interface Series {
-  name: string;
-  days: Map<string, number>;
-}
+// ---------------------------------------------------------------- habits and correlations (points 45, 46)
 
 /** One variable per notebook: its main column added up by day, or how many times he noted it. Missing days are zero. */
 function seriesOf(ctx: ToolContext, books: LogBook[]): Series[] {
@@ -288,12 +291,39 @@ function seriesOf(ctx: ToolContext, books: LogBook[]): Series[] {
         const value = field ? entry.values[field.key] : undefined;
         days.set(entry.day, (days.get(entry.day) ?? 0) + (typeof value === 'number' ? value : field ? 0 : 1));
       }
-      return [{ name: field ? `${book.name} (${field.name.toLowerCase()})` : `${book.name} (veces)`, days }];
+      return [{ about: fold(book.name), name: field ? `${book.name} (${field.name.toLowerCase()})` : `${book.name} (veces)`, days }];
     })
     .slice(0, 12);
 }
 
-export const notebookCorrelations = (ctx: ToolContext) => correlations(seriesOf(ctx, readLogs(ctx.docs)), (day) => addDays(day, 1));
+/** How he was, slept, moved, drank and ate each day: what he has told her and what his phone counts. Only days with a figure. */
+function daysOf(ctx: ToolContext, moods: JournalEntry[]): Series[] {
+  const { docs, timeZone } = ctx;
+  const today = dayOf(ctx.now, timeZone);
+  const from = addDays(today, -89);
+  const { health } = readSpots(ctx);
+  const food = lookAt(from, today, readFood(docs), timeZone).filter(({ whole }) => whole);
+  const trained = new Set(sessions(everDone(own(ctx)), timeZone).map(({ day }) => day));
+  const first = [...trained].sort().find((day) => day >= from);
+  const gym: Array<[string, number]> = [];
+  for (let day = first; day && day <= today; day = addDays(day, 1)) gym.push([day, Number(trained.has(day))]);
+  const series: Array<[name: string, about: string, days: Array<[string, number | undefined]>]> = [
+    ['Ánimo', 'animo', moods.map(({ data }) => [data.date, data.score])],
+    ['Sueño', 'sueno', health.map(({ day, sleepMinutes }) => [day, sleepMinutes])],
+    ['Pasos', 'pasos', health.map(({ day, steps }) => [day, steps])],
+    ['Agua', 'agua', (readCuerpo(docs).water ?? []).map(({ day, ml }) => [day, ml])],
+    ['Kcal', 'comida', food.map(({ day, ate }) => [day, ate.kcal])],
+    ['Proteína', 'comida', food.filter(({ blank }) => !blank).map(({ day, ate }) => [day, ate.protein])],
+    ['Gimnasio', 'gimnasio', gym],
+  ];
+  return series.map(([name, about, days]) => ({ name, about, days: new Map(days.filter((one): one is [string, number] => one[0] >= from && one[0] <= today && Number(one[1]) >= 0)) }));
+}
+
+/** His moods of the last three months, for what goes with what. Without them, the rest is compared all the same. */
+export const recentMoods = (ctx: ToolContext): Promise<JournalEntry[]> =>
+  own(ctx).store.journal.search({ kind: 'mood', from: startOfDay(addDays(dayOf(ctx.now, ctx.timeZone), -89), ctx.timeZone), limit: 200 }).catch(() => []);
+
+export const whatGoesWithWhat = (ctx: ToolContext, moods: JournalEntry[]) => correlations([...daysOf(ctx, moods), ...seriesOf(ctx, readLogs(ctx.docs))], (day) => addDays(day, 1));
 
 /** Whether the habit was kept that day: his goal if it is daily, otherwise that he noted something. */
 function keptThatDay(book: LogBook, entries: Dated[], day: string): boolean {
@@ -335,7 +365,7 @@ export function habitLines(ctx: ToolContext, books = readLogs(ctx.docs)): Profes
 
 // ---------------------------------------------------------------- the view
 
-export function profesorView(ctx: ToolContext): ProfesorView {
+export function profesorView(ctx: ToolContext, moods: JournalEntry[] = []): ProfesorView {
   const doc = read(ctx.docs);
   const gaps = gapsOf(ctx);
   const today = dayOf(ctx.now, ctx.timeZone);
@@ -359,7 +389,7 @@ export function profesorView(ctx: ToolContext): ProfesorView {
       ...(next ? { next: { id: next.id, route: next.route, title: next.title } } : {}),
     },
     habits: habitLines(ctx),
-    correlations: notebookCorrelations(ctx),
+    correlations: whatGoesWithWhat(ctx, moods),
     ...(doc.visual ? { visual: doc.visual } : {}),
     ...(doc.practice ? { practice: { title: doc.practice.title, language: doc.practice.language, turns: doc.practice.turns.filter(({ who }) => who === 'eneko').length } } : {}),
   };

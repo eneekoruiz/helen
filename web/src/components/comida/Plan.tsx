@@ -173,6 +173,11 @@ export default function Plan({ onDownload }: { onDownload(): void }) {
         <p>Vale una foto de la hoja, el PDF que te hayan pasado o contármela, aquí o en la conversación normal con Helen. Con ella te digo qué toca cada día, y cuánto comes de más o de menos.</p>
         <Attach label="Mandar una foto o un PDF" say={NEW} pdf main />
         <QuickAdd label="Contar la dieta" placeholder="De desayuno, avena con plátano; de comida…" say={(text) => `Esta es mi dieta, guárdala: ${text}`} />
+        <h2>¿No tienes ninguna?</h2>
+        <p className="empty">Te calculo por dónde empezar con lo que mides, lo que pesas, tu edad y lo que te mueves. Si luego te lleva un nutricionista, manda lo suyo.</p>
+        <button type="button" className="button" onClick={() => ask('Calcúlame cuántas kcal debería comer al día para empezar')}>
+          Calcular por dónde empezar
+        </button>
       </section>
     );
 

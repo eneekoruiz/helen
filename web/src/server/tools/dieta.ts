@@ -6,7 +6,7 @@ import { about, away, capital, dish, eatenAt, either, lookAt, lookOne, MOMENTS, 
 import { listed } from '../../lib/money.ts';
 import { own } from '../context.ts';
 import { newId } from '../crypto.ts';
-import { addProposal, editCuerpo, readCuerpo } from '../cuerpo.ts';
+import { addProposal, editCuerpo, proposeStart, readCuerpo, setPrefs, weightsOf } from '../cuerpo.ts';
 import { activateDiet, deleteDiet, deleteMeal, readFood, saveDiet, saveMeals, type New } from '../diet.ts';
 import { personaOf } from '../equipo.ts';
 import { NO_CHAT } from '../docs.ts';
@@ -14,7 +14,6 @@ import { mentions } from '../extras/shared.ts';
 import { herFolder, keepFile, put } from '../google/drive.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
-import { readSpots } from '../spots.ts';
 import { addDays, dayOf, daysBetween, instant, mondayOf, sayDay, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { fold, understandSpan, understandWhen } from '../when.ts';
@@ -210,6 +209,11 @@ interface Args {
   cuando?: string;
   momento?: Moment;
   cual?: string;
+  altura_cm?: number;
+  nacio?: number;
+  sexo?: 'hombre' | 'mujer';
+  actividad?: 'poca' | 'ligera' | 'media' | 'alta';
+  peso_kg?: number;
   /** Only inside the signed confirmation: the original already kept, and where it came from. */
   _file?: { id: string; url: string };
   _source?: 'foto' | 'pdf';
@@ -558,19 +562,20 @@ async function substitute(args: Args, food: Food, ctx: ToolContext): Promise<Too
 }
 
 /** Calories from how his weight really moves: a proposal with its reasons, never applied alone (39). */
-async function calorieAdjust(food: Food, ctx: ToolContext): Promise<ToolOutcome> {
+async function calorieAdjust({ altura_cm, nacio, sexo, actividad, peso_kg }: Args, food: Food, ctx: ToolContext): Promise<ToolOutcome> {
   const limit = healthLimit(ctx.said);
   if (limit) return { result: { limite_salud: limit }, done: limit };
+  const who = personaOf(ctx, 'nutricionista').name;
+  if (altura_cm || nacio || sexo || actividad) await setPrefs(ctx, { ...(altura_cm ? { heightCm: altura_cm } : {}), ...(nacio ? { born: nacio } : {}), ...(sexo ? { sex: sexo } : {}), ...(actividad ? { activity: actividad } : {}) });
   const diet = current(food, ctx);
-  if (!diet?.kcal) throw new ToolError('Tu dieta no dice cuántas kcal son al día, así que no hay cifra que ajustar. Dime cuál te pusieron.');
+  if (!diet?.kcal) {
+    const done = await proposeStart(own(ctx), who, peso_kg);
+    return { result: { por_donde_empezar: done }, done };
+  }
   const days = lookAt(addDays(today(ctx), -27), today(ctx), food, ctx.timeZone);
   const whole = days.filter((day) => day.whole);
   const intake = whole.length ? whole.reduce((sum, day) => sum + day.ate.kcal, 0) / whole.length : 0;
-  const journal = await own(ctx).store.journal.search({ kind: 'body', limit: 200 }).catch(() => []);
-  const weights = [
-    ...journal.filter(({ data }) => data.date && data.weight > 0).map(({ data }) => ({ day: data.date as string, kg: data.weight as number })),
-    ...readSpots(ctx).health.filter(({ weightKg }) => weightKg).map(({ day, weightKg }) => ({ day, kg: weightKg! })),
-  ].sort((a, b) => a.day.localeCompare(b.day));
+  const weights = await weightsOf(own(ctx));
   const [first, last] = [weights.find(({ day }) => day >= addDays(today(ctx), -42)), weights.at(-1)];
   const proposal = calorieProposal({
     planKcal: diet.kcal,
@@ -585,7 +590,6 @@ async function calorieAdjust(food: Food, ctx: ToolContext): Promise<ToolOutcome>
     const done = `Con lo que hay no te propongo cambiar las ${thousands(diet.kcal)} kcal: hacen falta unas dos semanas de peso y diez días completos comiendo cerca del plan, y que el peso se mueva contra tu objetivo. Tu plan sigue como está.`;
     return { result: { propuesta: null, dias_completos: whole.length, pesos: weights.length }, done };
   }
-  const who = personaOf(ctx, 'nutricionista').name;
   await addProposal(ctx, { kind: 'kcal', who, text: `Pasar de ${thousands(proposal.from)} a ${thousands(proposal.to)} kcal al día.`, detail: proposal.why, kcal: proposal.to });
   return { result: { propuesta: proposal.why, de_kcal: proposal.from, a_kcal: proposal.to }, done: proposal.why };
 }
@@ -637,7 +641,7 @@ export const dietaTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['guardar', 'ver', 'cambiar', 'comparar', 'quitar', 'activar', 'proponer', 'menu_calendario', 'sustituir', 'ajuste_kcal'], description: 'cambiar: algo de la que tiene. activar: cuál está en marcha. proponer: una dieta tuya, como propuesta, nunca sustituyendo el plan base sola. menu_calendario: poner el menú semanal en su calendario, solo si lo pide. sustituir: comprobar por cálculo si un cambio es equivalente. ajuste_kcal: proponer kcal según su evolución real' },
+        hacer: { type: 'string', enum: ['guardar', 'ver', 'cambiar', 'comparar', 'quitar', 'activar', 'proponer', 'menu_calendario', 'sustituir', 'ajuste_kcal'], description: 'cambiar: algo de la que tiene. activar: cuál está en marcha. proponer: una dieta tuya, como propuesta, nunca sustituyendo el plan base sola. menu_calendario: poner el menú semanal en su calendario, solo si lo pide. sustituir: comprobar por cálculo si un cambio es equivalente. ajuste_kcal: proponer cuántas kcal, según su evolución real o, si nadie se las ha puesto, por dónde empezar' },
         comidas: {
           type: 'array',
           description: 'Al guardar, todas, sin saltarte ninguna. Al cambiar, solo lo que cambia',
@@ -667,6 +671,11 @@ export const dietaTools: HelenTool[] = [
         quien: { type: 'string', enum: ['nutricionista', 'madre', 'otra', 'propia'], description: 'De quién viene, para la precedencia' },
         activa: { type: 'boolean', description: 'Solo false si es para guardarla sin ponerla en marcha' },
         no_se_lee: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 160 }, description: 'Cantidades que no se leen en la foto: se le pregunta, no se inventan' },
+        altura_cm: { type: 'integer', minimum: 120, maximum: 230, description: 'En ajuste_kcal, esta y las cuatro siguientes, solo lo que diga él: «1,80» es 180' },
+        nacio: { type: 'integer', minimum: 1920, maximum: 2020, description: 'El año' },
+        sexo: { type: 'string', enum: ['hombre', 'mujer'] },
+        actividad: { type: 'string', enum: ['poca', 'ligera', 'media', 'alta'], description: 'Ejercicio a la semana: casi nada, 1-3 días, 3-5 o más' },
+        peso_kg: { type: 'number', minimum: 30, maximum: 300 },
         de: { type: 'object', description: 'Al sustituir: lo que hay ahora', properties: { que: { type: 'string', maxLength: 160 }, kcal: KCAL, proteina_g: PROTEIN, gramos: { type: 'number', minimum: 1, maximum: 5000 } } },
         por: { type: 'object', description: 'Al sustituir: lo nuevo, con sus cifras', properties: { que: { type: 'string', maxLength: 160 }, kcal: KCAL, proteina_g: PROTEIN, gramos: { type: 'number', minimum: 1, maximum: 5000 } } },
       },
@@ -681,7 +690,7 @@ export const dietaTools: HelenTool[] = [
       if (args.hacer === 'proponer') return proposeDiet(args, food, ctx);
       if (args.hacer === 'menu_calendario') return menuCalendar(args, food, ctx);
       if (args.hacer === 'sustituir') return substitute(args, food, ctx);
-      if (args.hacer === 'ajuste_kcal') return calorieAdjust(food, ctx);
+      if (args.hacer === 'ajuste_kcal') return calorieAdjust(args, food, ctx);
       return args.hacer === 'ver' ? look(args, food, ctx) : compare(args, food, ctx);
     },
   },

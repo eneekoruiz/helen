@@ -101,9 +101,9 @@ pagar nunca lo hace sola. Pantallas: Control → Altavoz y la tablet fija en
 - **100 Repo Coach.** Buscado en tu GitHub solo lectura: `eneekoruiz/coach`
   existe, está **archivado** y su último cambio (2026-11-10) lo transformó en
   el panel de Helen purgando 81 archivos legados de Coach y desacoplando
-  Supabase. Inventario de lo integrado en Helen: dieta y comidas, entreno y
-  coach (el coach), hábitos y panel web viven ya en este repo. No se borra nada;
-  si queda algo que rescatar de Coach, lo decides tú con el repo delante.
+  Supabase. Leído entero con su historial: qué estaba ya en Helen, qué se ha
+  traído y qué se ha dejado fuera, en [COACH.md](COACH.md). No se borra nada:
+  retirarlo lo decides tú.
 - **2 Aplicar pendientes.** Fallos y sugerencias pendientes se le dejan a
   Helen en su cola con tu sí, con las reglas dentro (rama apilada, prueba por
   fallo, sin fusionar ni subir sin tu sí). Helen no aplica código sola.

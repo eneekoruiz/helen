@@ -96,6 +96,7 @@ export const WRITES: Record<string, May> = {
   horario: ['guardar'],
   itinerario: ['crear', 'anadir', 'estado'],
   lavadora: ['puesta', 'tendida'],
+  mi_receta: ['guardar'],
   notas: ['nota'],
   ordenador: ['encender', 'volumen', 'musica', 'bloquear', 'avisar', 'ritmo', 'archivo'],
   profesora: ['habito'],
