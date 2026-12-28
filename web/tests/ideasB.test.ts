@@ -19,6 +19,7 @@ import {
 } from '../src/lib/ideasB.ts';
 import { act, actionSchema } from '../src/server/actions.ts';
 import { createContext, type Context } from '../src/server/context.ts';
+import { docId } from '../src/server/docs.ts';
 import { setLifeMode } from '../src/server/equipo.ts';
 import {
   addHabitPlan,
@@ -28,6 +29,7 @@ import {
   compareTariffsAndSave,
   compareTravelAndSave,
   decideCut,
+  habitPatternOf,
   ideasBView,
   markHabitDay,
   noteHabitMoment,
@@ -361,14 +363,42 @@ test('ideasB: habit with warning before the trigger, pattern, streak and relapse
   await markHabitDay(await open(), plan.id, 'resistio', '2026-12-21');
   const relapse = await markHabitDay(await open(), plan.id, 'recaida', TODAY);
   assert.match(relapse.done, /sin castigo/);
-  assert.match(relapse.done, /2 días resistidos/);
+  assert.match(relapse.done, /tu mejor marca son 2 días/);
   const after = ideasBView(await open()).habits[0]!;
   assert.equal(after.resistedDays, 2);
   assert.equal(after.relapseDays, 1);
-  assert.equal(after.bestStreak, 2);
+  assert.equal(after.best, 2);
+  assert.equal(after.clean, 0);
   assert.ok(after.strength > 0, 'one relapse does not erase the strength built');
-  const pure: HabitPlan = { ...plan, days: { '2026-12-20': 'resistio', '2026-12-21': 'resistio', [TODAY]: 'resistio' } };
-  assert.equal(habitView(pure, TODAY).streak, 3);
+});
+
+test('ideasB: the days without a relapse count by themselves, with marks told once and what set it off kept', async () => {
+  const plan: HabitPlan = { id: 'h', habit: 'morderme las uñas', triggerTimes: [], triggerContexts: [], ifThen: 'Si pica, entonces respiro.', leadMinutes: 15, startedDay: '2026-12-01', days: {}, status: 'activo', at: '2026-12-01T10:00:00Z' };
+  // He marks nothing for a week: nobody takes it from him.
+  assert.equal(habitView(plan, '2026-12-08').clean, 7);
+  assert.match(habitView(plan, '2026-12-08').text, /Llevas 7 días sin recaídas apuntadas de «morderme las uñas»\. Lo siguiente, dos semanas\./);
+  const fallen = habitView({ ...plan, days: { '2026-12-05': 'recaida' } }, '2026-12-08');
+  assert.deepEqual([fallen.clean, fallen.best, fallen.next], [3, 4, 7]);
+  // A day before he began that he remembers later counts from there.
+  assert.equal(habitView({ ...plan, days: { '2026-11-28': 'resistio' } }, '2026-12-08').clean, 10);
+
+  const world = new World();
+  const { plan: his } = await addHabitPlan(await open(), { habit: 'morderme las uñas' });
+  const doc = world.doc('ideasb');
+  world.list(docId('ideasb'), '', { helen: { ...doc, habits: doc.habits.map((one: HabitPlan) => ({ ...one, startedDay: '2026-12-15' })) } });
+  await tickIdeasB(await open());
+  await tickIdeasB(await open());
+  const marks = world.pushed.filter(({ title }) => title === 'Una marca más');
+  assert.equal(marks.length, 1, 'a mark is told once');
+  assert.match(marks[0].text, /^Una semana sin recaídas apuntadas/);
+
+  // At 23:40 in Madrid it is 22:40 in UTC: the pattern says his hour, and a relapse of another day says no hour.
+  const late = await markHabitDay({ ...(await open()), now: new Date('2026-12-23T22:40:00Z') }, his.id, 'recaida', undefined, 'estrés');
+  assert.match(late.done, /Apunto que fue por «estrés»/);
+  await markHabitDay(await open(), his.id, 'recaida', '2026-12-20', 'estrés');
+  const { pattern } = habitPatternOf(await open(), his.id);
+  assert.deepEqual(pattern.peakHours, ['23:00']);
+  assert.deepEqual(pattern.contexts, [{ context: 'estrés', count: 2 }]);
 });
 
 test('ideasB: dependence or symptoms go to a professional; a substance alone is named without judgement', async () => {

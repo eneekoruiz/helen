@@ -13,12 +13,14 @@ import {
   compareTravel,
   euros,
   habitDayText,
+  habitMarkText,
   habitPattern,
   habitReferral,
   habitView,
   habitWarningText,
   isDay,
   itineraryText,
+  MILESTONES,
   parseCarCoverage,
   parseInternetBill,
   savingsPlan,
@@ -690,13 +692,16 @@ export async function markHabitDay(
   idOrHabit: string | undefined,
   value: HabitDay,
   forDay?: string,
+  why?: string,
 ): Promise<{ plan: HabitPlan; done: string }> {
   const plan = findHabit(ctx, idOrHabit);
   const today = dayOf(ctx.now, ctx.timeZone);
   const markedDay = forDay ? day(forDay, 'El día va como AAAA-MM-DD.') : today;
   if (markedDay > today) throw new ToolError('Ese día aún no ha llegado.');
   const next = await patchHabit(ctx, plan.id, { days: { ...plan.days, [markedDay]: value } });
-  return { plan: next, done: habitDayText(next, value, today) };
+  // What set it off feeds the same pattern as the moments it bites. Of another day nobody knows the hour.
+  if (value === 'recaida' && why) await noteHabitMoment(ctx, plan.id, why, markedDay === today ? undefined : markedDay);
+  return { plan: next, done: habitDayText(next, value, today, why) };
 }
 
 export const setHabitStatus = (ctx: Context, idOrHabit: string | undefined, status: HabitPlan['status']) =>
@@ -707,20 +712,31 @@ export async function noteHabitMoment(
   ctx: Context,
   idOrHabit: string | undefined,
   context?: string,
+  at = ctx.now.toISOString(),
 ): Promise<{ plan: HabitPlan; pattern: ReturnType<typeof habitPattern> }> {
   const plan = findHabit(ctx, idOrHabit);
-  const moment = { at: ctx.now.toISOString(), ...(context ? { context: need(context, '', 80) } : {}) };
+  const moment = { at, ...(context ? { context: need(context, '', 80) } : {}) };
   let moments: Array<{ at: string; context?: string }> = [];
   await edit(ctx, (doc) => {
     moments = [...(doc.habitMoments?.[plan.id] ?? []), moment].slice(-200);
     return { ...doc, habitMoments: { ...doc.habitMoments, [plan.id]: moments } };
   });
-  return { plan, pattern: habitPattern(moments) };
+  return { plan, pattern: patternOf(ctx, moments) };
 }
+
+/** Kept in UTC, told at the hour it was for him. */
+const patternOf = ({ timeZone }: Context, moments: Array<{ at: string; context?: string }>) =>
+  habitPattern(
+    moments.map((moment) => {
+      if (moment.at.length <= 10) return moment;
+      const { day, hh } = wall(new Date(moment.at), timeZone);
+      return { ...moment, at: `${day}T${String(hh).padStart(2, '0')}` };
+    }),
+  );
 
 export const habitPatternOf = (ctx: Context, idOrHabit?: string) => {
   const plan = findHabit(ctx, idOrHabit);
-  return { plan, pattern: habitPattern(readIdeasB(ctx).habitMoments?.[plan.id] ?? []) };
+  return { plan, pattern: patternOf(ctx, readIdeasB(ctx).habitMoments?.[plan.id] ?? []) };
 };
 
 // ---------------------------------------------------------------- heartbeat
@@ -747,6 +763,12 @@ export async function tickIdeasB(ctx: Context): Promise<boolean> {
     for (const plan of doc.habits ?? []) {
       if (plan.status !== 'activo') continue;
       const view = habitView(plan, today, nowTime);
+      const mark = `habito|${plan.id}|marca|${addDays(today, -view.clean)}|${view.clean}`;
+      if (view.clean in MILESTONES && !told.has(mark)) {
+        await markTold([mark]);
+        await ctx.notify({ id: mark, title: 'Una marca más', text: habitMarkText(plan, view.clean, view.next), sensitive: true });
+        did = true;
+      }
       const next = view.nextTrigger;
       if (!next || next.day !== today) continue;
       const key = `habito|${plan.id}|${today}|${next.time}`;

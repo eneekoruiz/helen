@@ -14,6 +14,7 @@ import {
   recipeFromHtml,
   recommendMenu,
   sleepDebt,
+  startingPoint,
   substitution,
   swapGuided,
 } from '../src/lib/cuerpo.ts';
@@ -94,6 +95,18 @@ test('calorie proposal needs weeks, adherence and a drift against the goal', () 
   assert.match(proposal!.why, /propuesta/);
   assert.equal(calorieProposal({ planKcal: 2200, intakeKcal: 1600, days: 14, weightFrom: 74, weightTo: 75.2, weightDays: 28 }), null, 'not eating the plan proves nothing');
   assert.equal(calorieProposal({ planKcal: 2200, intakeKcal: 2200, days: 3, weightFrom: 74, weightTo: 75, weightDays: 28 }), null);
+});
+
+test('where to start without a plan: the equation, never below what he spends at rest, and not for everybody', () => {
+  const him = { sex: 'hombre', age: 23, heightCm: 180, weightKg: 75, activity: 'media' } as const;
+  // 10 × 75 + 6,25 × 180 − 5 × 23 + 5 = 1.765 at rest, × 1,55 = 2.736.
+  assert.partialDeepStrictEqual(startingPoint(him), { kcal: 2750, protein: 120 });
+  assert.partialDeepStrictEqual(startingPoint({ ...him, goal: 'perder' }), { kcal: 2350 });
+  assert.partialDeepStrictEqual(startingPoint({ sex: 'mujer', age: 30, heightCm: 165, weightKg: 60, activity: 'poca' }), { kcal: 1600, protein: 60 });
+  const heavy = startingPoint({ ...him, weightKg: 140, activity: 'poca', goal: 'perder' });
+  assert.ok(typeof heavy === 'object' && heavy.kcal >= 10 * 140 + 6.25 * 180 - 5 * 23 + 5 - 25);
+  assert.match(String(startingPoint({ ...him, age: 16 })), /tu médico/);
+  assert.match(String(startingPoint({ ...him, weightKg: 58, goal: 'perder' })), /no te propongo comer menos/);
 });
 
 test('weekly menu and eating out recommendation with allergens', () => {
@@ -230,6 +243,22 @@ test('a recipe from a link is saved in his own book, and only from his link', as
   }
 });
 
+test('a recipe he dictates is his too: the same name takes its place, and he can take it out', async () => {
+  const world = new World();
+  const book = async (args: object) => said('mi_receta', args, await open('mi receta de lentejas'));
+  const lentils = { hacer: 'guardar', nombre: 'lentejas de mi madre', ingredientes: [{ nombre: 'lentejas', cantidad: 80, unidad: 'g' }, { nombre: 'sal' }], pasos: '1. Cocer. 2. Servir.' };
+  await run('cuerpo', { hacer: 'alergeno', alergeno: 'apio' }, await open('vigila el apio'));
+  assert.equal(await book(lentils), 'Guardada en tu recetario: lentejas de mi madre, con 2 ingredientes.');
+  assert.match(await book({ ...lentils, ingredientes: [...lentils.ingredientes, { nombre: 'apio' }] }), /con 3 ingredientes\. Ojo: lleva apio/);
+  assert.deepEqual(world.doc('cuerpo').recipes.map(({ name, ingredients }: any) => [name, ingredients.length]), [['Lentejas de mi madre', 3]]);
+  assert.match(await book({ hacer: 'guardar', nombre: 'Nada' }), /Falta cómo se llama o qué lleva/);
+  assert.match(await book({ hacer: 'quitar', nombre: 'macarrones' }), /¿Cuál\?/);
+  assert.equal(await book({ hacer: 'quitar', nombre: 'lentejas de mi madre' }), 'Quitada de tu recetario: lentejas de mi madre.');
+  await book(lentils);
+  await act({ action: 'deleteRecipe', id: world.doc('cuerpo').recipes[0].id }, await open());
+  assert.deepEqual(world.doc('cuerpo').recipes, []);
+});
+
 test('weekly menu goes to the calendar once, and again replaces it', async () => {
   const world = new World();
   await run('dieta', {
@@ -260,6 +289,19 @@ test('substitution and calorie adjustment stay proposals until his yes applies t
   // No data, no invented adjustment.
   assert.match(await said('dieta', { hacer: 'ajuste_kcal' }, await open('ajusta las kcal')), /no te propongo cambiar/);
   assert.equal(world.doc('diet').diets[0].kcal, 2200);
+});
+
+test('with no figure from anybody she says what she needs, proposes one and only his yes makes it his', async () => {
+  const world = new World();
+  assert.match(await said('dieta', { hacer: 'ajuste_kcal' }, await open('cuántas kcal debería comer')), /dime cuánto mides, en qué año naciste, si eres hombre o mujer, cuánto pesas y cuánto te mueves/);
+  const done = await said('dieta', { hacer: 'ajuste_kcal', altura_cm: 180, nacio: 2003, sexo: 'hombre', actividad: 'media', peso_kg: 75 }, await open('mido 1,80, soy del 2003, hombre, 75 kilos y entreno cuatro días. Cuántas kcal'));
+  assert.match(done, /unas 2750 kcal y 120 g de proteína al día.*Mifflin.*dime que sí/);
+  assert.equal(world.doc('diet'), undefined, 'nothing is set without his yes');
+  await act({ action: 'bodyProposal', id: world.doc('cuerpo').proposals.at(-1).id, do: 'aceptar' }, await open());
+  assert.partialDeepStrictEqual(world.doc('diet').diets, [{ name: 'Mi punto de partida', from: '2026-12-22', kcal: 2750, protein: 120, meals: [] }]);
+  // From now on it is his plan, and the adjustment is the one that needs weeks.
+  assert.match(await said('dieta', { hacer: 'ajuste_kcal' }, await open('ajusta las kcal')), /no te propongo cambiar/);
+  assert.match(await said('dieta', { hacer: 'ajuste_kcal' }, await open('llevo tres días sin comer, ponme menos kcal')), /médico/);
 });
 
 test('her own diet is a proposal, never a replacement by itself', async () => {

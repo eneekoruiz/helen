@@ -13,6 +13,7 @@ import { morningExtras } from './extras/index.ts';
 import { bagLine, coatLine, leaveLine } from './extras/out.ts';
 import { ApiError } from './http.ts';
 import { mailMorning } from './inbox.ts';
+import { quizMorning } from './quiz.ts';
 import { threadsLine } from './threads.ts';
 import { learntTonight } from './lessons.ts';
 import { away, fell } from './team.ts';
@@ -62,7 +63,7 @@ async function morning(ctx: Context): Promise<Said> {
   if (mine.length) lines.push(`${events.length ? 'Y para hoy' : 'Para hoy'}: ${some(mine.map((task) => nameTask(task, ctx)))}.`);
   if (!events.length && !mine.length) lines.push('Hoy no tienes nada apuntado.');
   if (late.length) lines.push(late.length === 1 ? `Se te ha pasado ${inline(late[0]!.title)}.` : `Se te han pasado ${late.length}; lo más antiguo, ${inline(late[0]!.title)}.`);
-  lines.push(await morningExtras(ctx), ...(await theirs(ctx, [['calle', leaveLine], ['cuerpo', dietMorning], ['dinero', moneyMorning], ['estudio', logsMorning], ['correo', mailMorning], ['correo', threadsLine]])));
+  lines.push(await morningExtras(ctx), ...(await theirs(ctx, [['calle', leaveLine], ['cuerpo', dietMorning], ['dinero', moneyMorning], ['estudio', logsMorning], ['estudio', quizMorning], ['correo', mailMorning], ['correo', threadsLine]])));
   lines.push(failuresMorning(ctx));
   const learnt = learntTonight(ctx);
   const [last] = learnt.slice(-1);

@@ -401,6 +401,11 @@ export interface Correlation {
 }
 
 const MIN_DAYS = 12;
+/**
+ * How far from chance, in standard errors. She compares dozens of pairs, so the usual two would find something every
+ * time: with twelve days it takes a relation of 0.7 to be told, and with ninety, of 0.3.
+ */
+const SURE = 3;
 
 /** Pearson over the days both have, or `a` today against `b` tomorrow. Null without enough days or variation. */
 export function correlate(a: string, seriesA: Map<string, number>, b: string, seriesB: Map<string, number>, nextDay: (day: string) => string): Correlation | null {
@@ -422,16 +427,24 @@ export function correlate(a: string, seriesA: Map<string, number>, b: string, se
     }
     if (!varA || !varB) continue;
     const r = Math.round((both / Math.sqrt(varA * varB)) * 100) / 100;
-    if (Math.abs(r) >= 0.3) readings.push({ a, b, n: pairs.length, r, ...(lag ? { lag } : {}) });
+    if (Math.abs(r) >= 0.3 && Math.abs(r) * Math.sqrt(pairs.length - 2) >= SURE * Math.sqrt(1 - r * r)) readings.push({ a, b, n: pairs.length, r, ...(lag ? { lag } : {}) });
   }
   return readings.sort((x, y) => Math.abs(y.r) - Math.abs(x.r))[0] ?? null;
 }
 
+/** What is followed day by day. Two about the same thing (kcal and protein) are not compared: they go together by nature. */
+export interface Series {
+  name: string;
+  about: string;
+  days: Map<string, number>;
+}
+
 /** Every pair worth mentioning, strongest first. Wording never claims one thing causes the other. */
-export function correlations(series: Array<{ name: string; days: Map<string, number> }>, nextDay: (day: string) => string): Correlation[] {
+export function correlations(series: Series[], nextDay: (day: string) => string): Correlation[] {
   const found: Correlation[] = [];
   for (let i = 0; i < series.length; i++)
     for (let j = i + 1; j < series.length; j++) {
+      if (series[i]!.about === series[j]!.about) continue;
       const reading = correlate(series[i]!.name, series[i]!.days, series[j]!.name, series[j]!.days, nextDay);
       if (reading) found.push(reading);
     }

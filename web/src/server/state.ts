@@ -9,7 +9,7 @@ import { NO_CHAT, NO_CONTACTS } from './docs.ts';
 import { emergencyPlan, modeOf } from './emergency.ts';
 import { equipoView, lifeMode } from './equipo.ts';
 import { cuerpoView } from './cuerpo.ts';
-import { profesorView } from './profesor.ts';
+import { profesorView, recentMoods } from './profesor.ts';
 import { hogarView } from './hogar.ts';
 import { altavozView } from './altavoz.ts';
 import { permisosView } from './permisos.ts';
@@ -68,6 +68,8 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const from = startOfDay(today, timeZone);
   const tomorrow = startOfDay(addDays(today, 1), timeZone);
   const emergency = emergencyPlan(store, tasks, now, timeZone);
+  // Asked now and read at the end: his app answers while the rest is put together.
+  const moods = recentMoods(ctx);
   const devices = ctx.pc.state();
   const bunker = bunkerView(docs);
   const clips = pullClips(docs, now);
@@ -156,7 +158,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     policy,
     mode: (() => { const life = lifeMode(ctx); return life ? { mode: life.kind, ...(life.until ? { until: life.until } : {}) } : modeOf(store, now); })(),
     equipo: equipoView(ctx),
-    profesor: profesorView(ctx),
+    profesor: profesorView(ctx, await moods),
     iniciativa: iniciativaView(ctx),
     hogar: hogarView(ctx),
     altavoz: altavozView(ctx),

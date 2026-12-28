@@ -5,7 +5,7 @@ import { listed } from '../../lib/money.ts';
 import { mentions, notHis } from '../extras/shared.ts';
 import type { Confidence } from '../../lib/profesor.ts';
 import { recordEvent } from '../profesor.ts';
-import { answer, quizOpen, quizStats, startQuiz, stopQuiz, type NewQuestion } from '../quiz.ts';
+import { answer, keepForLater, quizOpen, quizStats, startQuiz, stopQuiz, type NewQuestion } from '../quiz.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 import { deleteSubject, readUni, saveSubject, setUni, subjectOf, type UniDoc } from '../uni.ts';
 
@@ -102,7 +102,7 @@ const notes: HelenTool<Args> = {
 };
 
 interface QuizArgs {
-  hacer: 'empezar' | 'responder' | 'parar';
+  hacer: 'empezar' | 'guardar' | 'responder' | 'parar';
   asignatura?: string;
   preguntas?: NewQuestion[];
   confianza?: Confidence;
@@ -110,13 +110,13 @@ interface QuizArgs {
 
 const quiz: HelenTool<QuizArgs> = {
   name: 'apuntes',
-  description: 'Preguntas de sus apuntes, de una en una. empezar: escríbelas tú de lo adjunto, su Drive o un cuaderno, sin enseñar respuestas, cada una con su tema, temas relacionados y, si ayuda, una explicación visual como datos (tabla, diagrama, línea o comparación). Si contesta a una pregunta abierta: responder, con su confianza según cómo suene (seguro si lo afirma, dudando si titubea; un acierto de suerte no cuenta como sabido).',
+  description: 'Preguntas de sus apuntes, de una en una. empezar: escríbelas tú de lo adjunto, su Drive o un cuaderno, sin enseñar respuestas, cada una con su tema, temas relacionados y, si ayuda, una explicación visual como datos (tabla, diagrama, línea o comparación). guardar: algo que quiere aprenderse (un dato, una palabra, una norma), en una o varias preguntas, para otro día y sin preguntarle ahora. Si contesta a una pregunta abierta: responder, con su confianza según cómo suene (seguro si lo afirma, dudando si titubea; un acierto de suerte no cuenta como sabido).',
   status: 'Con tus apuntes',
-  when: (ctx) => quizOpen(ctx) || mentions(ctx, /pregunt|apuntes|repasa|examina|\btest\b/),
+  when: (ctx) => quizOpen(ctx) || mentions(ctx, /pregunt|apuntes|repasa|examina|\btest\b|aprend|memori[cz]|que no se me olvide/),
   parameters: {
     type: 'object',
     properties: {
-      hacer: { type: 'string', enum: ['empezar', 'responder', 'parar'] },
+      hacer: { type: 'string', enum: ['empezar', 'guardar', 'responder', 'parar'] },
       asignatura: { type: 'string', maxLength: 60 },
       preguntas: {
         type: 'array',
@@ -152,6 +152,10 @@ const quiz: HelenTool<QuizArgs> = {
       return { result: {}, done: answered.text };
     }
     const subject = subjectOf(readUni(ctx), asignatura)?.name ?? asignatura.trim();
+    if (hacer === 'guardar') {
+      if (!preguntas.length) throw new ToolError('Falta qué quiere aprenderse: escribe tú la pregunta y la respuesta.');
+      return { result: {}, done: await keepForLater(ctx, subject || 'Para aprender', preguntas) };
+    }
     if (preguntas.length && !subject) throw new ToolError('¿De qué asignatura son?');
     return { result: {}, done: await startQuiz(ctx, subject, preguntas) };
   },

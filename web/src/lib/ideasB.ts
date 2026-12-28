@@ -755,8 +755,12 @@ export interface HabitView {
   /** The habit strength of phase 5 (lote 3), over resisted days; missing days do not count. */
   strength: number;
   strengthWord: string;
-  streak: number;
-  bestStreak: number;
+  /** Whole days since the last relapse or, without any, since he began. It counts by itself: a day he does not mark is not a relapse. */
+  clean: number;
+  /** The most he has gone without one, this time included. */
+  best: number;
+  /** The next mark worth telling, in days. */
+  next?: number;
   resistedDays: number;
   relapseDays: number;
   today?: HabitDay;
@@ -783,7 +787,14 @@ export function habitReferral(habit: string, note = ''): string | undefined {
   return undefined;
 }
 
-/** The pattern of when it bites, from the moments he notes: hours and contexts, counted. */
+/** The marks worth telling, in days without a relapse. */
+export const MILESTONES: Record<number, string> = { 1: 'Un día', 3: 'Tres días', 7: 'Una semana', 14: 'Dos semanas', 30: 'Un mes', 60: 'Dos meses', 90: 'Tres meses', 180: 'Seis meses', 365: 'Un año', 730: 'Dos años' };
+const MARKS = Object.keys(MILESTONES).map(Number);
+
+/**
+ * The pattern of when it bites, from the moments he notes: hours and contexts, counted. `at` in his own time; with
+ * only the day, nobody knows the hour.
+ */
 export function habitPattern(moments: Array<{ at: string; context?: string }>): {
   total: number;
   peakHours: string[];
@@ -793,17 +804,21 @@ export function habitPattern(moments: Array<{ at: string; context?: string }>): 
   const byHour = new Map<number, number>();
   const byContext = new Map<string, number>();
   for (const moment of moments) {
-    const hour = Number(moment.at.slice(11, 13));
+    const hour = Number.parseInt(moment.at.slice(11, 13), 10);
     if (Number.isFinite(hour)) byHour.set(hour, (byHour.get(hour) ?? 0) + 1);
     if (moment.context) byContext.set(clean(moment.context, 60), (byContext.get(clean(moment.context, 60)) ?? 0) + 1);
   }
   const peakHours = [...byHour.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([hour]) => `${String(hour).padStart(2, '0')}:00`);
   const contexts = [...byContext.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([context, count]) => ({ context, count }));
+  const most = [...(peakHours.length ? [`a las ${peakHours.join(', ')}`] : []), ...(contexts.length ? [`con ${contexts.map(({ context }) => `«${context}»`).join(', ')}`] : [])];
   const text = moments.length
-    ? `De ${moments.length} momentos apuntados, pica sobre todo a las ${peakHours.join(', ')}${contexts.length ? ` y en: ${contexts.map(({ context }) => context).join(', ')}` : ''}.`
+    ? `De ${moments.length === 1 ? 'un momento apuntado' : `${moments.length} momentos apuntados`}, pica sobre todo ${most.join(' y ')}.`
     : 'Aún no hay momentos apuntados: cuando pique, dímelo y el patrón sale solo.';
   return { total: moments.length, peakHours, contexts, text };
 }
+
+export const inDays = (days: number): string => `${days} día${days === 1 ? '' : 's'}`;
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
 
 const warnTime = (time: string, leadMinutes: number): string => {
   const [hh, mm] = time.split(':').map(Number);
@@ -811,22 +826,18 @@ const warnTime = (time: string, leadMinutes: number): string => {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
 
-/** Streak, strength and the next warning, from the days he has marked. A relapse is data, not a punishment. */
+/** How long without a relapse, strength and the next warning, from the days he has marked. A relapse is data, not a punishment. */
 export function habitView(plan: HabitPlan, today: string, nowTime = '00:00'): HabitView {
   const marked = Object.entries(plan.days).filter(([day]) => day <= today).sort(([a], [b]) => a.localeCompare(b));
   const strength = habitStrength(marked.map(([, value]) => value === 'resistio'));
-  let streak = 0;
-  let bestStreak = 0;
-  let run = 0;
-  let previousDay = '';
-  for (const [day, value] of marked) {
-    run = value === 'resistio' ? (previousDay && daysBetweenDays(previousDay, day) === 1 ? run + 1 : 1) : 0;
-    bestStreak = Math.max(bestStreak, run);
-    previousDay = day;
-  }
-  streak = marked.at(-1)?.[1] === 'resistio' && daysBetweenDays(marked.at(-1)![0], today) <= 1 ? run : 0;
-  const resistedDays = marked.filter(([, value]) => value === 'resistio').length;
-  const relapseDays = marked.filter(([, value]) => value === 'recaida').length;
+  const relapses = marked.filter(([, value]) => value === 'recaida').map(([day]) => day);
+  const from = [plan.startedDay, marked[0]?.[0] ?? plan.startedDay].sort()[0]!;
+  const runs = [from, ...relapses].map((day, at) => Math.max(0, daysBetweenDays(day, relapses[at] ?? today)));
+  const clean = runs.at(-1)!;
+  const best = Math.max(...runs);
+  const next = MARKS.find((mark) => mark > clean);
+  const resistedDays = marked.length - relapses.length;
+  const relapseDays = relapses.length;
   const times = [...plan.triggerTimes].sort();
   const upcoming = times.find((time) => time > nowTime);
   const nextTrigger = plan.status === 'activo' && times.length
@@ -836,17 +847,19 @@ export function habitView(plan: HabitPlan, today: string, nowTime = '00:00'): Ha
     : undefined;
   const referral = habitReferral(plan.habit, plan.ifThen);
   const text = [
-    `Dejar «${plan.habit}»: fuerza del hábito nuevo ${habitWord(strength)} (${String(strength).replace('.', ',')}), racha de ${streak} día${streak === 1 ? '' : 's'} (mejor: ${bestStreak}), ${resistedDays} días resistidos y ${relapseDays} recaída${relapseDays === 1 ? '' : 's'}.`,
+    `${clean ? `Llevas ${inDays(clean)} sin recaídas apuntadas de «${plan.habit}»` : `Hoy empieza la cuenta de «${plan.habit}»`}.${best > clean ? ` Tu mejor marca, ${inDays(best)}.` : ''}${clean && next ? ` Lo siguiente, ${lowerFirst(MILESTONES[next]!)}.` : ''}`,
+    ...(marked.length ? [`Fuerza del hábito nuevo: ${habitWord(strength)}. Has marcado ${inDays(resistedDays)} de resistir y ${relapseDays} recaída${relapseDays === 1 ? '' : 's'}.`] : []),
     `Plan: ${plan.ifThen}`,
     ...(nextTrigger ? [`Te aviso a las ${nextTrigger.warnAt}, ${plan.leadMinutes} min antes de las ${nextTrigger.time}${plan.triggerContexts.length ? ` (${plan.triggerContexts.join(', ')})` : ''}.`] : []),
-    ...(plan.status !== 'activo' ? [`Está ${plan.status}: no aviso ni cuento días.`] : []),
+    ...(plan.status !== 'activo' ? [`Está ${plan.status}: no aviso.`] : []),
   ].join(' ');
   return {
     plan,
     strength,
     strengthWord: habitWord(strength),
-    streak,
-    bestStreak,
+    clean,
+    best,
+    ...(next ? { next } : {}),
     resistedDays,
     relapseDays,
     ...(plan.days[today] ? { today: plan.days[today] } : {}),
@@ -857,16 +870,23 @@ export function habitView(plan: HabitPlan, today: string, nowTime = '00:00'): Ha
 }
 
 /** What she says when he marks the day. A relapse never resets him to zero in words, and never punishes. */
-export function habitDayText(plan: HabitPlan, day: HabitDay, today: string): string {
+export function habitDayText(plan: HabitPlan, day: HabitDay, today: string, why = ''): string {
   const view = habitView(plan, today);
   if (day === 'resistio')
-    return `Día resistido de «${plan.habit}». Racha de ${view.streak} y fuerza ${view.strengthWord}. ${plan.replacement ? `Lo de «${plan.replacement}» está funcionando.` : 'Sigue así, sin prisa.'}`;
-  return `Recaída apuntada de «${plan.habit}», sin castigo y sin borrar lo ganado: llevas ${view.resistedDays} días resistidos y la fuerza sigue ${view.strengthWord}. ¿Qué desencadenó hoy${plan.triggerContexts.length ? ` (suele ser: ${plan.triggerContexts.join(', ')})` : ''}? Lo apuntamos y ajustamos el plan si-entonces si hace falta.`;
+    return `Día resistido de «${plan.habit}».${view.clean ? ` Llevas ${inDays(view.clean)} sin recaídas.` : ''} Fuerza ${view.strengthWord}. ${plan.replacement ? `Lo de «${plan.replacement}» está funcionando.` : 'Sigue así, sin prisa.'}`;
+  const kept = `Recaída apuntada de «${plan.habit}», sin castigo y sin borrar lo ganado:${view.best ? ` tu mejor marca ${view.best === 1 ? 'es 1 día' : `son ${view.best} días`} y` : ''} la fuerza sigue ${view.strengthWord}.`;
+  return why
+    ? `${kept} Apunto que fue por «${why}», para ver venir la siguiente.`
+    : `${kept} ¿Qué lo provocó${plan.triggerContexts.length ? ` (suele ser: ${plan.triggerContexts.join(', ')})` : ''}? Lo apuntamos y ajustamos el plan si-entonces si hace falta.`;
 }
 
 /** The warning before the trigger: his plan, in his words, at the right moment. */
 export const habitWarningText = (plan: HabitPlan, time: string): string =>
   `En ${plan.leadMinutes} min suele picar lo de «${plan.habit}» (a las ${time}${plan.triggerContexts.length ? `, ${plan.triggerContexts.join(', ')}` : ''}). Tu plan: ${plan.ifThen}${plan.replacement ? ` En vez de eso: ${plan.replacement}.` : ''} Tú decides; yo solo aviso.`;
+
+/** When he gets to a mark. It says «apuntadas»: she only knows what he has told her. */
+export const habitMarkText = (plan: HabitPlan, mark: number, next?: number): string =>
+  `${MILESTONES[mark]} sin recaídas apuntadas de «${plan.habit}».${next ? ` La siguiente marca, ${lowerFirst(MILESTONES[next]!)}.` : ''} Si me he perdido alguna, dímelo y lo corrijo, sin más.`;
 
 // ---------------------------------------------------------------- the view
 

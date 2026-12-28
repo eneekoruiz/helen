@@ -1246,3 +1246,37 @@ test('what waits for him can wait until the morning, and what would be lost by t
   expect(server.actions.at(-1)).toMatchObject({ action: 'later', id: 'b' });
   expect(new Date((server.actions.at(-1) as { until: string }).until).getHours()).toBe(8);
 });
+
+test('a habit he is leaving counts the days by itself, and a relapse asks only what set it off', async ({ page }) => {
+  const plan = { id: 'h1', habit: 'mirar el móvil en la cama', triggerTimes: ['22:30'], triggerContexts: ['En la cama'], ifThen: 'Si pica, entonces lo dejo fuera.', leadMinutes: 15, startedDay: day(-9).slice(0, 10), days: {}, status: 'activo' as const, at: day(-9) };
+  const habits = [{ plan, strength: 0, strengthWord: 'por empezar', clean: 9, best: 11, next: 14, resistedDays: 0, relapseDays: 0, text: '' }];
+  const ideasB = { comparisons: [], itineraries: [], modeNote: '', savings: [], internet: { ranked: [] }, car: { ranked: [] }, habits, missing: [] };
+  const today = day(0).slice(0, 10);
+  const ideas = {
+    subscriptions: [], subscriptionsYearCents: 0, comparisons: [], garments: [], outfits: [], priceWatches: [], drops: [], imports: [], missing: [],
+    triage: { important: [], waitingCount: 0 }, plan: { day: today, blocks: [], text: '' }, style: { colors: [], styles: [], brands: [], avoid: [], at: '' },
+    panel: { day: today, refreshedAt: day(0), lines: [], waitingTotal: 0, text: '' }, newspaper: { day: today, title: 'Hoy', sections: [], text: '', missing: [] },
+  };
+  const server = await open(page, { state: { ...base(), ideas, ideasB } }, '/control#ideas');
+  await page.getByText('Dejar un hábito').click();
+  await expect(page.getByRole('meter', { name: 'Hasta la siguiente marca' })).toHaveAttribute('aria-valuetext', '9 de 14 días');
+  await page.getByRole('button', { name: 'Hoy he recaído' }).click();
+  expect(server.actions).toHaveLength(0);
+  await page.getByRole('group', { name: '¿Qué lo provocó?' }).getByRole('button', { name: 'Estrés' }).click();
+  await expect(page.getByRole('group', { name: '¿Qué lo provocó?' })).toBeHidden();
+  expect(server.actions.at(-1)).toEqual({ action: 'ideasBHabitDo', habit: 'h1', do: 'recaida', context: 'Estrés' });
+});
+
+test('without a diet she offers where to start, and a recipe of his can be taken out', async ({ page }) => {
+  const lentils = { id: 'r1', name: 'Lentejas de casa', category: 'Almuerzo', kcal: 0, protein: 0, carbs: 0, fats: 0, ingredients: [{ name: 'Lentejas', amount: 80, unit: 'g' }, { name: 'Sal', amount: 0, unit: '' }], instructions: 'Cocer.\nServir.', tags: [] };
+  const cuerpo = { allergens: [], proposals: [], recipes: [lentils], photos: [], usual: [], water: [], health: [], prefs: {} };
+  const server = await open(page, { state: { ...base(), cuerpo }, answers: [says('¿Cuánto mides?')] }, '/recipes#recetas');
+  await page.getByText('Lentejas de casa').click();
+  await expect(page.locator('.recipe[open] .recipe__steps li')).toHaveText(['Cocer.', 'Servir.']);
+  await page.getByRole('button', { name: 'Quitar' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'deleteRecipe', id: 'r1' });
+  await page.getByRole('tab', { name: 'Mi dieta' }).click();
+  await page.getByRole('button', { name: 'Calcular por dónde empezar' }).click();
+  await expect(page.getByText('¿Cuánto mides?')).toBeVisible();
+  expect(server.asked.at(-1)!.text).toContain('cuántas kcal');
+});

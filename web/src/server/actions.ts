@@ -10,6 +10,7 @@ import type { ActionRequest, Draft, Fact, Found, KnownView, Lesson, Recap, TaskI
 import { notToday, setBalance } from './balance.ts';
 import { shut } from './access.ts';
 import { DETAILS } from '../lib/details.ts';
+import { dietOn } from '../lib/diet.ts';
 import { CATEGORIES } from '../lib/money.ts';
 import { switchBook } from './books.ts';
 import * as cleanup from './cleanup.ts';
@@ -17,7 +18,7 @@ import { settle as settleSignups, startSweep, sweep } from './signups.ts';
 import { deleteFact, deleteWhen, saveEvent, saveFact, saveTask, saveWhen } from './byHand.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import { decideProposal, setPrefs, saveGuided, setWater, unwatchAllergen, watchAllergen } from './cuerpo.ts';
+import { decideProposal, deleteRecipe, setPrefs, saveGuided, setWater, unwatchAllergen, watchAllergen } from './cuerpo.ts';
 import { activateDiet, deleteDiet, deleteMeal, readFood, saveDiet, saveMeals } from './diet.ts';
 import { NO_CHAT, NO_CONTACTS, NO_MEMORY } from './docs.ts';
 import { setEmergency } from './emergency.ts';
@@ -58,7 +59,7 @@ import { makeBackup, readBackups, restoreBackup } from './backup.ts';
 import { exportRelevo, importRelevo, listRelevo, relevoState, setRelevoFolder } from './relevo.ts';
 import type { BackupMeta, RelevoPackage, RelevoState } from '../lib/contract.ts';
 import { launchById } from './tick.ts';
-import { wall } from './time.ts';
+import { dayOf, wall } from './time.ts';
 import { ToolError } from './tool.ts';
 import { answerExam } from './exams.ts';
 import { onThread } from './threads.ts';
@@ -323,7 +324,7 @@ export const actionSchema = z.discriminatedUnion('action', [
       illegible: z.array(z.string().max(160)).max(20).optional(),
     }),
   }),
-  z.object({ action: z.enum(['deleteMeal', 'deleteDiet']), id }),
+  z.object({ action: z.enum(['deleteMeal', 'deleteDiet', 'deleteRecipe']), id }),
   z.object({ action: z.literal('renamePerson'), from: z.string().min(1).max(60), to: z.string().trim().min(1).max(60) }),
   z.object({ action: z.literal('keepBook'), folder: name, name: z.string().min(1).max(120), on: z.boolean() }),
   z.object({ action: z.literal('address'), draft, to: z.string().max(254).optional(), name: z.string().trim().max(120).optional(), from: z.string().max(254).optional() }),
@@ -832,8 +833,12 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       if (request.do === 'descartar') return;
       // His yes is what applies it: until then the real plan ruled.
       if (proposal.kind === 'kcal' && proposal.kcal) {
-        const diet = readFood(docs).diets.filter(({ active }) => active)[0] ?? readFood(docs).diets.at(-1);
-        if (diet) await saveDiet(docs, { ...diet, kcal: proposal.kcal });
+        const { kcal, protein } = proposal;
+        const today = dayOf(now, ctx.timeZone);
+        const diet = dietOn(readFood(docs).diets, today);
+        if (diet) await saveDiet(docs, { ...diet, kcal, ...(protein && !diet.protein ? { protein } : {}) });
+        // Nobody had given him one: the figure is his diet until somebody does.
+        else await saveDiet(docs, { name: 'Mi punto de partida', from: today, kcal, ...(protein ? { protein } : {}), meals: [], author: proposal.who, authorKind: 'especialista', savedAt: now.toISOString(), source: 'propia' });
       } else if (proposal.kind === 'dieta' && proposal.dietId) await activateDiet(docs, proposal.dietId);
       else if (proposal.kind === 'sustitucion' && proposal.swap) {
         const diet = readFood(docs).diets.find(({ id }) => id === proposal.swap!.dietId);
@@ -851,6 +856,8 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return deleteMeal(docs, request.id);
     case 'deleteDiet':
       return deleteDiet(docs, request.id);
+    case 'deleteRecipe':
+      return deleteRecipe(ctx, request.id);
     case 'renamePerson':
       return void (await renamePerson(ctx, request.from, request.to));
     case 'keepBook':
@@ -1074,7 +1081,7 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return void (await addHabitPlan(ctx, request));
     case 'ideasBHabitDo': {
       featureGate(ctx, 'habitos');
-      if (request.do === 'resistio' || request.do === 'recaida') await markHabitDay(ctx, request.habit, request.do);
+      if (request.do === 'resistio' || request.do === 'recaida') await markHabitDay(ctx, request.habit, request.do, undefined, request.context);
       else if (request.do === 'pica') await noteHabitMoment(ctx, request.habit, request.context);
       else await setHabitStatus(ctx, request.habit, request.do === 'pausar' ? 'pausado' : request.do === 'reanudar' ? 'activo' : 'cerrado');
       return;

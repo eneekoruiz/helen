@@ -97,10 +97,14 @@ código AGPL/GPL copiado, todo escrito desde cero.
   avisa unos minutos antes del desencadenante (15 por defecto) una vez por
   hora y día, y no insiste en modos de pausa (viaje, exámenes, enfermo,
   vacaciones, día malo). Apuntar los momentos en que pica saca el patrón
-  contando horas y contextos. La racha y la fuerza del hábito nuevo son
-  las de la profesora: resistir construye más rápido de lo que una recaída
-  erosiona. Una recaída es un dato, sin castigo y sin borrar lo ganado; se
-  pregunta qué lo desencadenó para ajustar el plan. **Límite de salud:**
+  contando horas (las tuyas) y contextos. **Los días sin recaídas se cuentan
+  solos**, desde que empezaste o desde la última: no marcar un día no te quita
+  nada. Al llegar a una marca (un día, tres, una semana, dos, un mes… hasta
+  dos años) lo dice una vez, y siempre como «apuntadas», porque solo sabe lo
+  que le cuentas. La fuerza del hábito nuevo es la de la profesora: resistir
+  construye más rápido de lo que una recaída erosiona. Una recaída es un dato,
+  sin castigo y sin borrar tu mejor marca; se pregunta qué lo provocó (con un
+  toque en la pantalla) y eso alimenta el patrón. **Límite de salud:**
   sin juicio, pero si hay dependencia o síntomas (abstinencia, mono,
   temblores, no poder parar…) se dice claro y se manda a un profesional
   —médico de cabecera o servicio de adicciones, 112 si se encuentra muy
