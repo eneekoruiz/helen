@@ -192,6 +192,8 @@ async function* answer({ request, store, channel, timeZone, now = new Date(), sa
   if (pending[0]) yield { type: 'ask', ask: view(pending[0]) };
   yield { type: 'done', turn };
   if (!ctx.demo) later?.(() => keep(ctx, [user, turn], channel === 'cron' ? undefined : { before: doc.last, deed, slip: reply.slip }));
+  // From the Echo, Telegram or Siri, the first thing he says in the morning is waking up too.
+  if (!ctx.demo && channel !== 'cron' && channel !== 'agent') later?.(async () => (await import('./tick.ts')).heIsHere(ctx, channel === 'web'));
 }
 
 /** The connection drops and he sends it again: a long message done twice is a lot to undo. */

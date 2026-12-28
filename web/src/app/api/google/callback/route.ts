@@ -9,8 +9,8 @@ export const runtime = 'nodejs';
 export const GET = route(async (req) => {
   try {
     const { store, headers } = await signedIn(req);
-    await finishConnect(req, store.accountId, createContext(store).docs);
-    const out = new Headers({ location: '/settings', 'cache-control': 'no-store' });
+    const location = await finishConnect(req, store.accountId, createContext(store).docs);
+    const out = new Headers({ location, 'cache-control': 'no-store' });
     out.append('set-cookie', endFlow(req));
     for (const cookie of headers.getSetCookie()) out.append('set-cookie', cookie);
     return new Response(null, { status: 303, headers: out });

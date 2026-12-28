@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 
-export function CopyLine({ text }: { text: string }) {
+function useCopy(text: string): [boolean, () => void] {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
@@ -16,13 +16,34 @@ export function CopyLine({ text }: { text: string }) {
       toast.error('El navegador no deja copiar aquí. Mantén pulsado el texto para copiarlo.');
     }
   };
+  return [copied, () => void copy()];
+}
+
+export function CopyLine({ text }: { text: string }) {
+  const [copied, copy] = useCopy(text);
   return (
     <div className="copyline">
       <code>{text}</code>
-      <button type="button" className="icon" aria-label="Copiar" onClick={() => void copy()}>
+      <button type="button" className="icon" aria-label="Copiar" onClick={copy}>
         {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
       </button>
     </div>
+  );
+}
+
+/** For what is long: he does not have to read it, only to take it somewhere else. */
+export function CopyButton({ text, children }: { text: string; children: string }) {
+  const [copied, copy] = useCopy(text);
+  return (
+    <>
+      <button type="button" className="button button--main" onClick={copy}>
+        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />} {copied ? 'Copiado' : children}
+      </button>
+      <details className="fold">
+        <summary>Ver lo que se copia</summary>
+        <p className="copied">{text}</p>
+      </details>
+    </>
   );
 }
 

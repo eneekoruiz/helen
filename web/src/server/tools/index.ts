@@ -1,17 +1,20 @@
 /** Every tool Helen has. The chat, the channels and the live voice only use what this file exports. */
 import { z } from 'zod';
+import { CONNECTIONS, type ConnectionId } from '../../lib/conexiones.ts';
 import { own } from '../context.ts';
 import { extraTools } from '../extras/index.ts';
 import { cardOf, mayAsk, mayWrite, onlyLooks, type ToolCard } from '../agentTools.ts';
 import { crashed, worked } from '../failures.ts';
 import { gestionesTools } from '../gestiones/index.ts';
+import { GoogleError } from '../google/auth.ts';
 import { ApiError } from '../http.ts';
 import { secretCard, secretInside } from '../secrets.ts';
 import { readPersonas } from '../equipo.ts';
 import { featureOf, isOff, readFeatures } from '../switches.ts';
 import { away, fell, inTime, nameOf, ownerOf, stood } from '../team.ts';
-import { ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
+import { NotConnected, ToolError, type HelenTool, type ToolContext, type ToolOutcome } from '../tool.ts';
 import { agentesTools } from './agentes.ts';
+import { ajustesTools } from './ajustes.ts';
 import { bandejaTools } from './bandeja.ts';
 import { bibliotecaTools } from './biblioteca.ts';
 import { buscarTools } from './buscar.ts';
@@ -58,7 +61,7 @@ import { supervisorTools } from './supervisor.ts';
 export { systemPrompt } from '../prompt.ts';
 
 /** Register a module here, and each of its tools in `team.ts`. */
-const modules: HelenTool[][] = [tareasTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools, ordenadorTools, reglasTools];
+const modules: HelenTool[][] = [tareasTools, ajustesTools, comidaTools, dietaTools, platoTools, finanzasTools, cuadernosTools, entrenoTools, cuerpoTools, bibliotecaTools, vidaTools, iaTools, gestionesTools, extraTools, correoTools, bandejaTools, driveTools, buscarTools, reposTools, memoriaTools, repasoTools, gestorTools, papelTools, museTools, seguridadTools, equipoTools, notasTools, profesoraTools, viajeTools, sitiosTools, fallosTools, gmailTools, cuentasTools, cabosTools, iniciativaTools, hogarTools, altavozTools, ideasTools, ideasBTools, ideasCTools, supervisorTools, agentesTools, ordenadorTools, reglasTools];
 
 const byName = new Map<string, HelenTool>();
 const checks = new Map<string, z.ZodType>();
@@ -118,6 +121,12 @@ export async function runApproved(run: { tool: string; args: unknown }, ctx: Too
 }
 
 const failed = (message: string): ToolOutcome => ({ result: { error: message } });
+/** Next to why it cannot be, how to put it right with a tap. */
+const missing = (what: ConnectionId, message: string, { channel }: ToolContext): ToolOutcome => ({
+  result: { error: message, conectar: `Le sale una tarjeta para conectar ${CONNECTIONS[what]} con un toque: díselo y no le expliques los pasos.` },
+  cards: [{ kind: 'connect', what }],
+  done: `${message} ${channel === 'web' ? 'Aquí lo conectas con un toque.' : 'Te he dejado el botón en la conversación de Helen.'}`,
+});
 
 /** «Borrar tareas. Cuales: uno, dos». What an agent wants to use, so that he knows what he says yes to. */
 function inWords(tool: string, args: unknown): string {
@@ -197,11 +206,13 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
     await worked(ctx, tool.name);
     return outcome;
   } catch (error) {
+    if (error instanceof NotConnected) return missing(error.what, error.message, ctx);
     if (error instanceof ToolError) return failed(error.message);
     // Without a session nothing else is going to work: he has to sign in again.
     if (error instanceof ApiError && error.code === 'signed_out') throw error;
     await fell(ctx, who, error);
     await crashed(ctx, { tool: tool.name, args: parsed.data }, error);
+    if (error instanceof GoogleError && error.google === 401) return missing('google', error.message, ctx);
     if (error instanceof ApiError) return failed(error.message);
     console.error(`[helen] ${tool.name}:`, error instanceof Error ? error.message : 'unknown error');
     return failed('Ha fallado y no se ha hecho nada seguro. Díselo y que lo pruebe otra vez.');

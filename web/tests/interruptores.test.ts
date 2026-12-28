@@ -67,7 +67,7 @@ test('with notices off the quiet ones are dropped and the loud ones still ring',
 });
 
 test('with routines off the heartbeat runs none of them, and they come back when turned on', async () => {
-  const w = world([{ id: 'manana', kind: 'manana', name: 'Buenos días', what: 'x', on: true, at: '08:30', days: [], lastAt: null, last: null }]);
+  const w = world([{ id: 'manana', kind: 'manana', name: 'Buenos días', what: 'x', on: true, at: '08:30', wake: false, days: [], lastAt: null, last: null }]);
   await setFeature(await open(), 'rutinas', false);
   await tick(await open(new Date('2026-12-22T07:31:00Z')));
   assert.deepEqual(w.messages, []);

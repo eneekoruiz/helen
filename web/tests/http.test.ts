@@ -253,8 +253,7 @@ test('the old turns are kept as a summary', async () => {
   jobs.length = 0;
   await events(await chat(request('/api/chat', { text: 'sigue', timeZone: 'Europe/Madrid' }, headers), undefined));
   assert.equal(world.asked[0]!.body.contents.length, 13, 'only the last ones word by word');
-  assert.equal(jobs.length, 1);
-  await jobs[0]!();
+  for (const job of jobs) await job();
   assert.equal(world.doc('chat').summary, 'Hablaron de treinta mensajes.');
   assert.equal(world.doc('chat').summarized, 'v19');
   world.replies = [say('Ya.')];

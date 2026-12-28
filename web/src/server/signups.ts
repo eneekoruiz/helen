@@ -10,7 +10,7 @@ import { env } from './env.ts';
 import { accounts, as } from './google/accounts.ts';
 import { GMAIL, google, GoogleError } from './google/auth.ts';
 import { DAY, MINUTE } from './time.ts';
-import { ToolError, type Docs, type Notice } from './tool.ts';
+import { NotConnected, ToolError, type Docs, type Notice } from './tool.ts';
 import { NO_VAULT } from './vault.ts';
 import { join, some } from './words.ts';
 import { fold } from './when.ts';
@@ -259,7 +259,7 @@ export const sweeping = (ctx: Pick<Context, 'docs'>): boolean => Boolean(ctx.doc
 export async function startSweep(ctx: Context): Promise<void> {
   if (ctx.demo) return;
   const his = accounts(ctx.docs).map(({ email }) => email);
-  if (!his.length) throw new ToolError('Google no está conectado. Se conecta en Ajustes.');
+  if (!his.length) throw new NotConnected('google', 'Google no está conectado.');
   await write(ctx.docs, (doc) => (doc.sweep ? doc : { ...doc, sweep: { todo: his } }));
 }
 

@@ -16,6 +16,7 @@ import { ask } from './approvals.ts';
 import { env } from './env.ts';
 import { errorResponse, json, readBytes } from './http.ts';
 import type { AgentScope } from './keys.ts';
+import { challenge } from './oauth.ts';
 import { agentTools, findTool, runTool } from './tools/index.ts';
 
 const CURRENT = '2026-07-28';
@@ -148,10 +149,10 @@ const TOOLS: Record<string, Tool> = {
     run: ({ vistos, resultados }, req) => v2.localApple(to(req, '/x', given({ seen: vistos, results: resultados })), undefined),
   },
   senal: {
-    title: 'Contar dónde está o si se mueve',
-    description: 'Lo que tú ves con su ubicación y Helen no: llego o salgo de un sitio, movimiento (se acaba de mover) o quieto (no se ha movido desde «cuando»). Con eso Helen sabe si está en casa y desde cuándo está sentado. Mándalo al momento cuando llegue o salga de casa.',
+    title: 'Contar dónde está, si se mueve o si se ha despertado',
+    description: 'Lo que tú ves con su ubicación y Helen no: llego o salgo de un sitio, movimiento (se acaba de mover), quieto (no se ha movido desde «cuando») o despierto (acaba de despertarse o de parar la alarma: Helen le da los buenos días). Con eso Helen sabe si está en casa y desde cuándo está sentado. Mándalo al momento cuando llegue o salga de casa.',
     scope: 'local:write',
-    input: object({ que: one('', ['llego', 'salgo', 'movimiento', 'quieto']), sitio: text('«casa», «gimnasio»', 60), cuando: text('Fecha y hora ISO con zona. Sin ella, ahora', 40) }, 'que'),
+    input: object({ que: one('', ['llego', 'salgo', 'movimiento', 'quieto', 'despierto']), sitio: text('«casa», «gimnasio»', 60), cuando: text('Fecha y hora ISO con zona. Sin ella, ahora', 40) }, 'que'),
     run: ({ que, sitio, cuando }, req) => v2.signal(to(req, '/x', given({ que, sitio, cuando })), undefined),
   },
   portapapeles: {
@@ -298,7 +299,7 @@ async function answer(req: Request): Promise<Response> {
       return wrong(which, 200, -32602, `Unknown tool: ${name}`);
     }
     const reply = mine ? await mine.run(args, req) : await use(name, args, req);
-    if (reply.status === 401) return unknown(reply);
+    if (reply.status === 401) return unknown(req, reply);
     return ok({ content: [{ type: 'text', text: JSON.stringify(await reply.json()) }], isError: !reply.ok });
   }
   // Nothing is told to somebody without a key, not even what there is.
@@ -313,8 +314,8 @@ async function answer(req: Request): Promise<Response> {
   return wrong(which, modern ? 404 : 200, -32601, `Method not found: ${method}`);
 }
 
-function unknown(response: Response): Response {
-  response.headers.set('www-authenticate', 'Bearer realm="Helen"');
+function unknown(req: Request, response: Response): Response {
+  response.headers.set('www-authenticate', challenge(req));
   return response;
 }
 
@@ -324,6 +325,6 @@ export async function mcpRoute(req: Request): Promise<Response> {
     return await answer(req);
   } catch (error) {
     const response = errorResponse(error);
-    return response.status === 401 ? unknown(response) : response;
+    return response.status === 401 ? unknown(req, response) : response;
   }
 }

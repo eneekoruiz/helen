@@ -395,6 +395,15 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(again);
   }, [behind, catchUp]);
 
+  const setVoice = useCallback((change: Partial<Talk['voice']>) => {
+    if (change.on === false) speaker.current?.stop();
+    setVoiceState((before) => {
+      const next = { ...before, ...change };
+      store(VOICE_KEY, next);
+      return next;
+    });
+  }, []);
+
   /** Takes a password out of what he says before it goes anywhere, this phone included: from here on there are only dots in its place. */
   const hide = useCallback((text: string, id: string) => {
     const found = secretSaid(text, latest.current.state?.turns ?? []);
@@ -447,6 +456,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
             aloud()?.say(event.delta);
           } else if (event.type === 'card') {
             fill(event.card, message.id);
+            if (event.card.kind === 'voice') setVoice({ on: event.card.on, ...(event.card.rate ? { rate: event.card.rate } : {}) });
             update({ cards: [...current.cards, event.card] });
           } else if (event.type === 'ask') setAsk(event.ask);
           else if (event.type === 'demo') demo.current = event.state;
@@ -480,7 +490,7 @@ export function HelenProvider({ children }: { children: ReactNode }) {
       if (answer) void refresh();
       return { turn: answer, problem: failed, lost: lostIt };
     },
-    [lost, refresh, hide, fill],
+    [lost, refresh, hide, fill, setVoice],
   );
 
   const send = useCallback(
@@ -693,14 +703,6 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     listener.current?.cancel();
   }, []);
 
-  const setVoice = useCallback((change: Partial<Talk['voice']>) => {
-    if (change.on === false) speaker.current?.stop();
-    setVoiceState((before) => {
-      const next = { ...before, ...change };
-      store(VOICE_KEY, next);
-      return next;
-    });
-  }, []);
   useEffect(() => {
     const saved = stored<Talk['voice']>(VOICE_KEY);
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the server cannot know it: it is read once, after hydration

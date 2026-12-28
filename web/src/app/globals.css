@@ -3759,6 +3759,82 @@ a.plain__open {
   list-style: decimal;
 }
 
+.permit {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 520px;
+}
+
+.permit h1 {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 34px;
+}
+
+.permit h2 {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.permit__mark {
+  width: 40px;
+  height: 40px;
+  color: var(--ink);
+}
+
+.permit__answers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.connect {
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: var(--round);
+  background: var(--sheet);
+}
+
+.connect__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 17px;
+}
+
+.connect__title small {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.connect[data-on='true'] .connection__dot {
+  background: #2fa36b;
+}
+
+.connect .connection__how {
+  padding: 0;
+}
+
+.connect .fold summary {
+  min-height: 40px;
+}
+
+.copied {
+  color: var(--soft);
+  font-size: 15px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.connect .button--main {
+  align-self: stretch;
+}
+
 .copyline {
   display: flex;
   align-items: center;

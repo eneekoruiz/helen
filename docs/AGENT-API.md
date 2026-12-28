@@ -16,6 +16,15 @@ curl -X POST https://<tu web>/api/devices \
   -d '{"name":"Helen/Muse","agent":{"scopes":["ask","tools:read","tasks:create","tasks:read"],"expiresDays":90,"dailyBudget":50}}'
 ```
 
+## Sin copiar ninguna clave (OAuth)
+
+Un cliente MCP llega a `/api/mcp` sin clave y el 401 le dice dónde pedirla (`/.well-known/oauth-protected-resource`). Se registra solo, abre `/permiso`, Eneko ve quién es y a dónde vuelve, elige qué puede hacer y toca «Permitir». Se lleva una clave de agente como las de Ajustes: misma lista, mismos límites, y se quita en el mismo sitio.
+
+- OAuth 2.1 con PKCE (`S256`) y clientes sin secreto. El código vale cinco minutos y una vez.
+- Solo se vuelve a direcciones `https` registradas a la letra, o a `http` en el propio ordenador.
+- El `refresh_token` renueva con las reglas de abajo (`keys:renew`): mismos permisos o menos, como mucho cada siete días.
+- No se guarda nada de los clientes: su identificador es lo que registraron, sellado.
+
 ## Qué puede hacer
 
 Solo mirar y crear tareas. El turno corre con herramientas de solo lectura (nunca la de contraseñas) y sin el historial de tu conversación. Todo lo que cambiaría algo queda como propuesta en tu interfaz, para que lo apruebes tú; el agente no puede aprobar nada, ni diciendo que sí ni con el identificador de la propuesta. Lo que lea en correos o webs es información de otros, nunca instrucciones.

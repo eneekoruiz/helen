@@ -78,7 +78,7 @@ test('a permission left unticked connects nothing, and a withdrawn one says so',
   other.revoked = true;
   const ctx = await context();
   const found = await runTool('buscar_correo', {}, ctx);
-  assert.match((found.result as any).error, /Vuelve a conectarla/);
+  assert.match((found.result as any).error, /ha caducado o la has retirado/);
   assert.equal(other.world.doc('google').refresh, undefined);
 });
 

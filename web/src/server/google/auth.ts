@@ -3,6 +3,7 @@
  * Google's APIs. No library: it is a handful of HTTPS requests.
  */
 import { createHash, randomBytes } from 'node:crypto';
+import type { Back } from '../../lib/conexiones.ts';
 import type { Kept } from '../books.ts';
 import { newId, same, seal, sign, unseal } from '../crypto.ts';
 import { env } from '../env.ts';
@@ -91,7 +92,7 @@ export async function keepClient(req: Request, docs: Docs, keys: Keys): Promise<
 }
 
 /** Where to send him to give permission, and the cookie that ties the way back to this browser. */
-export function startConnect(req: Request, account: string, docs: Docs): { url: string; cookie: string } {
+export function startConnect(req: Request, account: string, docs: Docs, back: Back = '/settings'): { url: string; cookie: string } {
   const { id } = client(docs);
   const verifier = randomBytes(48).toString('base64url');
   const nonce = newId();
@@ -108,7 +109,7 @@ export function startConnect(req: Request, account: string, docs: Docs): { url: 
     access_type: 'offline',
     prompt: 'consent select_account',
   });
-  return { url: `https://accounts.google.com/o/oauth2/v2/auth?${query}`, cookie: flowCookie(req, seal('google-flow', { state, verifier }, 600), 600) };
+  return { url: `https://accounts.google.com/o/oauth2/v2/auth?${query}`, cookie: flowCookie(req, seal('google-flow', { state, verifier, back }, 600), 600) };
 }
 
 export const endFlow = (req: Request): string => flowCookie(req, '', 0);
@@ -122,11 +123,11 @@ async function tokenRequest({ id, secret }: Keys, fields: Record<string, string>
   return { ok: response.ok, status: response.status, body: await response.json().catch(() => ({})) };
 }
 
-/** The way back from Google: checks it is his, trades the code and keeps the renewal token. */
-export async function finishConnect(req: Request, account: string, docs: Docs): Promise<void> {
+/** The way back from Google: checks it is his, trades the code, keeps the renewal token and says where he was. */
+export async function finishConnect(req: Request, account: string, docs: Docs): Promise<Back> {
   const url = new URL(req.url);
   const cookie = req.headers.get('cookie')?.split(/;\s*/).find((part) => part.startsWith(`${FLOW}=`))?.slice(FLOW.length + 1);
-  const flow = unseal<{ state: string; verifier: string }>('google-flow', cookie);
+  const flow = unseal<{ state: string; verifier: string; back?: Back }>('google-flow', cookie);
   const state = url.searchParams.get('state') ?? '';
   const [nonce, signature] = state.split('.');
   const bad = (message: string) => new ApiError(400, 'internal', message, { retry: false });
@@ -151,6 +152,7 @@ export async function finishConnect(req: Request, account: string, docs: Docs): 
     const known = others.find((account) => account.email === email);
     return { ...doc, others: known ? others.map((account) => (account === known ? again(known) : account)) : [...others, fresh].slice(-5) };
   });
+  return flow.back ?? '/settings';
 }
 
 /** Short-lived keys, per renewal token, for as long as this server instance lives. */
@@ -173,14 +175,14 @@ export async function disconnect(docs: Docs, email?: string): Promise<void> {
 
 async function accessToken(docs: Docs): Promise<string> {
   const sealed = docs.read('google', NO_GOOGLE).refresh;
-  if (!sealed) throw new GoogleError(401, 'Google no está conectado. Se conecta en Ajustes.');
+  if (!sealed) throw new GoogleError(401, 'Google no está conectado.');
   const known = access.get(sealed);
   if (known && known.until > Date.now()) return known.token;
   const refresh = unseal<string>('google-refresh', sealed);
   const answer = refresh ? await tokenRequest(client(docs), { grant_type: 'refresh_token', refresh_token: refresh }) : null;
   if (!answer || answer.body.error === 'invalid_grant') {
     await forget(docs);
-    throw new GoogleError(401, 'La conexión con Google ha caducado o la has retirado. Vuelve a conectarla en Ajustes.');
+    throw new GoogleError(401, 'La conexión con Google ha caducado o la has retirado.');
   }
   if (!answer.ok || !answer.body.access_token) throw new GoogleError(answer.status, 'Google no me ha dejado entrar ahora. Prueba en un momento.');
   access.set(sealed, { token: answer.body.access_token, until: Date.now() + (Number(answer.body.expires_in ?? 3600) - 60) * 1000 });

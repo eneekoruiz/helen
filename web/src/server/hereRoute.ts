@@ -7,8 +7,9 @@ import { stayed } from './frecuentes.ts';
 import { ApiError, json, limit, readJson, requireSameOrigin, route } from './http.ts';
 import { open } from './session.ts';
 import { writeWeight } from './cuerpo.ts';
-import { moved, readReglas, tickReglas } from './reglas.ts';
+import { alive, moved, readReglas, tickReglas } from './reglas.ts';
 import { report, tickAway } from './spots.ts';
+import { routines } from './tick.ts';
 import { DAY, MINUTE, saidAt } from './time.ts';
 
 /** Shortcuts sends figures as text, the Spanish way: "1.234" steps, "1234,5". An empty one is one that is not there. */
@@ -24,8 +25,8 @@ const figure = (min: number, max: number, thousands = true) =>
 const text = (max: number) => z.string().trim().max(max).optional();
 
 export const hereBody = z.object({
-  /** movimiento: he has just moved, at `cuando`. quieto: he has been still since then. estancia: he was there from `desde` until `cuando`. */
-  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud', 'movimiento', 'quieto', 'estancia']),
+  /** movimiento: he has just moved, at `cuando`. quieto: he has been still since then. estancia: he was there from `desde` until `cuando`. despierto: he has stopped his alarm, or his phone knows that he is up. */
+  que: z.enum(['llego', 'salgo', 'estoy', 'coche', 'salud', 'movimiento', 'quieto', 'estancia', 'despierto']),
   /** The phone itself tells him that he has been sitting too long. */
   avisa: z.boolean().optional(),
   sitio: text(60),
@@ -56,8 +57,9 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
   // One that waited for the connection counts from when it happened, within a week.
   const then = saidAt(cuando || undefined);
   const at = then && ctx.now.getTime() - then.getTime() < 7 * DAY && then <= ctx.now ? then : ctx.now;
-  if (que === 'movimiento' || que === 'quieto') {
-    await moved(ctx, at, avisa);
+  if (que === 'movimiento' || que === 'quieto' || que === 'despierto') {
+    // The good morning goes out now, not when somebody next looks at the clock.
+    if (que === 'despierto' ? await alive(ctx, at) : await moved(ctx, at, avisa)) await routines(ctx);
     await tickReglas(ctx);
     return {};
   }

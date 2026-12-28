@@ -166,7 +166,7 @@ test('another key written by hand in his data gets nothing', async () => {
   world.doc('vault').link.key = (await pair()).key;
   world.lists.get('user_preferences_helen_vault')!.version = 99;
   assert.equal((await manager('GET', code)).status, 401);
-  assert.equal((await leave({ card: 'una', ...(await lock(NETFLIX, key)) })).message, 'Tu gestor ya no está conectado. Conéctalo otra vez en Ajustes.');
+  assert.equal((await leave({ card: 'una', ...(await lock(NETFLIX, key)) })).message, 'Tu gestor ya no está conectado.');
   assert.equal((await state()).vault, undefined);
 });
 

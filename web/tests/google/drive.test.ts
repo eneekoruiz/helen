@@ -71,8 +71,8 @@ test('keepFile never fails outside: without Drive, or when it does not answer, t
   google.world.lists.delete('user_preferences_helen_google');
   assert.equal(await keepFile(await context(), 'Dieta', PHOTO), null);
   const { error, done } = await run({ hacer: 'crear_hoja', nombre: 'Gastos', columnas: ['Qué'] }, await context('créame un excel de gastos'));
-  assert.match(error!, /no está conectado. Se conecta en Ajustes/);
-  assert.equal(done, error, 'he hears it at once, instead of something made up');
+  assert.match(error!, /tu Drive y no está conectado/);
+  assert.equal(done, `${error} Aquí lo conectas con un toque.`, 'he hears it at once, instead of something made up');
   assert.deepEqual(drive.writes(), []);
 });
 

@@ -13,7 +13,7 @@ import { env } from './env.ts';
 import { find, get, open, put, FOLDER, type DriveFile } from './google/drive.ts';
 import { FACTORY } from './settings.ts';
 import { dayOf } from './time.ts';
-import { ToolError, type Docs } from './tool.ts';
+import { NotConnected, ToolError, type Docs } from './tool.ts';
 
 export interface RelevoState {
   /** Hay carpeta configurada (Ajustes o entorno). Sin esto, el relevo está apagado. */
@@ -81,7 +81,7 @@ export async function setRelevoFolder(docs: Docs, folderId: string): Promise<voi
 function ready(ctx: Context): string {
   const folder = relevoFolder(ctx.docs);
   if (!folder) throw new ToolError('El relevo está apagado: configura primero la carpeta «Relevo tu Helen» en Control, en Copias y exportación.');
-  if (ctx.demo || ctx.google !== 'connected') throw new ToolError('Google no está conectado, así que no puedo usar la carpeta de relevo de Drive.');
+  if (ctx.demo || ctx.google !== 'connected') throw new NotConnected('google', 'Google no está conectado, así que no puedo usar la carpeta de relevo de Drive.');
   return folder.id;
 }
 

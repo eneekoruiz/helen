@@ -1,5 +1,7 @@
 # Conectar Google (correo, calendario y Drive)
 
+Quien usa Helen le dice «conecta Google» y toca un botón. Lo de aquí abajo es para quien la monta y se hace antes, una vez.
+
 Diez minutos, una sola vez. Con esto Helen lee y clasifica tu correo, te deja borradores que envías con un botón, usa tu Google Calendar y busca, guarda y ordena cosas en tu [Drive](DRIVE.md).
 
 ## Pasos
@@ -11,7 +13,7 @@ Diez minutos, una sola vez. Con esto Helen lee y clasifica tu correo, te deja bo
 5. «Clientes» → «Crear cliente» → **Aplicación web**. En «URI de redireccionamiento autorizados» pon, tal cual:
    `https://mi-coach-nutricional.vercel.app/api/google/callback`
    Google enseña el secreto una sola vez; si lo pierdes, en el cliente se añade otro.
-6. Pega los dos valores en Helen: Ajustes → Google → «Guardar y conectar». Se comprueban con Google y se guardan cifrados. También valen como variables `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en Vercel, que mandan sobre las de Ajustes.
+6. Pega los dos valores en Helen: Ajustes → Conexiones → Google → «Soy quien monta Helen» → «Guardar y conectar». Se comprueban con Google y se guardan cifrados. También valen como variables `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` en Vercel, que mandan sobre las de Ajustes.
 7. Elige la cuenta y deja marcadas todas las casillas. Como la app no está verificada, sale un aviso: «Configuración avanzada» → «Ir a Helen».
 
 ## Varias cuentas

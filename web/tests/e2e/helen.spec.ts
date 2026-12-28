@@ -506,8 +506,8 @@ test('adds and changes by hand, takes back what was done, and gives a code to a 
   await expect.poll(() => server.actions.at(-1)).toEqual({ action: 'undo', id: 'h2' });
 
   await section(page, 'Ordenadores');
-  await page.getByRole('button', { name: 'Darme un código' }).click();
-  await expect(page.getByText('helen conectar --codigo ABCD-2345')).toBeVisible();
+  await page.getByRole('button', { name: 'Añadir un ordenador' }).click();
+  await expect(page.getByText(/^helen conectar http\S+ --codigo ABCD-2345$/)).toBeVisible();
 });
 
 test('sees who works for her, tries again the one that rests and turns another off', async ({ page }) => {
@@ -1148,28 +1148,97 @@ test('the washing machine, who gives each notice, and what Muse has changed', as
   expect(server.actions.at(-1)).toEqual({ action: 'ruleChange', id: 'c', status: 'aplicado' });
 });
 
-test('connects Muse with what he lets her do, and the key never goes in the words for the chat', async ({ page }) => {
-  await open(page, {}, '/settings#agente');
-  // The key carries his session: a server without the account of the channels does not hide the way in.
-  const features = { model: 'gemini', recordatorios: true, channels: false, telegram: false, alexa: false, google: 'off', calls: false, live: false };
-  await page.route('**/api/session', (route) => route.fulfill({ json: { signedIn: true, name: 'Eneko', email: 'eneko@example.com', demo: false, features } }));
+/** A server with what is needed to connect Google and nothing else: no account for the channels. */
+const bare = { model: 'gemini', recordatorios: true, channels: false, telegram: false, alexa: false, google: 'ready', calls: false, live: false };
+const account = (page: Page, features: object) => page.route('**/api/session', (route) => route.fulfill({ json: { signedIn: true, name: 'Eneko', email: 'eneko@example.com', demo: false, features } }));
+
+test('connects Muse without a key, or with one if she asks for it, and it never goes in the words for the chat', async ({ page }) => {
+  await open(page, {}, '/settings#muse');
+  await account(page, bare);
   const asked: Array<Record<string, any>> = [];
   await page.route('**/api/devices', (route) => {
     if (route.request().method() === 'POST') asked.push(route.request().postDataJSON());
     return route.fulfill({ json: route.request().method() === 'POST' ? { token: 'hln_secreta' } : { devices: [{ id: 'k', name: 'Muse', kind: 'agent', createdAt: day(-3), lastUsedAt: day(-1), scopes: ['local:read', 'tools:write'], expiresAt: day(80) }] } });
   });
   await page.reload();
-  await expect(page.getByText('Mira tus cosas, apuntar y cambiar')).toBeVisible();
-  await page.getByRole('switch', { name: 'Usar tus ordenadores' }).click();
-  await page.getByRole('button', { name: 'Crear otra conexión' }).click();
-  await expect(page.getByText('Bearer hln_secreta')).toBeVisible();
+  const muse = page.locator('#muse');
+  await expect(muse.getByText('Mira tus cosas, apuntar y cambiar')).toBeVisible();
+  await muse.getByText('Ver lo que se copia').click();
+  await expect(muse.getByText('No hay ninguna clave')).toContainText('/api/mcp');
+  await expect(muse.getByRole('button', { name: 'Copiar el mensaje para Muse' })).toBeVisible();
+  expect(asked).toEqual([]);
+
+  await muse.getByText('Me pide una clave').click();
+  await muse.getByRole('switch', { name: 'Usar tus ordenadores' }).click();
+  await muse.getByRole('button', { name: 'Crear la clave' }).click();
+  await expect(muse.getByText('Bearer hln_secreta')).toBeVisible();
   const { name, agent } = asked[0]!;
   expect(agent.scopes).toEqual(expect.arrayContaining(['sessions:respond', 'keys:renew', 'tools:write']));
   for (const off of ['devices:control', 'home:control']) expect(agent.scopes).not.toContain(off);
   expect(name).toBe('Muse');
-  const words = page.getByText('Añádela como conector MCP personalizado');
-  await expect(words).toContainText('/api/mcp');
-  await expect(words).not.toContainText('hln_');
+  await expect(muse.getByText('Añádela como conector MCP personalizado')).not.toContainText('hln_');
+});
+
+test('she leaves a card to connect Google in the conversation, and once it is made the same card says so', async ({ page }) => {
+  const turns = [
+    { id: 'u', at: day(0), channel: 'web', role: 'user', text: 'Conecta Google' },
+    { id: 'h', at: day(0), channel: 'web', role: 'helen', text: 'Aquí lo tienes, se hace con un toque.', cards: [{ kind: 'connect', what: 'google' }] },
+  ] as HelenState['turns'];
+  await open(page, { state: { ...base(), turns } });
+  await account(page, bare);
+  await page.reload();
+  const card = page.getByRole('region', { name: 'Conexión: Google' });
+  await expect(card.getByText('Sin conectar')).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Conectar Google' })).toHaveAttribute('href', '/api/google/connect?vuelta=%2F');
+  await expect(card.getByLabel('Secreto del cliente')).toHaveCount(0);
+  await account(page, { ...bare, google: 'connected' });
+  await page.reload();
+  await expect(card.getByText('Conectado')).toBeVisible();
+  await expect(card.getByRole('link', { name: 'Conectar Google' })).toHaveCount(0);
+
+  // Nothing to understand for somebody who only uses her, and the steps for whoever set her up.
+  await account(page, { ...bare, google: 'off' });
+  await page.reload();
+  await expect(card.getByText('falta prepararlo una vez en el servidor')).toBeVisible();
+  await expect(card.getByLabel('Secreto del cliente')).toBeHidden();
+  await card.getByText('Soy quien monta Helen').click();
+  await expect(card.getByLabel('Secreto del cliente')).toBeVisible();
+});
+
+test('another assistant asks to be let in: he sees who it is, chooses, and only his tap lets it in', async ({ page }) => {
+  await open(page);
+  const answers: Array<Record<string, any>> = [];
+  await page.route('**/api/oauth/authorize*', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { name: 'Muse', host: 'muse.example', here: false } });
+    answers.push(route.request().postDataJSON());
+    return route.fulfill({ json: { to: '/privacidad?hecho=1' } });
+  });
+  await page.goto('/permiso?client_id=c&state=s');
+  await expect(page.getByRole('heading', { name: 'Muse quiere usar a Helen' })).toBeVisible();
+  await expect(page.getByText('muse.example')).toBeVisible();
+  await page.getByRole('switch', { name: 'Usar tus ordenadores' }).click();
+  await page.getByRole('button', { name: 'Permitir' }).click();
+  await page.waitForURL('**/privacidad?hecho=1');
+  expect(answers).toEqual([{ ask: { client_id: 'c', state: 's' }, may: ['hacer', 'ia'] }]);
+
+  await page.goto('/permiso?client_id=c&state=s');
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await page.waitForURL('**/privacidad?hecho=1');
+  expect(answers[1]).toEqual({ ask: { client_id: 'c', state: 's' } });
+  await page.route('**/api/oauth/authorize*', (route) => route.fulfill({ status: 400, json: { message: 'No reconozco a quien pide entrar.' } }));
+  await page.goto('/permiso');
+  await expect(page.getByRole('alert')).toHaveText('No reconozco a quien pide entrar.');
+  await expect(page.getByRole('button', { name: 'Permitir' })).toHaveCount(0);
+});
+
+test('the good morning can wait for him to wake up, or go at an hour', async ({ page }) => {
+  const server = await open(page, {}, '/control#auto');
+  await page.locator('.auto .fold summary').first().click();
+  await page.getByRole('switch', { name: /Cuando me despierte/ }).click();
+  await expect(page.getByLabel('Hora')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Guardar' }).first().click();
+  expect(server.actions[0]).toMatchObject({ action: 'saveAutomation', automation: { id: 'am', wake: true, at: '08:30' } });
+  await expect(page.getByText('Cuando te despiertas').first()).toBeVisible();
 });
 
 test('the tablet says aloud what is for its room, and what sounds in another one does not sound here', async ({ page }) => {

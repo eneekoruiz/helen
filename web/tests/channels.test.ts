@@ -32,6 +32,8 @@ const request = (where: string, body?: unknown, headers: Record<string, string> 
 let world: World;
 beforeEach(() => {
   world = new World();
+  // Whatever the time is when the tests run, he has been up for a while.
+  world.list(docId('reglas'), '', { helen: { seen: new Date().toISOString() } });
   jobs.length = 0;
   Object.assign(process.env, { RECORDATORIOS_EMAIL: EMAIL, RECORDATORIOS_PASSWORD: PASSWORD, TELEGRAM_BOT_TOKEN: '1:prueba', TELEGRAM_OWNER_ID: '7', ALEXA_SKILL_ID: 'amzn1.ask.skill.suya' });
 });

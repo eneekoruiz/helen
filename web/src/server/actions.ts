@@ -218,6 +218,7 @@ export const actionSchema = z.discriminatedUnion('action', [
       what: z.string().trim().min(1).max(500),
       on: z.boolean(),
       at: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+      wake: z.boolean().optional(),
       days: z.array(z.int().min(1).max(7)).max(7),
       monthDay: z.int().min(1).max(31).optional(),
     }),

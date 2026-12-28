@@ -52,7 +52,7 @@ import {
 import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeDone, policyFor, runHome } from '../homeDevices.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
-import { ToolError, type HelenTool } from '../tool.ts';
+import { NotConnected, ToolError, type HelenTool } from '../tool.ts';
 
 const text = (max = 300) => ({ type: 'string', maxLength: max });
 const words = (description: string) => ({ type: 'array', maxItems: 40, items: { type: 'string', maxLength: 200 }, description });
@@ -93,7 +93,7 @@ export const documentosTool: HelenTool = {
       return { result: { indexado: doc.name, partes: doc.chunks.length }, done: `Indexado «${doc.name}» en ${doc.chunks.length} partes. Ya puedes preguntarme por él junto a los demás.` };
     }
     if (hacer === 'indexar_drive') {
-      if (ctx.google !== 'connected' || ctx.demo) throw new ToolError('Google no está conectado, así que no puedo leer tu Drive. Conéctalo en Ajustes o pégame el texto y lo indexo igual.');
+      if (ctx.google !== 'connected' || ctx.demo) throw new NotConnected('google', 'Google no está conectado, así que no puedo leer tu Drive. También puedes pegarme el texto y lo indexo igual.');
       const said = buscar ?? nombre ?? pregunta ?? '';
       const found = await find(ctx.docs, { words: plain(said).split(' ').filter((word) => word.length > 2), max: 12 });
       const readable = found.filter((file) => !file.mimeType.endsWith('folder')).slice(0, 5);

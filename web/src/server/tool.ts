@@ -4,6 +4,7 @@
  * To add tools: write a module that exports `HelenTool[]`, list it in `tools/index.ts` and say whose they are in
  * `team.ts`. The chat, every channel and the live voice pick them up through `runTool`, `toolDeclarations` and `systemPrompt`.
  */
+import type { ConnectionId } from '../lib/conexiones.ts';
 import type { ActionRequest, Attachment, CalendarItem, Card, Channel, PcJob, PcState, Repeats, Specialist, TaskItem } from '../lib/contract.ts';
 import type { ListKind } from './lists.ts';
 
@@ -60,6 +61,15 @@ export interface Ask {
 
 /** The message goes back to the model, so it can correct itself or tell Eneko the truth. */
 export class ToolError extends Error {}
+
+/** It takes a connection he does not have: the card to make it goes with the answer. */
+export class NotConnected extends ToolError {
+  readonly what: ConnectionId;
+  constructor(what: ConnectionId, message: string) {
+    super(message);
+    this.what = what;
+  }
+}
 
 /** Every date he says goes through these: the model passes his words on and never does the sums. */
 export { understandSpan, understandWhen } from './when.ts';

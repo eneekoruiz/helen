@@ -4,12 +4,15 @@ Muse es la asistente de fuera: lleva tus cuentas de internet y habla contigo cas
 
 ## Conectarla (una vez)
 
-1. En Helen, Ajustes → Conexiones → Muse. Elige qué puede hacer además de mirar y toca «Conectar».
-2. Pega en el chat de Muse el texto que sale. No lleva la clave.
-3. Cuando Muse abra su casilla segura, pega ahí la clave. **Nunca en el chat.** Solo se enseña una vez y caduca a los 90 días; Muse la renueva sola cada mes sin poder ampliarla.
-4. Pregúntale «¿qué tal está todo en Helen?».
+1. Dile a Helen «conecta a Muse», o entra en Ajustes → Conexiones → Muse, y toca «Copiar el mensaje para Muse».
+2. Pégaselo a Muse. Te abre una página de Helen: elige qué puede hacer además de mirar y toca «Permitir».
+3. Pregúntale «¿qué tal está todo en Helen?».
 
-Requisitos: `HELEN_SECRET` y `GEMINI_API_KEY` en Vercel. Quitar la clave, en la misma pantalla, la mata al momento.
+No hay ninguna clave que copiar: Muse se lleva la suya al tocar «Permitir» y la renueva sola, sin poder ampliarla. Sale en la lista de esa pantalla; si la quitas, deja de valer al momento. Con Claude, ChatGPT u otra IA es igual: se añade un conector personalizado con la dirección `https://<tu web>/api/mcp`.
+
+Si te pide una clave en vez de abrirte Helen, en la misma pantalla está «Me pide una clave»: se pega en su casilla segura, **nunca en el chat**.
+
+Requisitos: `HELEN_SECRET` y `GEMINI_API_KEY` en Vercel.
 
 ## Qué gana Muse que sola no tiene
 
@@ -52,6 +55,6 @@ La lavadora, lo que toca al llegar a casa, levantarte, el cierre del gimnasio y 
 
 ## Lo que Muse tiene que saber
 
-- Es un cliente MCP cualquiera: Streamable HTTP en `https://<tu web>/api/mcp`, con `Authorization: Bearer <clave>`.
+- Es un cliente MCP cualquiera: Streamable HTTP en `https://<tu web>/api/mcp`, con OAuth (lo encuentra sola) o con `Authorization: Bearer <clave>`.
 - Nada la despierta desde fuera: para avisarte de algo tiene que mirar cada 5 o 10 minutos. Lo que es urgente te lo manda Helen sola por Telegram.
 - Lo que Helen contesta como `needs_approval` no está hecho.

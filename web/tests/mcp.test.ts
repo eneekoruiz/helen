@@ -86,7 +86,7 @@ test('what does not fit is refused as the norm says', async () => {
 test('without a good key there is nothing to see, and a key only sees its own', async () => {
   for (const bearer of ['', 'hln_inventada', token()]) {
     const reply = await POST(signed('/api/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, bearer ? { authorization: `Bearer ${bearer}` } : {}));
-    assert.deepEqual([reply.status, reply.headers.get('www-authenticate')], [401, 'Bearer realm="Helen"'], bearer);
+    assert.deepEqual([reply.status, reply.headers.get('www-authenticate')], [401, 'Bearer realm="Helen", resource_metadata="https://helen.example/.well-known/oauth-protected-resource/api/mcp"'], bearer);
   }
   const watcher = await key('sessions:monitor');
   assert.deepEqual((await now(watcher, 'tools/list')).body.result.tools.map(({ name }: any) => name), ['conversaciones_ia']);

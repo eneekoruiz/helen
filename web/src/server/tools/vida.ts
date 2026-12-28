@@ -12,7 +12,7 @@ import { supersede } from '../facts.ts';
 import { likeness } from '../tasks.ts';
 import { clock, MINUTE, sayWhen } from '../time.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
-import { understandWhen } from '../when.ts';
+import { fold, understandWhen } from '../when.ts';
 import { moment } from './tareas.ts';
 
 const PASSWORD = /contrase[ñn]a|password|\bpin\b|clave de/i;
@@ -24,7 +24,7 @@ export const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabad
 const closest = <T>(items: T[], name: (item: T) => string, words: string): T | undefined =>
   items.map((item) => ({ item, score: likeness(name(item), words) })).filter(({ score }) => score >= 0.6).sort((a, b) => b.score - a.score)[0]?.item;
 
-const say = (item: Automation, ctx: ToolContext) => ({ nombre: item.name, hace: item.what, encendida: item.on, ...(item.nextAt ? { proxima: sayWhen(item.nextAt, false, ctx.now, ctx.timeZone) } : {}) });
+const say = (item: Automation, ctx: ToolContext) => ({ nombre: item.name, hace: item.what, encendida: item.on, ...(item.wake ? { cuando: 'con su primera señal de vida de la mañana: abrir Helen, hablarle o lo que cuente su móvil' } : {}), ...(item.nextAt ? { proxima: sayWhen(item.nextAt, false, ctx.now, ctx.timeZone) } : {}) });
 
 export const vidaTools: HelenTool[] = [
   {
@@ -147,7 +147,7 @@ export const vidaTools: HelenTool[] = [
         hacer: { type: 'string', enum: ['ver', 'crear', 'cambiar', 'encender', 'apagar', 'borrar'] },
         nombre: { type: 'string' },
         orden: { type: 'string', description: 'Al crear: lo que harás, como si te lo pidiera él en ese momento' },
-        hora: { type: 'string', description: 'Sus palabras: «a las 8 de la tarde»' },
+        hora: { type: 'string', description: 'Sus palabras: «a las 8 de la tarde», o «al despertarme»' },
         dias: { type: 'array', items: { type: 'string', enum: DAYS }, description: 'Vacío: todos' },
         dia_del_mes: { type: 'integer', minimum: 1, maximum: 31 },
       },
@@ -157,13 +157,14 @@ export const vidaTools: HelenTool[] = [
       const { automations } = readSettings(ctx.docs, ctx.now, ctx.timeZone);
       if (hacer === 'ver') return { result: { rutinas: automations.map((item) => say(item, ctx)) } };
       // An hour belongs to any day, so it is read as tomorrow's.
-      const at = hora ? understandWhen(`mañana ${hora}`, ctx) : null;
-      if (hora && (!at || at.allDay)) throw new ToolError(`No se entiende la hora «${hora}».`);
+      const wake = Boolean(hora && /despi?ert|\blevant/.test(fold(hora)));
+      const at = hora && !wake ? understandWhen(`mañana ${hora}`, ctx) : null;
+      if (hora && !wake && (!at || at.allDay)) throw new ToolError(`No se entiende la hora «${hora}».`);
       const time = at && clock(at.at, ctx.timeZone).padStart(5, '0');
-      const when = { ...(time ? { at: time } : {}), ...(dias || dia_del_mes ? { days: dia_del_mes ? [] : dias!.map((day) => DAYS.indexOf(day) + 1).sort(), monthDay: dia_del_mes } : {}) };
+      const when = { ...(wake ? { wake } : time ? { at: time, wake: false } : {}), ...(dias || dia_del_mes ? { days: dia_del_mes ? [] : dias!.map((day) => DAYS.indexOf(day) + 1).sort(), monthDay: dia_del_mes } : {}) };
       if (hacer === 'crear') {
-        if (!orden || !time) throw new ToolError('Para crear una rutina hacen falta qué hacer y a qué hora.');
-        const automation = await saveAutomation(ctx.docs, { kind: 'orden', name: (nombre ?? orden).slice(0, 60), what: orden.slice(0, 500), on: true, days: [], ...when, at: time }, ctx.now, ctx.timeZone);
+        if (!orden || (!time && !wake)) throw new ToolError('Para crear una rutina hacen falta qué hacer y a qué hora.');
+        const automation = await saveAutomation(ctx.docs, { kind: 'orden', name: (nombre ?? orden).slice(0, 60), what: orden.slice(0, 500), on: true, days: [], ...when, at: time || '08:30' }, ctx.now, ctx.timeZone);
         return { result: { creada: say(automation, ctx) }, cards: [{ kind: 'automation', automation }] };
       }
       const old = nombre ? closest(automations, (item) => `${item.name} ${item.what}`, nombre) : undefined;

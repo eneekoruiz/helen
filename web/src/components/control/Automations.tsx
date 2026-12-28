@@ -16,7 +16,8 @@ import QuickAdd from '../QuickAdd';
 const DAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const LONG = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábados', 'domingos'];
 
-function rhythm({ at, days, monthDay }: Pick<Automation, 'at' | 'days' | 'monthDay'>): string {
+function rhythm({ at, days, monthDay, wake }: Pick<Automation, 'at' | 'days' | 'monthDay' | 'wake'>): string {
+  if (wake) return days.length && days.length < 7 ? `Cuando te despiertas, los ${days.map((day) => LONG[day - 1]!).join(', ')}` : 'Cuando te despiertas';
   if (monthDay) return `El día ${monthDay} de cada mes a las ${at}`;
   if (days.length === 0 || days.length === 7) return `Cada día a las ${at}`;
   if (days.join() === '1,2,3,4,5') return `De lunes a viernes a las ${at}`;
@@ -28,15 +29,16 @@ function AutomationRow({ automation }: { automation: Automation }) {
   const { act } = useData();
   const now = useNow();
   const [days, setDays] = useState(automation.days);
+  const [wake, setWake] = useState(Boolean(automation.wake));
   const save = (change: Partial<Automation>) => {
-    const { id, kind, name, what, on, at, monthDay } = { ...automation, ...change };
-    const next = { id, kind, name, what, on, at, days: change.days ?? automation.days, ...(monthDay && !change.days?.length ? { monthDay } : {}) };
+    const { id, kind, name, what, on, at, wake = false, monthDay } = { ...automation, ...change };
+    const next = { id, kind, name, what, on, at, wake, days: change.days ?? automation.days, ...(monthDay && !change.days?.length ? { monthDay } : {}) };
     return act({ action: 'saveAutomation', automation: next }, (state) => ({ ...state, automations: state.automations.map((item) => (item.id === id ? { ...item, ...change } : item)) }));
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void save({ at: String(form.get('at')), days, ...(form.has('what') ? { what: String(form.get('what')).trim(), name: String(form.get('name')).trim() } : {}) }).then((ok) => ok && toast('Guardado'));
+    void save({ at: String(form.get('at') ?? automation.at), wake, days, ...(form.has('what') ? { what: String(form.get('what')).trim(), name: String(form.get('name')).trim() } : {}) }).then((ok) => ok && toast('Guardado'));
   };
   return (
     <li className="auto" data-on={automation.on}>
@@ -64,10 +66,19 @@ function AutomationRow({ automation }: { automation: Automation }) {
           ) : (
             <p className="empty">{automation.what}</p>
           )}
-          <label className="field">
-            Hora
-            <input name="at" type="time" defaultValue={automation.at} required />
+          <label className="switch">
+            <span className="auto__name">
+              Cuando me despierte
+              <small>Con lo primero que hagas por la mañana: abrir Helen, hablarle o moverte con el móvil.</small>
+            </span>
+            <input type="checkbox" role="switch" checked={wake} onChange={(event) => setWake(event.target.checked)} />
           </label>
+          {!wake && (
+            <label className="field">
+              Hora
+              <input name="at" type="time" defaultValue={automation.at} required />
+            </label>
+          )}
           <fieldset className="days">
             <legend>Días</legend>
             {DAYS.map((letter, index) => {

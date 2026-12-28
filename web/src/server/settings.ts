@@ -23,6 +23,9 @@ export const FACTORY: SettingsDoc = {
   policy: { maintenance: 'auto', reserve: 20, repos: 'preguntar' },
 };
 
+/** The good morning waits for him to wake up unless he has given it an hour. The others, only if he says so. */
+export const wakes = ({ wake, kind }: Pick<Automation, 'wake' | 'kind'>): boolean => wake ?? kind === 'manana';
+
 /** The next time it is due, or null when it is off. */
 export function nextRun({ on, at, days, monthDay }: Pick<Automation, 'on' | 'at' | 'days' | 'monthDay'>, now: Date, timeZone: string): string | null {
   if (!on) return null;
@@ -64,13 +67,13 @@ const withFactory = (doc: SettingsDoc): SettingsDoc => {
 export function readSettings(docs: Docs, now: Date, timeZone: string): Settings {
   const { automations, timers, policy } = withFactory(docs.read('settings', FACTORY));
   return {
-    automations: automations.map(({ since: _, ...item }) => ({ ...item, nextAt: nextRun(item, now, timeZone) })),
+    automations: automations.map(({ since: _, ...item }) => ({ ...item, wake: wakes(item), nextAt: wakes(item) ? null : nextRun(item, now, timeZone) })),
     timers: timers.filter((timer) => Date.parse(timer.endsAt) > now.getTime()),
     policy,
   };
 }
 
-export type AutomationInput = Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'days' | 'monthDay'> & { id?: string };
+export type AutomationInput = Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'wake' | 'days' | 'monthDay'> & { id?: string };
 
 export async function saveAutomation(docs: Docs, input: AutomationInput, now: Date, timeZone: string): Promise<Automation> {
   const id = input.id ?? newId();
@@ -86,7 +89,7 @@ export async function saveAutomation(docs: Docs, input: AutomationInput, now: Da
   });
   const saved = settings.automations.find((item) => item.id === id)!;
   const { since: _, ...item } = saved;
-  return { ...item, nextAt: nextRun(saved, now, timeZone) };
+  return { ...item, wake: wakes(saved), nextAt: wakes(saved) ? null : nextRun(saved, now, timeZone) };
 }
 
 export async function deleteAutomation(docs: Docs, id: string): Promise<void> {

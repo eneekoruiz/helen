@@ -75,7 +75,7 @@ Para saber cuáles ya tienes, el gestor pregunta una vez si puede decírselo (se
 
 ## Ordenadores
 
-Control → Ordenadores → Añadir un ordenador te da una línea con un código: `helen conectar --codigo ABCD-2345`. Escríbela en ese ordenador, con Helen instalada, y no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
+Control → Ordenadores → Añadir un ordenador (o «conecta un ordenador» en el chat) te da una línea para pegar en él, con el código dentro: `helen conectar https://<tu web> --codigo ABCD-2345`. Con Helen instalada, no te pide contraseña. El código vale diez minutos y una sola vez. Sin código, `helen conectar` pide tu correo y tu contraseña. Después pregunta el nombre, qué le dejas hacer y lo deja en marcha. «Olvidar» lo quita de verdad: deja de informar hasta que lo conectes otra vez. Los permisos se explican en [ASSISTANT-CLOUD.md](ASSISTANT-CLOUD.md).
 
 Quién hace cada cosa:
 
@@ -177,7 +177,7 @@ Con un ordenador encendido o la web abierta, las cosas salen a su hora. Con todo
 - Avisa por Telegram y, si no lo tienes, con las notificaciones de Recordatorios.
 - De 23:00 a 8:00 no molesta, salvo un temporizador, algo a lo que tú le pusiste hora o una rutina tuya a esa hora. El resto te llega junto por la mañana.
 - Cada aviso sale una vez. Una rutina que nadie pudo lanzar en tres horas se salta.
-- De fábrica: buenos días (8:30), cierre del día (22:00), ronda de repositorios (lunes, 10:00), insistir con la limpieza (19:00) y, apagado, el repaso semanal (domingo, 19:00). Se cambian en Control o hablando.
+- De fábrica: buenos días (cuando te despiertas), cierre del día (22:00), ronda de repositorios (lunes, 10:00), insistir con la limpieza (19:00) y, apagado, el repaso semanal (domingo, 19:00). Se cambian en Control o hablando.
 
 ## Universidad y viajes
 
