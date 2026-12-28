@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { createContext } from '../../../server/context.ts';
 import { env } from '../../../server/env.ts';
 import { ApiError, json, readJson, requireSameOrigin, route } from '../../../server/http.ts';
-import { AGENT_SCOPES, createAgentKey, createKey, listKeys, removeKey } from '../../../server/keys.ts';
+import { AGENT_SCOPES, createAgentKey, createKey, keyEnds, listKeys, removeKey } from '../../../server/keys.ts';
 import { open } from '../../../server/session.ts';
 
 export const runtime = 'nodejs';
@@ -16,7 +16,7 @@ async function mine(req: Request) {
 
 export const GET = route(async (req) => {
   const { ctx, headers } = await mine(req);
-  return json({ devices: listKeys(ctx.docs) }, { headers });
+  return json({ devices: listKeys(ctx.docs).map((key) => ({ ...key, expiresAt: keyEnds(key) })) }, { headers });
 });
 
 /** Makes a key, which is only seen this once. With `agent`, a scoped key for an outside agent instead of a device. */

@@ -1150,6 +1150,9 @@ test('the washing machine, who gives each notice, and what Muse has changed', as
 
 test('connects Muse with what he lets her do, and the key never goes in the words for the chat', async ({ page }) => {
   await open(page, {}, '/settings#agente');
+  // The key carries his session: a server without the account of the channels does not hide the way in.
+  const features = { model: 'gemini', recordatorios: true, channels: false, telegram: false, alexa: false, google: 'off', calls: false, live: false };
+  await page.route('**/api/session', (route) => route.fulfill({ json: { signedIn: true, name: 'Eneko', email: 'eneko@example.com', demo: false, features } }));
   const asked: Array<Record<string, any>> = [];
   await page.route('**/api/devices', (route) => {
     if (route.request().method() === 'POST') asked.push(route.request().postDataJSON());
