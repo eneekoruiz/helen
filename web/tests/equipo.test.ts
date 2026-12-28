@@ -197,8 +197,11 @@ test('he turns one off and on, by voice and with a button', async () => {
   const team = async (said: string, args: object) => runTool('equipo', args, await open(0, said));
   assert.ok((await offered(0, '¿cómo va el equipo?')).includes('equipo'));
   assert.ok((await offered(0, 'apaga a Dinero')).includes('equipo'));
+  assert.ok((await offered(0, 'apaga a Leo')).includes('equipo'), 'by its name too');
+  for (const said of ['leo un rato y me acuesto', 'dilo de forma clara', 'cambia el foco del pasillo'])
+    assert.ok(!(await offered(0, said)).includes('equipo'), `${said}: nobody is being called`);
   for (const said of ['apaga el ordenador', 'apunta leche', 'cuánto dinero tengo']) assert.ok(!(await offered(0, said)).includes('equipo'), said);
-  assert.match((await team('¿cómo va el equipo?', { hacer: 'ver' })).done!, /Tu equipo: Nutricionista, Coach, Profesora/);
+  assert.match((await team('¿cómo va el equipo?', { hacer: 'ver' })).done!, /Tu equipo: Vera, Foco, Sabia/);
   assert.match((await team('apaga a Dinero', { hacer: 'apagar', quien: 'Dinero' })).done!, /^Dinero queda apagado: tus cuentas/);
   assert.ok(!(await offered(0, 'cuánto dinero tengo')).includes('finanzas'));
   assert.match(JSON.stringify((await runTool('finanzas', { hacer: 'ver', que: 'cuentas' }, await open(0, 'cuánto dinero tengo'))).result), /Dinero está apagado/);

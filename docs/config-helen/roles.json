@@ -1,0 +1,18 @@
+{
+  "version": 3,
+  "actualizado": "2026-12-28",
+  "por_defecto": "general",
+  "roles": {
+    "general": { "nombre": "Helen", "papel": "jefa", "animal": "helen", "archivo": "general-defecto.jpg", "lleva": "conversación normal, tareas, citas, lista de la compra, rutinas, configuración y listas simples" },
+    "bienestar": { "nombre": "Vera", "papel": "nutricionista", "animal": "ardilla", "archivo": "ardilla-nutricionista.webp", "local": "nutricionista", "lleva": "comida, dieta y salud del día a día" },
+    "gimnasio": { "nombre": "Foco", "papel": "coach", "animal": "zorro", "archivo": "zorro-auriculares.webp", "local": "coach", "lleva": "entreno, pesos y core" },
+    "profesora": { "nombre": "Sabia", "papel": "profesora", "animal": "buho", "archivo": "buho-profesora.webp", "local": "profesor", "lleva": "estudiar, exámenes, preguntas de Saber, y memoria y defensa del TFG" },
+    "limpieza": { "nombre": "Brillo", "papel": "casa", "animal": "pulpo", "archivo": "pulpo-organizador.webp", "local": "casa", "lleva": "limpiar la casa, por estancias" },
+    "correo": { "nombre": "Clara", "papel": "correo", "animal": "pulpo", "archivo": "pulpo-organizador.webp", "local": "correo", "lleva": "Gmail (triaje, limpieza y borradores) y orden de Drive" },
+    "gente": { "nombre": "Leo", "papel": "gente", "animal": "perro", "archivo": "perro-pastor-gente.webp", "local": "gente", "lleva": "mensajes, regalos, cumpleaños y trato con alguien" },
+    "gerente": { "nombre": "Iván", "papel": "gerente", "animal": "cuervo", "archivo": "cuervo-gerente.webp", "local": "dinero", "lleva": "cuentas, gastos, renovaciones, y comparar, elegir o pagar una compra" },
+    "calle": { "nombre": "Lúa", "papel": "calle", "animal": "mapache", "archivo": "mapache-bandolera.webp", "local": "calle", "lleva": "quedar, sitios, horarios, rutas, viajes y gestiones fuera" },
+    "informatico": { "nombre": "Pixel", "papel": "informático", "animal": "gato", "archivo": "gato-informatico.webp", "local": "ordenadores", "lleva": "código (también el del TFG), repos, dispositivos y contraseñas" }
+  },
+  "falta_dibujar_en_local": ["ardilla", "perro", "cuervo", "gato"]
+}

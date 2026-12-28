@@ -90,7 +90,7 @@ function exchanges(turns: Turn[]): Exchange[] {
   return list;
 }
 
-/** Who answers, when it is not her: by its role and with its own face. */
+/** Who answers, when it is not her: by its name and with its own face. */
 function Speaker({ who }: { who: NonNullable<Turn['who']> }) {
   const { state } = useData();
   const name = state?.equipo?.personas.find(({ id }) => id === who)?.name;

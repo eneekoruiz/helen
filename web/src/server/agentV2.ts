@@ -83,8 +83,8 @@ const agentOnly = async (req: Request, scope: AgentScope): Promise<Caller> => {
   return mine;
 };
 const avisos = ({ ctx }: Caller) => {
-  const { rules, laundry, still, him, hours, changes } = reglasView(ctx);
-  return { him: { ...him, stillMinutes: still }, rules, ...(laundry ? { laundry } : {}), hours, changes };
+  const { rules, laundry, still, him, face, hours, changes } = reglasView(ctx);
+  return { him: { ...him, stillMinutes: still }, face, rules, ...(laundry ? { laundry } : {}), hours, changes };
 };
 /** It has not happened: it waits in his inbox. */
 const waits = (approval: Awaited<ReturnType<typeof ask>>, why: string, extra: object = {}) => json({ ok: true, status: 'needs_approval', approval, why, ...extra }, { status: 202 });

@@ -14,17 +14,18 @@ import { all, call, NOW, say, token, World } from './fakes.ts';
 
 test('each moment has its animal, the one who talks goes first, and what he turns off does not change her', () => {
   const who = (around: Partial<Parameters<typeof faceFor>[1]>, look = LOOK) => faceFor(look, { hour: 12, ...around }).who;
-  assert.equal(who({}), 'pulpo', 'nothing known: the usual one');
-  assert.equal(who({ at: 'casa' }), 'pulpo');
+  assert.equal(who({}), 'helen', 'nothing known: she is herself');
+  assert.equal(who({ at: 'casa' }), 'helen');
   assert.equal(who({ at: 'casa', awake: 3 }), 'despertador');
-  assert.equal(who({ at: 'casa', awake: 45 }), 'pulpo', 'it goes back');
+  assert.equal(who({ at: 'casa', awake: 45 }), 'helen', 'it goes back');
   assert.equal(who({ at: 'deporte' }), 'zorro');
   assert.equal(who({ at: 'clase' }), 'buho');
   assert.equal(who({ at: 'fuera' }), 'mapache');
   assert.equal(who({ at: 'casa', hour: 23 }), 'nocturno');
   assert.equal(who({ at: 'deporte', hour: 23 }), 'zorro');
   assert.equal(who({ at: 'casa', speaker: 'dinero' }), 'pinguino');
-  assert.equal(who({ at: 'fuera' }, { ...LOOK, off: ['calle'] }), 'pulpo');
+  assert.deepEqual([who({ speaker: 'casa' }), who({ speaker: 'correo' })], ['pulpo', 'pulpo'], 'the octopus is for cleaning and for mail, and for nothing else');
+  assert.equal(who({ at: 'fuera' }, { ...LOOK, off: ['calle'] }), 'helen');
   assert.equal(who({ at: 'deporte' }, { ...LOOK, who: 'helen' }), 'helen');
   assert.equal(who({ at: 'deporte', speaker: 'dinero' }, { ...LOOK, who: 'buho' }), 'buho');
 });
@@ -72,9 +73,9 @@ test('the first time he moves in the morning is waking up; getting up at night i
   assert.equal(reglasView(await open(at('03:11'))).woke, undefined);
   await moves('07:40');
   assert.deepEqual(await face('07:45'), { who: 'despertador', why: 'despertar' });
-  assert.deepEqual(await face('08:20'), { who: 'pulpo' });
+  assert.deepEqual(await face('08:20'), { who: 'helen' });
   await moves('11:30');
-  assert.deepEqual(await face('11:31'), { who: 'pulpo' });
+  assert.deepEqual(await face('11:31'), { who: 'helen' });
   await takeIn(await open(at('18:00')), hereBody.parse({ que: 'llego', sitio: 'gimnasio' }));
   assert.deepEqual(await face('18:01'), { who: 'zorro', why: 'gimnasio' });
   // He keeps her as he wants, and with that Muse gets the same one.

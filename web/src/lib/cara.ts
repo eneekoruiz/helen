@@ -43,7 +43,7 @@ export const MOMENTS: ReadonlyArray<{ id: Moment; name: string; does: string; an
 ];
 
 /** The animal of each specialist, for as long as it is the one talking. */
-export const OF_PERSONA: Record<PersonaId, Animal> = { nutricionista: 'conejo', coach: 'zorro', profesor: 'buho', correo: 'paloma', gente: 'paloma', casa: 'mapache', dinero: 'pinguino', calle: 'mapache', ordenadores: 'pulpo' };
+export const OF_PERSONA: Record<PersonaId, Animal> = { nutricionista: 'conejo', coach: 'zorro', profesor: 'buho', correo: 'pulpo', gente: 'paloma', casa: 'pulpo', dinero: 'pinguino', calle: 'mapache', ordenadores: 'pulpo' };
 
 export interface Around {
   /** What the clock says where he is. */
@@ -70,7 +70,8 @@ export function faceFor({ who, off }: Look, { hour, at, awake, speaker }: Around
     ...is('estudio', at === 'estudio' || at === 'clase', 'buho'),
     ...is('noche', isLate(hour), 'nocturno'),
     ...is('calle', at !== undefined && at !== 'casa' && at !== 'trabajo', 'mapache'),
-    { who: 'pulpo' as const },
+    // Nothing asks for an animal: she is herself.
+    { who: 'helen' as const },
   ][0]!;
 }
 

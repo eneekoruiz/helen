@@ -15,12 +15,12 @@ método propio inspirado en la auditoría de repositorios comunitarios de Muse.
   «próximamente». Etiquetas de madurez en cada capacidad: verificada,
   probada en vivo, revisada en código, no verificada o solo propuesta.
 
-## Especialistas por rol
+## Especialistas
 
-Sin nombres propios; a Eneko siempre por rol. Helen es el único nombre.
+Quién es quién está en [`roles.json`](roles.json) y en ningún sitio más: nombre,
+papel, animal, qué lleva y a quién corresponde en tu Helen. Si el código dice
+otra cosa, falla `web/tests/espejo.test.ts`.
 
-- Nutricionista, coach, profesor, correo, gente, casa, dinero/gerente,
-  calle, ordenadores/informático.
 - Conversación normal la lleva Helen; especialista solo con decisión o plan.
 - El plan base de la persona real manda; los especialistas proponen ajustes.
 - Dinero es especialista (gerente), no modo. Modos son contexto,
@@ -52,11 +52,11 @@ sin pedir permiso cada vez.
 
 El avatar indica de qué se habla.
 
-- Pulpo organizador: Helen por defecto / jefa.
+- Por defecto, Helen con su cara. El pulpo es solo de limpieza y correo.
 - Despertador/alarma: al detectar primera actividad del móvil al despertar,
-  antes del resumen de la mañana; luego volver al pulpo.
+  antes del resumen de la mañana; luego volver a Helen.
 - Zorro con auriculares: gimnasio (cascos como Eneko).
-- Mapache con bandolera: calle/casa.
+- Mapache con bandolera: calle.
 - Zorro nocturno oscuro: desde las 23:00, versión de trabajo de noche.
 - Avatar por especialista visible cuando ese especialista habla.
 - Caras y reacciones según la conversación, con intensidad configurable.

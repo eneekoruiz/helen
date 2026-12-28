@@ -69,8 +69,8 @@ function linesOf(ctx: Context): MeetingLine[] {
     profesor: [exam && `Lo próximo es ${exam.subject}, ${sayDay(exam.day, today)}.`, late > 0 && `Tienes ${some(late, 'una cosa atrasada', 'cosas atrasadas')}: empieza por la más corta.`],
     correo: [mail > 0 && `${some(mail, 'Un correo espera', 'correos esperan')} tu decisión.`],
     gente: [errands.length > 0 && `${some(errands.length, 'Una gestión', 'gestiones')} en marcha${mine ? `; ${some(mine, 'una espera', 'esperan')} tu decisión` : ''}.`],
-    casa: [shopping > 0 && `Hay ${some(shopping, 'una cosa', 'cosas')} en la lista de la compra.`, asks && cleaning && cleaning.pending > 0 && (cleaning.daysSinceLast ?? 7) >= 7 && `No hay nada apuntado de ${cleaning.list} en siete días. ¿Hiciste algo, aunque fuera el plan de emergencia?`],
-    dinero: [sum(1) > 0 && `Te deben ${euros(sum(1))}.`, sum(-1) > 0 && `Debes ${euros(sum(-1))}.`],
+    casa: [asks && cleaning && cleaning.pending > 0 && (cleaning.daysSinceLast ?? 7) >= 7 && `No hay nada apuntado de ${cleaning.list} en siete días. ¿Hiciste algo, aunque fuera el plan de emergencia?`],
+    dinero: [sum(1) > 0 && `Te deben ${euros(sum(1))}.`, sum(-1) > 0 && `Debes ${euros(sum(-1))}.`, shopping > 0 && `Hay ${some(shopping, 'una cosa', 'cosas')} en la lista de la compra.`],
     calle: [trip && `Tu viaje: ${trip.name}, ${trip.from <= today ? `hasta ${sayDay(trip.to, today)}` : sayDay(trip.from, today)}.`],
     ordenadores: [failures > 0 && `Me quedan ${some(failures, 'un fallo mío', 'fallos míos')} por arreglar.`],
   };

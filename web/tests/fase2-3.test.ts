@@ -133,18 +133,18 @@ test('24 and 48: procedures from what went well, corrections kept with undo', as
   assert.ok(w.doc('lessons'));
 });
 
-test('4 and 5: specialists by role over the areas, shared context, own switch, no proper names', async () => {
+test('4 and 5: specialists over the areas, each with its name and its role, shared context and own switch', async () => {
   new World();
   const ctx = await open();
   const personas = readPersonas(ctx);
   assert.equal(personas.length, 9);
   assert.deepEqual(personas.filter(({ area }) => area === 'cuerpo').map(({ role }) => role), ['nutricionista', 'coach']);
   assert.ok(personas.every(({ name, personality, voice }) => name && personality && voice.description));
-  assert.match(situation(ctx), /Nutricionista nutricionista/);
+  assert.match(situation(ctx), /Vera nutricionista/);
   assert.match(situation(ctx), /mismo contexto/);
   await setPersona(ctx, 'nutricionista', { off: true, name: 'Lucía' });
   const after = readPersonas(await open()).find(({ id }) => id === 'nutricionista')!;
-  assert.deepEqual([after.name, after.off], ['Nutricionista', true]);
+  assert.deepEqual([after.name, after.off], ['Vera', true]);
   assert.doesNotMatch(situation(await open()), /Lucía/);
   assert.equal(PERSONAS.length, 9);
 });
@@ -184,7 +184,7 @@ test('16, 79 and 80: meeting with one summary, structured debate, quarterly goal
   w.list(docId('grades'), '', { helen: { max: 10, pass: 5, domains: [], subjects: [], exams: [{ id: 'e1', subject: 'Redes', day: '2027-01-15' }] } });
   const meeting = await runMeeting(await open());
   assert.match(meeting.summary, /^Así ha ido la semana\. Este trimestre vas a por aprobar Redes sin dejar el gimnasio\.$/);
-  assert.deepEqual(meeting.lines.map(({ name, text }) => `${name}: ${text}`), ['Profesora: Lo próximo es Redes, el 15 de enero. Tienes una cosa atrasada: empieza por la más corta.', 'Casa: Hay una cosa en la lista de la compra.']);
+  assert.deepEqual(meeting.lines.map(({ name, text }) => `${name}: ${text}`), ['Sabia: Lo próximo es Redes, el 15 de enero. Tienes una cosa atrasada: empieza por la más corta.', 'Iván: Hay una cosa en la lista de la compra.']);
   const debate = await runDebate(await open(), 'subir peso en banca comiendo igual');
   assert.deepEqual(debate.positions.map(({ role }) => role), ['nutricionista', 'coach']);
   assert.match(debate.decision!, /Se mantiene el plan/);

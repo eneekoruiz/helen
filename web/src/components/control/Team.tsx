@@ -92,7 +92,7 @@ function Features({ features }: { features: FeatureState[] }) {
   );
 }
 
-/** The specialists over the areas, each by its role and with its own switch. */
+/** The specialists over the areas, each with its name, its role and its own switch. */
 function Personas({ state }: { state: HelenState }) {
   const { act } = useData();
   const equipo = state.equipo;
@@ -109,7 +109,7 @@ function Personas({ state }: { state: HelenState }) {
             <li key={persona.id}>
               <Animal who={OF_PERSONA[persona.id]} still className="faces__small" />
               <span className="plain__two">
-                {persona.name}
+                {persona.name}, {persona.role}
                 <small>{persona.personality}</small>
               </span>
               <span className="switch">

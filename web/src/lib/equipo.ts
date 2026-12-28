@@ -7,7 +7,7 @@ export type PersonaId = 'nutricionista' | 'coach' | 'profesor' | 'correo' | 'gen
 /** A specialist as a person. The area underneath keeps its tools; two personas can share one (nutricionista and coach). */
 export interface Persona {
   id: PersonaId;
-  /** Role label shown to Eneko; specialists have no proper names. */
+  /** What he calls it by; the role goes next to it. */
   name: string;
   role: string;
   area: Specialist;

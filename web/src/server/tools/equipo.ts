@@ -10,8 +10,9 @@ import { fold } from '../when.ts';
 
 const NAMES = TEAM.map(({ name }) => name);
 const PEOPLE = PERSONAS.flatMap(({ name, role }) => [name, role]);
+/** Their names count only next to the verb: «leo», «clara», «foco» and «brillo» are also everyday words. */
 const SPOKEN = new RegExp(
-  `\\bequipo\\b|especialista|reunion|debate|objetivos? del trimestre|\\b(?:apag|encien|encend|activ|desactiv|prueb|proba)[a-z]*\\b.{0,24}\\b(?:${[...NAMES, ...PEOPLE].map(fold).join('|')})\\b|\\b(?:${PERSONAS.map(({ name }) => fold(name)).join('|')})\\b`,
+  `\\bequipo\\b|especialista|reunion|debate|objetivos? del trimestre|\\b(?:apag|encien|encend|activ|desactiv|prueb|proba)[a-z]*\\b.{0,24}\\b(?:${[...NAMES, ...PEOPLE].map(fold).join('|')})\\b|\\b(?:${PERSONAS.map(({ role }) => fold(role).split(' ')[0]).join('|')})\\b`,
 );
 
 /** "Correo está apartado… y Dinero está apagado. Los demás, bien." plus the personas. */
@@ -32,7 +33,7 @@ export const equipoTools: HelenTool<Args>[] = [
   {
     name: 'equipo',
     description:
-      'Tu equipo de especialistas por rol, sin nombres propios: cómo va, apagar/encender/probar, reunión semanal, debate entre dos, objetivos trimestrales y propuestas. No es un ordenador.',
+      'Tu equipo de especialistas, cada uno con su nombre y su papel: cómo va, apagar/encender/probar, reunión semanal, debate entre dos, objetivos trimestrales y propuestas. No es un ordenador.',
     status: 'Mirando el equipo',
     when: (ctx) => mentions(ctx, SPOKEN),
     asks: ({ hacer, quien }, ctx) => (['apagar', 'encender', 'probar'].includes(hacer) && notHis(ctx, SPOKEN) ? `En el equipo, ${hacer} a ${quien}.` : null),
@@ -40,7 +41,7 @@ export const equipoTools: HelenTool<Args>[] = [
       type: 'object',
       properties: {
         hacer: { type: 'string', enum: ['ver', 'apagar', 'encender', 'probar', 'reunion', 'debate', 'objetivos', 'apuntar_objetivo', 'propuestas', 'aceptar_propuesta', 'descartar_propuesta'] },
-        quien: { type: 'string', description: 'Área o persona: «gerente», «informático», «la nutricionista»' },
+        quien: { type: 'string', description: 'Área o persona: «Iván», «informático», «la nutricionista»' },
         tema: { type: 'string', description: 'Para el debate: de qué no coinciden' },
         texto: { type: 'string', description: 'El objetivo trimestral, o el tema de la propuesta' },
       },

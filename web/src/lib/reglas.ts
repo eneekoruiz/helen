@@ -129,7 +129,8 @@ export function laundrySays(laundry: Laundry, where: Place, now: Date, { insiste
     return times > (laundry.out ?? 0) ? { key: `out-${times}`, title: 'La lavadora sigue sin tender', text: `Acabó hace ${lasting(ago)} y estás fuera. ¿Le pides a alguien que la tienda?`, next: { ...laundry, out: times } } : null;
   }
   const told = laundry.toldAt ? now.getTime() - Date.parse(laundry.toldAt) : null;
-  if (told !== null && told < insiste! * MINUTE) return null;
+  // Not knowing where he is, it is said once: insisting by the clock is for when he is at home.
+  if (told !== null && (where === 'desconocida' || told < insiste! * MINUTE)) return null;
   const times = (laundry.times ?? 0) + 1;
   const text = times > 1 ? `¿Has tendido ya? Lleva ${lasting(ago)} dentro.` : ago < 10 * MINUTE ? 'Ya ha acabado. Toca tender.' : `${where === 'casa' ? 'Ya estás en casa: acabó' : 'Acabó'} hace ${lasting(ago)}. Tiéndela.`;
   return { key: `home-${times}`, title: 'La lavadora', text, next: { ...laundry, toldAt: now.toISOString(), times } };
@@ -139,7 +140,7 @@ export function laundrySays(laundry: Laundry, where: Place, now: Date, { insiste
 export function laundryNext({ endsAt, toldAt, out = 0, late }: Laundry, where: Place, { insiste, fuera, olor }: Record<string, number>): number {
   if (late) return Infinity;
   const end = Date.parse(endsAt);
-  const soon = where === 'fuera' ? end + (out + 1) * fuera! * MINUTE : toldAt ? Date.parse(toldAt) + insiste! * MINUTE : end;
+  const soon = where === 'fuera' ? end + (out + 1) * fuera! * MINUTE : !toldAt ? end : where === 'casa' ? Date.parse(toldAt) + insiste! * MINUTE : Infinity;
   return Math.min(soon, end + olor! * HOUR);
 }
 

@@ -88,6 +88,9 @@ test('it rests while he sleeps, and it is Muse who tells him if he wants it so',
   const values = valuesOf('lavadora');
   const ended: Laundry = { id: 'l', startedAt: at(-60).toISOString(), endsAt: NOW.toISOString() };
   assert.equal(laundrySays(ended, 'desconocida', at(1), values)!.text, 'Ya ha acabado. Toca tender.', 'not knowing where he is, it is not silent');
+  const once = laundrySays(ended, 'desconocida', at(1), values)!.next;
+  assert.equal(laundrySays(once, 'desconocida', at(95), values), null, 'but it does not insist by the clock either');
+  assert.match(laundrySays(once, 'casa', at(95), values)!.text, /^¿Has tendido ya\?/, 'as soon as he is known to be at home, it does');
   assert.equal(laundryNext(ended, 'fuera', values), at(60).getTime());
   assert.equal(laundryNext({ ...ended, toldAt: at(5).toISOString() }, 'casa', values), at(35).getTime());
   const world = new World();
@@ -100,6 +103,7 @@ test('it rests while he sleeps, and it is Muse who tells him if he wants it so',
   // At four in the morning, the third time waits until he is up.
   const night = new World();
   const said = phone(night);
+  await tells(11 * 60, { que: 'llego', sitio: 'casa' });
   await runs(11 * 60, 'lavadora', { hacer: 'puesta', minutos: 5 }, 'lavadora');
   for (const minutes of [11 * 60 + 5, 11 * 60 + 35, 11 * 60 + 65, 11 * 60 + 95]) await tick(await open(minutes));
   assert.equal(said().filter((text) => /lavadora/i.test(text)).length, 2);
