@@ -15,7 +15,8 @@ import { record } from './history.ts';
 import { ApiError, limit } from './http.ts';
 import { agentKeyProblem, agentServiceToken, confirmRenewal, listKeys, NO_KEYS, readAgentKey, readKey, type AgentScope, type Key } from './keys.ts';
 import { isPaused, readPermisos } from './permisos.ts';
-import { agentStore, RemoteStore, serviceStore } from './recordatorios.ts';
+import { agentStore, RemoteStore, serviceStore, type Store } from './recordatorios.ts';
+import { withOwnDb } from './ownStore.ts';
 import { secretInside } from './secrets.ts';
 import { requireOwner } from './session.ts';
 import { supervise } from './supervisor.ts';
@@ -55,7 +56,7 @@ const PROBLEMS: Record<NonNullable<ReturnType<typeof agentKeyProblem>>, string> 
 
 const signedOut = (message: string) => new ApiError(401, 'signed_out', message, { retry: false });
 
-async function keyed(token: string): Promise<{ store: RemoteStore; key: Key; sealedService: boolean }> {
+async function keyed(token: string): Promise<{ store: Store; key: Key; sealedService: boolean }> {
   const id = readAgentKey(token);
   if (!id) {
     if (!readKey(token)) throw signedOut('Esa clave ya no vale. Crea otra en los ajustes de Helen.');
@@ -64,7 +65,7 @@ async function keyed(token: string): Promise<{ store: RemoteStore; key: Key; sea
   // The key carries its own sealed service token; the channel password in Vercel is only the old fallback.
   const service = agentServiceToken(token);
   if (!service && !env.channels) throw new ApiError(503, 'recordatorios', `Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: ${NEW_KEY}, que nace con su token de servicio y ya se renueva sola.`, { retry: false });
-  const store = service ? await agentStore(service.sessionToken) : await serviceStore();
+  const store = withOwnDb(service ? await agentStore(service.sessionToken) : await serviceStore());
   const docs = new StoreDocs(store);
   const key = listKeys(docs).find((one) => one.id === id);
   const now = new Date();
@@ -86,13 +87,13 @@ async function keyed(token: string): Promise<{ store: RemoteStore; key: Key; sea
 export async function caller(req: Request, scope?: AgentScope, { agentOnly = false } = {}): Promise<Caller> {
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token || (agentOnly && !token.startsWith('hln_'))) throw signedOut('Falta una clave de agente válida.');
-  let store: RemoteStore;
+  let store: Store;
   let key: Key | undefined;
   let sealedService = false;
   if (token.startsWith('hln_')) ({ store, key, sealedService } = await keyed(token));
   else {
     requireOwner(token);
-    store = new RemoteStore(token);
+    store = withOwnDb(new RemoteStore(token));
   }
   await store.load();
   requireOpen(store);

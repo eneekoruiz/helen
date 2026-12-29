@@ -418,9 +418,9 @@ export async function serviceStore(): Promise<RemoteStore> {
     const mine = service;
     try {
       const store = new RemoteStore(await mine.token);
-      await store.load();
+      // With her own database the door must open even if Recordatorios is down: SplitStore loads degraded.
+      if (!env.ownDb.url) { await store.load(); requireOpen(store); }
       if (store.renewed) mine.token = Promise.resolve(store.token);
-      requireOpen(store);
       return store;
     } catch (error) {
       if (service === mine) service = null;
@@ -440,6 +440,7 @@ export const resetService = (): void => void (service = null);
  * dies the answer says so plainly instead of pretending: self-renewal needs a live session, so then it is a new key made in Ajustes. */
 export async function agentStore(sessionToken: string): Promise<RemoteStore> {
   const store = new RemoteStore(sessionToken);
+  if (env.ownDb.url) return store;
   try {
     await store.load();
   } catch (error) {
