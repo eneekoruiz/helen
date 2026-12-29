@@ -54,7 +54,7 @@ export const agentesTools: HelenTool[] = [
     approvedOnly: true,
     parameters: {
       type: 'object',
-      properties: { adapter: { type: 'string', enum: ['home_assistant', 'alexa'] }, entityId: text(120), action: { type: 'string', enum: ['turn_on', 'turn_off', 'set_temperature'] }, minutes: { type: 'number' }, temperature: { type: 'number' } },
+      properties: { adapter: { type: 'string', enum: ['home_assistant', 'meross', 'alexa'] }, entityId: text(120), action: { type: 'string', enum: ['turn_on', 'turn_off', 'set_temperature'] }, minutes: { type: 'number' }, temperature: { type: 'number' } },
       required: ['entityId', 'action'],
     },
     async run(order: HomeOrder, context) {

@@ -1,7 +1,9 @@
 /**
- * Home devices behind one adapter boundary: Home Assistant today (his own
- * instance, token only in the environment), Alexa tomorrow (Smart Home skill
- * with account linking, not connected yet). The policy lives here, not in the
+ * Home devices behind one adapter boundary: Home Assistant (his own
+ * instance, token only in the environment), Meross direct (his cloud account,
+ * credentials only in the environment, unofficial protocol: meross.ts) and
+ * Alexa tomorrow (Smart Home skill with account linking, not connected yet).
+ * The policy lives here, not in the
  * adapters: lights are low risk, a heater/stove is not.
  *
  * Heater rules, fixed in code: turning it on or setting a temperature needs
@@ -12,11 +14,12 @@
 import { capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
 import { haService, haState, haStates, homeAssistantReady, type HaEntity } from './hogar.ts';
+import { merossDevices, merossReady, merossState, merossSwitch, type MerossChannel } from './meross.ts';
 import { likeness } from './tasks.ts';
 import { clock, DAY, MINUTE } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
-export type AdapterId = 'home_assistant' | 'alexa';
+export type AdapterId = 'home_assistant' | 'meross' | 'alexa';
 export type DeviceKind = 'light' | 'heater' | 'switch' | 'climate' | 'other';
 export type HomeAction = 'turn_on' | 'turn_off' | 'set_temperature';
 
@@ -131,6 +134,15 @@ export interface HomeAdapter {
   apply(ctx: ToolContext, entityId: string, action: HomeAction, temperature?: number): Promise<HomeDevice>;
 }
 
+/** A Meross channel as a home device. The name decides heater-ness, exactly as with Home Assistant: an «Estufa» on a plug is a heater. */
+const merossView = (device: MerossChannel, state: string): HomeDevice => ({
+  adapter: 'meross',
+  entityId: device.entityId,
+  name: device.name,
+  kind: kindOf(device.deviceType.startsWith('msl') ? 'light.meross' : 'switch.meross', device.name),
+  state,
+});
+
 const alexaUnavailable = (): never => {
   throw capError(
     501,
@@ -161,6 +173,25 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
       return view(await haState(ctx, entityId));
     },
   },
+  meross: {
+    id: 'meross',
+    available: () => {
+      const ready = merossReady();
+      return ready.ready ? { ready: true } : { ready: false, reason: ready.reason };
+    },
+    // Listing does not switch or interrogate anything: a channel's state here is
+    // only what devList knows (online or not). Reading one device reads it for real.
+    list: async () => (await merossDevices()).devices.map((device) => merossView(device, device.online ? 'unknown' : 'unavailable')),
+    state: async (_ctx, entityId) => {
+      const { device, state } = await merossState(entityId);
+      return merossView(device, state);
+    },
+    apply: async (_ctx, entityId, action) => {
+      if (action === 'set_temperature') throw capError(400, 'validation_failed', 'Un aparato Meross de los que controlo solo se enciende y se apaga: no acepta temperatura.');
+      const { device, state } = await merossSwitch(entityId, action === 'turn_on');
+      return merossView(device, state);
+    },
+  },
   alexa: {
     id: 'alexa',
     available: () => ({ ready: false, reason: 'Sin Smart Home skill con account linking; la skill actual solo recibe voz.' }),
@@ -172,7 +203,7 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
 
 export const adapterOf = (id: string): HomeAdapter => {
   const adapter = homeAdapters[id as AdapterId];
-  if (!adapter) throw capError(400, 'validation_failed', `Adaptador desconocido: ${id}. Hay home_assistant y alexa.`);
+  if (!adapter) throw capError(400, 'validation_failed', `Adaptador desconocido: ${id}. Hay home_assistant, meross y alexa.`);
   return adapter;
 };
 
@@ -200,10 +231,24 @@ export const waitingToGoOff = (docs: Docs): HomeTimer[] => (docs.read('homedevic
 /** «la estufa del salón», or its id. Throws when it is not clear which. */
 export async function findDevice(ctx: ToolContext, words: string): Promise<HomeDevice> {
   if (/^[a-z_]+\.[a-z0-9_]+$/.test(words)) return homeAdapters.home_assistant.state(ctx, words);
-  const devices = await homeAdapters.home_assistant.list(ctx);
+  if (words.startsWith('meross:')) return homeAdapters.meross.state(ctx, words);
+  const devices: HomeDevice[] = [];
+  const failures: string[] = [];
+  for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross])
+    if (adapter.available(ctx).ready)
+      try {
+        devices.push(...(await adapter.list(ctx)));
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : adapter.id);
+      }
+  if (!devices.length && failures.length) throw new ToolError(failures.join(' '));
   const [best, next] = devices.map((device) => ({ device, score: likeness(device.name, words) })).sort((a, b) => b.score - a.score);
-  if (best && best.score >= 0.6 && best.score > (next?.score ?? 0)) return best.device;
-  throw new ToolError(devices.length ? `¿Cuál? En tu casa hay: ${devices.slice(0, 10).map(({ name }) => name).join(', ')}.` : 'Tu Home Assistant no me enseña ninguna luz, enchufe ni termostato.');
+  if (best && best.score >= 0.6 && best.score > (next?.score ?? 0)) return homeAdapters[best.device.adapter].state(ctx, best.device.entityId);
+  throw new ToolError(
+    devices.length
+      ? `¿Cuál? En tu casa hay: ${devices.slice(0, 10).map(({ name }) => name).join(', ')}.`
+      : 'Ni Home Assistant ni Meross me enseñan ninguna luz, enchufe ni termostato: o no están configurados o la cuenta no tiene aparatos.',
+  );
 }
 
 /**

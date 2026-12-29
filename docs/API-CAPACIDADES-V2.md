@@ -91,10 +91,16 @@ fecha; si no verifica, el trabajo vuelve a la cola y la respuesta es error.
 
 ## Casa: adaptadores y política de estufa
 
-Frontera de adaptador Home Assistant / Alexa. Home Assistant reutiliza el
-adaptador existente (token solo en `HELEN_HOME_ASSISTANT_TOKEN`); encender y
-apagar leen el estado después y `unknown`/`unavailable` nunca es éxito.
-Con un termostato, `set_temperature` pone los grados y los lee después.
+Frontera de adaptador Home Assistant / Meross / Alexa. Home Assistant reutiliza
+el adaptador existente (token solo en `HELEN_HOME_ASSISTANT_TOKEN`); Meross es
+directo contra su nube con el protocolo no oficial de su app (credenciales solo
+en `HELEN_MEROSS_EMAIL`/`HELEN_MEROSS_PASSWORD`, ver `docs/MEROSS.md`), con
+`entityId` de la forma `meross:<uuid>:<canal>`. Encender y apagar leen el estado
+después y `unknown`/`unavailable` nunca es éxito, en los dos.
+Con un termostato de Home Assistant, `set_temperature` pone los grados y los lee
+después; un aparato Meross solo se enciende y se apaga. Listar Meross no
+interroga a los aparatos: su estado en la lista es `unknown` (o `unavailable`
+si consta desconectado) y el estado real se lee al pedir un aparato concreto.
 Alexa devuelve siempre `501 adapter_unavailable`: la skill actual es de entrada
 (hablar con Helen desde el Echo), no una Smart Home skill con account linking,
 así que no controla luces ni estufa de la cuenta Amazon.

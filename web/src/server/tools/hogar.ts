@@ -49,7 +49,7 @@ import {
   startKitchen,
   tapPantry,
 } from '../hogar.ts';
-import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeDone, policyFor, runHome } from '../homeDevices.ts';
+import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeAdapters, homeDone, policyFor, runHome } from '../homeDevices.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
 import { NotConnected, ToolError, type HelenTool } from '../tool.ts';
@@ -388,16 +388,16 @@ export const especialistaCompraTool: HelenTool = {
   },
 };
 
-// ---------------------------------------------------------------- 31: Home Assistant
+// ---------------------------------------------------------------- 31: casa conectada (Home Assistant y Meross)
 
 const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' } as const;
 
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay. estado: si está configurado y qué falta. direccion: guarda la dirección de su instancia; el token nunca se pide por chat.',
+    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant; el token y la contraseña de Meross nunca se piden por chat, van en el entorno del servidor.',
   status: 'Con la casa',
-  when: (ctx) => mentions(ctx, /home assistant|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
+  when: (ctx) => mentions(ctx, /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
   asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
@@ -416,7 +416,11 @@ export const casaConectadaTool: HelenTool = {
     const hacer = String(args.hacer);
     if (hacer === 'estado') {
       const ready = homeAssistantReady(ctx);
-      return { result: { configurado: ready.ready, direccion: ready.url, falta: ready.missing }, done: ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing };
+      const meross = homeAdapters.meross.available(ctx);
+      return {
+        result: { home_assistant: { configurado: ready.ready, direccion: ready.url, falta: ready.missing }, meross: { configurado: meross.ready, falta: meross.reason } },
+        done: [ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross configurado: puedo listar sus aparatos y leer su estado.' : meross.reason].join(' '),
+      };
     }
     if (hacer === 'direccion') {
       await setHomeAssistantUrl(ctx, String(args.direccion ?? ''));
@@ -424,10 +428,17 @@ export const casaConectadaTool: HelenTool = {
       return { result: { configurado: ready.ready, falta: ready.missing }, done: ready.ready ? 'Dirección guardada y token en el entorno: ya puedo mirar tu casa.' : `Dirección guardada. ${ready.missing}` };
     }
     if (hacer === 'entidades') {
-      const entities = await haStates(ctx, args.dominio);
+      const entities = homeAssistantReady(ctx).ready ? await haStates(ctx, args.dominio) : [];
+      const meross = homeAdapters.meross.available(ctx).ready && !args.dominio ? await homeAdapters.meross.list(ctx) : [];
+      const all = [
+        ...entities.map((entity) => ({ id: entity.entity_id, nombre: entity.attributes?.friendly_name, estado: entity.state, adaptador: 'home_assistant' })),
+        ...meross.map((device) => ({ id: device.entityId, nombre: device.name, estado: device.state, adaptador: 'meross' })),
+      ];
       return {
-        result: { entidades: entities.map((entity) => ({ id: entity.entity_id, nombre: entity.attributes?.friendly_name, estado: entity.state })) },
-        done: entities.length ? `En tu casa hay ${entities.length} cosas${args.dominio ? ` de ${args.dominio}` : ''}: ${entities.slice(0, 8).map((entity) => `${entity.attributes?.friendly_name ?? entity.entity_id} (${entity.state})`).join(', ')}.` : 'Home Assistant no me enseña ninguna entidad.',
+        result: { entidades: all },
+        done: all.length
+          ? `En tu casa hay ${all.length} cosas${args.dominio ? ` de ${args.dominio}` : ''}: ${all.slice(0, 8).map((one) => `${one.nombre ?? one.id} (${one.estado})`).join(', ')}.`
+          : 'Ni Home Assistant ni Meross me enseñan ningún aparato: revisa con «estado» qué falta configurar.',
       };
     }
     if (!args.entidad) throw new ToolError('¿Qué aparato?');
@@ -435,14 +446,14 @@ export const casaConectadaTool: HelenTool = {
       const entity = await haState(ctx, args.entidad);
       return { result: { entidad: entity }, done: `${entity.attributes?.friendly_name ?? entity.entity_id} está ${entity.state}.` };
     }
-    const ready = homeAssistantReady(ctx);
-    if (!ready.ready) throw new ToolError(ready.missing ?? 'Tu Home Assistant no está configurado.');
+    if (!homeAssistantReady(ctx).ready && !homeAdapters.meross.available(ctx).ready)
+      throw new ToolError('No hay casa conectada: ni Home Assistant ni Meross están configurados en el entorno del servidor. Pide «estado» y te digo qué falta de cada uno.');
     const device = await findDevice(ctx, String(args.entidad));
     if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
     const action = ORDERS[hacer as keyof typeof ORDERS];
     if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
     const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });
-    const order = { entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
+    const order = { adapter: device.adapter, entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
     if (risk === 'approval' && !ctx.behalf)
       return {
         result: { pendiente: 'Se lo he preguntado.' },

@@ -240,14 +240,21 @@ export const agentV2Routes = {
   capabilities: route(async (req: Request) => {
     const mine = await caller(req, 'capabilities:read');
     const ha = homeAdapters.home_assistant.available(mine.ctx);
+    const meross = homeAdapters.meross.available(mine.ctx);
+    const homeReady = ha.ready || meross.ready;
     return json({
       ok: true,
       version: 'v2',
       actor: mine.actor,
       scopes: [...new Set(mine.scopes)],
-      capabilities: CAPABILITIES.map((one) => (one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !ha.ready ? { ...one, available: false, unavailableReason: ha.reason } : one)),
+      capabilities: CAPABILITIES.map((one) =>
+        one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !homeReady
+          ? { ...one, available: false, unavailableReason: [ha.reason, meross.reason].filter(Boolean).join(' ') }
+          : one,
+      ),
       adapters: {
         home_assistant: ha,
+        meross,
         alexa: homeAdapters.alexa.available(mine.ctx),
       },
     });
@@ -266,6 +273,7 @@ export const agentV2Routes = {
       jobs: { dueNow: due.length, claimed: jobs.filter((job) => job.status === 'claimed').length, failed: jobs.filter((job) => job.status === 'failed').length },
       home: {
         home_assistant: homeAdapters.home_assistant.available(mine.ctx),
+        meross: homeAdapters.meross.available(mine.ctx),
         alexa: homeAdapters.alexa.available(mine.ctx),
         pendingAutoOffTimers: timers.length,
         nextAutoOffAt: timers.map((timer) => timer.offAt).sort()[0] ?? null,
@@ -709,7 +717,7 @@ export const agentV2Routes = {
     const { approvalId, ...order } = await readJson(
       req,
       z.object({
-        adapter: z.enum(['home_assistant', 'alexa']).default('home_assistant'),
+        adapter: z.enum(['home_assistant', 'meross', 'alexa']).default('home_assistant'),
         entityId: z.string().trim().min(3).max(120),
         action: z.enum(['turn_on', 'turn_off', 'set_temperature']),
         minutes: z.number().min(1).max(600).optional(),
