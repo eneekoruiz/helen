@@ -29,6 +29,7 @@ import {
   stopAlarm,
   triggerRoutine,
 } from '../altavoz.ts';
+import { alexaCustomEstado } from '../alexaEstado.ts';
 import { own } from '../context.ts';
 import { NO_CONTACTS } from '../docs.ts';
 import { mentions } from '../extras/shared.ts';
@@ -49,19 +50,19 @@ export const altavozTools: HelenTool[] = [
   {
     name: 'altavoz',
     description:
-      'Todo lo que hace Alexa (81–91). musica: poner/pausar/seguir/saltar/anterior/parar/volumen/ver lo que suena en su ordenador; elegir artista o ambiente no se puede todavía, lo hace Muse. radio/podcast: poner una emisora o pódcast configurado, o añadirlo con su dirección pública. alarma: poner con nombre, hora y días si se repite; posponer (snooze), parar (la que suena), quitar (para siempre), ver; recordatorio va en apuntar. rutina_voz: crear/encender/apagar una rutina con frase disparadora, o dispararla. aviso_todos: aviso en todos los dispositivos. intercomunicador: mensaje de texto o voz a una habitación registrada. dispositivo: registrar tablet/PC/móvil por habitación (kiosco: pantalla fija). pasar_musica: traspasar lo que suena a otra habitación. dormir: sonido para dormir generado en el aparato, cuento o audiolibro de su biblioteca, añadir audiolibro. lluvia: aviso autónomo si va a llover, encender/apagar. respuesta_rapida: cuentas, porcentajes y conversiones sin modelo. Despertarla diciendo Helen: tablet o web abierta y enchufada, o el Windows de siempre; con el móvil bloqueado no puede.',
+      'El altavoz de Helen (tablet, PC o móvil con su pantalla abierta), no el Echo: música, radio, alarmas, rutinas de voz, avisos e intercomunicador entre sus aparatos registrados. echo: cómo está la skill Custom de Alexa (de entrada: hablar con Helen desde el Echo invocando «asistente helen»), qué falta y el paso exacto; no controla dispositivos de la cuenta de Amazon ni hace sonar el Echo sin que él hable primero, y eso se dice tal cual. musica: poner/pausar/seguir/saltar/anterior/parar/volumen/ver lo que suena en su ordenador; elegir artista o ambiente no se puede todavía, lo hace Muse. radio/podcast: poner una emisora o pódcast configurado, o añadirlo con su dirección pública. alarma: poner con nombre, hora y días si se repite; posponer (snooze), parar (la que suena), quitar (para siempre), ver; recordatorio va en apuntar. rutina_voz: crear/encender/apagar una rutina con frase disparadora, o dispararla. aviso_todos: aviso en todos los dispositivos. intercomunicador: mensaje de texto o voz a una habitación registrada. dispositivo: registrar tablet/PC/móvil por habitación (kiosco: pantalla fija). pasar_musica: traspasar lo que suena a otra habitación. dormir: sonido para dormir generado en el aparato, cuento o audiolibro de su biblioteca, añadir audiolibro. lluvia: aviso autónomo si va a llover, encender/apagar. respuesta_rapida: cuentas, porcentajes y conversiones sin modelo. Despertarla diciendo Helen: tablet o web abierta y enchufada, o el Windows de siempre; con el móvil bloqueado no puede',
     status: 'Con el altavoz',
     when: (ctx) =>
       mentions(
         ctx,
-        /musica|radio|podcast|alarma|despertador|pospon|snooze|rutina|intercomunicador|habitacion|tablet|kiosco|sonido para dormir|cuento|audiolibro|avisa a todos|pasa la musica|lluvia|paraguas|cuanto es|por ciento|en millas|en libras|fahrenheit/,
+        /echo|alexa|altavoz|musica|radio|podcast|alarma|despertador|pospon|snooze|rutina|intercomunicador|habitacion|tablet|kiosco|sonido para dormir|cuento|audiolibro|avisa a todos|pasa la musica|lluvia|paraguas|cuanto es|por ciento|en millas|en libras|fahrenheit/,
       ),
     parameters: {
       type: 'object',
       properties: {
         hacer: {
           type: 'string',
-          enum: ['musica', 'radio', 'podcast', 'anadir_emisora', 'alarma', 'rutina_voz', 'aviso_todos', 'intercomunicador', 'dispositivo', 'pasar_musica', 'dormir', 'lluvia', 'respuesta_rapida', 'ver'],
+          enum: ['echo', 'musica', 'radio', 'podcast', 'anadir_emisora', 'alarma', 'rutina_voz', 'aviso_todos', 'intercomunicador', 'dispositivo', 'pasar_musica', 'dormir', 'lluvia', 'respuesta_rapida', 'ver'],
         },
         que: text(200),
         artista: text(120),
@@ -85,10 +86,21 @@ export const altavozTools: HelenTool[] = [
       const ctx = own(context);
       const view = () => altavozView(ctx);
       switch (args.hacer) {
+        case 'echo': {
+          const echo = alexaCustomEstado();
+          return {
+            result: { echo },
+            done:
+              echo.estado === 'configurada_en_servidor'
+                ? 'La skill Custom de Alexa está configurada en el servidor, pero no consta probada en tu Echo. Di «Alexa, abre asistente helen»: si contesta «Dime.», está. No controla luces ni estufa de Amazon ni puede anunciar sin que hables primero.'
+                : `El Echo aún no puede hablar con Helen (${echo.estado}). Paso exacto: ${echo.paso_exacto}`,
+          };
+        }
         case 'ver': {
           const v = view();
           return {
             result: {
+              echo: alexaCustomEstado(),
               suena: v.playback,
               emisoras: v.stations.map(({ name, kind }) => ({ name, kind })),
               alarmas: v.alarms,

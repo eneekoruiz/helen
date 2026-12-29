@@ -129,6 +129,8 @@ Entiende texto, audios, fotos y PDF de hasta 3 MB. Un bot solo puede tener un oy
 
 De una vez también vale: «Alexa, pídele a asistente helen que me recuerde mañana a las nueve llamar a mamá». Alexa espera ocho segundos; si algo tarda más, sigue con ello y te llega por Telegram.
 
+Es una skill Custom de entrada: tú le hablas al Echo y Helen contesta. No es una Smart Home skill con account linking, así que no controla luces ni estufa de tu cuenta de Amazon ni puede anunciar por el Echo sin que hables primero. Cómo está (sin Skill ID, sin canales o configurada en el servidor, con el paso exacto) se ve en Ajustes → Conexiones, por MCP con `altavoz` (`hacer: echo`) y en la API (`conexiones.alexa_custom` de `GET /api/agent/v2/health`). Configurada en el servidor no es probada en el Echo: se prueba diciéndole «Alexa, abre asistente helen».
+
 ## Siri y terminal
 
 - **iPhone.** En Ajustes de la web, «Crear la clave para el iPhone». Te da los pasos del atajo. La clave se enseña una vez y se quita ahí mismo.

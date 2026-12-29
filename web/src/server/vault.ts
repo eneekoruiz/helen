@@ -42,6 +42,55 @@ export function vaultState(docs: Docs): HelenState['vault'] {
   return link && { key: link.key, since: link.since, waiting: doc.packets.length };
 }
 
+/**
+ * Cómo está la conexión con Contras, para enseñarlo por MCP y por la API sin
+ * enseñar ni el código ni la clave: conectado, código esperando a que lo
+ * pegue, código caducado o sin conectar, y en cada caso el paso exacto que
+ * sigue. «Sin conectar» a secas no dice qué hacer; esto sí.
+ */
+export interface VaultConnection {
+  estado: 'conectado' | 'codigo_esperando' | 'codigo_caducado' | 'sin_conectar';
+  desde?: string;
+  codigo_hasta?: string;
+  paquetes_esperando: number;
+  paso_exacto: string;
+}
+
+export function vaultConnection(docs: Docs, now = new Date()): VaultConnection {
+  const doc = docs.read('vault', NO_VAULT);
+  const link = linked(doc);
+  if (link)
+    return {
+      estado: 'conectado',
+      desde: link.since,
+      paquetes_esperando: doc.packets.length,
+      paso_exacto: doc.packets.length
+        ? `Abre Contras, desbloquéalo y toca Guardar en ${doc.packets.length === 1 ? 'el paquete que espera' : `los ${doc.packets.length} paquetes que esperan`}: nada se guarda en Contras sin ese toque.`
+        : 'Nada: Contras está conectado y no espera ningún paquete.',
+    };
+  if (doc.offer && doc.offer.until > now.toISOString())
+    return {
+      estado: 'codigo_esperando',
+      codigo_hasta: doc.offer.until,
+      paquetes_esperando: 0,
+      paso_exacto: `En Contras, desbloqueado: Ajustes → Conectar con Helen, pega el código que te dio Helen (vale hasta ${doc.offer.until}) y dale a Conectar. Si no tienes el código a mano, crea otro en Helen (Ajustes → Gestor de contraseñas → Conectar); el anterior deja de valer.`,
+    };
+  if (doc.offer)
+    return {
+      estado: 'codigo_caducado',
+      codigo_hasta: doc.offer.until,
+      paquetes_esperando: 0,
+      paso_exacto:
+        'El código caducó. En Helen: Ajustes → Gestor de contraseñas → Conectar, y en Contras desbloqueado: Ajustes → Conectar con Helen, pega el código nuevo (dura quince minutos) y dale a Conectar.',
+    };
+  return {
+    estado: 'sin_conectar',
+    paquetes_esperando: 0,
+    paso_exacto:
+      'En Helen: Ajustes → Gestor de contraseñas → Conectar (te da un código de quince minutos). En Contras, desbloqueado: Ajustes → Conectar con Helen, pega el código y dale a Conectar.',
+  };
+}
+
 /** The code he pastes in the manager. It is seen once and is good for a while. */
 export async function offer({ docs, now }: Context): Promise<string> {
   const made = randomBytes(24).toString('base64url');

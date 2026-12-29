@@ -35,7 +35,7 @@ export const gestorTools: HelenTool[] = [
   {
     name: 'cuenta_verificada',
     description:
-      'Cuentas ya probadas en el sitio oficial camino de Contras, sin que la contraseña pase por aquí. estado: gestor conectado, paquetes esperando y cada cuenta registrada con su estado (falta_contrasena o en_buzon). registrar: apunta la prueba (servicio, usuario, url https, comprobada_el) de una o varias cuentas; quedan falta_contrasena hasta que Eneko escriba la contraseña en la tarjeta segura de la web o llegue el paquete ya sellado. dejar_paquete: deja en el buzón cifrado un paquete ya sellado con la clave pública de la bóveda (sealVerifiedAccount) y marca la cuenta en_buzon; nada se guarda en Contras sin que Eneko toque Guardar. Nunca aceptes ni pidas la contraseña en claro por esta herramienta.',
+      'Cuentas ya probadas en el sitio oficial camino de Contras, sin que la contraseña pase por aquí. estado: conexión con Contras (conectado, codigo_esperando, codigo_caducado o sin_conectar, con el paso exacto que sigue en conexion_contras.paso_exacto), paquetes esperando y cada cuenta registrada con su estado (falta_contrasena o en_buzon). registrar: apunta la prueba (servicio, usuario, url https, comprobada_el) de una o varias cuentas; quedan falta_contrasena hasta que Eneko escriba la contraseña en la tarjeta segura de la web o llegue el paquete ya sellado. dejar_paquete: deja en el buzón cifrado un paquete ya sellado con la clave pública de la bóveda (sealVerifiedAccount) y marca la cuenta en_buzon; nada se guarda en Contras sin que Eneko toque Guardar. Nunca aceptes ni pidas la contraseña en claro por esta herramienta.',
     status: 'Mirando las cuentas probadas',
     when: (ctx) => Boolean(ctx.agent) || mentions(ctx, /contras|cuenta.*(probada|verificada|comprobada)|gestor/),
     parameters: {
@@ -52,14 +52,14 @@ export const gestorTools: HelenTool[] = [
     },
     async run({ hacer, cuentas = [], paquete }: { hacer: string; cuentas?: Array<{ servicio: string; usuario?: string; url: string; comprobada_el: string; nota?: string }>; paquete?: { key: string; iv: string; data: string } }, ctx) {
       const metas: VerifiedAccountMeta[] = cuentas.map((c) => ({ service: c.servicio, user: c.usuario ?? '', url: c.url, verifiedAt: c.comprobada_el, note: c.nota }));
-      if (hacer === 'estado') return { result: verifiedState(ctx.docs) };
+      if (hacer === 'estado') return { result: verifiedState(ctx.docs, ctx.now) };
       if (hacer === 'registrar') {
         const records = await registerVerified(ctx, metas);
-        return { result: { registradas: records.map(({ service, user, status }) => ({ service, user, status })), ...verifiedState(ctx.docs) }, done: `${records.length} cuenta(s) probada(s) registrada(s). Falta sellar la contraseña: no la tengo y no pasa por aquí.` };
+        return { result: { registradas: records.map(({ service, user, status }) => ({ service, user, status })), ...verifiedState(ctx.docs, ctx.now) }, done: `${records.length} cuenta(s) probada(s) registrada(s). Falta sellar la contraseña: no la tengo y no pasa por aquí.` };
       }
       if (!paquete || metas.length !== 1) return { result: { error: 'dejar_paquete necesita una cuenta y el paquete ya sellado.' } };
       const record = await leaveVerified(ctx, metas[0]!, paquete);
-      return { result: { dejada: record.service, ...verifiedState(ctx.docs) }, done: `${record.service} va cifrada camino de Contras. Ábrelo y toca Guardar.` };
+      return { result: { dejada: record.service, ...verifiedState(ctx.docs, ctx.now) }, done: `${record.service} va cifrada camino de Contras. Ábrelo y toca Guardar.` };
     },
   },
 ];

@@ -26,7 +26,7 @@ export const TEAM: ReadonlyArray<{ id: Specialist; name: string; /** Short: the 
 /** What belongs to nobody is hers: it goes straight to her and cannot be turned off. */
 export const HERS = [
   'apuntar', 'ver_tareas', 'cambiar_tareas', 'completar_tareas', 'borrar_tareas', 'borrar_tareas_ok', 'crear_evento', 'compra', 'temporizador', 'rutinas', 'modo', 'cuando_pase', 'ajustes', 'ajustes_ok',
-  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'noticias', 'deshacer', 'historial', 'contrasena', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok', 'parar_todo', 'reanudar_todo', 'permisos', 'importar_memoria', 'importar_memoria_ok', 'panel_dia', 'podcast_tema', 'tour_capacidades', 'supervisor', 'avisos_lugar', 'por_aprobar', 'por_aprobar_ok', 'pedido_ok', 'pasar_a_muse', 'pasar_a_muse_ok',
+  'memoria', 'sugerencia', 'buscar_en_todo', 'buscar_en_internet', 'leer_enlace', 'repaso', 'noticias', 'deshacer', 'historial', 'contrasena', 'cuenta_verificada', 'cerrar_todo', 'fallo', 'equipo', 'que_hago', 'como_va_el_dia', 'iniciativa', 'iniciativa_ok', 'parar_todo', 'reanudar_todo', 'permisos', 'importar_memoria', 'importar_memoria_ok', 'panel_dia', 'podcast_tema', 'tour_capacidades', 'supervisor', 'avisos_lugar', 'por_aprobar', 'por_aprobar_ok', 'pedido_ok', 'pasar_a_muse', 'pasar_a_muse_ok',
 ];
 
 const owners = new Map<string, Specialist>(TEAM.flatMap(({ id, tools }) => tools.map((tool) => [tool, id] as const)));

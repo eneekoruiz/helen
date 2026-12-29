@@ -13,7 +13,7 @@ Todas cuelgan de `/api/agent/v2`.
 |---|---|---|---|
 | `POST /keys/renew` | Autorrenovar la propia clave de agente: mismos scopes o menos, sin ampliar presupuesto ni caducidad; la anterior se revoca al confirmar la nueva | `keys:renew` | lo hace |
 | `GET /capabilities` | Ver capacidades y niveles de riesgo | `capabilities:read` | mira |
-| `GET /health` | Salud de la API, adaptadores y cola | `capabilities:read` | mira |
+| `GET /health` | Salud de la API, adaptadores, cola y estado de conexión Echo (skill Custom) y Contras con el paso exacto (`conexiones`) | `capabilities:read` | mira |
 | `GET /reminders` | Leer recordatorios con listas, secciones, ciclos y etiquetas | `reminders:read` | mira |
 | `POST /reminders` | Crear un recordatorio (con etiqueta #lo_hace_helen si es para la IA) | `reminders:write` | lo hace |
 | `PATCH /reminders/{id}` | Cambiar un recordatorio sin perder campos de la app | `reminders:write` | lo hace |
@@ -78,6 +78,25 @@ estufa/clima/enchufes son `approval` para un agente externo; apagar y encender
 luces son `execute` con verificación de estado. `GET /health` informa de
 recordatorios, cola, adaptadores y temporizadores sin afirmar control que no
 existe. Los errores llevan `errorCode` estable.
+
+## Echo/Alexa y Contras: estado con paso exacto
+
+`GET /capabilities` y `GET /health` llevan `conexiones` con dos estados que
+también se ven por MCP (`altavoz` con `hacer: echo`, y `cuenta_verificada`
+con `hacer: estado`):
+
+- `alexa_custom`: la skill que existe es **Custom y de entrada** (hablar con
+  Helen desde el Echo, invocación «asistente helen», endpoint `/api/alexa`).
+  Estado `sin_skill_id`, `sin_canales` o `configurada_en_servidor`, con
+  `paso_exacto` y `pasos_activacion` completos. Configurada en el servidor
+  no es probada en el Echo: eso solo se sabe diciéndole «Alexa, abre
+  asistente helen» y oyendo «Dime.». No es una Smart Home skill con account
+  linking: no controla dispositivos de la cuenta de Amazon (el adaptador de
+  casa sigue respondiendo `501 adapter_unavailable`) ni anuncia sin que
+  Eneko hable primero.
+- `contras`: `conectado`, `codigo_esperando`, `codigo_caducado` o
+  `sin_conectar`, con paquetes esperando y `paso_exacto`. Nunca sale el
+  código de conexión ni ninguna clave.
 
 ## Recordatorios y cola `#lo_hace_helen`
 
