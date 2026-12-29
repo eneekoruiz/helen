@@ -49,7 +49,7 @@ import {
   startKitchen,
   tapPantry,
 } from '../hogar.ts';
-import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeAdapters, homeDone, policyFor, runHome } from '../homeDevices.ts';
+import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeAdapters, homeDone, policyFor, runHome, scheduleAutoOff } from '../homeDevices.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
 import { NotConnected, ToolError, type HelenTool } from '../tool.ts';
@@ -395,14 +395,14 @@ const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temp
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross se conecta en Ajustes, en Conexiones, con su tarjeta: la contraseña de Meross nunca se pide por chat.',
+    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); apagar es al momento y sin aprobación; lo que calienta se apaga solo, a los minutos que diga o a los 45. apagar_en: programa el apagado de algo ya encendido. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross se conecta en Ajustes, en Conexiones, con su tarjeta: la contraseña de Meross nunca se pide por chat.',
   status: 'Con la casa',
   when: (ctx) => mentions(ctx, /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
   asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
     properties: {
-      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'temperatura', 'direccion'] },
+      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'apagar_en', 'temperatura', 'direccion'] },
       dominio: text(40),
       entidad: text(120),
       minutos: { type: 'integer', minimum: 1, maximum: HEATER_MAX_MINUTES, description: 'En cuánto se apaga, si lo dice' },
@@ -450,6 +450,10 @@ export const casaConectadaTool: HelenTool = {
       throw new ToolError('No hay casa conectada: ni Home Assistant ni Meross están conectados. Meross se conecta en Ajustes, en Conexiones.');
     const device = await findDevice(ctx, String(args.entidad));
     if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
+    if (hacer === 'apagar_en') {
+      const done = await scheduleAutoOff(ctx, ctx.behalf ?? 'eneko', { adapter: device.adapter, entityId: device.entityId, minutes: args.minutos });
+      return { result: { aparato: done.device, se_apaga: done.timer.offAt }, done: `${device.name} se apaga solo a las ${done.timer.offAt}.` };
+    }
     const action = ORDERS[hacer as keyof typeof ORDERS];
     if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
     const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });

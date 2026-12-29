@@ -45,7 +45,7 @@ import {
   GALLERY_ENTRADA_FOLDER,
   type GalleryReview,
 } from './galleryReviews.ts';
-import { adapterOf, auditHome, homeAdapters, policyFor, runHome, tickHome, waitingToGoOff } from './homeDevices.ts';
+import { adapterForEntity, adapterOf, auditHome, homeAdapters, policyFor, runHome, scheduleAutoOff, tickHome, waitingToGoOff } from './homeDevices.ts';
 import { hereBody, takeIn } from './hereRoute.ts';
 import { ApiError, json, readJson, route } from './http.ts';
 import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
@@ -696,17 +696,28 @@ export const agentV2Routes = {
 
   listDevices: route(async (req: Request) => {
     const mine = await caller(req, 'home:read');
-    const adapter = adapterOf(new URL(req.url).searchParams.get('adapter') ?? 'home_assistant');
-    const available = adapter.available(mine.ctx);
-    if (!available.ready) return json({ ok: true, adapter: adapter.id, available, devices: [] });
-    return json({ ok: true, adapter: adapter.id, available, devices: await adapter.list(mine.ctx) });
+    const wanted = new URL(req.url).searchParams.get('adapter');
+    if (wanted) {
+      const adapter = adapterOf(wanted);
+      const available = adapter.available(mine.ctx);
+      if (!available.ready) return json({ ok: true, adapter: adapter.id, available, devices: [] });
+      return json({ ok: true, adapter: adapter.id, available, devices: await adapter.list(mine.ctx) });
+    }
+    // Sin adaptador dicho: todo lo conectado, para que «ver la casa» no esconda Meross tras Home Assistant.
+    const devices = [];
+    const available: Record<string, { ready: boolean; reason?: string }> = {};
+    for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross]) {
+      available[adapter.id] = adapter.available(mine.ctx);
+      if (available[adapter.id]!.ready) devices.push(...(await adapter.list(mine.ctx)));
+    }
+    return json({ ok: true, available, devices });
   }),
 
   deviceState: route(async (req: Request) => {
     const mine = await caller(req, 'home:read');
     const url = new URL(req.url);
-    const adapter = adapterOf(url.searchParams.get('adapter') ?? 'home_assistant');
     const entityId = url.searchParams.get('entityId') ?? '';
+    const adapter = adapterForEntity(entityId, (url.searchParams.get('adapter') as never) ?? undefined);
     if (!entityId) throw capError(400, 'validation_failed', 'Falta entityId.');
     if (!adapter.available(mine.ctx).ready) throw capError(501, 'adapter_unavailable', adapter.available(mine.ctx).reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
     return json({ ok: true, device: await adapter.state(mine.ctx, entityId) });
@@ -717,9 +728,9 @@ export const agentV2Routes = {
     const { approvalId, ...order } = await readJson(
       req,
       z.object({
-        adapter: z.enum(['home_assistant', 'meross', 'alexa']).default('home_assistant'),
+        adapter: z.enum(['home_assistant', 'meross', 'alexa']).optional(),
         entityId: z.string().trim().min(3).max(120),
-        action: z.enum(['turn_on', 'turn_off', 'set_temperature']),
+        action: z.enum(['turn_on', 'turn_off', 'set_temperature', 'schedule_off']),
         minutes: z.number().min(1).max(600).optional(),
         temperature: z.number().min(0).max(40).optional(),
         /** Asking again with it only says how it is: once he says yes, it is done here and with what he saw. */
@@ -732,11 +743,17 @@ export const agentV2Routes = {
       if (!approval) throw capError(404, 'approval_not_found', 'Esa petición no existe para esta clave.');
       return json({ ok: approval.status === 'done', status: approval.status === 'pending' ? 'needs_approval' : approval.status, approval }, { status: approval.status === 'pending' || approval.status === 'running' ? 202 : 200 });
     }
-    const adapter = adapterOf(order.adapter);
+    const adapter = adapterForEntity(order.entityId, order.adapter);
     const ready = adapter.available(mine.ctx);
     if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
+    if (order.action === 'schedule_off') {
+      await supervised(mine, 'api_v2_home_action', 'home:control', order);
+      const { device, timer } = await scheduleAutoOff(mine.ctx, mine.actor, { adapter: adapter.id, entityId: order.entityId, minutes: order.minutes });
+      return json({ ok: true, status: 'scheduled', device, autoOffTimer: timer });
+    }
     const device = await adapter.state(mine.ctx, order.entityId);
-    const policy = policyFor(device.kind, order.action, order);
+    const action = order.action;
+    const policy = policyFor(device.kind, action, order);
     await supervised(mine, 'api_v2_home_action', 'home:control', order);
     if (policy.risk === 'approval' && !mine.owner) {
       await auditHome(mine.ctx.docs, mine.actor, 'home:approval:requested', true, mine.ctx.now, order.entityId, policy.why);
@@ -744,7 +761,7 @@ export const agentV2Routes = {
       const approval = await ask(mine.ctx, asker(mine), { question: what, detail: policy.minutes ? `Se apagará sola a los ${policy.minutes} minutos.` : 'No se apaga sola.', confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
       return waits(approval, policy.why, { device });
     }
-    const { device: after, timer } = await runHome(mine.ctx, mine.actor, order);
+    const { device: after, timer } = await runHome(mine.ctx, mine.actor, { ...order, adapter: adapter.id, action });
     return json({ ok: true, status: 'verified', device: after, ...(timer ? { autoOffTimer: timer } : {}) });
   }),
 

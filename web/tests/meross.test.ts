@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { agentV2Routes } from '../src/server/agentV2.ts';
-import { findDevice, homeAdapters, policyFor, runHome } from '../src/server/homeDevices.ts';
+import { adapterForEntity, findDevice, homeAdapters, policyFor, runHome, scheduleAutoOff } from '../src/server/homeDevices.ts';
 import {
   connectMeross,
   disconnectMeross,
@@ -262,7 +262,10 @@ test('runHome reuses the heater policy and timer for a Meross plug named Estufa'
     assert.equal(done.device.state, 'on');
     assert.ok(done.timer, 'a heater on a Meross plug still leaves its auto-off timer');
     assert.equal(done.timer!.adapter, 'meross');
-    const off = await runHome(ctx, 'eneko', { adapter: 'meross', entityId: found.entityId, action: 'turn_off' });
+    assert.equal(adapterForEntity(found.entityId).id, 'meross', 'apagar meross:… no necesita adaptador dicho');
+    const scheduled = await scheduleAutoOff(ctx, 'eneko', { entityId: found.entityId, minutes: 10 });
+    assert.equal(scheduled.timer.adapter, 'meross');
+    const off = await runHome(ctx, 'eneko', { entityId: found.entityId, action: 'turn_off' });
     assert.equal(off.device.state, 'off');
   });
 });
