@@ -13,10 +13,11 @@ import { StoreDocs } from './docs.ts';
 import { env } from './env.ts';
 import { record } from './history.ts';
 import { ApiError, limit } from './http.ts';
-import { agentKeyProblem, agentServiceToken, confirmRenewal, listKeys, NO_KEYS, readAgentKey, readKey, type AgentScope, type Key } from './keys.ts';
+import { agentKeyProblem, agentServiceToken, confirmRenewal, listKeys, NO_KEYS, readAgentKey, readKey, seedBootstrapKey, type AgentScope, type Key } from './keys.ts';
+import { ownerClaims } from './identity.ts';
 import { isPaused, readPermisos } from './permisos.ts';
 import { agentStore, RemoteStore, serviceStore, type Store } from './recordatorios.ts';
-import { withOwnDb } from './ownStore.ts';
+import { hasOwnDb, ownStore, withOwnDb } from './ownStore.ts';
 import { secretInside } from './secrets.ts';
 import { requireOwner } from './session.ts';
 import { supervise } from './supervisor.ts';
@@ -63,18 +64,24 @@ async function keyed(token: string): Promise<{ store: Store; key: Key; sealedSer
     throw capError(403, 'scope_required', 'Esa es una clave de uno de tus aparatos, sin permisos de agente. Crea una clave de agente en los ajustes de Helen.');
   }
   // The key carries its own sealed service token; the channel password in Vercel is only the old fallback.
+  // With her own database neither is needed for identity or keys: the sealed
+  // Recordatorios session, when present, is only the tasks integration.
   const service = agentServiceToken(token);
-  if (!service && !env.channels) throw new ApiError(503, 'recordatorios', `Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: ${NEW_KEY}, que nace con su token de servicio y ya se renueva sola.`, { retry: false });
-  const store = withOwnDb(service ? await agentStore(service.sessionToken) : await serviceStore());
+  if (!hasOwnDb() && !service && !env.channels) throw new ApiError(503, 'recordatorios', `Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: ${NEW_KEY}, que nace con su token de servicio y ya se renueva sola.`, { retry: false });
+  const store = hasOwnDb()
+    ? withOwnDb(service ? new RemoteStore(service.sessionToken) : null)
+    : service ? withOwnDb(await agentStore(service.sessionToken)) : await serviceStore();
   // With her own database agentStore/serviceStore return unloaded on purpose
   // (the door must open degraded): load before reading the keys, or
   // SplitStore.data throws «load() has to come first» and the door 500s.
   await store.load();
   const docs = new StoreDocs(store);
-  const key = listKeys(docs).find((one) => one.id === id);
   const now = new Date();
-  // Its own session lasts a month. When the server has his, the key goes on until its date.
-  const problem = agentKeyProblem(key, now, env.channels);
+  // Empty own database + a key this server signed: seed it once (see keys.ts).
+  const key = listKeys(docs).find((one) => one.id === id) ?? (await seedBootstrapKey(docs, id, now)) ?? undefined;
+  // Its own session lasts a month. With her own database, or his account on
+  // the server, the key goes on until its date: no Recordatorios session needed.
+  const problem = agentKeyProblem(key, now, env.channels || hasOwnDb());
   if (problem === 'service_revoked' || problem === 'service_expired') throw new ApiError(503, 'recordatorios', PROBLEMS[problem], { retry: false });
   if (problem || !key) throw signedOut(PROBLEMS[problem ?? 'unknown']);
   if (!key.lastUsedAt || now.getTime() - Date.parse(key.lastUsedAt) > 60_000)
@@ -95,7 +102,10 @@ export async function caller(req: Request, scope?: AgentScope, { agentOnly = fal
   let key: Key | undefined;
   let sealedService = false;
   if (token.startsWith('hln_')) ({ store, key, sealedService } = await keyed(token));
-  else {
+  else if (ownerClaims(token)) {
+    // Helen's own owner session: no Recordatorios anywhere in this path.
+    store = ownStore();
+  } else {
     requireOwner(token);
     store = withOwnDb(new RemoteStore(token));
   }

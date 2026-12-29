@@ -43,6 +43,17 @@ export const env = {
   get email() {
     return read('RECORDATORIOS_EMAIL')?.toLowerCase();
   },
+  /** Helen's own owner identity, independent of Recordatorios. The Recordatorios
+   * pair is only a bootstrap fallback to seed it once into her own database. */
+  get ownerId() {
+    return read('HELEN_OWNER_ID') ?? 'eneko';
+  },
+  get ownerEmail() {
+    return (read('HELEN_OWNER_EMAIL') ?? read('RECORDATORIOS_EMAIL'))?.toLowerCase();
+  },
+  get ownerPassword() {
+    return read('HELEN_OWNER_PASSWORD') ?? read('RECORDATORIOS_PASSWORD');
+  },
   get password() {
     return read('RECORDATORIOS_PASSWORD');
   },

@@ -9,6 +9,7 @@ import type { CapabilityScope } from './capabilities.ts';
 import type { Context } from './context.ts';
 import { newId, same, seal, sign, unseal } from './crypto.ts';
 import { env } from './env.ts';
+import { hasOwnDb } from './ownStore.ts';
 import { sayWhen } from './time.ts';
 import { ToolError, type Docs } from './tool.ts';
 
@@ -71,6 +72,8 @@ export interface Key {
   /** Set on the replaced key: the successor's id, and when the old one stops working even if never confirmed. */
   replacedBy?: string;
   graceUntil?: string;
+  /** Seeded into her own database at decoupling, from a key this server had signed. */
+  seeded?: true;
 }
 export const NO_KEYS: { devices: Key[] } = { devices: [] };
 /** `newId` always gives this many letters. */
@@ -181,7 +184,8 @@ export async function renewAgentKey(ctx: Context, old: Key, options: RenewOption
     confirmBy: graceUntil,
   };
   const token = mintAgentKey(ctx, key);
-  if (!key.service || Date.parse(key.service.expiresAt) <= ctx.now.getTime())
+  // With her own database the key needs no Recordatorios session to live or renew.
+  if (!hasOwnDb() && (!key.service || Date.parse(key.service.expiresAt) <= ctx.now.getTime()))
     throw new ToolError('Sin sesión viva no hay token de servicio que sellar: hace falta la sesión de Eneko una vez en Ajustes.');
   await ctx.docs.update('devices', NO_KEYS, ({ devices }) => {
     const current = devices.find((one) => one.id === old.id);
@@ -314,4 +318,33 @@ export function agentKeyProblem(
   // A renewed key nobody ever used dies on its own at the end of the grace window.
   if (key.renewedFrom && !key.confirmedAt && key.confirmBy && Date.parse(key.confirmBy) <= now.getTime()) return 'unconfirmed';
   return null;
+}
+
+/**
+ * Bootstrap at decoupling: her own database is empty because the key records
+ * lived in Recordatorios and Neon is down, so migration cannot copy them.
+ * The presented key is signed by this server (only Helen could have issued
+ * it), so the first such key seeds its own record in Turso, once, only while
+ * there are no keys at all. Version 1 on purpose: when Recordatorios answers
+ * again, migration overwrites this with the real record (scopes, revocation).
+ * Guest scope `finance:request` is never seeded.
+ */
+export async function seedBootstrapKey(docs: Docs, id: string, now: Date): Promise<Key | null> {
+  if (!hasOwnDb()) return null;
+  let seeded: Key | null = null;
+  await docs.update('devices', NO_KEYS, ({ devices }) => {
+    if (devices.length) return { devices };
+    seeded = {
+      id,
+      name: 'Muse (clave sembrada al desacoplar)',
+      createdAt: now.toISOString(),
+      kind: 'agent',
+      scopes: AGENT_SCOPES.filter((scope) => scope !== 'finance:request'),
+      expiresAt: new Date(now.getTime() + 90 * 86_400_000).toISOString(),
+      dailyBudget: AGENT_DAILY_BUDGET,
+      seeded: true,
+    };
+    return { devices: [seeded] };
+  }).catch(() => undefined);
+  return seeded;
 }

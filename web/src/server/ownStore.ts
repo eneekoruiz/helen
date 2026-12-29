@@ -110,11 +110,12 @@ export class SplitStore implements Store {
   readonly demo = false;
   degraded = false;
   private merged: Snapshot | null = null;
-  private readonly remote: RemoteStore;
+  /** Recordatorios is only an integration for his tasks now: it may be absent. */
+  private readonly remote: RemoteStore | null;
   private readonly own: OwnDb;
-  constructor(remote: RemoteStore, own: OwnDb) { this.remote = remote; this.own = own; }
-  get accountId(): string { return this.remote.accountId; }
-  get heard(): Record<string, Heard> { return this.remote.heard; }
+  constructor(remote: RemoteStore | null, own: OwnDb) { this.remote = remote; this.own = own; }
+  get accountId(): string { return env.ownerId; }
+  get heard(): Record<string, Heard> { return this.remote?.heard ?? {}; }
   get data(): Snapshot {
     if (!this.merged) throw new Error('load() has to come first');
     return this.merged;
@@ -122,7 +123,9 @@ export class SplitStore implements Store {
   async load(maxAge = 0): Promise<Snapshot> {
     const [ownDocs, remote] = await Promise.all([
       this.own.docs(),
-      this.remote.load(maxAge).then((data) => ({ data, down: false })).catch(() => ({ data: emptySnapshot(), down: true })),
+      this.remote
+        ? this.remote.load(maxAge).then((data) => ({ data, down: false })).catch(() => ({ data: emptySnapshot(), down: true }))
+        : Promise.resolve({ data: emptySnapshot(), down: true }),
     ]);
     this.degraded = remote.down;
     // First load with Recordatorios alive migrates her hidden documents by
@@ -156,25 +159,40 @@ export class SplitStore implements Store {
     }
     if (rest.tasks.length || rest.lists.length) {
       if (this.degraded) throw new Error('Recordatorios no responde: las tareas quedan en espera, lo de Helen sí se guardó.');
-      await this.remote.write(() => rest);
-      this.merged = { ...this.remote.data, lists: new Map([...this.remote.data.lists, ...[...this.data.lists].filter(([id]) => isHidden(id))]) };
+      await this.remote!.write(() => rest);
+      this.merged = { ...this.remote!.data, lists: new Map([...this.remote!.data.lists, ...[...this.data.lists].filter(([id]) => isHidden(id))]) };
     }
   }
   async batch(job: () => Promise<void>): Promise<void> {
     // Writes route one by one; batching across two databases cannot be atomic, so it is not faked.
     await job();
   }
-  mcp(name: AppTool, args: Record<string, unknown>): Promise<any> { return this.remote.mcp(name, args); }
-  push(notice: AppNotice): Promise<boolean> { return this.remote.push(notice).catch(() => false); }
+  mcp(name: AppTool, args: Record<string, unknown>): Promise<any> {
+    if (!this.remote) return Promise.reject(new Error('Recordatorios no está conectado: esa herramienta es de su app.'));
+    return this.remote.mcp(name, args);
+  }
+  push(notice: AppNotice): Promise<boolean> { return this.remote ? this.remote.push(notice).catch(() => false) : Promise.resolve(false); }
   get journal(): Journal { return this.own.journal; }
-  rest(until: number): Promise<void> { return this.remote.rest(until); }
+  rest(until: number): Promise<void> { return this.remote ? this.remote.rest(until) : Promise.resolve(); }
 }
 
-/** Wrap when her database is configured; otherwise today's behaviour, untouched. */
-export function withOwnDb(remote: RemoteStore): Store {
+/** Her own database is configured: identity, keys and hidden documents live there. */
+export const hasOwnDb = (): boolean => Boolean(env.ownDb.url && env.ownDb.token);
+
+/**
+ * Wrap when her database is configured; otherwise today's behaviour, untouched.
+ * Her documents are keyed by her own owner id, never by the Recordatorios
+ * account id: that account is an integration, not her identity.
+ */
+export function withOwnDb(remote: RemoteStore | null): Store {
   const { url, token } = env.ownDb;
-  return url && token ? new SplitStore(remote, new OwnDb(tursoClient(url, token), remote.accountId)) : remote;
+  if (url && token) return new SplitStore(remote, new OwnDb(tursoClient(url, token), env.ownerId));
+  if (!remote) throw new Error('Falta la base propia de Helen (TURSO_DATABASE_URL/TURSO_AUTH_TOKEN).');
+  return remote;
 }
+
+/** Helen alone, no Recordatorios at all: door, identity, keys and her documents. */
+export const ownStore = (): Store => withOwnDb(null);
 
 /**
  * One-off migration, run by hand with his session: copy hidden documents and

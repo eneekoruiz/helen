@@ -408,21 +408,33 @@ export class RemoteStore implements Store {
 let service: { key: string; token: Promise<string> } | null = null;
 
 /** His account for the channels that have no browser session: Telegram, the Echo, Siri and the scheduled notices. None of them gets it while everything is closed. */
-export async function serviceStore(): Promise<RemoteStore> {
+export async function serviceStore(): Promise<Store> {
   const { email, password } = env;
-  if (!email || !password)
+  // Channels live on Helen's own database; Recordatorios is the tasks
+  // integration. Without its pair (or with Neon down) they still open degraded.
+  const { hasOwnDb, ownStore, withOwnDb } = await import('./ownStore.ts');
+  if (!email || !password) {
+    if (hasOwnDb()) { const store = ownStore(); await store.load(); return store; }
     throw new ApiError(503, 'recordatorios', 'Faltan RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en el servidor.', { retry: false });
+  }
   const key = `${env.recordatoriosUrl} ${email} ${password}`;
   for (let attempt = 0; ; attempt += 1) {
     if (service?.key !== key) service = { key, token: login(email, password) };
     const mine = service;
     try {
-      const store = new RemoteStore(await mine.token);
-      // With her own database the door must open even if Recordatorios is down: SplitStore loads degraded.
-      if (!env.ownDb.url) { await store.load(); requireOpen(store); }
-      if (store.renewed) mine.token = Promise.resolve(store.token);
+      const remote = new RemoteStore(await mine.token);
+      const store = withOwnDb(remote);
+      await store.load();
+      requireOpen(store);
+      if (remote.renewed) mine.token = Promise.resolve(remote.token);
       return store;
     } catch (error) {
+      // Neon down must not close Helen: her own database opens degraded.
+      if (hasOwnDb() && error instanceof ApiError && error.code === 'recordatorios') {
+        const store = ownStore();
+        await store.load();
+        return store;
+      }
       if (service === mine) service = null;
       if (!(error instanceof ApiError) || error.code !== 'signed_out') throw error;
       if (error.extra.twoFactorRequired)

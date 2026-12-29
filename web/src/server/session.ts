@@ -11,6 +11,8 @@ import { callsEnabled } from './gestiones/index.ts';
 import { googleState } from './google/auth.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, RemoteStore, type Store } from './recordatorios.ts';
+import { ownerClaims } from './identity.ts';
+import { ownStore, withOwnDb } from './ownStore.ts';
 import { safeTimeZone } from './time.ts';
 
 const COOKIE = 'helen';
@@ -66,7 +68,7 @@ export interface Access {
 export const RECENT = 45_000;
 
 export interface Visitor extends Access {
-  store: RemoteStore;
+  store: Store;
   session: Session;
   /** What keeps him out, if anything does. */
   why: LockedWhy | null;
@@ -76,8 +78,13 @@ export interface Visitor extends Access {
 export async function knock(req: Request, maxAge = 0): Promise<Visitor> {
   const session = sessionOf(req);
   if (!session) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
-  requireOwner(session.token);
-  const store = new RemoteStore(session.token);
+  // Helen's own session: identity and her documents are hers; Recordatorios
+  // only joins as tasks integration when a session for it exists, and its
+  // outage degrades to «no tasks» instead of locking him out of Helen.
+  const own = ownerClaims(session.token);
+  if (!own) requireOwner(session.token);
+  const remote = own ? null : new RemoteStore(session.token);
+  const store: Store = own ? ownStore() : withOwnDb(remote);
   limit(`account ${store.accountId}`, 240, 60);
   await store.load(maxAge);
   const access = readAccess(store);
@@ -85,7 +92,7 @@ export async function knock(req: Request, maxAge = 0): Promise<Visitor> {
   const seen = seenIn(req, session);
   const why = barrier(store, seen !== null);
   const headers = new Headers();
-  if (store.renewed) headers.append('set-cookie', sessionCookie(req, { ...session, token: store.token }));
+  if (remote?.renewed) headers.append('set-cookie', sessionCookie(req, { ...session, token: remote.token }));
   // While he uses her she stays open. Not with every request: a quarter of the time is soon enough.
   const { after = AFTER, faces } = access;
   if (!why && faces?.length && seen && Date.now() - seen.at > after * 15_000) headers.append('set-cookie', seenCookie(req, session.id!, after));
@@ -115,7 +122,7 @@ export async function sessionStatus(req: Request): Promise<{ info: SessionInfo; 
     else info.features.google = googleState(new StoreDocs(store));
     // The ones from before did not say which one they were.
     const { id = newId(), at = Date.now() } = session;
-    if (!session.id) headers.append('set-cookie', sessionCookie(req, { token: store.token, id, at }));
+    if (!session.id) headers.append('set-cookie', sessionCookie(req, { token: session.token, id, at }));
     if (why !== 'todo') await visited(createContext(store), id, placeName(req.headers.get('user-agent')), at).catch(() => undefined);
     return { info, headers };
   } catch (error) {
@@ -127,12 +134,12 @@ export async function sessionStatus(req: Request): Promise<{ info: SessionInfo; 
 
 /** He has just given his password: a session of its own, and he hears about it wherever else he is. */
 export async function enter(req: Request, token: string): Promise<{ info: SessionInfo; headers: Headers }> {
-  requireOwner(token);
+  if (!ownerClaims(token)) requireOwner(token);
   const session = { token, id: newId(), at: Date.now() };
   const info = sessionInfo(req, token);
   const headers = new Headers({ 'set-cookie': sessionCookie(req, session) });
   try {
-    const store = new RemoteStore(token);
+    const store: Store = ownerClaims(token) ? ownStore() : withOwnDb(new RemoteStore(token));
     await store.load();
     const { faces, after = AFTER } = readAccess(store);
     if (faces?.length) {
@@ -161,8 +168,8 @@ export async function leave(req: Request): Promise<{ info: SessionInfo; headers:
 export const again = (req: Request, { token, id }: Session): string => sessionCookie(req, { token, id: id ?? newId(), at: Date.now() });
 
 export function sessionInfo(req: Request, signedInWith: string | null = sessionOf(req)?.token ?? null): SessionInfo {
-  const who = signedInWith ? claims(signedInWith) : null;
-  const signedIn = Boolean(who) && (!env.email || who!.email === env.email);
+  const who = signedInWith ? (ownerClaims(signedInWith) ?? claims(signedInWith)) : null;
+  const signedIn = Boolean(who) && (Boolean(signedInWith && ownerClaims(signedInWith)) || !env.email || who!.email === env.email);
   return {
     signedIn,
     ...(signedIn ? { email: who!.email } : {}),

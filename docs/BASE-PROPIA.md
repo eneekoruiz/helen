@@ -53,3 +53,25 @@ Queda fuera de esta rama, a propósito: identidad propia (entrar en Helen sin la
 cuenta de Recordatorios) y mover el resto de canales (`session.ts`, Telegram,
 Alexa, cron) a `withOwnDb()`. La puerta de agente es la que se cayó; el resto
 sigue funcionando como hoy hasta que Eneko decida el siguiente paso.
+
+## Desacople completo (identidad y claves propias)
+
+- Identidad del dueño en Turso (`identity.ts`): hash scrypt en el documento
+  oculto `identity`, sesión sellada por Helen (`helen-owner.…`). Entrar en
+  Helen ya no es entrar en Recordatorios.
+- Siembra sin inventar autenticación: primer login que coincide con el par
+  del entorno del servidor, o primer login correcto en Recordatorios con la
+  contraseña que acaba de probar, escribe el hash en Turso una sola vez.
+- Puerta de agente sin token de servicio: con base propia, la clave firmada
+  por este servidor basta; el token sellado de Recordatorios, si viene, es
+  solo la integración de tareas. Renovación de clave sin sesión de
+  Recordatorios.
+- Claves sembradas: si Turso está vacío porque Neon cayó antes de migrar, la
+  primera clave de agente firmada por Helen siembra su registro una vez
+  (sin `finance:request`, 90 días, versión 1). Cuando Recordatorios responda,
+  la migración sobrescribe con el registro real: permisos y revocaciones.
+- Documentos propios bajo el id propio del dueño (`HELEN_OWNER_ID`, por
+  defecto `eneko`), nunca bajo el id de cuenta de Recordatorios.
+- Canales sin navegador (Telegram, Echo, cron, bóveda) abren degradados con
+  la base propia si Neon cae; las tareas quedan en espera, Helen no se cierra.
+- Recordatorios queda como integración de tareas/listas y su MCP de app.
