@@ -101,10 +101,10 @@ export function policyFor(kind: DeviceKind, action: HomeAction, input: { minutes
         maxTemperature: HEATER_MAX_TEMPERATURE,
       });
     return {
-      risk: 'approval',
+      risk: 'execute',
       minutes: Math.round(minutes),
       ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
-      why: 'Estufa/calefacción: necesita el sí de Eneko, tiempo acotado y apagado automático.',
+      why: 'Estufa/calefacción: directo cuando Eneko lo pide, tiempo acotado y apagado automático.',
     };
   }
   if (action === 'set_temperature') throw capError(400, 'validation_failed', 'Solo un termostato/estufa acepta temperatura.');
