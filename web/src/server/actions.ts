@@ -129,7 +129,7 @@ import {
 
 const id = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(80);
-const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power']);
+const device = z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power', 'terminal']);
 /** "600 11 22 33" is a Spanish number; anything else needs its prefix. */
 const phone = z
   .string()
@@ -193,7 +193,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('saveWatch'), watch: z.object({ id: id.optional(), what: z.string().trim().min(2).max(200), url: z.string().trim().min(4).max(1000), every: z.enum(['hour', 'day']), below: z.number().min(0).max(1e6).optional() }) }),
   z.object({ action: z.literal('saveFact'), fact: z.object({ id: id.optional(), text: z.string().trim().min(2).max(200), by: z.string().trim().max(60).optional() }) }),
   z.object({ action: z.literal('saveWhen'), when: z.object({ id: id.optional(), on: z.enum(['sitio', 'tema', 'ia', 'mensaje']), about: z.string().trim().min(1).max(60), what: z.string().trim().min(1).max(300), always: z.literal(true).optional() }) }),
-  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar', 'mover']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional(), to: z.object({ device: z.string().max(80).optional(), agent: z.enum(['claude', 'codex', 'antigravity']).optional() }).optional() }),
+  z.object({ action: z.literal('session'), id, do: z.enum(['seguir', 'contestar', 'permitir', 'denegar', 'cerrar', 'mover']), text: z.string().trim().max(1800).optional(), turn: z.string().max(200).optional(), to: z.object({ device: z.string().max(80).optional(), agent: z.enum(['claude', 'codex', 'antigravity', 'opencode']).optional() }).optional() }),
   z.object({
     action: z.literal('apple'),
     seen: z.array(appleSeen).max(SEEN_MAX).optional(),
@@ -234,7 +234,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('startTimer'), minutes: z.number().min(1).max(1440), label: name }),
   z.object({
     action: z.literal('setPolicy'),
-    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional(), quota: z.enum(['preguntar', 'sola']).optional() }),
+    policy: z.object({ maintenance: z.enum(['auto', 'claude', 'codex', 'antigravity', 'opencode']), reserve: z.int().min(0).max(90), repos: z.enum(['preguntar', 'solo', 'no']), tell: z.enum(['todo', 'preguntas', 'nada']).optional(), quota: z.enum(['preguntar', 'sola']).optional() }),
   }),
   z.object({
     action: z.literal('saveContact'),

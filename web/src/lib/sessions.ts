@@ -2,7 +2,7 @@
 import type { AgentName, AgentSession, PcState, SessionDo, SessionWhy } from './contract.ts';
 import { hashText } from './iniciativa.ts';
 
-export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
+export const AGENTS: Record<AgentName, string> = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
 
 export const WHY: Record<SessionWhy, string> = {
   permission: 'te pide permiso',

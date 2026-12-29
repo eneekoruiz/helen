@@ -29,7 +29,7 @@ export function quotaOf(devices: PcState[], agent: AgentName, now: Date): { free
   return windows.sort((a, b) => a.free - b.free)[0] ?? null;
 }
 
-const HARD: AgentName[] = ['claude', 'codex', 'antigravity'];
+const HARD: AgentName[] = ['claude', 'codex', 'antigravity', 'opencode'];
 
 export function chooseAgent(purpose: Purpose, devices: PcState[], now: Date, policy: Rules, timeZone: string): Choice {
   const known = HARD.flatMap((agent) => {
@@ -80,6 +80,8 @@ export function canDo(job: StoredJob, device: PcState): boolean {
       return device.can.includes(job.action);
     case 'file':
       return true;
+    case 'terminal':
+      return device.can.includes('terminal');
   }
 }
 

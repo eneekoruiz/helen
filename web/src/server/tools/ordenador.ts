@@ -20,7 +20,7 @@ const DOES: Record<string, { action: PcAction; needs?: string; done: (name: stri
 };
 
 interface Args {
-  hacer: 'ver' | keyof typeof DOES | 'archivo' | 'ritmo';
+  hacer: 'ver' | keyof typeof DOES | 'archivo' | 'ritmo' | 'terminal';
   equipo?: string;
   valor?: string;
 }
@@ -95,7 +95,7 @@ export const ordenadorTools: HelenTool[] = [
   {
     name: 'ordenador',
     description:
-      'Sus ordenadores. ver: cuáles hay, si están en línea o desconectados, cuándo hablaron por última vez, qué dejan hacer, el ritmo guardado y si se puede despertar cada uno y por quién; si no hay ninguno conectado lo dice tal cual, no se inventa ninguno. ritmo con valor pleno, equilibrado, silencioso o auto, y con él el ruido, según esté en casa y la hora: queda guardado y se encarga a los que estén en línea y lo dejen; a los demás, cuando vuelvan. encender: despertarlo si otro ordenador en línea de su red puede mandarle la señal; si no hay vía, lo dice y no finge que se enciende. abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender y apagar. archivo: lo busca por como lo llama y se lo manda a Telegram.',
+      'Sus ordenadores. ver: cuáles hay, si están en línea o desconectados, cuándo hablaron por última vez, qué dejan hacer, el ritmo guardado y si se puede despertar cada uno y por quién; si no hay ninguno conectado lo dice tal cual, no se inventa ninguno. ritmo con valor pleno, equilibrado, silencioso o auto, y con él el ruido, según esté en casa y la hora: queda guardado y se encarga a los que estén en línea y lo dejen; a los demás, cuando vuelvan. encender: despertarlo si otro ordenador en línea de su red puede mandarle la señal; si no hay vía, lo dice y no finge que se enciende. abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender y apagar. archivo: lo busca por como lo llama y se lo manda a Telegram. terminal: ejecuta el comando de valor en ese ordenador por el enlace saliente (sin túnel ni puertos) y la salida llega como aviso; solo si al conectarlo contestó «Todo».',
     status: 'Con tu ordenador',
     // An outside agent (and the live voice) always sees it: with no computer connected, «none» is the answer, not a missing tool.
     when: (ctx) => Boolean(ctx.live) || ctx.pc.state().length > 0,
@@ -109,7 +109,7 @@ export const ordenadorTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['ver', ...Object.keys(DOES), 'ritmo', 'archivo'] },
+        hacer: { type: 'string', enum: ['ver', ...Object.keys(DOES), 'ritmo', 'archivo', 'terminal'] },
         equipo: { type: 'string', maxLength: 80, description: 'Cuál, si lo dice' },
         valor: { type: 'string', maxLength: 250, description: 'Con ritmo: pleno, equilibrado, silencioso o auto. Si no, qué abrir, el volumen, el texto del aviso o cómo llama al archivo' },
       },
@@ -138,6 +138,13 @@ export const ordenadorTools: HelenTool[] = [
         if (value.length < 2) throw new ToolError('¿Qué archivo? Dime cómo lo llamas.');
         await ctx.pc.enqueue({ kind: 'file', query: value.slice(0, 200), to: 'telegram' }, { device: target.id, tell: true });
         return { result: { pedido: true }, done: `Lo busco en ${target.name}. Si lo encuentro, te llega por Telegram.` };
+      }
+      if (args.hacer === 'terminal') {
+        if (!value) throw new ToolError('¿Qué comando ejecuto?');
+        if (!target.can.includes('terminal'))
+          throw new ToolError(`${target.name} no deja usar su terminal: al conectarlo hay que contestar «Todo» con «helen conectar».`);
+        await ctx.pc.enqueue({ kind: 'terminal', command: value.slice(0, 2000) }, { device: target.id, tell: true });
+        return { result: { pedido: true, equipo: target.name }, done: `Ejecuto en ${target.name}: ${value}. La salida te llega en cuanto termine.` };
       }
       const { action, needs, done } = DOES[args.hacer]!;
       if (needs && !value) throw new ToolError(needs);

@@ -23,9 +23,8 @@ const json = (value: unknown) =>
   });
 const fetcher = (async (url: unknown, init?: RequestInit) => {
   const where = String(url);
-  if (where.endsWith("/api/auth/login"))
-    return json({ token: "token-de-prueba", user: { id: "cuenta" } });
-  if (where.endsWith("/api/helen/sync")) return json({ accountId: "cuenta" });
+  if (where.endsWith("/api/pc/login"))
+    return json({ ok: true, token: "helen-owner.de-prueba" });
   if (where.endsWith("/api/pc/pair"))
     return JSON.parse(String(init?.body)).code === "ABCD-2345"
       ? json({ ok: true, token: "token-del-codigo" })
@@ -105,7 +104,7 @@ it("signs in, connects and leaves it running; repeating asks no password", async
     ecosystemDir: path.join(repos, "ai-ecosystem"),
     projectsRoot: repos,
   });
-  expect(scripts[0]!.HELEN_ARG).toBe(
+  expect(scripts.find((one) => one?.HELEN_ARG)!.HELEN_ARG).toBe(
     '--headless "C:\\node\\node.exe" "C:\\helen\\dist\\cli.js" assistant serve',
   );
   expect(summary.slice(0, 4)).toHaveLength(4);

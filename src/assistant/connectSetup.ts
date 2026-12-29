@@ -10,6 +10,7 @@ import {
   permissionCommand,
   setPermissionHook,
 } from "./agentPermissions.js";
+import { cloudToken, saveCloudAuth } from "./cloudAuth.js";
 import { connectCloud, type CloudOptions } from "./cloudLink.js";
 import {
   PC_ACTIONS,
@@ -20,14 +21,7 @@ import {
 import { oye } from "./oye.js";
 import { powershell, renameDevice, run, type Run } from "./pcDevice.js";
 import { findSyncthing, syncShare } from "./pcShare.js";
-import {
-  recordatoriosStatus,
-  RecordatoriosHttpError,
-} from "./recordatorios.js";
-import {
-  authorizeRecordatorios,
-  DEFAULT_RECORDATORIOS_URL,
-} from "./recordatoriosWeb.js";
+import { recordatoriosStatus } from "./recordatorios.js";
 
 /** `helen conectar`: everything one computer needs, in one go. Running it again changes the answers. */
 
@@ -106,20 +100,9 @@ async function pair(deps: SetupDeps, web: string, code: string): Promise<void> {
   const { token } = z
     .object({ token: z.string().min(1).max(16_000) })
     .parse(await response.json());
-  const saved = readConfig(home).recordatorios;
-  const url = saved?.url ?? DEFAULT_RECORDATORIOS_URL;
-  await authorizeRecordatorios(
-    home,
-    { url, token },
-    {
-      fetcher: deps.cloud?.fetcher,
-      save: () =>
-        writeConfig(
-          { ...readConfig(home), recordatorios: { ...saved, url } },
-          home,
-        ),
-    },
-  );
+  // Helen's own session, kept privately on this computer. Recordatorios is
+  // not touched: it is an integration for tasks, never the identity.
+  saveCloudAuth(home, { url: web, token });
 }
 
 async function signIn(
@@ -139,42 +122,38 @@ async function signIn(
     ),
   ).trim();
   if (code) return pair(deps, web, code);
-  ui.note("Entra con tu cuenta de Recordatorios.");
+  ui.note("Entra con tu cuenta de Helen.");
   for (let attempt = 1; ; attempt += 1) {
     const email = answered(await ui.text("Correo")).trim();
     const password = answered(await ui.password("Contraseña"));
-    const saved = readConfig(home).recordatorios;
-    const url = saved?.url ?? DEFAULT_RECORDATORIOS_URL;
-    const login = (code?: string) =>
-      authorizeRecordatorios(
-        home,
-        { url, email, password, ...(code ? { code } : {}) },
+    try {
+      const response = await (deps.cloud?.fetcher ?? fetch)(
+        new URL("/api/pc/login", web),
         {
-          fetcher: deps.cloud?.fetcher,
-          save: () =>
-            writeConfig(
-              { ...readConfig(home), recordatorios: { ...saved, url } },
-              home,
-            ),
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, password }),
+          redirect: "error",
+          signal: AbortSignal.timeout(15_000),
         },
       );
-    try {
-      let outcome = await login();
-      if ("twoFactorRequired" in outcome)
-        outcome = await login(
-          answered(await ui.text("Código de verificación (6 cifras)")).trim(),
-        );
-      if (!("twoFactorRequired" in outcome)) return;
-      ui.note("El código no vale.");
+      if (response.ok) {
+        const { token } = z
+          .object({ token: z.string().min(1).max(16_000) })
+          .parse(await response.json());
+        saveCloudAuth(home, { url: web, token });
+        return;
+      }
+      ui.note(
+        response.status === 404
+          ? "Esa web de Helen todavía no tiene la conexión con el PC sin Recordatorios: actualízala."
+          : "No he podido entrar. Revisa el correo y la contraseña de Helen.",
+      );
     } catch (error) {
       if (error instanceof Cancelled) throw error;
-      ui.note(
-        error instanceof RecordatoriosHttpError && error.status === 404
-          ? "Tu app de Recordatorios todavía no tiene desplegada la conexión con Helen."
-          : "No he podido entrar. Revisa el correo, la contraseña y la conexión.",
-      );
+      ui.note("No he podido entrar. Revisa la conexión.");
     }
-    if (attempt >= 3) throw new Error("No he podido entrar en Recordatorios.");
+    if (attempt >= 3) throw new Error("No he podido entrar en Helen.");
   }
 }
 
@@ -401,7 +380,10 @@ export async function setupComputer(
   const web = new URL(url ?? before.cloud?.url ?? DEFAULT_WEB).origin;
 
   if (flags.codigo) await pair(deps, web, flags.codigo);
-  else if (!recordatoriosStatus(home, before.recordatorios).connected)
+  else if (
+    !cloudToken(home, web) &&
+    !recordatoriosStatus(home, before.recordatorios).connected
+  )
     await signIn(deps, flags, web);
 
   const known = before.device;
@@ -462,7 +444,7 @@ export async function setupComputer(
   try {
     await connectCloud(home, web, permissions, deps.cloud);
   } catch (error) {
-    if (!/sesión de Recordatorios/.test(String(error))) throw error;
+    if (!/sesión/.test(String(error))) throw error;
     // The saved session expired: sign in again, once.
     await signIn(deps, flags, web);
     await connectCloud(home, web, permissions, deps.cloud);
@@ -486,6 +468,13 @@ export async function setupComputer(
   if ((await exec("gh", ["auth", "status"])).code !== 0)
     missing.push("gh con sesión (winget install GitHub.cli; gh auth login)");
   if (!automation) missing.push("ai-ecosystem (la cola de tareas de IA)");
+  for (const [bin, hint] of [
+    ["claude", "Claude Code (npm i -g @anthropic-ai/claude-code)"],
+    ["codex", "Codex (npm i -g @openai/codex)"],
+    ["opencode", "OpenCode (npm i -g opencode-ai)"],
+  ] as const)
+    if ((await exec(platform === "win32" ? "where" : "which", [bin])).code !== 0)
+      missing.push(hint);
 
   if (permissions.runAgentTasks || hasPermissionHook(settingsOf(deps)))
     try {
