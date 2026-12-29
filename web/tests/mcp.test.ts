@@ -174,7 +174,7 @@ test('ordenador is there even with no computer connected, and says so instead of
 test('ordenador sees who is on line, charges the pace to them and wakes the other through them', async () => {
   const before = new Date(NOW.getTime() - 10 * 60_000);
   await receive({ device: { id: 'portatil', name: 'Portátil', kind: 'portatil' }, version: '1', projects: [], can: ['power'], lan: { mac: 'aa:bb:cc:dd:ee:ff', broadcast: '192.168.1.255' } }, await his(before));
-  await receive({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', projects: [], can: ['power', 'wake'] }, await his());
+  await receive({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', projects: [], can: ['power', 'wake'], power: { cpuMax: 50, mode: 'silencioso' } }, await his());
   const muse = await key('tools:read', 'devices:control');
 
   const seen = (await uses(muse, 'ordenador', { hacer: 'ver' })).out;
@@ -183,8 +183,15 @@ test('ordenador sees who is on line, charges the pace to them and wakes the othe
   assert.deepEqual([laptop.estado, laptop.despertar.puede, laptop.despertar.via], ['desconectado', true, 'Torre']);
   assert.ok(!JSON.stringify(seen).includes('aa:bb'), 'the network address never leaves');
 
+  // The receipt: Torre read back 50 %, so silencioso is confirmed, not just charged; pleno waits for its ack.
+  const quiet = await uses(muse, 'ordenador', { hacer: 'ritmo', valor: 'silencioso' });
+  assert.deepEqual([quiet.out.result.confirmado_a, quiet.out.result.esperando_acuse], [['Torre'], []]);
+  assert.match(quiet.out.said, /confirmado por Torre/);
   const pace = await uses(muse, 'ordenador', { hacer: 'ritmo', valor: 'pleno' });
   assert.deepEqual(pace.out.result.encargado_a, ['Torre']);
+  assert.deepEqual(pace.out.result.confirmado_a, []);
+  assert.deepEqual(pace.out.result.esperando_acuse.map(({ equipo }: any) => equipo), ['Torre']);
+  assert.match(pace.out.said, /se confirma cuando el ordenador lo lea de vuelta/);
   assert.deepEqual(pace.out.result.sin_aplicar.map(({ equipo }: any) => equipo), ['Portátil']);
 
   const wake = await uses(muse, 'ordenador', { hacer: 'encender', equipo: 'Portátil' });

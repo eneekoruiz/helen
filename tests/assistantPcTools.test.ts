@@ -8,6 +8,7 @@ import { prepareAntigravity } from "../src/assistant/pcAgy.js";
 import {
   magicPacket,
   matchApp,
+  readPower,
   runPcAction,
 } from "../src/assistant/pcControl.js";
 import { lanAddress, readBattery } from "../src/assistant/pcDevice.js";
@@ -75,13 +76,23 @@ it("caps the processor in the three ways he has, and says so when Windows does n
   };
   expect((await runPcAction("power", "rugir", deps)).ok).toBe(false);
   expect(calls).toHaveLength(0);
-  expect(await runPcAction("power", "equilibrado", deps)).toEqual({ ok: true });
-  expect(calls).toEqual([
+  const applied = await runPcAction("power", "equilibrado", deps);
+  expect(applied.ok).toBe(true);
+  expect(calls.slice(0, 3)).toEqual([
     "powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 99",
     "powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_PROCESSOR PROCTHROTTLEMAX 99",
     "powercfg.exe /setactive SCHEME_CURRENT",
   ]);
+  // And it reads the pace back: the answer is the receipt, not the hope.
+  expect(calls[3]).toContain("/query");
   expect((await runPcAction("power", "silencioso", deps)).ok).toBe(false);
+});
+
+it("reads the pace back from Windows, in hex, whatever the language", async () => {
+  const out = "Minimum Possible Setting: 0x00000000\nMaximum Possible Setting: 0x00000064\nCurrent AC Power Setting Index: 0x00000032\nCurrent DC Power Setting Index: 0x00000032";
+  expect(await readPower(async () => ({ code: 0, stdout: out }), "win32")).toEqual({ cpuMax: 50, mode: "silencioso" });
+  expect(await readPower(async () => ({ code: 1, stdout: "" }), "win32")).toBeUndefined();
+  expect(await readPower(async () => ({ code: 0, stdout: out }), "linux")).toBeUndefined();
 });
 
 it("picks the Start menu entry he means", () => {

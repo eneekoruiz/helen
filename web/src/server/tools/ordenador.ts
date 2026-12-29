@@ -3,7 +3,7 @@ import type { PcAction, PcState } from '../../lib/contract.ts';
 import type { Context } from '../context.ts';
 import { own } from '../context.ts';
 import { NO_PC } from '../docs.ts';
-import { perfNow, setPerf } from '../potencia.ts';
+import { CPU_MAX, perfNow, setPerf } from '../potencia.ts';
 import { presence } from '../spots.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 
@@ -53,11 +53,17 @@ function waking(ctx: Context, states: PcState[], target: PcState): { puede: bool
 function pace(ctx: Context) {
   const { manual, mode, why } = perfNow(ctx);
   const states = ctx.pc.state();
+  const able = states.filter(({ online, can }) => online && can.includes('power'));
   return {
     manual,
     modo: mode,
     porque: why,
-    aplicable_a: states.filter(({ online, can }) => online && can.includes('power')).map(({ name }) => name),
+    aplicable_a: able.map(({ name }) => name),
+    // The receipt: what each computer read back from itself. Encargado is not confirmado.
+    confirmado_a: able.filter(({ power }) => power?.cpuMax === CPU_MAX[mode]).map(({ name }) => name),
+    esperando_acuse: able
+      .filter(({ power }) => power?.cpuMax !== CPU_MAX[mode])
+      .map(({ name, power }) => ({ equipo: name, porque: power ? `él mismo lee un máximo de procesador del ${power.cpuMax} % y el ritmo ${mode} es el ${CPU_MAX[mode]} %` : 'aún no ha leído de vuelta su ritmo (programa antiguo o acuse en camino)' })),
     sin_aplicar: states
       .filter(({ online, can }) => !(online && can.includes('power')))
       .map(({ name, online }) => ({ equipo: name, porque: online ? 'no deja cambiar el ritmo: al conectarlo hay que contestar «Todo»' : 'desconectado: se le dirá cuando vuelva, si deja cambiarlo' })),
@@ -73,6 +79,7 @@ function view(ctx: Context) {
     ultima_vez: one.at,
     ...(one.always ? { siempre_encendido: true } : {}),
     puede: one.can,
+    ...(one.power ? { ritmo_leido: one.power } : {}),
     despertar: waking(ctx, states, one),
   }));
   const online = states.filter(({ online: on }) => on).length;
@@ -86,7 +93,7 @@ function view(ctx: Context) {
       ...(states.length ? {} : { nota: NONE }),
     },
     done: states.length
-      ? `${online} de ${states.length} en línea (${states.map(({ name, online: on }) => `${name}: ${on ? 'en línea' : 'desconectado'}`).join(', ')}). Ritmo ${ritmo.modo}${ritmo.manual === 'auto' ? ` en auto, porque ${ritmo.porque}` : ''}${ritmo.aplicable_a.length ? `, aplicable a ${ritmo.aplicable_a.join(' y ')}` : ', sin ningún ordenador al que aplicárselo ahora'}.`
+      ? `${online} de ${states.length} en línea (${states.map(({ name, online: on }) => `${name}: ${on ? 'en línea' : 'desconectado'}`).join(', ')}). Ritmo ${ritmo.modo}${ritmo.manual === 'auto' ? ` en auto, porque ${ritmo.porque}` : ''}${ritmo.confirmado_a.length ? `, confirmado por ${ritmo.confirmado_a.join(' y ')} al leerlo de vuelta` : ''}${ritmo.esperando_acuse.length ? `, esperando el acuse de ${ritmo.esperando_acuse.map(({ equipo }) => equipo).join(' y ')}` : ''}${ritmo.aplicable_a.length ? '' : ', sin ningún ordenador al que aplicárselo ahora'}.`
       : `Ningún ordenador conectado a Helen, así que ninguno es observable. El ritmo guardado es ${ritmo.manual === 'auto' ? `auto (${ritmo.modo}, porque ${ritmo.porque})` : ritmo.modo}, sin aplicar a ninguno.`,
   };
 }
@@ -127,9 +134,9 @@ export const ordenadorTools: HelenTool[] = [
         const states = ctx.pc.state();
         const tail = ritmo.sin_aplicar.length ? ` Sin aplicar a ${ritmo.sin_aplicar.map(({ equipo, porque }) => `${equipo} (${porque})`).join('; ')}.` : '';
         return {
-          result: { guardado: manual, ritmo: mode, porque: why, encargado_a: ritmo.aplicable_a, sin_aplicar: ritmo.sin_aplicar, ...(states.length ? {} : { nota: NONE }) },
+          result: { guardado: manual, ritmo: mode, porque: why, encargado_a: ritmo.aplicable_a, confirmado_a: ritmo.confirmado_a, esperando_acuse: ritmo.esperando_acuse, sin_aplicar: ritmo.sin_aplicar, ...(states.length ? {} : { nota: NONE }) },
           done: states.length
-            ? `Ritmo ${mode}${manual === 'auto' ? ` en auto, porque ${why}` : ''} guardado${ritmo.aplicable_a.length ? ` y encargado a ${ritmo.aplicable_a.join(' y ')}` : ', sin ningún ordenador al que encargárselo ahora'}.${tail}`
+            ? `Ritmo ${mode}${manual === 'auto' ? ` en auto, porque ${why}` : ''} guardado${ritmo.confirmado_a.length ? ` y ya confirmado por ${ritmo.confirmado_a.join(' y ')} al leerlo de vuelta` : ritmo.aplicable_a.length ? ` y encargado a ${ritmo.aplicable_a.join(' y ')}: se confirma cuando el ordenador lo lea de vuelta, míralo con «ver»` : ', sin ningún ordenador al que encargárselo ahora'}.${tail}`
             : `Ritmo ${mode}${manual === 'auto' ? ` en auto, porque ${why}` : ''} guardado, pero no hay ningún ordenador conectado: no se ha aplicado a ninguno. Se le dirá al primero que se conecte y deje cambiarlo.`,
         };
       }

@@ -47,7 +47,7 @@ import {
   type OrcaTask,
 } from "./orcaBridge.js";
 import { prepareAntigravity } from "./pcAgy.js";
-import { runPcAction, type ControlDeps } from "./pcControl.js";
+import { readPower, runPcAction, type ControlDeps, type PcPower } from "./pcControl.js";
 import {
   cpuMeter,
   ensureDevice,
@@ -117,6 +117,8 @@ export interface PcReport {
   can: PcAction[];
   /** When Claude Code asks for permission here, the question gets to him. */
   asks: boolean;
+  /** The pace read back from this machine: the receipt that it was applied. */
+  power?: { cpuMax: number; mode?: "pleno" | "equilibrado" | "silencioso" };
   results?: Array<JobResult & { job: string }>;
 }
 
@@ -227,6 +229,7 @@ export interface CloudOptions {
   /** Replaced in tests: processes, files and the network. */
   system?: Omit<ControlDeps, "config" | "fetcher" | "env"> & {
     battery?: () => Promise<Battery | undefined>;
+    power?: () => Promise<PcPower | undefined>;
     gh?: Run;
     roots?: string[];
     shared?: string;
@@ -548,6 +551,7 @@ export function createCloudLink(options: CloudOptions): {
   const cpu = cpuMeter();
   const repos = repoWatch(home, options.system?.gh);
   let battery: { at: number; value?: Battery } | undefined;
+  let power: { at: number; value?: PcPower } | undefined;
   let share: string | undefined;
   let peers: Array<{ name: string; share: string }> = [];
 
@@ -555,7 +559,7 @@ export function createCloudLink(options: CloudOptions): {
   async function machine(
     config: AssistantConfig,
   ): Promise<
-    Pick<PcReport, "load" | "repos" | "lan" | "share"> & { device: Device }
+    Pick<PcReport, "load" | "repos" | "lan" | "share" | "power"> & { device: Device }
   > {
     const identity = ensureDevice(home);
     const at = clock().getTime();
@@ -563,6 +567,14 @@ export function createCloudLink(options: CloudOptions): {
       battery = {
         at,
         value: await (options.system?.battery ?? readBattery)().catch(
+          () => undefined,
+        ),
+      };
+    if (!power || at - power.at > 60_000)
+      power = {
+        at,
+        value: await (options.system?.power ??
+          (() => readPower(options.system?.exec, options.system?.platform)))().catch(
           () => undefined,
         ),
       };
@@ -592,6 +604,7 @@ export function createCloudLink(options: CloudOptions): {
         ...(battery.value ? { battery: battery.value } : {}),
       },
       ...(seen ? { repos: seen } : {}),
+      ...(power.value ? { power: power.value } : {}),
       ...(lan ? { lan } : {}),
       ...(share ? { share } : {}),
     };

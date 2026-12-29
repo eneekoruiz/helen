@@ -33,6 +33,14 @@ real, nunca al cruzar el radio. Con eso Helen sabe si está en casa y aplica el
 ritmo silencioso al PC (`ordenador ritmo`). El PC no necesita Home Assistant
 para esto.
 
+## Acuse del ritmo
+
+Encargado no es aplicado. El PC lee de vuelta de Windows su máximo de
+procesador (`powercfg /query`) tras aplicar un ritmo y en cada informe
+(`power.cpuMax`); `ordenador ver` distingue `confirmado_a` de
+`esperando_acuse`, y si el acuse dice otro ritmo o el encargo falla, Helen lo
+vuelve a encargar. Sin acuse (programa antiguo) se dice tal cual.
+
 ## IA locales
 
 Claude Code, Codex, Antigravity y **OpenCode** (`opencode run` en el proyecto,
