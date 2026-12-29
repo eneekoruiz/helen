@@ -8,6 +8,9 @@ export interface Entry {
   user: string;
   password: string;
   note: string;
+  /** Cuenta ya probada: dirección https y cuándo se probó. Contras lo guarda como comprobada. */
+  url?: string;
+  verifiedAt?: string;
 }
 
 /** The most that fits in each box. The manager checks the same ones. */

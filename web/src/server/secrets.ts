@@ -8,14 +8,14 @@ import type { ToolContext, ToolOutcome } from './tool.ts';
 import { vaultState } from './vault.ts';
 import { fold } from './when.ts';
 
-type About = Omit<Secret, 'value'>;
+type About = Omit<Secret, 'value'> & { url?: string; verifiedAt?: string };
 
 const ELSEWHERE = 'Guárdala en la web, escribiéndola tú: ahí no la veo ni yo.';
 
 /** Where he writes it. Only the web has a card for that: from anywhere else, the way to it. */
 const cardsFor = (secrets: About[], channel: ToolContext['channel'], open?: string): Card[] =>
   channel === 'web'
-    ? secrets.map(({ what, service, user }) => ({ kind: 'secret', id: open ?? newId(), what, ...(service ? { service } : {}), ...(user ? { user } : {}) }))
+    ? secrets.map(({ what, service, user, url, verifiedAt }) => ({ kind: 'secret', id: open ?? newId(), what, ...(service ? { service } : {}), ...(user ? { user } : {}), ...(url ? { url } : {}), ...(verifiedAt ? { verifiedAt } : {}) }))
     : env.address
       ? [{ kind: 'link', label: 'Guardarla en la web', href: `${env.address}/?${new URLSearchParams({ texto: `Guarda ${nameSecret(secrets[0]!).replace(/^U/, 'u')}` })}` }]
       : [];

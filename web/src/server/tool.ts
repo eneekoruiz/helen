@@ -221,7 +221,8 @@ export type DocName =
   | 'reglas'
   | 'bunker'
   | 'later'
-  | 'identity';
+  | 'identity'
+  | 'cuentasverificadas';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;

@@ -18,7 +18,7 @@ const NEW = { contraseña: 'Contraseña nueva', PIN: 'PIN nuevo', código: 'Cód
 /** He writes it here and it leaves this browser locked for his manager. Helen only knows what it is about. */
 export default function SecretCard({ card }: { card: Extract<Card, { kind: 'secret' }> }) {
   const { state, secrets, refresh } = useData();
-  const { id, what, service = '', user = '' } = card;
+  const { id, what, service = '', user = '', url, verifiedAt } = card;
   const [entry, setEntry] = useState<Entry>(() => ({ what, service, user, password: '', note: '', ...secrets.current.get(id) }));
   const [seen, setSeen] = useState(false);
   const [step, setStep] = useState<'writing' | 'saving' | 'saved'>(card.saved ? 'saved' : 'writing');
@@ -37,7 +37,7 @@ export default function SecretCard({ card }: { card: Extract<Card, { kind: 'secr
     setStep('saving');
     try {
       const { note, password } = entry;
-      const sealed = await lock({ what, service: entry.service.trim(), user: entry.user.trim(), password: password.trim(), note: note.trim() }, vault.key);
+      const sealed = await lock({ what, service: entry.service.trim(), user: entry.user.trim(), password, note: note.trim(), ...(url ? { url } : {}), ...(verifiedAt ? { verifiedAt } : {}) }, vault.key);
       await api('/api/vault', { card: id, since: vault.since, ...sealed });
       secrets.current.delete(id);
       setEntry({ ...entry, password: '', note: '' });
