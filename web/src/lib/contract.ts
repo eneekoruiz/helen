@@ -276,7 +276,7 @@ export interface CuerpoView {
 
 // ---------------------------------------------------------------- AI agents running on the PC
 
-export type AgentName = 'claude' | 'codex' | 'antigravity';
+export type AgentName = 'claude' | 'codex' | 'antigravity' | 'opencode';
 
 export interface AgentTask {
   id: string;
@@ -425,9 +425,9 @@ export interface PcState extends Device {
 }
 
 /** Closed list: free text never becomes a command. sleep and shutdown always ask first. wake turns on another device of the same network. */
-export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake' | 'power';
+export type PcAction = 'open' | 'volume' | 'media' | 'lock' | 'screenshot' | 'notify' | 'sleep' | 'shutdown' | 'wake' | 'power' | 'terminal';
 
-/** PC -> cloud, POST /api/pc (Authorization: Bearer <Recordatorios session token>). */
+/** PC -> cloud, POST /api/pc (Authorization: Bearer <Helen's own session token; a Recordatorios one only as the old way in>). */
 export interface PcReport {
   device: Device;
   /** The first one after he connects it: if he had removed it, it is back. */
@@ -456,7 +456,9 @@ export type PcJob =
   /** open: program name or https URL. volume: "0".."100", "sube", "baja", "silencio". media: "play", "siguiente", "anterior". notify: the text. power: "pleno", "equilibrado", "silencioso". */
   | { id: string; kind: 'do'; action: PcAction; arg?: string }
   /** Finds a file by what he calls it and sends it to his phone (Telegram) or leaves it in the shared folder. */
-  | { id: string; kind: 'file'; query: string; to: 'telegram' | 'shared' };
+  | { id: string; kind: 'file'; query: string; to: 'telegram' | 'shared' }
+  /** Remote terminal over the outbound link: no tunnel, no open port. Only a computer that answered «Todo». */
+  | { id: string; kind: 'terminal'; command: string; project?: string };
 
 export interface PcReply {
   ok: true;

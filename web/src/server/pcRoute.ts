@@ -11,6 +11,8 @@ import { NO_CHAT, NO_PC, type PcDoc, type StoredJob } from './docs.ts';
 import { noticeIntents } from './extras/index.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
+import { ownerClaims } from './identity.ts';
+import { ownStore } from './ownStore.ts';
 import { RemoteStore } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
 import { followed, ofTask } from './sessions.ts';
@@ -25,7 +27,7 @@ const list = <T extends z.ZodType>(item: T, max: number) =>
     .transform((items) => items.slice(0, max).flatMap((value) => { const parsed = item.safeParse(value); return parsed.success ? [parsed.data as z.output<T>] : []; }))
     .optional();
 const iso = z.string().max(40).refine((value) => !Number.isNaN(Date.parse(value)));
-const agent = z.enum(['claude', 'codex', 'antigravity']);
+const agent = z.enum(['claude', 'codex', 'antigravity', 'opencode']);
 const percent = z.number().min(0).max(100);
 
 const reportSchema = z.object({
@@ -43,7 +45,7 @@ const reportSchema = z.object({
   sessions: list(z.object({ id: z.string().max(80), agent, project: text(260), goal: text(400), state: z.enum(['working', 'waiting', 'stopped']), why: z.enum(['permission', 'question', 'done', 'half', 'quota', 'failed', 'stopped']).optional().catch(undefined), ask: text(600).optional(), options: list(text(100), 6), left: z.object({ done: z.int().min(0), total: z.int().min(0), next: text(200).optional() }).optional().catch(undefined), resetsAt: iso.optional(), permission: z.string().max(80).optional(), doing: text(400).optional(), last: text(600), updatedAt: iso }), 20),
   quotas: list(z.object({ agent, window: text(30), usedPercent: percent.nullable(), resetsAt: iso.nullable() }), 12),
   projects: list(z.string().max(260), 100),
-  can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power']), 12),
+  can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power', 'terminal']), 12),
   asks: z.boolean().optional().catch(undefined),
   results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional() }), 50),
 });
@@ -51,28 +53,33 @@ const reportSchema = z.object({
 /** `later` runs the clock once the computer has its answer: it only waits fifteen seconds. */
 export const pcRoute = (later: (job: () => Promise<void>) => void) => route(async (req) => {
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
-  if (!token) throw new ApiError(401, 'signed_out', 'Falta la sesión de Recordatorios de este ordenador.', { retry: false });
+  if (!token) throw new ApiError(401, 'signed_out', 'Falta la sesión de este ordenador. Repite helen conectar.', { retry: false });
   const report = (await readJson(req, reportSchema, 1_000_000)) as PcReport;
-  requireOwner(token);
-  const store = new RemoteStore(token);
+  // Helen's own session: no Recordatorios in the way. A Recordatorios
+  // session still works as the old way in, until he reconnects the computer.
+  const own = ownerClaims(token);
+  if (!own) requireOwner(token);
+  const store = own ? ownStore() : new RemoteStore(token);
+  const email = own?.email ?? (store as RemoteStore).email;
   limit(`pc ${store.accountId} ${report.device.id}`, 60, 60);
-  const nothing = await shortcut(store.email, token, report, alike);
+  const nothing = await shortcut(email, token, report, alike);
   if (nothing) return json(nothing);
   await store.load();
   // Everything is closed: it is neither listened to nor given anything to do.
   if (isShut(store)) return json({ ok: true, jobs: [], next: 300 } satisfies PcReply);
   const ctx = createContext(store, { channel: 'cron' });
   // First, that it is there: the rest may take a while.
-  const kept = await listen(store.email, token, null, report, { next: 60 });
-  store.heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
+  const kept = await listen(email, token, null, report, { next: 60 });
+  (store as { heard?: Record<string, unknown> }).heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
   const reply = await receive(report, ctx, kept);
   if (reply.leave) return json(reply);
   const { next, peers } = reply;
   later(async () => {
     await tick(ctx);
-    await listen(store.email, token, store.mark, report, { next, peers });
+    await listen(email, token, store instanceof RemoteStore ? store.mark : null, report, { next, peers });
   });
-  return json(reply, store.renewed ? { headers: { 'x-refreshed-token': store.token } } : {});
+  const remote = store instanceof RemoteStore ? store : null;
+  return json(reply, remote?.renewed ? { headers: { 'x-refreshed-token': remote.token } } : {});
 });
 
 const FINAL = new Set<AgentTask['status']>(['done', 'failed']);
@@ -111,7 +118,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
       // Not allowed or not there on this one: maybe on another. Antigravity has nothing to retry: it says no because it leaves the work ready to paste.
       const { device: _, sentAt: __, ...rest } = { ...job, tried: [...(job.tried ?? []), id] };
       const again = rest as StoredJob;
-      if (!result.ok && job.kind === 'queue' && job.agent !== 'antigravity' && !job.fixed && chooseDevice(again, ctx.pc.state(doc))) return [again];
+      if (!result.ok && job.kind === 'queue' && job.agent !== 'antigravity' && job.agent !== 'opencode' && !job.fixed && chooseDevice(again, ctx.pc.state(doc))) return [again];
       closed.push({ job, ok: result.ok, message: result.message });
       return [];
     });

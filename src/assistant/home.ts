@@ -183,6 +183,7 @@ export const PC_ACTIONS = [
   "shutdown",
   "wake",
   "power",
+  "terminal",
 ] as const;
 export type PcAction = (typeof PC_ACTIONS)[number];
 

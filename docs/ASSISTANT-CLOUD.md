@@ -1,6 +1,6 @@
 # Este ordenador y Helen en la web
 
-El ordenador llama a tu web (`POST /api/pc`) con la sesión de Recordatorios que Helen ya guarda, cuenta cómo van tus IAs y hace lo que le pidas, dentro de lo que permitas aquí. Nada escucha desde internet.
+El ordenador llama a tu web (`POST /api/pc`) con la sesión propia de Helen que guarda en privado, cuenta cómo van tus IAs y hace lo que le pidas, dentro de lo que permitas aquí. Nada escucha desde internet. Detalle del PC de casa en [PC-CASA.md](PC-CASA.md).
 
 ## En cada ordenador
 
@@ -11,7 +11,7 @@ git pull; npm ci; npm run build; npm link
 helen conectar
 ```
 
-Te pide la cuenta de Recordatorios (una vez), el nombre del equipo, si lo dejas siempre encendido y si Helen puede hacer «todo lo de la lista» o «solo mirar». Encuentra `ai-ecosystem` y tus proyectos, deja el arranque automático puesto y en marcha, y ofrece «Oye Helen». Repítelo para cambiar respuestas, o sin preguntas: `helen conectar --todo --nombre "PC de casa" --siempre --si`. Cambiar solo los permisos: `helen assistant cloud control todo` (o `nada`).
+Te pide el código de la web o tu cuenta de Helen (una vez); Recordatorios no interviene, el nombre del equipo, si lo dejas siempre encendido y si Helen puede hacer «todo lo de la lista» o «solo mirar». Encuentra `ai-ecosystem` y tus proyectos, deja el arranque automático puesto y en marcha, y ofrece «Oye Helen». Repítelo para cambiar respuestas, o sin preguntas: `helen conectar --todo --nombre "PC de casa" --siempre --si`. Cambiar solo los permisos: `helen assistant cloud control todo` (o `nada`).
 
 ## Paso a paso, si prefieres
 
@@ -23,7 +23,7 @@ helen assistant cloud share                            # carpeta común, con Syn
 helen assistant serve
 ```
 
-Sin `--tareas`, `--archivos` o `--control` no se permite nada de eso. `--control` admite una lista (`open,volume,media,lock,screenshot,notify,sleep,shutdown,wake,power`) o `todo`. `power` es el ritmo del procesador: sin él, el ordenador no baja el ruido de noche. `helen assistant service` imprime cómo arrancarlo al iniciar sesión. `cloud status` y `cloud disconnect` hacen lo que dicen.
+Sin `--tareas`, `--archivos` o `--control` no se permite nada de eso. `--control` admite una lista (`open,volume,media,lock,screenshot,notify,sleep,shutdown,wake,power,terminal`) o `todo`. `power` es el ritmo del procesador: sin él, el ordenador no baja el ruido de noche. `helen assistant service` imprime cómo arrancarlo al iniciar sesión. `cloud status` y `cloud disconnect` hacen lo que dicen.
 
 ## Qué sale del ordenador
 

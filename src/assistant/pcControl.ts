@@ -250,6 +250,9 @@ export async function runPcAction(
           return fail("Windows no deja cambiar cuánto usa del procesador.");
       return done();
     }
+    case "terminal":
+      // The terminal is its own job kind, never a free-text action.
+      return fail("La terminal va como encargo, no como acción.");
     case "shutdown":
       return (await exec("shutdown.exe", ["/s", "/t", "60"])).code === 0
         ? done("Se apaga en un minuto; para pararlo: shutdown /a.")

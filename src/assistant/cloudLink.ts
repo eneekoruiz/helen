@@ -19,6 +19,8 @@ import {
   type SessionSources,
 } from "./agentSessions.js";
 import { handleMessage, type BrainOptions } from "./brain.js";
+import { clearCloudAuth, cloudToken } from "./cloudAuth.js";
+import { runTerminal } from "./pcTerminal.js";
 import {
   PC_ACTIONS,
   readConfig,
@@ -92,7 +94,7 @@ interface JobDeps {
 
 interface AgentTask {
   id: string;
-  agent: "claude" | "codex" | "antigravity";
+  agent: "claude" | "codex" | "antigravity" | "opencode";
   goal: string;
   project: string;
   status: "waiting" | "blocked" | "running" | "done" | "failed";
@@ -123,7 +125,7 @@ const JobSchema = z.discriminatedUnion("kind", [
   z.object({
     id: JobId,
     kind: z.literal("queue"),
-    agent: z.enum(["claude", "codex", "antigravity"]),
+    agent: z.enum(["claude", "codex", "antigravity", "opencode"]),
     goal: z.string().min(1).max(2000),
     project: z.string().max(260).optional(),
     runAt: z.string().max(40),
@@ -145,6 +147,12 @@ const JobSchema = z.discriminatedUnion("kind", [
     kind: z.literal("do"),
     action: z.enum(PC_ACTIONS),
     arg: z.string().max(2000).optional(),
+  }),
+  z.object({
+    id: JobId,
+    kind: z.literal("terminal"),
+    command: z.string().min(1).max(2000),
+    project: z.string().max(260).optional(),
   }),
   z.object({
     id: JobId,
@@ -373,6 +381,19 @@ async function runQueueJob(
         ? `No conozco el proyecto «${clip(job.project, 60)}» en este PC.`
         : REASON.project!,
     );
+  if (job.agent === "opencode") {
+    // OpenCode has no orca queue: it runs here, in the project, and the
+    // answer comes back as the job result. No tunnel, no open port: this
+    // computer called out and took the work.
+    const out = await runTerminal(
+      `opencode run ${JSON.stringify(job.goal)}`,
+      project.path,
+      options,
+    );
+    return out.ok
+      ? { ok: true, message: out.output || "OpenCode ha terminado." }
+      : refuse(out.output || "OpenCode no ha podido hacerlo. ¿Está instalado?");
+  }
   if (job.agent === "antigravity")
     return refuse(
       await prepareAntigravity(
@@ -445,6 +466,21 @@ async function runJob(
     return outcome.ok
       ? { ok: true, taskId: job.taskId }
       : refuse(REASON[outcome.reason] ?? REASON.failed!);
+  }
+  if (job.kind === "terminal") {
+    if (!deps.config.cloud?.control.includes("terminal"))
+      return refuse("Este PC no deja usar su terminal desde la nube: al conectarlo hay que contestar «Todo».");
+    const settings = automationSettings(deps.config, "web");
+    const projects = settings ? listProjects(settings) : [];
+    const project = job.project
+      ? mentionedProject(projects, job.project)
+      : undefined;
+    if (job.project && !project)
+      return refuse(`No conozco el proyecto «${clip(job.project, 60)}» en este PC.`);
+    const out = await runTerminal(job.command, project?.path, options);
+    return out.ok
+      ? { ok: true, message: out.output || "Hecho, sin salida." }
+      : refuse(out.output || "El comando ha fallado.");
   }
   if (job.kind === "do")
     return runPcAction(job.action, job.arg, {
@@ -641,9 +677,7 @@ export function createCloudLink(options: CloudOptions): {
     async pass() {
       const config = readConfig(home);
       if (!config.cloud) return 15;
-      if (!config.recordatorios)
-        throw new Error("Conecta primero Recordatorios.");
-      const token = recordatoriosToken(home, config.recordatorios, options.env);
+      const token = tokenFor(home, config, options.env);
       const results = Object.entries(ledger.jobs)
         .filter(([, entry]) => entry.result && !entry.reported)
         .slice(0, 50)
@@ -697,7 +731,7 @@ export function createCloudLink(options: CloudOptions): {
 export function cloudProblem(error: unknown): string {
   if (error instanceof RecordatoriosHttpError) {
     if (error.status === 401 || error.status === 403)
-      return "La nube no acepta tu sesión de Recordatorios: vuelve a conectarla.";
+      return "La nube no acepta la sesión de este ordenador: repite helen conectar.";
     if (error.status === 404)
       return "Esa web todavía no tiene la conexión con el PC.";
     return `La nube respondió con un error (HTTP ${error.status}).`;
@@ -772,6 +806,19 @@ export async function runCloudLink(options: CloudOptions): Promise<void> {
   }
 }
 
+/** Helen's own session first; a Recordatorios session only as the old way in. */
+function tokenFor(
+  home: string,
+  config: AssistantConfig,
+  env?: NodeJS.ProcessEnv,
+): string {
+  const own = config.cloud ? cloudToken(home, config.cloud.url) : undefined;
+  if (own) return own;
+  if (!config.recordatorios)
+    throw new Error("Conecta primero este PC con tu cuenta de Helen: helen conectar.");
+  return recordatoriosToken(home, config.recordatorios, env);
+}
+
 // --------------------------------------------------------------------------------- connect and disconnect
 
 export async function connectCloud(
@@ -785,9 +832,9 @@ export async function connectCloud(
   options: Omit<CloudOptions, "home"> = {},
 ): Promise<AssistantConfig> {
   const config = readConfig(home);
-  if (!config.recordatorios)
+  if (!cloudToken(home, url) && !config.recordatorios)
     throw new Error(
-      "Conecta primero Recordatorios: es la cuenta con la que este PC se identifica.",
+      "Conecta primero este PC con tu cuenta de Helen: helen conectar.",
     );
   const cloud = {
     files: false,
@@ -796,7 +843,7 @@ export async function connectCloud(
     url: new URL(url).origin,
   };
   const identity = ensureDevice(home);
-  const token = recordatoriosToken(home, config.recordatorios, options.env);
+  const token = tokenFor(home, { ...config, cloud }, options.env);
   // Nothing is saved until the other side answers with this owner's session.
   try {
     ReplySchema.parse(
@@ -861,6 +908,7 @@ export function setCloudControl(
 }
 
 export function disconnectCloud(home: string): void {
+  clearCloudAuth(home);
   const { cloud: _cloud, ...rest } = readConfig(home);
   writeConfig(rest, home);
 }
