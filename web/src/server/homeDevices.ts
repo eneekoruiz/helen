@@ -1,7 +1,7 @@
 /**
  * Home devices behind one adapter boundary: Home Assistant (his own
  * instance, token only in the environment), Meross direct (his cloud account,
- * credentials only in the environment, unofficial protocol: meross.ts) and
+ * connected from Helen and kept sealed, unofficial protocol: meross.ts) and
  * Alexa tomorrow (Smart Home skill with account linking, not connected yet).
  * The policy lives here, not in the
  * adapters: lights are low risk, a heater/stove is not.
@@ -175,20 +175,20 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
   },
   meross: {
     id: 'meross',
-    available: () => {
-      const ready = merossReady();
+    available: (ctx) => {
+      const ready = merossReady(ctx.docs);
       return ready.ready ? { ready: true } : { ready: false, reason: ready.reason };
     },
     // Listing does not switch or interrogate anything: a channel's state here is
     // only what devList knows (online or not). Reading one device reads it for real.
-    list: async () => (await merossDevices()).devices.map((device) => merossView(device, device.online ? 'unknown' : 'unavailable')),
-    state: async (_ctx, entityId) => {
-      const { device, state } = await merossState(entityId);
+    list: async (ctx) => (await merossDevices(ctx.docs)).devices.map((device) => merossView(device, device.online ? 'unknown' : 'unavailable')),
+    state: async (ctx, entityId) => {
+      const { device, state } = await merossState(entityId, ctx.docs);
       return merossView(device, state);
     },
-    apply: async (_ctx, entityId, action) => {
+    apply: async (ctx, entityId, action) => {
       if (action === 'set_temperature') throw capError(400, 'validation_failed', 'Un aparato Meross de los que controlo solo se enciende y se apaga: no acepta temperatura.');
-      const { device, state } = await merossSwitch(entityId, action === 'turn_on');
+      const { device, state } = await merossSwitch(entityId, action === 'turn_on', ctx.docs);
       return merossView(device, state);
     },
   },

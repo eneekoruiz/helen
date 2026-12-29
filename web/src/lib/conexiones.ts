@@ -7,6 +7,7 @@ export const CONNECTIONS = {
   telegram: 'Telegram',
   echo: 'Echo',
   gestor: 'Gestor de contraseñas',
+  meross: 'Meross',
 } as const;
 export type ConnectionId = keyof typeof CONNECTIONS;
 export const CONNECTION_IDS = Object.keys(CONNECTIONS) as [ConnectionId, ...ConnectionId[]];

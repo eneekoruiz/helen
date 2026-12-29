@@ -9,6 +9,7 @@ import { env, redact } from './env.ts';
 import { mainModel } from './gemini.ts';
 import { callsEnabled } from './gestiones/index.ts';
 import { googleState } from './google/auth.ts';
+import { merossReady } from './meross.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, RemoteStore, type Store } from './recordatorios.ts';
 import { ownerClaims } from './identity.ts';
@@ -119,7 +120,7 @@ export async function sessionStatus(req: Request): Promise<{ info: SessionInfo; 
     const { faces, after = AFTER } = readAccess(store);
     if (faces?.length) info.lock = after;
     if (why) info.locked = why;
-    else info.features.google = googleState(new StoreDocs(store));
+    else { info.features.google = googleState(new StoreDocs(store)); info.features.meross = merossReady(new StoreDocs(store)).ready; }
     // The ones from before did not say which one they were.
     const { id = newId(), at = Date.now() } = session;
     if (!session.id) headers.append('set-cookie', sessionCookie(req, { token: session.token, id, at }));
@@ -182,6 +183,7 @@ export function sessionInfo(req: Request, signedInWith: string | null = sessionO
       telegram: Boolean(env.telegramToken && env.telegramOwner),
       alexa: env.alexaSkills.length > 0,
       google: env.googleClient ? 'ready' : 'off',
+      meross: merossReady().ready,
       calls: callsEnabled(),
       live: Boolean(env.geminiKey),
     },

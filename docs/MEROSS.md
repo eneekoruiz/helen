@@ -8,31 +8,52 @@ tiempo acotado (120 minutos como mucho, 45 por defecto) y apagado automático;
 apagar siempre se puede; y un estado que no se puede leer de vuelta consta
 `unknown`, nunca éxito.
 
-## Qué hay que poner en Vercel
+## Conectar Meross (usuario normal, sin Vercel)
 
-En el proyecto de Helen en Vercel, *Settings → Environment Variables*
+En Helen: **Ajustes → Conexiones → Meross**. Escribe el correo y la
+contraseña de tu cuenta Meross (los de la app) y toca «Conectar Meross».
+Helen entra una vez en Meross para comprobarlos, te enseña tus aparatos y
+guarda la cuenta cifrada (AES-256-GCM) en su documento oculto `meross`,
+igual que guarda el token de Google. La contraseña nunca vuelve al
+navegador, nunca va por chat y no hay que tocar ningún servidor.
+«Desconectar Meross» la olvida. Si la contraseña está mal, no se guarda
+nada y Helen dice el error que devolvió Meross.
+
+¿Por qué no un botón OAuth como Google? Meross solo da *account linking*
+OAuth a plataformas grandes (Google Home, Alexa, SmartThings); no hay
+registro público de desarrolladores para que una Helen cualquiera pida
+permiso con un toque. Este formulario dentro de Helen es el equivalente:
+conectar e iniciar sesión en segundo plano, sin claves en Vercel. Si algún
+día Meross abre OAuth a terceros, el botón sustituirá al formulario y el
+resto no cambia.
+
+Ojo: la contraseña que vale es la de la cuenta de la **app** Meross. Si la
+cuenta se creó con código por correo o con Google/Apple y no tiene
+contraseña, hay que crearle una desde la app (perfil → seguridad) antes de
+conectar aquí. Si la cuenta tiene verificación en dos pasos (MFA), el
+inicio de sesión fallará y Helen lo dirá con el código que devuelva
+Meross; este adaptador no pide códigos.
+
+## Respaldo del que instala: variables en Vercel
+
+Solo para quien instala Helen y prefiere no conectar la cuenta desde la
+web. En el proyecto de Helen en Vercel, *Settings → Environment Variables*
 (Production), y luego redesplegar para que entren:
 
 | Variable | Valor |
 | --- | --- |
 | `HELEN_MEROSS_EMAIL` | El correo de la cuenta Meross (el de la app Meross). |
-| `HELEN_MEROSS_PASSWORD` | La contraseña de esa cuenta. Solo ahí: nunca en el repo, ni en un documento, ni por chat. |
+| `HELEN_MEROSS_PASSWORD` | La contraseña de esa cuenta. Solo ahí: nunca en el repo ni por chat. |
 | `HELEN_MEROSS_API_BASE` | Opcional. Por defecto `https://iotx-eu.meross.com` (Europa). Solo se aceptan dominios `*.meross.com` por https. |
 
-Sin las dos primeras, el adaptador responde `ready: false` con el motivo y no
-intenta ni iniciar sesión. Ponerlas no enciende nada: solo habilita listar,
-leer estado y, cuando se le pida con la política de siempre, encender/apagar.
-
-Ojo: la contraseña que vale es la de la cuenta de la **app** Meross. Si la
-cuenta se creó con código por correo o con Google/Apple y no tiene
-contraseña, hay que crearle una desde la app (perfil → seguridad) antes de
-ponerla aquí. Si la cuenta tiene verificación en dos pasos (MFA), el inicio
-de sesión fallará y Helen lo dirá con el código que devuelva Meross; este
-adaptador no pide códigos.
+La cuenta conectada desde Helen manda sobre las variables. Sin ninguna de
+las dos, el adaptador responde `ready: false` con el motivo y no intenta ni
+iniciar sesión. Conectar no enciende nada: solo habilita listar, leer
+estado y, cuando se le pida con la política de siempre, encender/apagar.
 
 ## Primera prueba real: listar y leer, nunca encender
 
-Con las variables puestas y el despliegue hecho, la primera prueba es de solo
+Con Meross conectado (o las variables puestas y el despliegue hecho), la primera prueba es de solo
 lectura, en este orden:
 
 1. `GET /api/agent/v2/home/devices?adapter=meross` — lista los aparatos de la
@@ -86,10 +107,11 @@ código de esos proyectos.
   y ante un 1301 no se reintenta: se espera. Aun así, muchos arranques en frío
   de Vercel en poco tiempo son muchos logins; si aparece el 1301, toca esperar
   y no insistir.
-- **La contraseña en el entorno** es la de la cuenta entera: quien la tenga
-  controla la casa. Por eso solo vive en Vercel, no se registra en logs (está
-  en la lista de redacción) y el adaptador se niega a mandarla a un dominio
-  que no sea de Meross.
+- **La contraseña guardada** es la de la cuenta entera: quien la tenga
+  controla la casa. Por eso vive cifrada en el documento oculto de Helen
+  (o en Vercel, si se usó el respaldo), no se registra en logs (la del
+  entorno está en la lista de redacción) y el adaptador se niega a mandarla
+  a un dominio que no sea de Meross. Desconectar en Ajustes la olvida.
 - **Estado en la lista**: `unknown` no es «apagado». El estado de verdad se
   lee aparato a aparato, y si el aparato no contesta, consta desconocido.
 - Aparatos que no sean enchufes/bombillas (puerta de garaje, sensores,

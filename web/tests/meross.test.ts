@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { agentV2Routes } from '../src/server/agentV2.ts';
 import { findDevice, homeAdapters, policyFor, runHome } from '../src/server/homeDevices.ts';
 import {
+  connectMeross,
+  disconnectMeross,
   expandMerossDevices,
+  merossAccountState,
   merossDevices,
   merossOnOff,
   merossReady,
@@ -176,9 +179,9 @@ test('without credentials Meross is honestly unavailable and nothing is called',
   try {
     const ready = merossReady();
     assert.equal(ready.ready, false);
-    assert.match(ready.reason!, /HELEN_MEROSS_EMAIL/);
+    assert.match(ready.reason!, /Conéctalo en Ajustes|conéctalo en Ajustes/);
     assert.equal(homeAdapters.meross.available(stubCtx()).ready, false);
-    await assert.rejects(() => homeAdapters.meross.list(stubCtx()), /no está configurado/);
+    await assert.rejects(() => homeAdapters.meross.list(stubCtx()), /no está conectado/);
     assert.equal(called, false, 'no login is attempted without credentials');
   } finally {
     merossTransport.fetch = realFetch;
@@ -194,7 +197,7 @@ test('a non-Meross api base is refused before any password could leave', () => {
   process.env.HELEN_MEROSS_API_BASE = 'https://example.com';
   try {
     assert.equal(merossReady().ready, false);
-    assert.match(merossReady().reason!, /dominio de Meross/);
+    assert.match(merossReady().reason!, /dirección https de Meross/);
   } finally {
     delete process.env.HELEN_MEROSS_EMAIL;
     delete process.env.HELEN_MEROSS_PASSWORD;
@@ -310,11 +313,68 @@ test('capabilities and health name the meross adapter without claiming it is con
     const req = new Request('https://helen.example/api/agent/v2/capabilities', { headers: { authorization: `Bearer ${token()}` } });
     const body = (await (await agentV2Routes.capabilities(req, undefined)).json()) as any;
     assert.equal(body.adapters.meross.ready, false);
-    assert.match(body.adapters.meross.reason, /HELEN_MEROSS/);
+    assert.match(body.adapters.meross.reason, /conéctalo en Ajustes/);
     const health = (await (await agentV2Routes.health(new Request('https://helen.example/api/agent/v2/health', { headers: { authorization: `Bearer ${token()}` } }), undefined)).json()) as any;
     assert.equal(health.home.meross.ready, false);
   } finally {
     if (saved.email) process.env.HELEN_MEROSS_EMAIL = saved.email;
     if (saved.password) process.env.HELEN_MEROSS_PASSWORD = saved.password;
+  }
+});
+
+test('connecting from Helen checks the account, seals it, and needs no environment', async () => {
+  const cloud = fakeCloud();
+  const broker = new FakeBroker(new Map([[`${HEATER}:0`, 1]]));
+  const realFetch = merossTransport.fetch;
+  const realConnect = merossTransport.connect;
+  const saved = { ...process.env };
+  process.env.HELEN_SECRET = 'secreto-de-prueba-meross';
+  delete process.env.HELEN_MEROSS_EMAIL;
+  delete process.env.HELEN_MEROSS_PASSWORD;
+  merossTransport.fetch = cloud.fetch;
+  merossTransport.connect = async () => broker;
+  resetMerossCache();
+  try {
+    const ctx = stubCtx();
+    assert.equal(merossReady(ctx.docs).ready, false, 'nothing connected and no environment: honestly unavailable');
+    const done = await connectMeross(ctx.docs, ' Eneko@Example.com ', 'una-clave-de-prueba');
+    assert.equal(done.email, 'eneko@example.com');
+    assert.deepEqual(done.devices, ['Estufa salón', 'Lámpara', 'Cargador', 'Bombilla']);
+    const doc = ctx.docs.read('meross', {}) as Record<string, unknown>;
+    assert.ok(!JSON.stringify(doc).includes('una-clave-de-prueba'), 'the password is never stored in clear');
+    assert.equal(merossAccountState(ctx.docs).connected, true);
+    assert.equal(merossReady(ctx.docs).from, 'cuenta');
+    assert.equal(homeAdapters.meross.available(ctx).ready, true);
+    assert.equal((await homeAdapters.meross.state(ctx, `meross:${HEATER}:0`)).state, 'on', 'the connected account drives listing and state');
+    await disconnectMeross(ctx.docs);
+    assert.equal(merossAccountState(ctx.docs).connected, false);
+    assert.equal(merossReady(ctx.docs).ready, false, 'disconnecting forgets the account');
+  } finally {
+    merossTransport.fetch = realFetch;
+    merossTransport.connect = realConnect;
+    resetMerossCache();
+    for (const name of ['HELEN_SECRET', 'HELEN_MEROSS_EMAIL', 'HELEN_MEROSS_PASSWORD'])
+      if (saved[name] === undefined) delete process.env[name];
+      else process.env[name] = saved[name];
+  }
+});
+
+test('a wrong Meross password connects nothing and stores nothing', async () => {
+  const cloud = fakeCloud({ signIn: { apiStatus: 1004, info: 'wrong password' } });
+  const realFetch = merossTransport.fetch;
+  const saved = { ...process.env };
+  process.env.HELEN_SECRET = 'secreto-de-prueba-meross';
+  merossTransport.fetch = cloud.fetch;
+  resetMerossCache();
+  try {
+    const ctx = stubCtx();
+    await assert.rejects(() => connectMeross(ctx.docs, 'eneko@example.com', 'una-clave-de-prueba'), /apiStatus 1004/);
+    assert.deepEqual(ctx.docs.read('meross', {}), {}, 'nothing was stored');
+    assert.equal(merossAccountState(ctx.docs).connected, false);
+  } finally {
+    merossTransport.fetch = realFetch;
+    resetMerossCache();
+    if (saved.HELEN_SECRET === undefined) delete process.env.HELEN_SECRET;
+    else process.env.HELEN_SECRET = saved.HELEN_SECRET;
   }
 });
