@@ -66,6 +66,10 @@ async function keyed(token: string): Promise<{ store: Store; key: Key; sealedSer
   const service = agentServiceToken(token);
   if (!service && !env.channels) throw new ApiError(503, 'recordatorios', `Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: ${NEW_KEY}, que nace con su token de servicio y ya se renueva sola.`, { retry: false });
   const store = withOwnDb(service ? await agentStore(service.sessionToken) : await serviceStore());
+  // With her own database agentStore/serviceStore return unloaded on purpose
+  // (the door must open degraded): load before reading the keys, or
+  // SplitStore.data throws «load() has to come first» and the door 500s.
+  await store.load();
   const docs = new StoreDocs(store);
   const key = listKeys(docs).find((one) => one.id === id);
   const now = new Date();
