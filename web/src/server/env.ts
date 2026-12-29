@@ -36,6 +36,10 @@ export const env = {
   get recordatoriosUrl() {
     return (read('RECORDATORIOS_URL') ?? 'https://recordatorios-delta.vercel.app').replace(/\/+$/, '');
   },
+  /** Helen's own database (Turso/libSQL). Without both, she lives in Recordatorios as before. */
+  get ownDb() {
+    return { url: read('HELEN_DB_URL') ?? read('TURSO_DATABASE_URL'), token: read('HELEN_DB_TOKEN') ?? read('TURSO_AUTH_TOKEN') };
+  },
   get email() {
     return read('RECORDATORIOS_EMAIL')?.toLowerCase();
   },
