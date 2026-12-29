@@ -207,6 +207,25 @@ export const adapterOf = (id: string): HomeAdapter => {
   return adapter;
 };
 
+/** The adapter an entityId belongs to, so «apagar meross:…» needs no adapter said out loud. */
+export const adapterForEntity = (entityId: string, explicit?: AdapterId): HomeAdapter =>
+  adapterOf(explicit ?? (entityId.startsWith('meross:') ? 'meross' : 'home_assistant'));
+
+/** Programar el apagado de algo ya encendido (encendido por Alexa, a mano o por Helen): mismo temporizador que al encender. */
+export async function scheduleAutoOff(ctx: ToolContext, actor: string, order: { adapter?: AdapterId; entityId: string; minutes?: number }): Promise<{ device: HomeDevice; timer: HomeTimer }> {
+  const adapter = adapterForEntity(order.entityId, order.adapter);
+  const ready = adapter.available(ctx);
+  if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
+  const minutes = order.minutes ?? HEATER_DEFAULT_MINUTES;
+  if (!Number.isFinite(minutes) || minutes < 1 || minutes > HEATER_MAX_MINUTES)
+    throw capError(400, 'limit_exceeded', `El apagado se programa como mucho a ${HEATER_MAX_MINUTES} minutos.`, { maxMinutes: HEATER_MAX_MINUTES });
+  const device = await adapter.state(ctx, order.entityId);
+  const timer: HomeTimer = { id: newId(), adapter: adapter.id, entityId: order.entityId, name: device.name, offAt: new Date(ctx.now.getTime() + Math.round(minutes) * MINUTE).toISOString(), createdAt: ctx.now.toISOString(), status: 'pending' };
+  await editHome(ctx, (doc) => ({ ...doc, timers: [...(doc.timers ?? []).filter((one) => !(one.entityId === order.entityId && one.status === 'pending')), timer].slice(-100) }));
+  await auditHome(ctx.docs, actor, 'home:schedule_off', true, ctx.now, order.entityId, `apagado automático ${timer.offAt}`);
+  return { device, timer };
+}
+
 /** Did the device end where the action wanted? Unknown state is never a yes. */
 export function verified(device: HomeDevice, action: HomeAction, temperature?: number): 'verified' | 'unknown' | 'mismatch' {
   const state = device.state.toLowerCase();
@@ -257,7 +276,7 @@ export async function findDevice(ctx: ToolContext, words: string): Promise<HomeD
  */
 export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder): Promise<{ device: HomeDevice; timer?: HomeTimer }> {
   const { entityId, action } = order;
-  const adapter = adapterOf(order.adapter ?? 'home_assistant');
+  const adapter = adapterForEntity(entityId, order.adapter);
   const ready = adapter.available(ctx);
   if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason ?? 'Adaptador no conectado.', { adapter: adapter.id });
   const before = await adapter.state(ctx, entityId);

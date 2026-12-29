@@ -164,13 +164,13 @@ const TOOLS: Record<string, Tool> = {
   },
   casa: {
     title: 'La casa',
-    description: 'Luces, enchufes, termostatos y estufas. ver: qué hay y cómo está. Una luz se enciende al momento; lo que calienta o un enchufe espera su sí, y lo que calienta se apaga solo a los minutos que digas (120 como mucho).',
+    description: 'Luces, enchufes, termostatos y estufas, por Home Assistant y Meross a la vez. ver: qué hay y cómo está. Apagar: al momento, sin aprobación, siempre. programar_apagado: se apaga solo a los minutos que digas (45 si no dices, 120 como mucho), también si lo encendió Alexa. Una luz se enciende al momento; lo que calienta o un enchufe espera su sí, y lo que calienta se apaga solo.',
     scope: 'home:read',
-    input: object({ hacer: one('', ['ver', 'encender', 'apagar', 'temperatura']), aparato: text('El entityId que da «ver»', 120), minutos: { type: 'number', minimum: 1, maximum: 120 }, grados: { type: 'number', minimum: 5, maximum: 26 } }, 'hacer'),
+    input: object({ hacer: one('', ['ver', 'encender', 'apagar', 'temperatura', 'programar_apagado']), aparato: text('El entityId que da «ver»', 120), minutos: { type: 'number', minimum: 1, maximum: 120 }, grados: { type: 'number', minimum: 5, maximum: 26 } }, 'hacer'),
     run: ({ hacer, aparato, minutos, grados }, req) =>
       hacer === 'ver'
         ? aparato ? v2.deviceState(to(req, `/x?entityId=${encodeURIComponent(aparato)}`), undefined) : v2.listDevices(to(req, '/x'), undefined)
-        : v2.homeAction(to(req, '/x', given({ entityId: aparato ?? '', action: { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' }[hacer as string], minutes: minutos, temperature: grados })), undefined),
+        : v2.homeAction(to(req, '/x', given({ entityId: aparato ?? '', action: { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature', programar_apagado: 'schedule_off' }[hacer as string], minutes: minutos, temperature: grados })), undefined),
   },
   galeria: {
     title: 'Ordenar sus fotos',
