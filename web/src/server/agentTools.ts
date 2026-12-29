@@ -15,7 +15,7 @@ const NEVER = new Set(['contrasena', 'cerrar_todo', 'parar_todo', 'reanudar_todo
 export const LOOKS: Record<string, May> = {
   ahorro: ['ver'],
   al_llegar: ['ver'],
-  altavoz: ['ver', 'respuesta_rapida'],
+  altavoz: ['ver', 'echo', 'respuesta_rapida'],
   avisos_lugar: ['ver'],
   bandeja: ['ver'],
   biblioteca: ['ver'],
