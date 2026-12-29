@@ -13,6 +13,7 @@
  */
 import { z } from 'zod';
 import { asker, caller, supervised, written, type Caller } from './agentDoor.ts';
+import { alexaCustomEstado } from './alexaEstado.ts';
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
 import { SEEN_MAX } from '../lib/appleMirror.ts';
@@ -59,6 +60,7 @@ import { presence } from './spots.ts';
 import { dietOn } from '../lib/diet.ts';
 import { RULE_IDS } from '../lib/reglas.ts';
 import { dayOf } from './time.ts';
+import { vaultConnection } from './vault.ts';
 
 type WithId = { params: Promise<{ id: string }> };
 
@@ -257,6 +259,7 @@ export const agentV2Routes = {
         meross,
         alexa: homeAdapters.alexa.available(mine.ctx),
       },
+      conexiones: { alexa_custom: alexaCustomEstado(), contras: vaultConnection(mine.ctx.docs, mine.ctx.now) },
     });
   }),
 
@@ -278,6 +281,7 @@ export const agentV2Routes = {
         pendingAutoOffTimers: timers.length,
         nextAutoOffAt: timers.map((timer) => timer.offAt).sort()[0] ?? null,
       },
+      conexiones: { alexa_custom: alexaCustomEstado(), contras: vaultConnection(mine.ctx.docs, mine.ctx.now) },
     });
   }),
 

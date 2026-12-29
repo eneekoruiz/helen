@@ -503,12 +503,12 @@ export function useConnections(): Row[] {
       'echo',
       features.alexa && features.channels,
       features.alexa && features.channels ? (
-        <p>Di «Alexa, abre Helen» y háblale. Amazon no deja cambiar la palabra «Alexa» por «Helen».</p>
+        <p>Configurada en el servidor. Di «Alexa, abre asistente helen» y háblale: hasta oír «Dime.» no está probada en tu Echo. Es de entrada (tú le hablas); no controla dispositivos de Amazon ni anuncia sin que hables primero.</p>
       ) : (
         <Once>
           {!features.channels && <Account />}
           <p>
-            En Vercel, añade <Var>ALEXA_SKILL_ID</Var>. En la consola de Alexa, la dirección de tu skill es:
+            En la consola de Alexa crea una skill Custom (español ES, «Provision your own»), pega el modelo del repo, pon de Endpoint esta dirección y copia el Skill ID en <Var>ALEXA_SKILL_ID</Var> en Vercel:
           </p>
           <CopyLine text={`${origin}/api/alexa`} />
         </Once>

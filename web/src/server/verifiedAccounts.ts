@@ -13,7 +13,7 @@ import { constants, createCipheriv, createPublicKey, publicEncrypt, randomBytes 
 import type { Sealed, VaultKey } from '../lib/contract.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 type Ctx = Pick<ToolContext, 'docs' | 'now'>;
-import { leave, vaultState } from './vault.ts';
+import { leave, vaultConnection, vaultState } from './vault.ts';
 
 export interface VerifiedAccountMeta {
   service: string;
@@ -112,7 +112,7 @@ export async function registerVerified(ctx: Ctx, metas: VerifiedAccountMeta[]): 
 /** Deja en el buzón cifrado un paquete ya sellado y marca la cuenta «en_buzon». */
 export async function leaveVerified(ctx: Ctx, meta: VerifiedAccountMeta, packet: Sealed): Promise<VerifiedRecord> {
   const state = vaultState(ctx.docs);
-  if (!state) throw new ToolError('Tu gestor no está conectado con Helen: conéctalo en Ajustes antes de dejar cuentas.');
+  if (!state) throw new ToolError(`Tu gestor no está conectado con Helen. Paso exacto: ${vaultConnection(ctx.docs, ctx.now).paso_exacto}`);
   const [record] = await registerVerified(ctx, [meta]);
   const checked = checkSealedPacket(record!.card, state.since, packet);
   await leave(ctx, checked.card, checked.since, checked.packet);
@@ -123,11 +123,12 @@ export async function leaveVerified(ctx: Ctx, meta: VerifiedAccountMeta, packet:
   return out;
 }
 
-export const verifiedState = (docs: Docs) => {
+export const verifiedState = (docs: Docs, now = new Date()) => {
   const vault = vaultState(docs);
   const accounts = verifiedAccounts(docs);
   return {
     gestor_conectado: Boolean(vault),
+    conexion_contras: vaultConnection(docs, now),
     ...(vault ? { desde: vault.since, paquetes_esperando: vault.waiting } : {}),
     cuentas: accounts.map(({ service, user, url, verifiedAt, status, card }) => ({ service, user, url, verifiedAt, status, card })),
     faltan_contrasena: accounts.filter((one) => one.status === 'falta_contrasena').map((one) => one.service),

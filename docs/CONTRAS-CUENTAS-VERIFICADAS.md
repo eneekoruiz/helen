@@ -2,8 +2,12 @@
 
 Herramienta MCP `cuenta_verificada` (también por `herramientas`/`usar`):
 
-- `estado`: gestor conectado, paquetes esperando y cada cuenta registrada con
-  su estado (`falta_contrasena` o `en_buzon`).
+- `estado`: conexión con Contras en `conexion_contras` (`conectado`,
+  `codigo_esperando`, `codigo_caducado` o `sin_conectar`, con el paso exacto
+  que sigue y sin enseñar el código ni ninguna clave), paquetes esperando y
+  cada cuenta registrada con su estado (`falta_contrasena` o `en_buzon`).
+  El mismo estado sale en la API, en `conexiones.contras` de
+  `GET /api/agent/v2/health` y de `GET /api/agent/v2/capabilities`.
 - `registrar`: apunta la prueba de una o varias cuentas —`servicio`,
   `usuario`, `url` https, `comprobada_el`— con los mismos límites que Contras
   exige al abrir. Quedan `falta_contrasena`.
