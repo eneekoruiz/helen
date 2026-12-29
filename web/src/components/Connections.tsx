@@ -263,6 +263,102 @@ const Account = () => (
   </p>
 );
 
+
+interface MerossState {
+  connected: boolean;
+  email?: string;
+  devices: string[];
+  fromServer: boolean;
+}
+
+/**
+ * «Conectar Meross»: his Meross email and password, here in Helen. She signs
+ * in once to check them and keeps them sealed; nobody touches Vercel.
+ * Meross gives OAuth account linking only to Google, Alexa and SmartThings,
+ * so this form is the connect button a normal user gets.
+ */
+function MerossSetup() {
+  const [state, setState] = useState<MerossState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const load = () =>
+    api<MerossState>('/api/meross').then(setState, () => setState({ connected: false, devices: [], fromServer: false }));
+  useEffect(() => {
+    void load();
+  }, []);
+  const connect = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setWrong('');
+    try {
+      const done = await api<{ email: string; devices: string[] }>('/api/meross', {
+        email: String(form.get('email') ?? ''),
+        password: String(form.get('password') ?? ''),
+      });
+      toast.success(done.devices.length ? `Meross conectado: ${done.devices.join(', ')}.` : 'Meross conectado. Tu cuenta no tiene aparatos todavía.');
+      await load();
+    } catch (error) {
+      setWrong(error instanceof Error ? error.message : 'No se ha podido conectar Meross.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disconnect = async () => {
+    setBusy(true);
+    try {
+      await api('/api/meross', undefined, 'DELETE');
+      toast.success('Meross desconectado.');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido desconectar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!state) return <p>Mirando tu cuenta Meross…</p>;
+  if (state.connected)
+    return (
+      <>
+        <p>
+          Conectado como {state.email}. {state.devices.length ? `Tus aparatos: ${state.devices.join(', ')}.` : 'Tu cuenta no tiene aparatos todavía.'} Pídeme
+          encender o apagar por su nombre; lo que calienta te pide el sí y se apaga solo.
+        </p>
+        <button type="button" className="button" disabled={busy} onClick={() => void disconnect()}>
+          Desconectar Meross
+        </button>
+      </>
+    );
+  return (
+    <form className="gkeys" onSubmit={(event) => void connect(event)}>
+      <p>
+        {state.fromServer
+          ? 'Meross ya funciona desde el servidor. Si conectas tu cuenta aquí, manda la tuya y ya no hace falta tocar el servidor.'
+          : 'Escribe el correo y la contraseña de tu cuenta Meross, los de la app. Helen entra una vez para comprobarlos, ve tus aparatos y los guarda cifrados. No hay que tocar ningún servidor.'}
+      </p>
+      <label className="field">
+        Correo de Meross
+        <input name="email" type="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="tu@correo.com" />
+      </label>
+      <label className="field">
+        Contraseña de Meross
+        <input name="password" type="password" required autoComplete="current-password" />
+      </label>
+      {wrong && (
+        <p role="alert" className="gkeys__wrong">
+          {wrong}
+        </p>
+      )}
+      <button type="submit" className="button button--main" disabled={busy}>
+        {busy ? 'Conectando…' : 'Conectar Meross'}
+      </button>
+      <p>
+        <small>Si entras en la app Meross con código o con Google y no tienes contraseña, créale una en la app (perfil, seguridad) y vuelve aquí.</small>
+      </p>
+    </form>
+  );
+}
+
 export interface Row {
   id: ConnectionId | 'pedidos' | 'llamadas' | 'modelo';
   name: string;
@@ -341,6 +437,7 @@ export function useConnections(): Row[] {
       ),
       vault?.waiting ? `${vault.waiting} sin recoger` : undefined,
     ),
+    row('meross', features.meross, <MerossSetup />, features.meross ? 'Conectado' : undefined),
     row(
       'ordenadores',
       online.length > 0,
@@ -437,7 +534,7 @@ export function useConnections(): Row[] {
 
 const GROUPS: ReadonlyArray<{ title: string; ids: ReadonlyArray<Row['id']> }> = [
   { title: 'Quién más puede pedirme cosas', ids: ['muse', 'pedidos'] },
-  { title: 'Tus cuentas', ids: ['google', 'gestor'] },
+  { title: 'Tus cuentas', ids: ['google', 'gestor', 'meross'] },
   { title: 'Dónde te escucha', ids: ['ordenadores', 'siri', 'telegram', 'echo', 'llamadas', 'modelo'] },
 ];
 

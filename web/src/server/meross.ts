@@ -7,11 +7,18 @@
  * can suspend the account for hours, so a login here is always paired with a
  * logout and the device list is cached in memory. Nothing polls.
  *
- * Credentials live only in the server environment (HELEN_MEROSS_EMAIL /
- * HELEN_MEROSS_PASSWORD, optional HELEN_MEROSS_API_BASE). Without them the
- * adapter says so and touches nothing. The password never leaves this file
- * except as its MD5 inside the signed signIn params, which is what the
- * protocol demands; it is never logged.
+ * A normal user connects Meross from Helen herself (Ajustes → Conexiones →
+ * Meross): email and password go over HTTPS to his own Helen, which signs in
+ * once to check them and keeps them sealed (AES-256-GCM, purpose `meross`) in
+ * her hidden `meross` document — the same way Google's refresh token is kept.
+ * Meross offers OAuth account linking only to big platforms (Google, Alexa,
+ * SmartThings); there is no public developer registration, so this in-app
+ * connect form is the equivalent flow. The server environment
+ * (HELEN_MEROSS_EMAIL / HELEN_MEROSS_PASSWORD, optional
+ * HELEN_MEROSS_API_BASE) stays as a fallback for whoever installs Helen.
+ * Without either, the adapter says so and touches nothing. The password never
+ * leaves this file except as its MD5 inside the signed signIn params, which
+ * is what the protocol demands; it is never logged or sent back to a client.
  *
  * Shape of the protocol:
  * - HTTP: POST {apiBase}/v1/Auth/signIn, then /v1/Device/devList with the
@@ -28,7 +35,9 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { connect as tlsConnect } from 'node:tls';
 import { capError } from './capabilities.ts';
+import { seal, unseal } from './crypto.ts';
 import { redact } from './env.ts';
+import type { Docs } from './tool.ts';
 
 /** The Meross app's own signing constant, published in every protocol write-up. Not a credential of Eneko's. */
 const APP_SIGNING_CONSTANT = '23x17ahWarFH6w29';
@@ -44,28 +53,78 @@ export interface MerossReady {
   reason?: string;
   email?: string;
   apiBase?: string;
+  /** Where the credentials come from: his connected account, or the installer's environment. */
+  from?: 'cuenta' | 'servidor';
 }
 
-/** Configured or honestly not. Never logs in just to answer this. */
-export function merossReady(): MerossReady {
+interface MerossAccount {
+  email: string;
+  password: string;
+  apiBase: string;
+}
+
+/** What the hidden document holds: the account sealed, plus what may be shown. Never the password in clear. */
+export interface MerossDoc {
+  sealed?: string;
+  email?: string;
+  connectedAt?: string;
+  devices?: string[];
+}
+export const NO_MEROSS: MerossDoc = {};
+const YEARS = 10 * 365 * 86_400;
+
+const validBase = (apiBase: string): boolean => {
+  try {
+    const url = new URL(apiBase);
+    return url.protocol === 'https:' && (url.hostname === 'meross.com' || url.hostname.endsWith('.meross.com'));
+  } catch {
+    return false;
+  }
+};
+
+/** His connected account, opened. Null when he has not connected Meross (or the server secret changed). */
+function connectedAccount(docs?: Docs): MerossAccount | null {
+  if (!docs) return null;
+  const account = unseal<MerossAccount>('meross', docs.read('meross', NO_MEROSS).sealed);
+  return account?.email && account.password && validBase(account.apiBase) ? account : null;
+}
+
+/** How the connection is, for Ajustes and the card. No password, ever. */
+export function merossAccountState(docs: Docs): { connected: boolean; email?: string; connectedAt?: string; devices: string[]; fromServer: boolean } {
+  const doc = docs.read('meross', NO_MEROSS);
+  const account = connectedAccount(docs);
+  return {
+    connected: Boolean(account),
+    ...(account ? { email: account.email } : {}),
+    ...(doc.connectedAt ? { connectedAt: doc.connectedAt } : {}),
+    devices: doc.devices ?? [],
+    fromServer: !account && merossReady().ready,
+  };
+}
+
+/** Configured or honestly not. Never logs in just to answer this. His connected account first, the environment as fallback. */
+export function merossReady(docs?: Docs): MerossReady {
+  const account = connectedAccount(docs);
+  if (account) return { ready: true, email: account.email, apiBase: account.apiBase, from: 'cuenta' };
   const email = process.env.HELEN_MEROSS_EMAIL?.trim();
   const password = process.env.HELEN_MEROSS_PASSWORD;
   const apiBase = (process.env.HELEN_MEROSS_API_BASE?.trim() || MEROSS_DEFAULT_API_BASE).replace(/\/+$/, '');
   if (!email && !password)
-    return { ready: false, reason: 'Meross no está configurado: faltan HELEN_MEROSS_EMAIL y HELEN_MEROSS_PASSWORD en el entorno del servidor (Vercel). Sin eso no toco ningún aparato Meross.' };
+    return { ready: false, reason: 'Meross no está conectado: conéctalo en Ajustes, en Conexiones, con el correo y la contraseña de tu cuenta Meross. Sin eso no toco ningún aparato Meross.' };
   if (!email) return { ready: false, reason: 'Falta HELEN_MEROSS_EMAIL en el entorno del servidor.' };
   if (!password) return { ready: false, reason: 'Falta HELEN_MEROSS_PASSWORD en el entorno del servidor. No la guardes en el repo ni la pegues en el chat.' };
-  let host = '';
-  try {
-    const url = new URL(apiBase);
-    host = url.hostname;
-    if (url.protocol !== 'https:') throw new Error('not https');
-  } catch {
-    return { ready: false, reason: 'HELEN_MEROSS_API_BASE tiene que ser una dirección https de Meross, como https://iotx-eu.meross.com.' };
-  }
-  if (host !== 'meross.com' && !host.endsWith('.meross.com'))
-    return { ready: false, reason: 'HELEN_MEROSS_API_BASE tiene que ser un dominio de Meross (iotx-eu.meross.com en Europa): no mando tu contraseña a otro sitio.' };
-  return { ready: true, email, apiBase };
+  if (!validBase(apiBase))
+    return { ready: false, reason: 'HELEN_MEROSS_API_BASE tiene que ser una dirección https de Meross, como https://iotx-eu.meross.com: no mando tu contraseña a otro sitio.' };
+  return { ready: true, email, apiBase, from: 'servidor' };
+}
+
+/** The credentials to sign in with, from wherever they live. Internal: the password goes nowhere else. */
+function merossCredentials(docs?: Docs): MerossAccount {
+  const account = connectedAccount(docs);
+  if (account) return account;
+  const ready = merossReady();
+  if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason!, { adapter: 'meross' });
+  return { email: ready.email!, password: process.env.HELEN_MEROSS_PASSWORD!, apiBase: ready.apiBase! };
 }
 
 // ------------------------------------------------------------------ transport
@@ -205,7 +264,7 @@ const merossRefused = (what: string, reply: MerossReply): never => {
       { adapter: 'meross', apiStatus: 1301 },
     );
   const detail = reply.info ? `: ${redact(String(reply.info)).slice(0, 120)}` : '';
-  throw capError(502, 'adapter_unavailable', `Meross rechaza ${what} (apiStatus ${reply.apiStatus}${detail}). Revisa que el correo y la contraseña del entorno sean los de tu cuenta Meross; no he tocado ningún aparato.`, {
+  throw capError(502, 'adapter_unavailable', `Meross rechaza ${what} (apiStatus ${reply.apiStatus}${detail}). Revisa que el correo y la contraseña sean los de tu cuenta Meross (la de la app); no he tocado ningún aparato.`, {
     adapter: 'meross',
     apiStatus: reply.apiStatus,
   });
@@ -250,12 +309,11 @@ async function loginAndList(email: string, password: string, apiBase: string): P
 }
 
 /** The device list, from memory when it is fresh: every login is a token Meross counts. */
-export async function merossDevices(force = false): Promise<MerossSession> {
-  const ready = merossReady();
-  if (!ready.ready) throw capError(501, 'adapter_unavailable', ready.reason!, { adapter: 'meross' });
-  const fingerprint = `${ready.email}@${ready.apiBase}`;
+export async function merossDevices(docs?: Docs, force = false): Promise<MerossSession> {
+  const account = merossCredentials(docs);
+  const fingerprint = `${account.email}@${account.apiBase}`;
   if (!force && cache?.fingerprint === fingerprint && Date.now() - cache.at < DEVICES_CACHE_MS) return cache.session;
-  inflight ??= loginAndList(ready.email!, process.env.HELEN_MEROSS_PASSWORD!, ready.apiBase!)
+  inflight ??= loginAndList(account.email, account.password, account.apiBase)
     .then((session) => {
       cache = { fingerprint, session, at: Date.now() };
       return session;
@@ -266,13 +324,13 @@ export async function merossDevices(force = false): Promise<MerossSession> {
   return inflight;
 }
 
-async function merossChannel(entityId: string): Promise<{ session: MerossSession; device: MerossChannel }> {
+async function merossChannel(entityId: string, docs?: Docs): Promise<{ session: MerossSession; device: MerossChannel }> {
   const parsed = parseMerossEntityId(entityId);
   if (!parsed) throw capError(400, 'validation_failed', `«${entityId}» no es un aparato Meross: su id es como «meross:<uuid>:<canal>», el que sale al listar con el adaptador meross.`);
-  let session = await merossDevices();
+  let session = await merossDevices(docs);
   let device = session.devices.find((one) => one.entityId === entityId);
   if (!device) {
-    session = await merossDevices(true);
+    session = await merossDevices(docs, true);
     device = session.devices.find((one) => one.entityId === entityId);
   }
   if (!device) throw capError(404, 'device_unknown', `Ese aparato Meross no consta en tu cuenta (${entityId}). Lista primero con el adaptador meross y usa el id que salga.`, { adapter: 'meross' });
@@ -475,8 +533,8 @@ export interface MerossDeviceState {
 }
 
 /** Reads one channel's real state from the device itself (Appliance.System.All). */
-export async function merossState(entityId: string): Promise<MerossDeviceState> {
-  const { session, device } = await merossChannel(entityId);
+export async function merossState(entityId: string, docs?: Docs): Promise<MerossDeviceState> {
+  const { session, device } = await merossChannel(entityId, docs);
   if (!device.online) return { device, state: 'unavailable' };
   const [reply] = await merossCommand(session, device, [{ method: 'GET', namespace: 'Appliance.System.All', payload: { all: {} } }]);
   const on = merossOnOff(reply ?? {}, device.channel);
@@ -484,8 +542,8 @@ export async function merossState(entityId: string): Promise<MerossDeviceState> 
 }
 
 /** Switches one channel and reads it back in the same session: the returned state is what the device then reported. */
-export async function merossSwitch(entityId: string, on: boolean): Promise<MerossDeviceState> {
-  const { session, device } = await merossChannel(entityId);
+export async function merossSwitch(entityId: string, on: boolean, docs?: Docs): Promise<MerossDeviceState> {
+  const { session, device } = await merossChannel(entityId, docs);
   if (!device.online)
     throw capError(502, 'device_state_unknown', `${device.name} consta desconectado en Meross: no puedo encenderlo ni apagarlo, y no finjo que sí.`, { adapter: 'meross' });
   const [, readBack] = await merossCommand(session, device, [
@@ -494,4 +552,35 @@ export async function merossSwitch(entityId: string, on: boolean): Promise<Meros
   ]);
   const now = merossOnOff(readBack ?? {}, device.channel);
   return { device, state: now === undefined ? 'unknown' : now ? 'on' : 'off' };
+}
+
+// ------------------------------------------------------------------ conectar
+
+/**
+ * «Conectar Meross», for a normal user: he writes his Meross email and
+ * password in Helen (never in Vercel, never in chat), she signs in once to
+ * check them and list his devices, and only then keeps them sealed in her
+ * hidden document. A wrong password stores nothing. Returns device names.
+ */
+export async function connectMeross(docs: Docs, email: string, password: string): Promise<{ email: string; devices: string[] }> {
+  const clean = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) || !password)
+    throw capError(400, 'validation_failed', 'Escribe el correo de tu cuenta Meross y su contraseña, los de la app Meross.');
+  const apiBase = MEROSS_DEFAULT_API_BASE;
+  const session = await loginAndList(clean, password, apiBase);
+  const devices = session.devices.map((device) => device.name);
+  await docs.update('meross', NO_MEROSS, () => ({
+    sealed: seal('meross', { email: clean, password, apiBase } satisfies MerossAccount, YEARS),
+    email: clean,
+    connectedAt: new Date().toISOString(),
+    devices,
+  }));
+  cache = { fingerprint: `${clean}@${apiBase}`, session, at: Date.now() };
+  return { email: clean, devices };
+}
+
+/** Forgets his Meross account. The environment fallback, if the installer set one, is theirs to remove. */
+export async function disconnectMeross(docs: Docs): Promise<void> {
+  await docs.update('meross', NO_MEROSS, () => ({}));
+  resetMerossCache();
 }

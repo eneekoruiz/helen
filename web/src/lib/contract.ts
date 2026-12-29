@@ -1079,6 +1079,8 @@ export interface SessionInfo {
     telegram: boolean;
     alexa: boolean;
     google: 'off' | 'ready' | 'connected';
+    /** Meross connected, from his account in Helen or the installer's environment. */
+    meross: boolean;
     /** She can phone someone. */
     calls: boolean;
     /** Real-time conversation with her natural voice. */

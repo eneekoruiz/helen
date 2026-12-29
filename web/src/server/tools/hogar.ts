@@ -395,7 +395,7 @@ const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temp
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant; el token y la contraseña de Meross nunca se piden por chat, van en el entorno del servidor.',
+    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); lo que calienta se apaga solo, a los minutos que diga o a los 45. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross se conecta en Ajustes, en Conexiones, con su tarjeta: la contraseña de Meross nunca se pide por chat.',
   status: 'Con la casa',
   when: (ctx) => mentions(ctx, /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
   asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
@@ -419,7 +419,7 @@ export const casaConectadaTool: HelenTool = {
       const meross = homeAdapters.meross.available(ctx);
       return {
         result: { home_assistant: { configurado: ready.ready, direccion: ready.url, falta: ready.missing }, meross: { configurado: meross.ready, falta: meross.reason } },
-        done: [ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross configurado: puedo listar sus aparatos y leer su estado.' : meross.reason].join(' '),
+        done: [ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross conectado: puedo listar sus aparatos y leer su estado.' : meross.reason].join(' '),
       };
     }
     if (hacer === 'direccion') {
@@ -447,7 +447,7 @@ export const casaConectadaTool: HelenTool = {
       return { result: { entidad: entity }, done: `${entity.attributes?.friendly_name ?? entity.entity_id} está ${entity.state}.` };
     }
     if (!homeAssistantReady(ctx).ready && !homeAdapters.meross.available(ctx).ready)
-      throw new ToolError('No hay casa conectada: ni Home Assistant ni Meross están configurados en el entorno del servidor. Pide «estado» y te digo qué falta de cada uno.');
+      throw new ToolError('No hay casa conectada: ni Home Assistant ni Meross están conectados. Meross se conecta en Ajustes, en Conexiones.');
     const device = await findDevice(ctx, String(args.entidad));
     if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
     const action = ORDERS[hacer as keyof typeof ORDERS];
