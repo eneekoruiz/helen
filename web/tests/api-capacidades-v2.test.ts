@@ -25,7 +25,7 @@ test('capabilities registry names risk and scope, and Alexa control is honestly 
   assert.match(alexa.unavailableReason, /Smart Home/);
   assert.equal(body.adapters.alexa.ready, false);
   assert.ok(CAPABILITIES.some((one) => one.id === 'jobs.complete' && one.risk === 'execute'));
-  assert.ok(CAPABILITIES.some((one) => one.id === 'home.action.heater' && one.risk === 'approval'));
+  assert.ok(CAPABILITIES.some((one) => one.id === 'home.action.heater' && one.risk === 'execute'));
 });
 
 test('a legacy key without scopes is refused, not treated as full access', async () => {
@@ -119,11 +119,11 @@ test('the #lo_hace_helen queue claims once, writes the result back and verifies 
   assert.equal(retry.body.idempotent, true);
 });
 
-test('home policy: lights execute, heater needs approval with limits, unknown is never success', () => {
+test('home policy: lights execute, heater executes with limits, unknown is never success', () => {
   assert.equal(kindOf('switch.estufa_salon', 'Estufa salón'), 'heater');
   assert.equal(policyFor('light', 'turn_on', {}).risk, 'execute');
   assert.equal(policyFor('heater', 'turn_off', {}).risk, 'execute');
-  assert.equal(policyFor('heater', 'turn_on', {}).risk, 'approval');
+  assert.equal(policyFor('heater', 'turn_on', {}).risk, 'execute');
   assert.throws(() => policyFor('heater', 'turn_on', { minutes: 999 }), /120 minutos/);
   assert.throws(() => policyFor('climate', 'set_temperature', { temperature: 31 }), /límites/);
   assert.equal(verified({ adapter: 'home_assistant', entityId: 'light.salon', name: 'Salón', kind: 'light', state: 'unavailable' }, 'turn_on'), 'unknown');

@@ -257,7 +257,7 @@ test('runHome reuses the heater policy and timer for a Meross plug named Estufa'
     const found = await findDevice(ctx, 'la estufa del salón');
     assert.equal(found.adapter, 'meross');
     assert.equal(found.kind, 'heater');
-    assert.equal(policyFor(found.kind, 'turn_on', {}).risk, 'approval');
+    assert.equal(policyFor(found.kind, 'turn_on', {}).risk, 'execute');
     const done = await runHome(ctx, 'eneko', { adapter: 'meross', entityId: found.entityId, action: 'turn_on', minutes: 30 });
     assert.equal(done.device.state, 'on');
     assert.ok(done.timer, 'a heater on a Meross plug still leaves its auto-off timer');
