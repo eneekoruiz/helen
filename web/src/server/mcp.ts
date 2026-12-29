@@ -216,7 +216,7 @@ const TOOLS: Record<string, Tool> = {
 const fold = (words: string): string => words.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** The everyday ones, so that nobody has to look them up. */
-const DIRECT = ['ver_tareas', 'apuntar', 'completar_tareas', 'compra', 'que_hago', 'como_va_el_dia', 'buscar_en_todo', 'dieta', 'comidas', 'entreno', 'cuerpo', 'finanzas', 'cuadernos', 'sitios', 'lavadora', 'horario', 'ordenador'] as const;
+const DIRECT = ['ver_tareas', 'apuntar', 'completar_tareas', 'compra', 'que_hago', 'como_va_el_dia', 'buscar_en_todo', 'dieta', 'comidas', 'entreno', 'cuerpo', 'finanzas', 'cuadernos', 'sitios', 'lavadora', 'horario', 'ordenador', 'cuenta_verificada'] as const;
 
 async function use(name: string, args: unknown, req: Request): Promise<Response> {
   const mine: Caller = await caller(req, 'tools:read', { agentOnly: true });

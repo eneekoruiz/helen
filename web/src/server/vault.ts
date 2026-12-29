@@ -8,7 +8,7 @@ import type { Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { NO_CHAT } from './docs.ts';
 import { MINUTE } from './time.ts';
-import { NotConnected, ToolError, type Docs } from './tool.ts';
+import { NotConnected, ToolError, type Docs, type ToolContext } from './tool.ts';
 
 export interface VaultDoc {
   /** A code that nobody has used yet. */
@@ -88,7 +88,7 @@ export async function know(docs: Docs, code: string, known: VaultDoc['known']): 
 export const unlink = async (docs: Docs): Promise<void> => void (await docs.update('vault', NO_VAULT, () => NO_VAULT));
 
 /** Leaves one for the manager and closes its card. The same card sent twice is one. `since`: the connection it was locked for. */
-export async function leave(ctx: Context, card: string, since: string, { key, iv, data }: Sealed): Promise<void> {
+export async function leave(ctx: Pick<ToolContext, 'docs' | 'now'> & { store?: Context['store'] }, card: string, since: string, { key, iv, data }: Sealed): Promise<void> {
   const { docs, store, now } = ctx;
   const both = async () => {
     await docs.update('vault', NO_VAULT, (doc) => {
@@ -102,5 +102,5 @@ export async function leave(ctx: Context, card: string, since: string, { key, iv
     const done = (item: Card): Card => (item.kind === 'secret' && item.id === card ? { ...item, saved: true } : item);
     await docs.update('chat', NO_CHAT, (doc) => ({ ...doc, turns: doc.turns.map((turn) => (turn.cards ? { ...turn, cards: turn.cards.map(done) } : turn)) }));
   };
-  await (store.batch?.(both) ?? both());
+  await (store?.batch?.(both) ?? both());
 }

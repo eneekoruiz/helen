@@ -3,6 +3,7 @@ import { VAULT_APP } from '../../lib/contract.ts';
 import type { Secret } from '../../lib/secret.ts';
 import { mentions } from '../extras/shared.ts';
 import { secretCard } from '../secrets.ts';
+import { leaveVerified, registerVerified, verifiedState, type VerifiedAccountMeta } from '../verifiedAccounts.ts';
 import type { HelenTool } from '../tool.ts';
 
 export const gestorTools: HelenTool[] = [
@@ -20,12 +21,45 @@ export const gestorTools: HelenTool[] = [
         que: { type: 'string', enum: ['contraseña', 'PIN', 'código'] },
         servicio: { type: 'string', maxLength: 80, description: 'De qué es: «Netflix», «Wifi de casa»' },
         usuario: { type: 'string', maxLength: 120, description: 'Su correo o su usuario ahí, solo si lo dice' },
+        url: { type: 'string', maxLength: 500, description: 'Dirección https de acceso, si la contraseña ya se probó ahí' },
+        comprobada_el: { type: 'string', maxLength: 40, description: 'Fecha ISO de cuándo se probó la contraseña en el sitio oficial' },
       },
       required: ['hacer'],
     },
-    async run({ hacer, que = 'contraseña', servicio, usuario }: { hacer: string; que?: Secret['what']; servicio?: string; usuario?: string }, ctx) {
-      if (hacer === 'guardar') return secretCard({ what: que, service: servicio?.trim(), user: usuario?.trim() }, ctx);
+    async run({ hacer, que = 'contraseña', servicio, usuario, url, comprobada_el }: { hacer: string; que?: Secret['what']; servicio?: string; usuario?: string; url?: string; comprobada_el?: string }, ctx) {
+      if (hacer === 'guardar') return secretCard({ what: que, service: servicio?.trim(), user: usuario?.trim(), ...(url ? { url } : {}), ...(comprobada_el ? { verifiedAt: comprobada_el } : {}) }, ctx);
       return { result: { en_pantalla: 'un enlace a su gestor' }, cards: [{ kind: 'link', label: 'Abrir mi gestor', href: VAULT_APP }], done: 'Eso está en tu gestor de contraseñas, que solo lo abres tú: yo no puedo mirarlo.' };
+    },
+  },
+
+  {
+    name: 'cuenta_verificada',
+    description:
+      'Cuentas ya probadas en el sitio oficial camino de Contras, sin que la contraseña pase por aquí. estado: gestor conectado, paquetes esperando y cada cuenta registrada con su estado (falta_contrasena o en_buzon). registrar: apunta la prueba (servicio, usuario, url https, comprobada_el) de una o varias cuentas; quedan falta_contrasena hasta que Eneko escriba la contraseña en la tarjeta segura de la web o llegue el paquete ya sellado. dejar_paquete: deja en el buzón cifrado un paquete ya sellado con la clave pública de la bóveda (sealVerifiedAccount) y marca la cuenta en_buzon; nada se guarda en Contras sin que Eneko toque Guardar. Nunca aceptes ni pidas la contraseña en claro por esta herramienta.',
+    status: 'Mirando las cuentas probadas',
+    when: (ctx) => Boolean(ctx.agent) || mentions(ctx, /contras|cuenta.*(probada|verificada|comprobada)|gestor/),
+    parameters: {
+      type: 'object',
+      properties: {
+        hacer: { type: 'string', enum: ['estado', 'registrar', 'dejar_paquete'] },
+        cuentas: {
+          type: 'array', maxItems: 50,
+          items: { type: 'object', properties: { servicio: { type: 'string', maxLength: 80 }, usuario: { type: 'string', maxLength: 120 }, url: { type: 'string', maxLength: 500 }, comprobada_el: { type: 'string', maxLength: 40 }, nota: { type: 'string', maxLength: 1000 } }, required: ['servicio', 'url', 'comprobada_el'] },
+        },
+        paquete: { type: 'object', properties: { key: { type: 'string', maxLength: 684 }, iv: { type: 'string', maxLength: 16 }, data: { type: 'string', maxLength: 12000 } }, required: ['key', 'iv', 'data'], description: 'Ya sellado con la clave pública de la bóveda; nunca la contraseña' },
+      },
+      required: ['hacer'],
+    },
+    async run({ hacer, cuentas = [], paquete }: { hacer: string; cuentas?: Array<{ servicio: string; usuario?: string; url: string; comprobada_el: string; nota?: string }>; paquete?: { key: string; iv: string; data: string } }, ctx) {
+      const metas: VerifiedAccountMeta[] = cuentas.map((c) => ({ service: c.servicio, user: c.usuario ?? '', url: c.url, verifiedAt: c.comprobada_el, note: c.nota }));
+      if (hacer === 'estado') return { result: verifiedState(ctx.docs) };
+      if (hacer === 'registrar') {
+        const records = await registerVerified(ctx, metas);
+        return { result: { registradas: records.map(({ service, user, status }) => ({ service, user, status })), ...verifiedState(ctx.docs) }, done: `${records.length} cuenta(s) probada(s) registrada(s). Falta sellar la contraseña: no la tengo y no pasa por aquí.` };
+      }
+      if (!paquete || metas.length !== 1) return { result: { error: 'dejar_paquete necesita una cuenta y el paquete ya sellado.' } };
+      const record = await leaveVerified(ctx, metas[0]!, paquete);
+      return { result: { dejada: record.service, ...verifiedState(ctx.docs) }, done: `${record.service} va cifrada camino de Contras. Ábrelo y toca Guardar.` };
     },
   },
 ];

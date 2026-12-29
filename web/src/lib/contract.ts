@@ -986,7 +986,7 @@ export type Card =
   /** What she has found in his Drive. `note`: which folder it is in and since when. */
   | { kind: 'files'; title: string; items: Array<{ id: string; name: string; note: string; url: string }> }
   /** A password for his manager: he writes it here and it never goes with the card. `saved`: it is on its way. */
-  | { kind: 'secret'; id: string; what: 'contraseña' | 'PIN' | 'código'; service?: string; user?: string; saved?: true }
+  | { kind: 'secret'; id: string; what: 'contraseña' | 'PIN' | 'código'; service?: string; user?: string; url?: string; verifiedAt?: string; saved?: true }
   /** Only his phone knows where he is: the card asks it and answers with `here`. `at`: when he said it. `saved`: it is done. */
   | { kind: 'here'; as: 'coche' | 'sitio'; at: string; name?: string; type?: SpotType; saved?: true }
   | { kind: 'car'; car: Car }
