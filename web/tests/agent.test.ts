@@ -94,7 +94,7 @@ test('ask runs with read-only tools and a write becomes his proposal, never the 
   assert.equal(answer.needsApproval, true);
   assert.ok(answer.proposal.id);
   assert.ok(!world.titled('Uno')!.deleted_at, 'nothing was deleted');
-  const offered = JSON.stringify(world.asked.at(-1)!.body.tools);
+  const offered = world.asked.at(-1)!.body.tools[0].functionDeclarations.map(({ name }: any) => name);
   assert.ok(!offered.includes('contrasena') && !offered.includes('cerrar_todo') && !offered.includes('borrar_tareas_ok'), 'what is only his is not even offered');
   assert.ok(offered.includes('ver_tareas'));
 

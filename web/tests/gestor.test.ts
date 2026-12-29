@@ -70,7 +70,7 @@ test('where there is no card to write in, he is sent to the web without repeatin
 
 test('the tool only knows what it is about: there is nowhere to put the password', async () => {
   const { parameters, readOnly } = findTool('contrasena')!;
-  assert.deepEqual([Object.keys((parameters as { properties: object }).properties), readOnly], [['hacer', 'que', 'servicio', 'usuario'], true]);
+  assert.deepEqual([Object.keys((parameters as { properties: object }).properties), readOnly], [['hacer', 'que', 'servicio', 'usuario', 'url', 'comprobada_el'], true]);
   const outcome = await runTool('contrasena', { hacer: 'guardar', servicio: 'Netflix', contrasena: 'perro123' }, await context('guárdame una contraseña de netflix'));
   assert.deepEqual([about(outcome.cards!), outcome.done], [[['contraseña', 'Netflix', undefined]], 'Escríbela aquí o deja que la genere: yo no la veo.']);
   assert.ok(!JSON.stringify(outcome).includes('perro123'));
