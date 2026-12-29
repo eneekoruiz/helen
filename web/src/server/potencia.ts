@@ -20,11 +20,19 @@ export async function setPerf(ctx: Context, manual: PerfSwitch): Promise<ReturnT
 
 const able = (ctx: Context) => ctx.pc.state().filter(({ online, can }) => online && can.includes('power'));
 
-/** Part of the heartbeat. A computer is told once each time it changes; what is off is told when it comes back. */
+/** Most of the processor each pace allows, as the computer reads it back. */
+export const CPU_MAX: Record<PerfMode, number> = { pleno: 100, equilibrado: 99, silencioso: 50 };
+
+/**
+ * Part of the heartbeat. A computer is told once each time it changes; what is off is told when it comes back.
+ * Told is not applied: if its own read-back says another pace, it is told again.
+ */
 export async function tickPerf(ctx: Context): Promise<void> {
   const { mode } = perfNow(ctx);
-  const told = ctx.docs.read('pc', NO_PC).power ?? {};
-  for (const { id } of able(ctx).filter((device) => told[device.id] !== mode)) {
+  const doc = ctx.docs.read('pc', NO_PC);
+  const told = doc.power ?? {};
+  const waiting = new Set(doc.jobs.filter((job) => job.kind === 'do' && job.action === 'power').map((job) => job.device));
+  for (const { id } of able(ctx).filter((device) => !waiting.has(device.id) && device.power?.cpuMax !== CPU_MAX[mode] && (told[device.id] !== mode || device.power))) {
     await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, power: { ...doc.power, [id]: mode } }));
     await ctx.pc.control(id, 'power', mode);
   }

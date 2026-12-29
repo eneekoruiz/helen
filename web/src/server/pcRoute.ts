@@ -47,6 +47,7 @@ const reportSchema = z.object({
   projects: list(z.string().max(260), 100),
   can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power', 'terminal']), 12),
   asks: z.boolean().optional().catch(undefined),
+  power: z.object({ cpuMax: z.number().min(1).max(100), mode: z.enum(['pleno', 'equilibrado', 'silencioso']).optional() }).optional().catch(undefined),
   results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional() }), 50),
 });
 
@@ -130,6 +131,9 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     moved = howAll(before?.report.sessions) !== howAll(report.sessions);
     over = [...ended(report.tasks, before?.report.tasks, ({ status }) => FINAL.has(status)), ...ended(report.sessions, before?.report.sessions, ({ state }) => state !== 'working')];
 
+    // A pace it said it could not apply is not «told»: forgetting it makes the heartbeat ask again.
+    const power = { ...doc.power };
+    for (const { job, ok } of closed) if (!ok && job.kind === 'do' && job.action === 'power') delete power[id];
     const devices: PcDoc['devices'] = { ...doc.devices, [id]: { ...before, report, at } };
     // Seen through the same eyes as the screens, with this report already in.
     const states = ctx.pc.state({ ...doc, devices });
@@ -137,7 +141,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     jobs = jobs.map((job) => (job.device === id && !job.sentAt ? { ...job, sentAt: at } : job));
     send = jobs.filter((job) => job.device === id);
     const sessions = followed(doc.sessions, before?.report.sessions, report.sessions, ctx.now);
-    const next: PcDoc = { ...doc, devices, jobs, asked: [...asked].slice(-50), ...(sessions ? { sessions } : {}), ...(removed ? { left: doc.left!.filter((one) => one !== id) } : {}) };
+    const next: PcDoc = { ...doc, devices, jobs, power, asked: [...asked].slice(-50), ...(sessions ? { sessions } : {}), ...(removed ? { left: doc.left!.filter((one) => one !== id) } : {}) };
     // Saying the same again every few seconds is not worth a write: only that it is still there, now and then.
     const quiet = before && (kept ? alike(before.report, report) : Date.parse(at) - Date.parse(before.at) < SILENCE / 2 && same(before.report, report));
     return quiet && sessions === doc.sessions && JSON.stringify(doc.jobs) === JSON.stringify(jobs) ? doc : next;
@@ -161,8 +165,8 @@ const bare = ({ createdAt: _, device: _1, fixed: _2, sentAt: _3, tried: _4, tell
 /** The load moves all the time and says nothing new. */
 const same = ({ load: _, ...a }: PcReport, { load: __, ...b }: PcReport): boolean => canonical(a) === canonical(b);
 /** What may call for doing something. The rest (quotas, repositories, the last words of a conversation) is only to look at. */
-const matters = ({ device, version, share, lan, projects, can, asks, tasks = [], sessions = [] }: PcReport): string =>
-  canonical({ device, version, share, lan, projects, can, asks, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
+const matters = ({ device, version, share, lan, projects, can, asks, power, tasks = [], sessions = [] }: PcReport): string =>
+  canonical({ device, version, share, lan, projects, can, asks, power, tasks: tasks.map(({ id, status }) => [id, status]), sessions: sessions.map(({ id, state, why, permission }) => [id, state, why, permission]) });
 const alike = (a: PcReport, b: PcReport): boolean => matters(a) === matters(b);
 
 function peers(ctx: Context, id: string): PcReply['peers'] {

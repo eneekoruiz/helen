@@ -408,6 +408,13 @@ export interface Intervention {
   text?: string;
 }
 
+/** The pace a computer read back from itself: the receipt that it really applied it. */
+export interface PcPower {
+  /** Most of the processor Windows may use, as the computer itself reports it. */
+  cpuMax: number;
+  mode?: 'pleno' | 'equilibrado' | 'silencioso';
+}
+
 export interface PcState extends Device {
   /** Last time it reported. */
   at: string | null;
@@ -420,6 +427,8 @@ export interface PcState extends Device {
   projects: string[];
   /** What this PC lets Helen do on it. */
   can: PcAction[];
+  /** Last pace it read back from itself. Missing: an older program, or it cannot read it. */
+  power?: PcPower;
   /** The permissions Claude Code asks for there reach him. Missing in an older program. */
   asks?: boolean;
 }
@@ -445,6 +454,8 @@ export interface PcReport {
   projects?: string[];
   can?: PcAction[];
   asks?: boolean;
+  /** The pace read back from the machine itself, so «told» is never taken for «applied». */
+  power?: PcPower;
   results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
 }
 

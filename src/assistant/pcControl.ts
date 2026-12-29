@@ -85,6 +85,38 @@ const POWER: Record<string, string> = {
   silencioso: "50",
 };
 
+export interface PcPower {
+  cpuMax: number;
+  mode?: "pleno" | "equilibrado" | "silencioso";
+}
+
+/**
+ * The pace read back from Windows itself: the receipt that «told» was applied.
+ * `powercfg /query` prints the current AC index in hex, in any language.
+ */
+export async function readPower(
+  exec: Run = run,
+  platform: NodeJS.Platform = process.platform,
+): Promise<PcPower | undefined> {
+  if (platform !== "win32") return undefined;
+  const { code, stdout } = await exec("powercfg.exe", [
+    "/query",
+    "SCHEME_CURRENT",
+    "SUB_PROCESSOR",
+    "PROCTHROTTLEMAX",
+  ]);
+  if (code !== 0) return undefined;
+  const hex = [...stdout.matchAll(/0x([0-9a-fA-F]{8})/g)].map((m) =>
+    parseInt(m[1]!, 16),
+  );
+  // Possible values come first (0..100); the current AC/DC indexes are the last ones.
+  const cpuMax = hex.filter((n) => n >= 1 && n <= 100).at(-1);
+  if (cpuMax === undefined) return undefined;
+  const mode = (Object.entries(POWER).find(([, v]) => Number(v) === cpuMax)?.[0] ??
+    undefined) as PcPower["mode"];
+  return { cpuMax, ...(mode ? { mode } : {}) };
+}
+
 const fail = (message: string): ControlResult => ({ ok: false, message });
 const done = (message?: string): ControlResult => ({
   ok: true,
@@ -248,7 +280,17 @@ export async function runPcAction(
       ])
         if ((await exec("powercfg.exe", args)).code !== 0)
           return fail("Windows no deja cambiar cuánto usa del procesador.");
-      return done();
+      // Read it back: the answer is the receipt, not the hope.
+      const read = await readPower(exec, platform);
+      if (read && read.cpuMax !== Number(most))
+        return fail(
+          `Windows dice que el máximo de procesador sigue en el ${read.cpuMax} % y no en el ${most} %.`,
+        );
+      return done(
+        read
+          ? `Confirmado en el PC: máximo de procesador al ${read.cpuMax} %.`
+          : undefined,
+      );
     }
     case "terminal":
       // The terminal is its own job kind, never a free-text action.
