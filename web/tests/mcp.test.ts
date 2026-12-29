@@ -13,10 +13,10 @@ import { EMAIL, NOW, say, token, World } from './fakes.ts';
 const ORIGIN = 'https://helen.example';
 const NEW = '2026-07-28';
 const signed = (path: string, body: object, headers: object = {}) => new Request(ORIGIN + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
-const his = async () => {
+const his = async (now: Date = NOW) => {
   const store = new RemoteStore(token());
   await store.load();
-  return createContext(store, { now: NOW, timeZone: 'Europe/Madrid' });
+  return createContext(store, { now, timeZone: 'Europe/Madrid' });
 };
 
 let world: World;
@@ -141,4 +141,55 @@ test('she can be asked in plain words, and what he leaves for Muse is there', as
   assert.deepEqual(out.queue.map(({ id }: any) => id), ['q1']);
   assert.equal((await uses(muse, 'encargo', { id: 'q1', hacer: 'hecho', texto: 'Mesa a las 21:00' })).failed, false);
   assert.deepEqual((await uses(muse, 'encargos')).out.queue, []);
+});
+
+test('ordenador is there even with no computer connected, and says so instead of inventing one', async () => {
+  const reader = await key('tools:read');
+  const listed = (await now(reader, 'tools/list')).body.result.tools;
+  const card = listed.find(({ name }: any) => name === 'ordenador');
+  assert.ok(card, 'ordenador in tools/list');
+  assert.ok(card.inputSchema.properties.hacer.enum.includes('ver'));
+  assert.ok((await uses(reader, 'herramientas', { buscar: 'ordenador' })).out.tools.some(({ name }: any) => name === 'ordenador'));
+
+  const seen = await uses(reader, 'ordenador', { hacer: 'ver' });
+  assert.equal(seen.failed, false);
+  assert.deepEqual([seen.out.result.hay_ordenadores, seen.out.result.en_linea, seen.out.result.ordenadores], [false, 0, []]);
+  assert.match(seen.out.result.nota, /ningún ordenador conectado/);
+  assert.match(seen.out.said, /Ningún ordenador conectado/);
+
+  // Looking needs no permission; changing the pace does, and even then nothing is applied to a computer that is not there.
+  assert.equal((await uses(reader, 'ordenador', { hacer: 'ritmo', valor: 'silencioso' })).out.status, 'needs_approval');
+  const muse = await key('tools:read', 'devices:control');
+  const pace = await uses(muse, 'ordenador', { hacer: 'ritmo', valor: 'silencioso' });
+  assert.equal(pace.failed, false);
+  assert.deepEqual([pace.out.result.guardado, pace.out.result.ritmo, pace.out.result.encargado_a], ['silencioso', 'silencioso', []]);
+  assert.match(pace.out.said, /no se ha aplicado a ninguno/);
+  assert.equal((await uses(muse, 'ordenador', { hacer: 'ver' })).out.result.ritmo.manual, 'silencioso');
+
+  const wake = await uses(muse, 'ordenador', { hacer: 'encender' });
+  assert.equal(wake.failed, true);
+  assert.match(wake.out.message, /ningún ordenador conectado/);
+});
+
+test('ordenador sees who is on line, charges the pace to them and wakes the other through them', async () => {
+  const before = new Date(NOW.getTime() - 10 * 60_000);
+  await receive({ device: { id: 'portatil', name: 'Portátil', kind: 'portatil' }, version: '1', projects: [], can: ['power'], lan: { mac: 'aa:bb:cc:dd:ee:ff', broadcast: '192.168.1.255' } }, await his(before));
+  await receive({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1', projects: [], can: ['power', 'wake'] }, await his());
+  const muse = await key('tools:read', 'devices:control');
+
+  const seen = (await uses(muse, 'ordenador', { hacer: 'ver' })).out;
+  assert.deepEqual([seen.result.hay_ordenadores, seen.result.en_linea], [true, 1]);
+  const laptop = seen.result.ordenadores.find(({ equipo }: any) => equipo === 'Portátil');
+  assert.deepEqual([laptop.estado, laptop.despertar.puede, laptop.despertar.via], ['desconectado', true, 'Torre']);
+  assert.ok(!JSON.stringify(seen).includes('aa:bb'), 'the network address never leaves');
+
+  const pace = await uses(muse, 'ordenador', { hacer: 'ritmo', valor: 'pleno' });
+  assert.deepEqual(pace.out.result.encargado_a, ['Torre']);
+  assert.deepEqual(pace.out.result.sin_aplicar.map(({ equipo }: any) => equipo), ['Portátil']);
+
+  const wake = await uses(muse, 'ordenador', { hacer: 'encender', equipo: 'Portátil' });
+  assert.equal(wake.failed, false);
+  assert.deepEqual([wake.out.result.equipo, wake.out.result.via], ['Portátil', 'Torre']);
+  const job = world.doc('pc').jobs.find(({ action }: any) => action === 'wake');
+  assert.deepEqual([job.kind, job.device], ['do', 'torre']);
 });

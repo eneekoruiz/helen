@@ -1,7 +1,10 @@
-/** His computers, as things he can use from wherever he is: turn one on, put something on it, or bring a file from it. */
+/** His computers, as things he can use from wherever he is: see how they are, turn one on, put something on it, or bring a file from it. */
 import type { PcAction, PcState } from '../../lib/contract.ts';
+import type { Context } from '../context.ts';
 import { own } from '../context.ts';
-import { setPerf } from '../potencia.ts';
+import { NO_PC } from '../docs.ts';
+import { perfNow, setPerf } from '../potencia.ts';
+import { presence } from '../spots.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 
 const DOES: Record<string, { action: PcAction; needs?: string; done: (name: string, value: string) => string }> = {
@@ -17,25 +20,85 @@ const DOES: Record<string, { action: PcAction; needs?: string; done: (name: stri
 };
 
 interface Args {
-  hacer: keyof typeof DOES | 'archivo' | 'ritmo';
+  hacer: 'ver' | keyof typeof DOES | 'archivo' | 'ritmo';
   equipo?: string;
   valor?: string;
 }
+
+const NONE = 'Todavía no hay ningún ordenador conectado a Helen: no se puede ver, despertar ni cambiar el ritmo de ninguno. Hay que conectarlo una vez con «helen conectar» y contestar «Todo».';
+
 const targetOf = (context: ToolContext, { hacer, equipo }: Args): PcState => {
   const { pc } = own(context);
   if (equipo) return pc.named(equipo);
-  const fit = pc.state().filter(({ online }) => online === (hacer !== 'encender'));
+  const states = pc.state();
+  if (!states.length) throw new ToolError(NONE);
+  const fit = states.filter(({ online }) => online === (hacer !== 'encender'));
   if (fit.length === 1 || (fit.length && hacer !== 'encender')) return fit[0]!;
   throw new ToolError(fit.length ? `¿Cuál? Están apagados ${fit.map(({ name }) => name).join(' y ')}.` : hacer === 'encender' ? 'Todos sus ordenadores están ya encendidos.' : 'Ahora mismo no hay ningún ordenador encendido.');
 };
+
+/** Who could wake it: another computer of his, on line now, that is allowed to send the signal on its network. */
+const wakeVia = (states: PcState[], target: PcState): PcState | undefined => states.find((one) => one.online && one.id !== target.id && one.can.includes('wake'));
+
+/** Whether waking it is possible at all, and if not, why not. The network address itself never leaves here. */
+function waking(ctx: Context, states: PcState[], target: PcState): { puede: boolean; via: string | null; porque: string } {
+  if (target.online) return { puede: false, via: null, porque: 'ya está en línea' };
+  const via = wakeVia(states, target);
+  if (!via) return { puede: false, via: null, porque: 'no hay otro ordenador en línea en su red que pueda mandarle la señal' };
+  if (!ctx.docs.read('pc', NO_PC).devices[target.id]?.report.lan) return { puede: false, via: via.name, porque: 'no consta su dirección de red: tiene que haberse conectado alguna vez con el programa al día' };
+  return { puede: true, via: via.name, porque: `${via.name} está en línea y puede mandarle la señal` };
+}
+
+/** The pace that is kept, and to whom it can actually be given right now. Kept is not the same as applied. */
+function pace(ctx: Context) {
+  const { manual, mode, why } = perfNow(ctx);
+  const states = ctx.pc.state();
+  return {
+    manual,
+    modo: mode,
+    porque: why,
+    aplicable_a: states.filter(({ online, can }) => online && can.includes('power')).map(({ name }) => name),
+    sin_aplicar: states
+      .filter(({ online, can }) => !(online && can.includes('power')))
+      .map(({ name, online }) => ({ equipo: name, porque: online ? 'no deja cambiar el ritmo: al conectarlo hay que contestar «Todo»' : 'desconectado: se le dirá cuando vuelva, si deja cambiarlo' })),
+  };
+}
+
+function view(ctx: Context) {
+  const states = ctx.pc.state();
+  const ritmo = pace(ctx);
+  const ordenadores = states.map((one) => ({
+    equipo: one.name,
+    estado: one.online ? 'en_linea' : 'desconectado',
+    ultima_vez: one.at,
+    ...(one.always ? { siempre_encendido: true } : {}),
+    puede: one.can,
+    despertar: waking(ctx, states, one),
+  }));
+  const online = states.filter(({ online: on }) => on).length;
+  return {
+    result: {
+      hay_ordenadores: states.length > 0,
+      en_linea: online,
+      donde_esta: presence(ctx).where,
+      ritmo,
+      ordenadores,
+      ...(states.length ? {} : { nota: NONE }),
+    },
+    done: states.length
+      ? `${online} de ${states.length} en línea (${states.map(({ name, online: on }) => `${name}: ${on ? 'en línea' : 'desconectado'}`).join(', ')}). Ritmo ${ritmo.modo}${ritmo.manual === 'auto' ? ` en auto, porque ${ritmo.porque}` : ''}${ritmo.aplicable_a.length ? `, aplicable a ${ritmo.aplicable_a.join(' y ')}` : ', sin ningún ordenador al que aplicárselo ahora'}.`
+      : `Ningún ordenador conectado a Helen, así que ninguno es observable. El ritmo guardado es ${ritmo.manual === 'auto' ? `auto (${ritmo.modo}, porque ${ritmo.porque})` : ritmo.modo}, sin aplicar a ninguno.`,
+  };
+}
 
 export const ordenadorTools: HelenTool[] = [
   {
     name: 'ordenador',
     description:
-      'Sus ordenadores: encender, abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender y apagar. ritmo, y con él el ruido: pleno, equilibrado, silencioso o auto, según esté en casa y la hora. archivo: lo busca por como lo llama y se lo manda a Telegram.',
+      'Sus ordenadores. ver: cuáles hay, si están en línea o desconectados, cuándo hablaron por última vez, qué dejan hacer, el ritmo guardado y si se puede despertar cada uno y por quién; si no hay ninguno conectado lo dice tal cual, no se inventa ninguno. ritmo con valor pleno, equilibrado, silencioso o auto, y con él el ruido, según esté en casa y la hora: queda guardado y se encarga a los que estén en línea y lo dejen; a los demás, cuando vuelvan. encender: despertarlo si otro ordenador en línea de su red puede mandarle la señal; si no hay vía, lo dice y no finge que se enciende. abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender y apagar. archivo: lo busca por como lo llama y se lo manda a Telegram.',
     status: 'Con tu ordenador',
-    when: (ctx) => ctx.pc.state().length > 0,
+    // An outside agent (and the live voice) always sees it: with no computer connected, «none» is the answer, not a missing tool.
+    when: (ctx) => Boolean(ctx.live) || ctx.pc.state().length > 0,
     asks(args: Args, ctx) {
       if (!['abrir', 'captura', 'suspender', 'apagar'].includes(args.hacer)) return null;
       // Said by him, only what turns it off is asked: he may be in the middle of something there.
@@ -46,21 +109,29 @@ export const ordenadorTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: [...Object.keys(DOES), 'ritmo', 'archivo'] },
+        hacer: { type: 'string', enum: ['ver', ...Object.keys(DOES), 'ritmo', 'archivo'] },
         equipo: { type: 'string', maxLength: 80, description: 'Cuál, si lo dice' },
-        valor: { type: 'string', maxLength: 250, description: 'Qué abrir, el volumen, el texto del aviso o cómo llama al archivo' },
+        valor: { type: 'string', maxLength: 250, description: 'Con ritmo: pleno, equilibrado, silencioso o auto. Si no, qué abrir, el volumen, el texto del aviso o cómo llama al archivo' },
       },
       required: ['hacer'],
     },
     async run(args: Args, context) {
       const ctx = own(context);
       const value = args.valor?.trim() ?? '';
+      if (args.hacer === 'ver') return view(ctx);
       if (args.hacer === 'ritmo') {
         const manual = (['auto', 'pleno', 'equilibrado', 'silencioso'] as const).find((one) => one === value.toLowerCase());
         if (!manual) throw new ToolError('¿Pleno, equilibrado, silencioso o auto?');
         const { mode, why } = await setPerf(ctx, manual);
-        const deaf = ctx.pc.state().filter(({ can }) => !can.includes('power')).map(({ name }) => name);
-        return { result: { ritmo: mode, porque: why, ...(deaf.length ? { no_me_dejan: deaf } : {}) }, done: `Ritmo ${mode}${manual === 'auto' ? `, porque ${why}` : ''}.${deaf.length ? ` ${deaf.join(' y ')} no me ${deaf.length === 1 ? 'deja' : 'dejan'} cambiarlo.` : ''}` };
+        const ritmo = pace(ctx);
+        const states = ctx.pc.state();
+        const tail = ritmo.sin_aplicar.length ? ` Sin aplicar a ${ritmo.sin_aplicar.map(({ equipo, porque }) => `${equipo} (${porque})`).join('; ')}.` : '';
+        return {
+          result: { guardado: manual, ritmo: mode, porque: why, encargado_a: ritmo.aplicable_a, sin_aplicar: ritmo.sin_aplicar, ...(states.length ? {} : { nota: NONE }) },
+          done: states.length
+            ? `Ritmo ${mode}${manual === 'auto' ? ` en auto, porque ${why}` : ''} guardado${ritmo.aplicable_a.length ? ` y encargado a ${ritmo.aplicable_a.join(' y ')}` : ', sin ningún ordenador al que encargárselo ahora'}.${tail}`
+            : `Ritmo ${mode}${manual === 'auto' ? ` en auto, porque ${why}` : ''} guardado, pero no hay ningún ordenador conectado: no se ha aplicado a ninguno. Se le dirá al primero que se conecte y deje cambiarlo.`,
+        };
       }
       const target = targetOf(ctx, args);
       if (args.hacer === 'archivo') {
@@ -70,6 +141,14 @@ export const ordenadorTools: HelenTool[] = [
       }
       const { action, needs, done } = DOES[args.hacer]!;
       if (needs && !value) throw new ToolError(needs);
+      if (args.hacer === 'encender') {
+        const via = wakeVia(ctx.pc.state(), target);
+        await ctx.pc.control(target.id, action, value || undefined);
+        return {
+          result: { pedido: true, equipo: target.name, via: via?.name ?? null, estado: 'encargado: se confirma mirando con «ver» cuando aparezca en línea' },
+          done: `Encargado${via ? ` a ${via.name}` : ''} que despierte a ${target.name}. Tarda un minuto; se confirma cuando aparezca en línea.`,
+        };
+      }
       await ctx.pc.control(target.id, action, value || undefined);
       return { result: { pedido: true, equipo: target.name }, done: done(target.name, value) };
     },
