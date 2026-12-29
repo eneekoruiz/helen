@@ -6,7 +6,7 @@ import { talk, type Talk } from './chat.ts';
 import { StoreDocs } from './docs.ts';
 import { ApiError, errorResponse, json, limit, readBytes, readJson, toApiError } from './http.ts';
 import { listKeys, readKey } from './keys.ts';
-import { RemoteStore, serviceStore } from './recordatorios.ts';
+import { RemoteStore, serviceStore, type Store } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
 
 const MAX_FORM = 4_400_000;
@@ -37,7 +37,7 @@ async function shared(req: Request): Promise<Pick<ChatRequest, 'text' | 'files'>
 }
 
 /** His data, for a request without a browser: his own session token, or a key made in Settings. */
-export async function bearer(req: Request): Promise<RemoteStore> {
+export async function bearer(req: Request): Promise<Store> {
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token) throw new ApiError(401, 'signed_out', 'Falta la clave de este dispositivo.', { retry: false });
   if (token.startsWith('hln_')) {
