@@ -22,7 +22,7 @@ Requisitos: `HELEN_SECRET` y `GEMINI_API_KEY` en Vercel.
 | «Contéstale que sí», «empieza con esto en el PC de casa» | Se lo propone a Helen y sale con tu toque |
 | «¿Dónde estoy, cuánto llevo sentado?» | Lo que cuentan la app del iPhone o ella misma |
 | «Apunta la cena», «¿qué me toca en el gimnasio?», «¿cuánto me debe Ane?» | Comida, entreno, cuentas, cuadernos, estudio, casa |
-| «Apaga el PC», «busca este archivo» | Tus ordenadores encendidos |
+| «¿Cómo está el PC?», «ponlo silencioso», «despiértalo», «apaga el PC», «busca este archivo» | Tus ordenadores, con la herramienta `ordenador`: `ver` dice cuáles hay, si están en línea o desconectados, el ritmo guardado y si se puede despertar cada uno y por quién; `ritmo` (pleno, equilibrado, silencioso o auto) queda guardado y se encarga a los que estén en línea y lo dejen; `encender` solo si otro ordenador en línea de tu red puede mandarle la señal. Si no hay ninguno conectado, `ver` lo dice tal cual: ninguno es observable y nada se da por aplicado |
 | Una pregunta que junta varias cosas tuyas | La contesta Helen con su equipo |
 
 Son hasta 34 herramientas directas y, con `herramientas` y `usar`, todas las demás de Helen. La lista exacta la da la propia conexión.

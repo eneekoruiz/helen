@@ -51,6 +51,7 @@ export const LOOKS: Record<string, May> = {
   notas: ['ver'],
   noticias: ['radio'],
   novedades_locales: ['ver'],
+  ordenador: ['ver'],
   panel_dia: ['panel', 'periodico'],
   podcast_tema: ['ver', 'leer'],
   profesora: ['lagunas', 'correlaciones'],
