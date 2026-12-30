@@ -17,6 +17,13 @@ interface LockRecord {
   at?: string;
 }
 
+/**
+ * What Windows answers while a lock that was just released is still going away, which lasts milliseconds,
+ * and also where nothing may be written, which does not pass.
+ */
+const DENIED = new Set(["EPERM", "EACCES", "EBUSY"]);
+const DENIED_MS = 2_000;
+
 const sleeper = new Int32Array(new SharedArrayBuffer(4));
 const HOST = os.hostname();
 
@@ -74,8 +81,10 @@ export function withLockSync<T>(
   const token = crypto.randomUUID();
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
 
+  let denied: { since: number; error: unknown } | undefined;
   for (;;) {
     if (Date.now() - started > timeoutMs) {
+      if (denied) throw denied.error;
       throw new Error(
         `Timed out after ${timeoutMs} ms waiting for ${path.basename(lockFile)}; another HELEN process is holding it.`,
       );
@@ -94,7 +103,15 @@ export function withLockSync<T>(
       fs.closeSync(fd);
       break;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const { code = "" } = error as NodeJS.ErrnoException;
+      if (DENIED.has(code)) {
+        denied = { since: denied?.since ?? Date.now(), error };
+        if (Date.now() - denied.since > DENIED_MS) throw error;
+        sleepSync(10);
+        continue;
+      }
+      denied = undefined;
+      if (code !== "EEXIST") throw error;
     }
 
     let info: fs.Stats;
