@@ -65,6 +65,48 @@ describe("git hooks", () => {
     expect(hooksStatus(tmp).notExecutable).toEqual([]);
   });
 
+  it.runIf(hasGit)(
+    "checks a push from a linked worktree without lending this repository to its scripts",
+    () => {
+      const git = (cwd: string, ...args: string[]) =>
+        spawnSync("git", ["-C", cwd, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, CI: "" },
+        });
+      const main = path.join(tmp, "main");
+      const beside = path.join(tmp, "beside");
+      git(tmp, "init", "-q", "--bare", "remote.git");
+      git(tmp, "init", "-q", "-b", "main", "main");
+      ensureHooks(main);
+      // What a test suite does: a repository of its own, somewhere else.
+      fs.writeFileSync(
+        path.join(main, "package.json"),
+        JSON.stringify({
+          scripts: { test: "git init -q --bare other.git" },
+        }),
+      );
+      git(main, "add", "-A");
+      git(
+        main,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "-qm",
+        "x",
+      );
+      git(main, "config", "core.hooksPath", ".githooks");
+      git(main, "worktree", "add", "-q", beside, "-b", "side");
+      const push = git(beside, "push", "-q", "../remote.git", "side");
+      expect(push.stdout + push.stderr).toContain("run test");
+      expect(push.status).toBe(0);
+      expect(git(main, "config", "core.bare").stdout.trim()).toBe("false");
+      expect(fs.existsSync(path.join(beside, "other.git", "HEAD"))).toBe(true);
+    },
+    30_000,
+  );
+
   it.runIf(hasGit)("activates hooks only at a repository root", () => {
     spawnSync("git", ["-C", tmp, "init", "-q"]);
     fs.mkdirSync(path.join(tmp, "sub"));

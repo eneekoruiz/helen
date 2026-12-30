@@ -44,6 +44,8 @@ export const PRE_PUSH_HOOK = `#!/bin/sh
 # Skip once with: git push --no-verify
 if [ -f pnpm-lock.yaml ]; then pm=pnpm; elif [ -f yarn.lock ]; then pm=yarn; elif [ -f bun.lockb ] || [ -f bun.lock ]; then pm=bun; else pm=npm; fi
 [ -f package.json ] || exit 0
+# In a linked worktree git points every program at this repository: a test that makes another one would change this one.
+unset $(git rev-parse --local-env-vars)
 
 for script in typecheck lint format:check docs:check test build; do
   if node -e "process.exit(require('./package.json').scripts?.['$script'] ? 0 : 1)" 2>/dev/null; then
