@@ -13,7 +13,7 @@ import {
 import { defaultExec, type Exec } from "../src/core/checklistContext.js";
 import { imageSize } from "../src/core/checklistImage.js";
 import { formatBrief, formatChecklist } from "../src/core/checklistReport.js";
-import { resolvePromptEntry } from "../src/core/prompts.js";
+import { listPromptEntries, resolvePromptEntry } from "../src/core/prompts.js";
 import { handleToolCall } from "../src/core/mcp.js";
 
 const created: string[] = [];
@@ -84,12 +84,17 @@ describe("catalogue", () => {
   it("uses known types and areas, unique ids and existing prompts", () => {
     const ids = catalog.items.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
+    // Read once: from disk for each of them it takes a minute.
+    const entries = listPromptEntries();
     for (const item of catalog.items) {
       expect(Object.keys(catalog.areas)).toContain(item.area);
       for (const type of item.types)
         expect(["*", ...PROJECT_TYPES]).toContain(type);
       for (const prompt of item.prompts)
-        expect(resolvePromptEntry(prompt), prompt).toBeTruthy();
+        expect(
+          resolvePromptEntry(prompt, undefined, entries),
+          prompt,
+        ).toBeTruthy();
     }
   });
 });
