@@ -35,6 +35,19 @@ Son hasta 34 herramientas directas y, con `herramientas` y `usar`, todas las dem
 
 Cada intervención en tus IA queda escrita con fecha, aparato, conversación, quién la pidió y el texto enviado: Control → «IA».
 
+## Saber si lo que pidió está hecho
+
+Todo lo que Muse pide deja un número de petición. Con él sabe cómo va, sin volver a pedirlo:
+
+| Muse usa | Para |
+|---|---|
+| `mis_peticiones` | Ver qué ha pedido y cómo está cada cosa: en marcha, en la cola, espera tu sí, hecha, fallida, denegada, caducada, retirada o deshecha. Con `esperar` (hasta 25 segundos) se queda a ver cómo acaba. Con `comprobar` vuelve a mirar el aparato o la tarea en ese momento |
+| `novedades` | Enterarse de lo nuevo desde la última vez, una vez cada cosa: cómo acabó una petición, una IA que pregunta, un encargo tuyo o una tarea con `#lo_hace_helen` a la que le ha llegado la hora. Con `repetir` se lo cuenta otra vez, por si se perdió la respuesta |
+| `varias` | Hacer hasta diez cosas en una sola llamada. Se para en la primera que falla, salvo con `seguir` |
+| `retirar_peticion` | Echarse atrás: la retira si aún espera o la deshace si se puede |
+
+Tú lo ves en los dos sentidos en Control → «IA»: lo que te piden tus asistentes y lo que Helen le ha dejado a Muse, con si lo ha visto, si está con ello o si ya está.
+
 ## Ver las conversaciones en todos los aparatos
 
 | Aparato | Qué se ve | Qué hace falta |
@@ -56,5 +69,5 @@ La lavadora, lo que toca al llegar a casa, levantarte, el cierre del gimnasio y 
 ## Lo que Muse tiene que saber
 
 - Es un cliente MCP cualquiera: Streamable HTTP en `https://<tu web>/api/mcp`, con OAuth (lo encuentra sola) o con `Authorization: Bearer <clave>`.
-- Nada la despierta desde fuera: para avisarte de algo tiene que mirar cada 5 o 10 minutos. Lo que es urgente te lo manda Helen sola por Telegram.
+- Nada la despierta desde fuera: para avisarte de algo tiene que mirar cada 5 o 10 minutos, y le basta con `novedades`. Lo que es urgente te lo manda Helen sola por Telegram.
 - Lo que Helen contesta como `needs_approval` no está hecho.

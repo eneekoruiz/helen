@@ -48,6 +48,10 @@ Todas cuelgan de `/api/agent/v2`.
 | `POST /rules` | Decir que un aviso cambia, para que las dos hagan lo mismo | `local:write` | lo hace |
 | `POST /rules/{id}` | Confirmar que un cambio de Helen ya se hace también en Muse, o que no le toca | `local:write` | lo hace |
 | `POST /signals` | Contar que llega, que sale o que se mueve | `local:write` | lo hace |
+| `GET /orders` | Todo lo que este agente ha pedido y cómo va cada cosa | `capabilities:read` | mira |
+| `GET /orders/{id}` | Cómo va una petición; `?wait=` espera a que cambie y `?check=1` vuelve a mirar el aparato o la tarea | `capabilities:read` | mira |
+| `DELETE /orders/{id}` | Retirar una petición que espera, o deshacerla si se puede | `capabilities:read` y, para deshacer, el permiso con que se hizo | lo hace |
+| `GET /events` | Lo nuevo desde la última vez, una vez cada cosa; `?wait=` espera a que haya algo y `?repeat=1` lo repite | `capabilities:read` | mira |
 | `GET /approvals` | Lo que este agente ha pedido a Eneko y cómo ha acabado cada cosa | `capabilities:read` | mira |
 | `GET /approvals/{id}` | Cómo va una petición: pending, running, done, failed, denied o expired | `capabilities:read` | mira |
 | `DELETE /approvals/{id}` | Retirar una petición propia que aún espera | `capabilities:read` | lo hace |
@@ -57,7 +61,11 @@ Todas cuelgan de `/api/agent/v2`.
 | `GET /local/clipboard` | Recoger el portapapeles compartido | `local:read` | mira |
 
 Lo que espera su sí contesta `202 needs_approval` con el id de la petición; se
-mira en `GET /approvals/{id}`. Aprobar solo se puede en Helen, con su toque.
+mira en `GET /orders/{id}`, que sirve también para lo que no espera un sí.
+Aprobar solo se puede en Helen, con su toque.
+
+`wait` admite hasta 25 segundos y 100 esperas al día por clave. Pasado ese cupo contesta en el
+momento. La respuesta dice en `askAgainIn` cuántos segundos conviene esperar para volver a preguntar.
 
 ## Autenticación y scopes
 

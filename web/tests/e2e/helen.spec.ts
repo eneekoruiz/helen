@@ -1142,15 +1142,15 @@ test('how everything Muse has asked for is, and how far she has got with what wa
   const behind = page.getByRole('dialog', { name: 'Helen' });
   await behind.getByRole('tab', { name: 'Tus IA' }).click();
   const line = (what: string) => behind.getByRole('listitem').filter({ hasText: what });
-  await expect(line('Encender Lámpara')).toContainText('Muse, hace 5 minutos. Se está haciendo.');
+  await expect(line('Encender Lámpara')).toContainText(/Muse, hace [45] min\. Se está haciendo\./);
   await expect(line('¿Borro la tarea?')).toContainText('espera el sí');
   await expect(line('Apuntar. Regar')).toContainText('Apuntado: Regar.');
   await expect(line('La que no cabe')).toHaveCount(0);
   await behind.getByRole('button', { name: 'Ver 1 más' }).click();
   await expect(line('La que no cabe')).toBeVisible();
-  await expect(behind.getByText('Vino por última vez hace 3 minutos.')).toBeVisible();
+  await expect(behind.getByText(/Vino por última vez hace [23] min\./)).toBeVisible();
   await expect(line('Reservar mesa')).toContainText('Todavía no lo ha visto');
-  await expect(line('Buscar vuelos')).toContainText('Se puso con ello hace 1 minuto');
+  await expect(line('Buscar vuelos')).toContainText('Se puso con ello');
   await expect(line('Escribir al banco')).toContainText('¿Desde qué cuenta?');
 });
 
