@@ -12,16 +12,17 @@
  * untouched: it stays the control panel where Eneko approves.
  */
 import { z } from 'zod';
-import { asker, caller, supervised, written, type Caller } from './agentDoor.ts';
+import { asker, caller, door, supervised, waitFor, written, type Caller } from './agentDoor.ts';
 import { alexaCustomEstado } from './alexaEstado.ts';
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
 import { noReminder } from './agentJobs.ts';
+import { cancelTask, NO_AGENT } from './agentApi.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
 import { SEEN_MAX } from '../lib/appleMirror.ts';
 import { HOME_ACTIONS } from '../lib/casa.ts';
 import { appleMirrorView, appleResult, appleRound, appleSeen } from './appleMirror.ts';
 import { bunkerView, deviceHeartbeats, pullClips, pushClip } from './bunker.ts';
-import { CAPABILITIES, capError } from './capabilities.ts';
+import { CAPABILITIES, capError, type CapabilityScope } from './capabilities.ts';
 import { newId } from './crypto.ts';
 import { readFood } from './diet.ts';
 import { equipoView } from './equipo.ts';
@@ -50,12 +51,14 @@ import {
 } from './galleryReviews.ts';
 import { adapterForEntity, adapterOf, askHome, auditHome, homeAdapters, homeOrder, listHome, policyFor, runHome, scheduleAutoOff, tickHome, waitingToGoOff } from './homeDevices.ts';
 import { hereBody, takeIn } from './hereRoute.ts';
-import { ApiError, json, readJson, route } from './http.ts';
-import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
+import { ApiError, json, readJson } from './http.ts';
+import { undoOne } from './history.ts';
+import { answerHelenQueue, markHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
 import { AGENT_SCOPES, type AgentScope, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW_MIN_AGE_DAYS, renewAgentKey } from './keys.ts';
 import { INBOX } from './lists.ts';
 import { askToAnswer, askToStart, devicesView, sessionsView } from './monitor.ts';
 import { awayLine } from './meantime.ts';
+import { happened, isOpen, lookAgain, ordersOf, readOrders, storedOrder, tell } from './orders.ts';
 import type { Raw } from './recordatorios.ts';
 import { perfNow } from './potencia.ts';
 import { answerChange, reglasView, setRule, tellChange } from './reglas.ts';
@@ -66,6 +69,12 @@ import { dayOf } from './time.ts';
 import { vaultConnection } from './vault.ts';
 
 type WithId = { params: Promise<{ id: string }> };
+type Handler<C> = Parameters<typeof door<C>>[0];
+/** It changes nothing: his tasks are only waited for if it looks at them. */
+const looks = <C = unknown>(handler: Handler<C>) => door(handler, { reads: true });
+/** It changes something that has nothing to do with his tasks. */
+const quick = <C = unknown>(handler: Handler<C>) => door(handler, { light: true });
+const does = <C = unknown>(handler: Handler<C>) => door(handler);
 
 const viewOf = (mine: Caller, raw: Raw) => reminderView(raw, mine.ctx.store.data, mine.ctx.tasks.item(raw));
 const needRaw = (mine: Caller, id: string): Raw => {
@@ -90,6 +99,15 @@ const agentOnly = async (req: Request, scope: AgentScope): Promise<Caller> => {
 const avisos = ({ ctx }: Caller) => {
   const { rules, laundry, still, him, hours, changes } = reglasView(ctx);
   return { him: { ...him, stillMinutes: still }, rules, ...(laundry ? { laundry } : {}), hours, changes };
+};
+/** When it is worth asking again about something that has not ended, in seconds. */
+const AGAIN: Record<string, number> = { running: 5, queued: 60, needs_approval: 120 };
+/** The seconds that whoever asks can wait for it to change. */
+const waitOf = (query: URLSearchParams): number => Math.max(0, Number(query.get('wait')) || 0);
+const orderOf = (mine: Caller, id: string) => {
+  const order = readOrders(mine.ctx, mine.key?.id).find((one) => one.id === id);
+  if (!order) throw capError(404, 'order_not_found', 'Esa petición no existe para esta clave.');
+  return order;
 };
 /** It has not happened: it waits in his inbox. */
 const waits = (approval: Awaited<ReturnType<typeof ask>>, why: string, extra: object = {}) => json({ ok: true, status: 'needs_approval', approval, why, ...extra }, { status: 202 });
@@ -135,7 +153,7 @@ const outOfSight = ({ ctx }: Caller, changed = false): { aviso?: string } => {
 
 export const agentV2Routes = {
   /** What Muse cannot do itself: Eneko's local life, read with its own scope. */
-  localState: route(async (req: Request) => {
+  localState: looks(async (req: Request) => {
     const mine = await caller(req, 'local:read');
     const food = readFood(mine.ctx.docs);
     const active = dietOn(food.diets, dayOf(mine.ctx.now, mine.ctx.timeZone));
@@ -158,19 +176,19 @@ export const agentV2Routes = {
   }),
 
   /** A round with Apple's Reminders for whoever can touch them, like Muse with his iPhone: tells what there is and gets what to do. */
-  localApple: route(async (req: Request) => {
+  localApple: does(async (req: Request) => {
     const mine = await caller(req, 'local:write');
     const body = await readJson(req, z.object({ seen: z.array(appleSeen).max(SEEN_MAX).optional(), results: z.array(appleResult).max(100).optional() }).strict(), 1_000_000);
     await supervised(mine, 'local.apple', 'local:write', { vistos: body.seen?.length ?? 0, resultados: body.results?.length ?? 0 });
     return json({ ok: true, ops: await appleRound(mine.ctx, body) });
   }),
 
-  localClipboardPull: route(async (req: Request) => {
+  localClipboardPull: looks(async (req: Request) => {
     const mine = await caller(req, 'local:read');
     return json({ ok: true, clips: pullClips(mine.ctx.docs, mine.ctx.now) });
   }),
 
-  localClipboard: route(async (req: Request) => {
+  localClipboard: quick(async (req: Request) => {
     const mine = await caller(req, 'local:write');
     const body = await readJson(req, z.object({ text: z.string().trim().min(1).max(4000), from: z.string().max(60).default('claude') }));
     await supervised(mine, 'local.clipboard', 'local:write', body);
@@ -178,11 +196,17 @@ export const agentV2Routes = {
     return json({ ok: true, clips: clips.length });
   }),
 
-  /** Muse closes what this Helen delegated: the queue is real transport now, not a note. */
-  localQueueAnswer: route(async (req: Request) => {
+  /** Muse begins with what this Helen delegated, or closes it: the queue is real transport now, not a note. */
+  localQueueAnswer: does(async (req: Request) => {
     const mine = await caller(req, 'jobs:write');
-    const body = await readJson(req, z.object({ id: z.string().min(1).max(120), result: z.string().max(1000).optional(), question: z.string().max(500).optional() }));
+    const { take, ...body } = await readJson(req, z.object({ id: z.string().min(1).max(120), take: z.literal(true).optional(), result: z.string().max(1000).optional(), question: z.string().max(500).optional() }));
     await supervised(mine, 'local.queue.answer', 'jobs:write', body);
+    if (take) {
+      await markHelenQueue(mine.ctx.docs, 'takenAt', mine.ctx.now, body.id);
+      const item = mine.ctx.docs.read('iniciativa', NO_INICIATIVA).helenQueue.find(({ id, status }) => id === body.id && status === 'pendiente');
+      if (!item) throw capError(404, 'job_not_found', 'Ese encargo ya no está en la lista de Muse.');
+      return json({ ok: true, item });
+    }
     const item = await answerHelenQueue(mine.ctx, body.id, body);
     return json({ ok: true, item });
   }),
@@ -192,7 +216,7 @@ export const agentV2Routes = {
    * Same or fewer scopes, no longer lifetime, no bigger budget; the predecessor is revoked when the new
    * key is first used, or dies at the end of the grace window. Guest keys never renew.
    */
-  renewKey: route(async (req: Request) => {
+  renewKey: does(async (req: Request) => {
     const mine = await caller(req, 'keys:renew');
     if (mine.owner || !mine.key)
       throw capError(403, 'renewal_not_allowed', 'Renovar es con la propia clave de agente; Eneko crea claves nuevas en Ajustes, no por aquí.');
@@ -248,7 +272,7 @@ export const agentV2Routes = {
     );
   }),
 
-  capabilities: route(async (req: Request) => {
+  capabilities: looks(async (req: Request) => {
     const mine = await caller(req, 'capabilities:read');
     const ha = homeAdapters.home_assistant.available(mine.ctx);
     const meross = homeAdapters.meross.available(mine.ctx);
@@ -272,9 +296,9 @@ export const agentV2Routes = {
     });
   }),
 
-  health: route(async (req: Request) => {
+  health: looks(async (req: Request) => {
     const mine = await caller(req, 'capabilities:read');
-    const due = dueJobs(mine.ctx.store.data, mine.ctx.now, mine.ctx.timeZone, (raw) => mine.ctx.tasks.item(raw).done);
+    const due = dueJobs(mine.ctx.store.data, mine.ctx.now, (raw) => mine.ctx.tasks.item(raw).done);
     const jobs = mine.ctx.docs.read('agentjobs', NO_AGENT_JOBS).jobs ?? [];
     const timers = waitingToGoOff(mine.ctx.docs);
     return json({
@@ -294,7 +318,7 @@ export const agentV2Routes = {
     });
   }),
 
-  listReminders: route(async (req: Request) => {
+  listReminders: looks(async (req: Request) => {
     const mine = await caller(req, 'reminders:read');
     const url = new URL(req.url);
     const tag = url.searchParams.get('tag')?.replace(/^#/, '').toLowerCase();
@@ -311,7 +335,7 @@ export const agentV2Routes = {
     return json({ ok: true, reminders, structure: structureView(mine.ctx.store.data), ...outOfSight(mine) });
   }),
 
-  createReminder: route(async (req: Request) => {
+  createReminder: does(async (req: Request) => {
     const mine = await caller(req, 'reminders:write');
     const input = await readJson(req, reminderBody, 16_000);
     checkStructure(mine, input);
@@ -343,7 +367,7 @@ export const agentV2Routes = {
     return json({ ok: true, reminder: viewOf(mine, raw), ...outOfSight(mine, true) }, { status: 201 });
   }),
 
-  updateReminder: route(async (req: Request, context: WithId) => {
+  updateReminder: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
     const before = needRaw(mine, id);
@@ -372,7 +396,7 @@ export const agentV2Routes = {
     return json({ ok: true, reminder: viewOf(mine, raw), ...outOfSight(mine, true) });
   }),
 
-  completeReminder: route(async (req: Request, context: WithId) => {
+  completeReminder: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
     needRaw(mine, id);
@@ -385,7 +409,7 @@ export const agentV2Routes = {
     return json({ ok: true, reminder: viewOf(mine, needRaw(mine, id)), done: item?.done ?? done, ...outOfSight(mine, true) });
   }),
 
-  deleteReminder: route(async (req: Request, context: WithId) => {
+  deleteReminder: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
     const raw = needRaw(mine, id);
@@ -400,16 +424,16 @@ export const agentV2Routes = {
     return json({ ok: true, deleted: id });
   }),
 
-  listJobs: route(async (req: Request) => {
+  listJobs: does(async (req: Request) => {
     const mine = await caller(req, 'jobs:read');
-    const due = dueJobs(mine.ctx.store.data, mine.ctx.now, mine.ctx.timeZone, (raw) => mine.ctx.tasks.item(raw).done);
-    const jobs = await syncJobs(mine.ctx.docs, due, mine.ctx.now);
+    const jobs = await syncJobs(mine.ctx);
     // The other list of Muse: what he has told Helen to leave her.
     const queue = mine.ctx.docs.read('iniciativa', NO_INICIATIVA).helenQueue.filter((one) => one.status === 'pendiente');
+    if (!mine.owner && queue.some(({ seenAt }) => !seenAt)) await markHelenQueue(mine.ctx.docs, 'seenAt', mine.ctx.now);
     return json({ ok: true, jobs: jobs.map((job) => jobView(mine, job)), queue });
   }),
 
-  claimJob: route(async (req: Request, context: WithId) => {
+  claimJob: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'jobs:write');
     const { id } = await context.params;
     const { worker, leaseMinutes = 60 } = await readJson(
@@ -423,7 +447,7 @@ export const agentV2Routes = {
     return json({ ok: true, job: jobView(mine, job) });
   }),
 
-  completeJob: route(async (req: Request, context: WithId) => {
+  completeJob: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'jobs:write');
     const { id } = await context.params;
     const { result, worker: label } = await readJson(req, z.object({ result: z.string().trim().min(1).max(2000), worker: z.string().trim().min(1).max(80).optional() }), 16_000);
@@ -452,7 +476,7 @@ export const agentV2Routes = {
     return json({ ok: true, job: jobView(mine, finished), verified: { reminderDone: item.done, rolledToNext: rolled, nextDue: after.dueDate ?? null } });
   }),
 
-  failJob: route(async (req: Request, context: WithId) => {
+  failJob: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'jobs:write');
     const { id } = await context.params;
     const { error, retryable = true, worker } = await readJson(
@@ -466,7 +490,7 @@ export const agentV2Routes = {
     return json({ ok: true, job: jobView(mine, job) });
   }),
 
-  listFinanceRequests: route(async (req: Request) => {
+  listFinanceRequests: looks(async (req: Request) => {
     const mine = await caller(req, 'finance:request');
     const all = readRequests(mine.ctx.docs);
     // A guest key sees only its own person; the owner sees everyone.
@@ -474,7 +498,7 @@ export const agentV2Routes = {
     return json({ ok: true, requests: visible.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requestView) });
   }),
 
-  createFinanceRequest: route(async (req: Request) => {
+  createFinanceRequest: does(async (req: Request) => {
     const mine = await caller(req, 'finance:request');
     const person = mine.key?.person;
     if (mine.owner || !person)
@@ -525,7 +549,7 @@ export const agentV2Routes = {
     );
   }),
 
-  listGalleryReviews: route(async (req: Request) => {
+  listGalleryReviews: looks(async (req: Request) => {
     const mine = await caller(req, 'gallery:review');
     const status = new URL(req.url).searchParams.get('status');
     const reviews = readReviews(mine.ctx.docs)
@@ -535,7 +559,7 @@ export const agentV2Routes = {
     return json({ ok: true, reviews });
   }),
 
-  createGalleryReview: route(async (req: Request) => {
+  createGalleryReview: does(async (req: Request) => {
     const mine = await caller(req, 'gallery:review');
     const input = await readJson(
       req,
@@ -598,7 +622,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(stored), instructions: reviewInstructions(stored) }, { status: 201 });
   }),
 
-  getGalleryReview: route(async (req: Request, context: WithId) => {
+  getGalleryReview: looks(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
     const review = readReview(mine.ctx.docs, id);
@@ -606,7 +630,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review) });
   }),
 
-  claimGalleryReview: route(async (req: Request, context: WithId) => {
+  claimGalleryReview: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
     const { worker, leaseMinutes = 240 } = await readJson(
@@ -620,7 +644,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review), instructions: reviewInstructions(review) });
   }),
 
-  reportGalleryReview: route(async (req: Request, context: WithId) => {
+  reportGalleryReview: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
     const { worker, report } = await readJson(
@@ -646,7 +670,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review), ...(idempotent ? { idempotent: true } : {}) });
   }),
 
-  failGalleryReview: route(async (req: Request, context: WithId) => {
+  failGalleryReview: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
     const { error, worker } = await readJson(
@@ -667,7 +691,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review) });
   }),
 
-  reconcileGalleryReview: route(async (req: Request, context: WithId) => {
+  reconcileGalleryReview: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'gallery:review');
     const { id } = await context.params;
     const { worker } = await readJson(req, z.object({ worker: z.string().trim().min(1).max(80).optional() }), 4096);
@@ -677,7 +701,7 @@ export const agentV2Routes = {
     return json({ ok: true, review: reviewView(review), ...(idempotent ? { idempotent: true } : {}) });
   }),
 
-  listFailures: route(async (req: Request) => {
+  listFailures: looks(async (req: Request) => {
     const mine = await caller(req, 'failures:read');
     const onlyOpen = new URL(req.url).searchParams.get('open') === '1';
     const failures = readFailures(mine.ctx.docs)
@@ -698,7 +722,7 @@ export const agentV2Routes = {
     return json({ ok: true, failures });
   }),
 
-  createFailure: route(async (req: Request) => {
+  createFailure: does(async (req: Request) => {
     const mine = await caller(req, 'failures:write');
     const { note, turn } = await readJson(req, z.object({ note: z.string().max(300).optional(), turn: z.string().max(120).optional() }), 4096);
     await supervised(mine, 'api_v2_failures_create', 'failures:write', { note });
@@ -707,7 +731,7 @@ export const agentV2Routes = {
     return json({ ok: true, failure: { id: failure.id, code: failureCode(failure), kind: failure.kind, what: failure.what, status: failure.status, count: failure.count } }, { status: 201 });
   }),
 
-  listDevices: route(async (req: Request) => {
+  listDevices: looks(async (req: Request) => {
     const mine = await caller(req, 'home:read');
     const wanted = new URL(req.url).searchParams.get('adapter');
     if (wanted) {
@@ -722,7 +746,7 @@ export const agentV2Routes = {
     return json({ ok: true, available, devices, ...(failures.length ? { failures } : {}) });
   }),
 
-  deviceState: route(async (req: Request) => {
+  deviceState: looks(async (req: Request) => {
     const mine = await caller(req, 'home:read');
     const url = new URL(req.url);
     const entityId = url.searchParams.get('entityId') ?? '';
@@ -732,7 +756,7 @@ export const agentV2Routes = {
     return json({ ok: true, device: await adapter.state(mine.ctx, entityId) });
   }),
 
-  homeAction: route(async (req: Request) => {
+  homeAction: quick(async (req: Request) => {
     const mine = await caller(req, 'home:control');
     const { approvalId, ...order } = await readJson(
       req,
@@ -765,22 +789,22 @@ export const agentV2Routes = {
       const approval = await ask(mine.ctx, asker(mine), { ...askHome(device, { ...order, action }, policy.minutes), confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
       return waits(approval, policy.why, { device });
     }
-    const { device: after, timer } = await runHome(mine.ctx, mine.actor, { ...order, adapter: adapter.id, action });
+    const { device: after, timer } = await runHome(mine.ctx, mine.actor, { ...order, adapter: adapter.id, action }, device);
     return json({ ok: true, status: 'verified', device: after, ...(timer ? { autoOffTimer: timer } : {}) });
   }),
 
   /** The heartbeat does it by itself every minute or so. This is for not waiting. */
-  runTimers: route(async (req: Request) => {
+  runTimers: does(async (req: Request) => {
     const mine = await caller(req, 'home:control');
     await tickHome(mine.ctx);
     return json({ ok: true, pending: waitingToGoOff(mine.ctx.docs) });
   }),
 
   /** The notices that depend on where he is: who gives each one, how they are now and what one of the two has changed. */
-  listRules: route(async (req: Request) => json({ ok: true, ...avisos(await caller(req, 'local:read')) })),
+  listRules: looks(async (req: Request) => json({ ok: true, ...avisos(await caller(req, 'local:read')) })),
 
   /** Muse does something in another way: a notice of these is changed here too, and anything else is left for him to see. */
-  changeRule: route(async (req: Request) => {
+  changeRule: does(async (req: Request) => {
     const mine = await caller(req, 'local:write');
     const input = await readJson(
       req,
@@ -794,7 +818,7 @@ export const agentV2Routes = {
   }),
 
   /** Muse says that it does it too, or that it is not for it. */
-  answerRule: route(async (req: Request, context: WithId) => {
+  answerRule: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'local:write');
     const input = await readJson(req, z.object({ status: z.enum(['aplicado', 'no_aplica']), note: z.string().trim().max(300).optional() }).strict(), 2048);
     await supervised(mine, 'api_v2_rules_answer', 'local:write', input);
@@ -802,7 +826,7 @@ export const agentV2Routes = {
   }),
 
   /** What Muse sees of him with its own app: that he gets home, that he moves. It is taken in as if his phone had told it. */
-  signal: route(async (req: Request) => {
+  signal: does(async (req: Request) => {
     const mine = await caller(req, 'local:write');
     const told = await readJson(req, hereBody, 4096);
     if (told.que === 'coche' || told.que === 'salud') throw capError(400, 'validation_failed', 'Por aquí solo llega dónde está y si se mueve.');
@@ -812,7 +836,7 @@ export const agentV2Routes = {
   }),
 
   /** His AI conversations on every device of his: how each one is and exactly what it asks. The ones that wait for him go first. */
-  listSessions: route(async (req: Request) => {
+  listSessions: looks(async (req: Request) => {
     const { ctx, scopes } = await caller(req, 'sessions:monitor');
     const sessions = sessionsView(ctx);
     return json({
@@ -827,7 +851,7 @@ export const agentV2Routes = {
   }),
 
   /** Nothing is sent from here: it leaves him the question with the exact words, and his yes sends them. */
-  respondSession: route(async (req: Request, context: WithId) => {
+  respondSession: does(async (req: Request, context: WithId) => {
     const mine = await agentOnly(req, 'sessions:respond');
     const { id } = await context.params;
     const input = await readJson(req, z.object({ do: z.enum(['contestar', 'seguir', 'permitir', 'denegar', 'mover']), text: z.string().trim().min(1).max(1800).optional(), turn: z.string().min(1).max(200), device: z.string().trim().min(1).max(80).optional(), agent: z.enum(['claude', 'codex']).optional() }).strict(), 8192);
@@ -835,7 +859,7 @@ export const agentV2Routes = {
     return waits(await askToAnswer(mine.ctx, asker(mine), id, input), 'A sus IA solo se les contesta con el sí de Eneko.');
   }),
 
-  startSession: route(async (req: Request) => {
+  startSession: does(async (req: Request) => {
     const mine = await agentOnly(req, 'sessions:respond');
     const input = await readJson(
       req,
@@ -846,13 +870,60 @@ export const agentV2Routes = {
     return waits(await askToStart(mine.ctx, asker(mine), input), 'Una conversación nueva en uno de sus ordenadores solo empieza con el sí de Eneko.');
   }),
 
+  /** Everything this agent has asked for and how each thing is, what has changed last first. */
+  listOrders: looks(async (req: Request) => {
+    const { ctx, key } = await caller(req, 'capabilities:read');
+    const orders = await ordersOf(ctx, key?.id);
+    return json({ ok: true, open: orders.filter(isOpen).length, orders: orders.slice(0, 50) });
+  }),
+
+  /** One of them. It can wait for it to end, and go to look at how that is right now. */
+  getOrder: looks(async (req: Request, context: WithId) => {
+    const mine = await caller(req, 'capabilities:read');
+    const { id } = await context.params;
+    const query = new URL(req.url).searchParams;
+    const order = await waitFor(mine, waitOf(query), async (ctx) => (await ordersOf(ctx, mine.key?.id)).find((one) => one.id === id), (found) => !found || !isOpen(found));
+    if (!order) throw capError(404, 'order_not_found', 'Esa petición no existe para esta clave.');
+    const approval = readApprovals(mine.ctx, mine.key?.id).find((one) => one.id === id);
+    return json({ ok: true, order, ...(approval ? { approval } : {}), ...(query.get('check') === '1' ? { now: await lookAgain(mine.ctx, id) } : {}), ...(isOpen(order) ? { askAgainIn: AGAIN[order.status] } : {}) });
+  }),
+
+  /** It no longer wants it. What waits goes away; what is done is taken back, with the same permission it was done with. */
+  cancelOrder: does(async (req: Request, context: WithId) => {
+    const mine = await agentOnly(req, 'capabilities:read');
+    const { id } = await context.params;
+    const order = orderOf(mine, id);
+    const stored = storedOrder(mine.ctx, id);
+    if (order.undo && stored?.undo) {
+      const again = await caller(req, stored.scope);
+      await supervised(again, 'api_v2_orders_undo', stored.scope as CapabilityScope, { id });
+      const { skipped } = await undoOne(again.ctx, stored.undo);
+      return json({ ok: true, order: orderOf(again, id), ...(skipped ? { why: 'Una parte ha cambiado después y se queda como está.' } : {}) });
+    }
+    if (!isOpen(order) || order.status === 'running') throw capError(409, 'order_closed', stored?.device ? 'Eso ya está hecho y no se deshace solo: pide lo contrario.' : `${order.says} Ya no se puede retirar.`, { order });
+    if (mine.ctx.docs.read('agent', NO_AGENT).tasks.some((task) => task.id === id)) await cancelTask(mine, id);
+    else if (order.status === 'needs_approval') await withdraw(mine.ctx, id, mine.key!.id);
+    else throw capError(409, 'order_closed', `${order.says} Desde aquí no se puede retirar.`, { order });
+    return json({ ok: true, order: orderOf(mine, id) });
+  }),
+
+  /** What has changed since this agent last asked, each thing once: whoever looks every few minutes keeps nothing on its side. */
+  events: looks(async (req: Request) => {
+    const mine = await agentOnly(req, 'capabilities:read');
+    const query = new URL(req.url).searchParams;
+    const place = [mine.key!.id, query.get('for')?.trim().slice(0, 40)].filter(Boolean).join(' ');
+    const again = query.get('repeat') === '1';
+    const news = await waitFor(mine, again ? 0 : waitOf(query), (ctx) => tell(ctx, place, happened(ctx, mine.key!.id, mine.scopes), again), (found) => found.length > 0);
+    return json({ ok: true, at: mine.ctx.now.toISOString(), news, open: readOrders(mine.ctx, mine.key!.id).filter(isOpen).length });
+  }),
+
   /** What this agent has asked of him and how each thing has ended. He sees all of them in his own interface. */
-  listApprovals: route(async (req: Request) => {
+  listApprovals: looks(async (req: Request) => {
     const mine = await caller(req, 'capabilities:read');
     return json({ ok: true, approvals: readApprovals(mine.ctx, mine.key?.id).slice(0, 50) });
   }),
 
-  getApproval: route(async (req: Request, context: WithId) => {
+  getApproval: looks(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'capabilities:read');
     const { id } = await context.params;
     const approval = readApprovals(mine.ctx, mine.key?.id).find((one) => one.id === id);
@@ -860,7 +931,7 @@ export const agentV2Routes = {
     return json({ ok: true, approval });
   }),
 
-  withdrawApproval: route(async (req: Request, context: WithId) => {
+  withdrawApproval: does(async (req: Request, context: WithId) => {
     const mine = await caller(req, 'capabilities:read');
     return json({ ok: true, approval: await withdraw(mine.ctx, (await context.params).id, mine.key?.id ?? '') });
   }),

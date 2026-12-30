@@ -130,9 +130,11 @@ const missing = (what: ConnectionId, message: string, { channel }: ToolContext):
   done: `${message} ${channel === 'web' ? 'Aquí lo conectas con un toque.' : 'Te he dejado el botón en la conversación de Helen.'}`,
 });
 
-/** «Borrar tareas. Cuales: uno, dos». What an agent wants to use, so that he knows what he says yes to. */
-function inWords(tool: string, args: unknown): string {
-  const plain = (value: unknown): string => (Array.isArray(value) ? value.map(plain).join(', ') : value && typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${key.replaceAll('_', ' ')}: ${plain(item)}`).join('; ') : String(value));
+/** What goes without saying when he only wants to know what it was about. */
+const OBVIOUS = new Set(['cosas', 'cuales', 'hacer', 'nombre', 'que', 'texto', 'titulo']);
+/** «Borrar tareas. Cuales: uno, dos». What an agent wants to use, so that he knows what he says yes to. `brief`: «Borrar tareas. Uno, dos». */
+export function inWords(tool: string, args: unknown, brief = false): string {
+  const plain = (value: unknown): string => (Array.isArray(value) ? value.map(plain).join(', ') : value && typeof value === 'object' ? Object.entries(value).map(([key, item]) => `${brief && OBVIOUS.has(key) ? '' : `${key.replaceAll('_', ' ')}: `}${plain(item)}`).join('; ') : String(value));
   const [name, given] = [tool.replaceAll('_', ' '), plain(args)];
   const big = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
   return `${big(name)}.${given ? ` ${big(given)}` : ''}`.slice(0, 1500);

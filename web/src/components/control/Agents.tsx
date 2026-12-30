@@ -15,6 +15,7 @@ import { AGENTS } from '@/lib/sessions';
 import prompts from '../../../data/helen_prompts.json';
 import DeviceCard from '../DeviceCard';
 import { useData, useTalk } from '../HelenProvider';
+import Orders from './Orders';
 
 const PHASES: Record<string, string> = {
   '01-start-project': 'Empezar',
@@ -263,6 +264,7 @@ export default function Agents({ state, onSent }: { state: HelenState; onSent?()
           ))}
         </section>
       )}
+      <Orders state={state} />
       {devices.length === 0 && <p className="empty">Para ver tus conversaciones de IA hace falta el programa de Helen en cada ordenador. Se añade en Control, en Ordenadores.</p>}
       {(state.blind?.length ?? 0) > 0 && (
         <section>

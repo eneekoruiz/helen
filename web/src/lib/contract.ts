@@ -388,8 +388,31 @@ export interface Approval {
   /** After this his yes is worth nothing. */
   until: string;
   decidedAt?: string;
+  /** When it was last heard of: asked, answered or over. */
+  changedAt?: string;
+  /** Whoever asked no longer wants it. */
+  withdrawn?: true;
   /** How it ended, in her words. */
   result?: string;
+}
+
+/** Something an outside agent has asked Helen for, and how it is. */
+export interface Order {
+  id: string;
+  /** The name he gave to its key. */
+  by: string;
+  at: string;
+  changedAt: string;
+  what: string;
+  status: 'running' | 'queued' | 'needs_approval' | 'done' | 'failed' | 'denied' | 'expired' | 'cancelled' | 'undone';
+  /** The same in words, with what is missing when it is not done. */
+  says: string;
+  /** How it ended, or why it could not be. */
+  result?: string;
+  /** After this his yes is worth nothing. */
+  until?: string;
+  /** It can be taken back. */
+  undo?: true;
 }
 
 /** Something said to one of his AI conversations, or a new one begun, from outside that computer. */
@@ -1526,6 +1549,8 @@ export interface HelenState {
   reglas?: import('./reglas.ts').ReglasView;
   /** What outside agents have asked of him, the newest first. */
   approvals?: Approval[];
+  /** Everything they have asked of Helen and how it is, what has changed last first. */
+  orders?: Order[];
   /** What has been said to his AI conversations from outside their computer, the newest first. */
   interventions?: Intervention[];
   /** The last commands in the terminals of his computers, the newest first. */

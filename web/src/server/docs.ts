@@ -6,6 +6,7 @@ import { tellEntry } from '../lib/logs.ts';
 import { euros, tell } from '../lib/money.ts';
 import { contents, kept } from './cipher.ts';
 import { canonical, newId } from './crypto.ts';
+import { redact } from './env.ts';
 import type { Deed } from './lessons.ts';
 import type { Step } from '../lib/failures.ts';
 import { HIDDEN } from './lists.ts';
@@ -168,8 +169,28 @@ export interface DocUndo {
 /** Enough to tell two versions of the same thing apart. What there is in a notebook has its own. */
 const markOf = (item?: Item): string => (item ? createHash('sha1').update(canonical(item.entries ? { ...item, entries: [] } : item)).digest('base64url').slice(0, 10) : '');
 
+interface Note {
+  name: DocName;
+  empty: object;
+  change(doc: any): any;
+}
+/** What is for the record and waits to go out with the next thing that is written, by the copy of his data it belongs to. */
+const notes = new WeakMap<Store, Note[]>();
+/** From here on, what is for the record does not make a trip of its own: `letGo` takes what is left. */
+export const hold = (store: Store): void => void (notes.has(store) || notes.set(store, []));
+export async function letGo(store: Store): Promise<void> {
+  await new StoreDocs(store).flush().catch((error: unknown) => console.error('[helen] apuntes:', redact(error instanceof Error ? error.message : 'unknown')));
+  notes.delete(store);
+}
+/** Who has done what, how many times: nobody waits for it and losing it breaks nothing. `change` may run more than once. */
+export async function noteDown<T extends object>(docs: Docs, name: DocName, empty: T, change: (doc: T) => T): Promise<void> {
+  const waiting = docs instanceof StoreDocs && notes.get(docs.store);
+  if (waiting) waiting.push({ name, empty, change });
+  else await docs.update(name, empty, change, true);
+}
+
 export class StoreDocs implements Docs {
-  private readonly store: Store;
+  readonly store: Store;
   private readonly before = new Map<DocName, Record<string, unknown>>();
   /** What this request has changed in his journal, by its id: what there was and what there is. */
   private readonly entries = new Map<string, [JournalEntry, JournalEntry]>();
@@ -276,19 +297,42 @@ export class StoreDocs implements Docs {
   }
 
   read<T extends object>(name: DocName, empty: T): T {
-    return (contents(this.store.data, docId(name)) as T | undefined) ?? empty;
+    const waiting = (notes.get(this.store) ?? []).filter((note) => note.name === name);
+    return waiting.reduce((doc, { change }) => change(structuredClone(doc)), (contents(this.store.data, docId(name)) as T | undefined) ?? empty);
   }
 
   async update<T extends object>(name: DocName, empty: T, change: (doc: T) => T, quiet = false): Promise<T> {
     let result = empty;
     let current = empty;
-    await this.store.write((data) => {
-      current = this.read(name, empty);
-      result = change(structuredClone(current));
-      if (JSON.stringify(result) === JSON.stringify(current)) return {};
-      return { lists: [{ ...data.lists.get(docId(name)), id: docId(name), deleted_at: null, helen: kept(data, docId(name), result) }] };
-    });
+    await this.flush({ name, empty, change: (doc: T) => (result = change(structuredClone((current = doc)))) });
     if (HIS.has(name) && !quiet && !this.before.has(name)) this.before.set(name, current as Record<string, unknown>);
     return result;
+  }
+
+  /** Everything that waits goes out in one trip, with the change that makes it go. */
+  async flush(last?: Note): Promise<void> {
+    const waiting = notes.get(this.store) ?? [];
+    // One that changes nothing takes nothing with it.
+    if (last && waiting.length) {
+      const before = this.read(last.name, last.empty);
+      if (JSON.stringify(last.change(before)) === JSON.stringify(before)) return;
+    }
+    const going = waiting.splice(0);
+    const all = last ? [...going, last] : going;
+    if (!all.length) return;
+    try {
+      await this.store.write((data, lost) => ({
+        // Built again only for the one that somebody else wrote first: the others are already there.
+        lists: [...new Set(all.map(({ name }) => name))].filter((name) => !lost.size || lost.has(docId(name))).flatMap((name) => {
+          const mine = all.filter((one) => one.name === name);
+          const before = contents(data, docId(name)) ?? mine[0]!.empty;
+          const after = mine.reduce((doc, { change }) => change(structuredClone(doc)), before);
+          return JSON.stringify(after) === JSON.stringify(before) ? [] : [{ ...data.lists.get(docId(name)), id: docId(name), deleted_at: null, helen: kept(data, docId(name), after) }];
+        }),
+      }));
+    } catch (error) {
+      waiting.unshift(...going);
+      throw error;
+    }
   }
 }

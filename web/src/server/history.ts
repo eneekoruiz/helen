@@ -3,7 +3,7 @@ import type { HistoryLine } from '../lib/contract.ts';
 import { listed } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
-import type { DocUndo } from './docs.ts';
+import { noteDown, type DocUndo } from './docs.ts';
 import { NO_INBOX } from './inbox.ts';
 import { likeness, type Undo } from './tasks.ts';
 import { ToolError, type ToolContext } from './tool.ts';
@@ -59,11 +59,12 @@ function tell(ctx: Context, undo: Array<Undo | DocUndo>): string {
  */
 export async function record(ctx: Context, by: HistoryLine['by'], { said, what = '', only, head, who = [...ctx.crew] }: { said?: string; what?: string; only?: ReadonlySet<string>; head?: string; who?: HistoryLine['who'] } = {}): Promise<string | null> {
   const all: Array<Undo | DocUndo> = [...ctx.tasks.undo(), ...ctx.docs.undo().filter(({ doc }) => !only || only.has(doc))].slice(0, 60);
-  const text = [head, (all.length && tell(ctx, all)) || what].filter(Boolean).join('. ');
-  if (!text) return null;
+  const told = (all.length && tell(ctx, all)) || what;
+  if (!told) return null;
+  const text = [head, told].filter(Boolean).join('. ');
   const undo = all.length && JSON.stringify(all).length <= HEAVY ? all : undefined;
   const entry: Entry = { id: newId(), at: ctx.now.toISOString(), by, what: text.slice(0, 300), ...(said?.trim() ? { said: said.trim().slice(0, 120) } : {}), ...(who.length ? { who } : {}), ...(undo ? { undo } : {}) };
-  await ctx.docs.update('history', NO_HISTORY, (doc) => {
+  await noteDown(ctx.docs, 'history', NO_HISTORY, (doc) => {
     let left = TOTAL;
     const entries = [...doc.entries, entry].slice(-KEEP).reverse().map(({ undo: way, ...rest }): Entry => {
       left -= way ? JSON.stringify(way).length : 0;

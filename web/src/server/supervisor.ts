@@ -21,6 +21,7 @@ import {
   type Verdict,
 } from '../lib/supervisor.ts';
 import { newId } from './crypto.ts';
+import { noteDown } from './docs.ts';
 import { ask } from './gemini.ts';
 import { recordSpend } from './permisos.ts';
 import { isOff, setFeature } from './switches.ts';
@@ -193,7 +194,7 @@ export async function supervise(ctx: ToolContext, action: SupervisedAction, revi
       ...(whole.approvedByEneko ? { approvedByEneko: true } : {}),
     };
     try {
-      await edit(ctx, (current) => ({
+      await noteDown(ctx.docs, 'supervisor', NO_SUPERVISOR, (current) => ({
         ...current,
         audit: [...(current.audit ?? []), entry].slice(-200),
         ...(outside && final.decision === 'permitir' ? { writes: { ...Object.fromEntries(Object.entries(current.writes ?? {}).filter(([, one]) => one.day === day)), [outside]: { day, n: usedBy(current.writes) + 1 } } } : {}),

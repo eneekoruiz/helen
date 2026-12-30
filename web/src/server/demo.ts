@@ -66,6 +66,7 @@ export function logWorkout(tasks: Map<string, Raw>, { date, entries }: { date: s
 
 export class DemoStore implements Store {
   readonly accountId = 'demo';
+  readonly email = '';
   readonly demo = true;
   readonly data: Snapshot;
   private entries: JournalEntry[];

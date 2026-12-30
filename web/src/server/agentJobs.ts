@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 import { capError } from './capabilities.ts';
 import type { Context } from './context.ts';
+import { noteDown } from './docs.ts';
 import { ApiError } from './http.ts';
 import { cleanTitle, customCycle, listOf, repeatsOf } from './lists.ts';
 import type { Raw, Snapshot } from './recordatorios.ts';
@@ -64,40 +65,36 @@ const occurrenceOf = (raw: Raw): string => (raw.dueDate && Number.isFinite(Date.
  * period, and due at or before `now` (no date means due whenever claimed).
  * Pure over a snapshot so it can be tested without his account.
  */
-export function dueJobs(data: Snapshot, now: Date, timeZone: string, done: (raw: Raw) => boolean): Array<{ task: Raw; occurrence: string }> {
+export function dueJobs(data: Snapshot, now: Date, done: (raw: Raw) => boolean): Array<{ task: Raw; occurrence: string }> {
   const out: Array<{ task: Raw; occurrence: string }> = [];
   for (const raw of data.tasks.values()) {
     if (!isAgentTask(raw) || !cleanTitle(raw.title)) continue;
     if (done(raw)) continue;
     const due = raw.dueDate && Number.isFinite(Date.parse(raw.dueDate)) ? new Date(raw.dueDate) : null;
     if (due && due.getTime() > now.getTime()) continue;
-    void timeZone;
     out.push({ task: raw, occurrence: occurrenceOf(raw) });
   }
   return out.sort((a, b) => a.occurrence.localeCompare(b.occurrence));
 }
 
-/** Materialises due jobs into the doc (idempotent) and returns every job not yet closed. */
-export async function syncJobs(
-  docs: Docs,
-  due: Array<{ task: Raw; occurrence: string }>,
-  now: Date,
-): Promise<AgentJob[]> {
+/** Notes down the jobs that are due now, lets go of the ones that no longer are and returns every one not yet closed. */
+export async function syncJobs({ docs, store, tasks, now }: Pick<Context, 'docs' | 'store' | 'tasks' | 'now'>): Promise<AgentJob[]> {
   const at = now.toISOString();
+  const due = new Map(dueJobs(store.data, now, (raw) => tasks.item(raw).done).map((one) => [jobIdOf(one.task.id, one.occurrence), one]));
   const doc = await docs.update('agentjobs', NO_AGENT_JOBS, (current) => {
     const jobs = [...(current.jobs ?? [])];
-    for (const { task, occurrence } of due) {
-      const id = jobIdOf(task.id, occurrence);
+    for (const job of jobs) {
+      const over = job.status === 'claimed' && job.leaseUntil && Date.parse(job.leaseUntil) <= now.getTime();
+      const next: JobStatus = over || (job.status === 'cancelled' && due.has(job.id)) ? 'due' : job.status;
+      // He has done it himself, moved it to another day or deleted it. While his app does not answer nobody knows.
+      const status = next === 'due' && !due.has(job.id) && !store.away ? 'cancelled' : next;
+      if (status === job.status) continue;
+      Object.assign(job, { status, updatedAt: at });
+      delete job.leaseUntil;
+    }
+    for (const [id, { task, occurrence }] of due)
       if (!jobs.some((job) => job.id === id))
         jobs.push({ id, taskId: task.id, occurrence, title: cleanTitle(task.title), status: 'due', createdAt: at, updatedAt: at, attempts: 0 });
-    }
-    // A claimed job whose lease ran out goes back to due: a crashed worker must not strand it.
-    for (const job of jobs)
-      if (job.status === 'claimed' && job.leaseUntil && Date.parse(job.leaseUntil) <= now.getTime()) {
-        job.status = 'due';
-        job.updatedAt = at;
-        delete job.leaseUntil;
-      }
     return { ...current, jobs: jobs.slice(-KEEP_JOBS) };
   });
   return doc.jobs.filter((job) => job.status === 'due' || job.status === 'claimed');
@@ -171,14 +168,11 @@ export async function finishJob(docs: Docs, id: string, result: string, completi
   }));
 }
 
-export async function auditJob(docs: Docs, actor: string, action: string, ok: boolean, now: Date, jobId?: string): Promise<void> {
-  await docs
-    .update('agentjobs', NO_AGENT_JOBS, (current) => ({
-      ...current,
-      audit: [...(current.audit ?? []), { at: now.toISOString(), actor: actor.slice(0, 80), action, ...(jobId ? { jobId } : {}), ok }].slice(-KEEP_AUDIT),
-    }))
-    .catch(() => undefined);
-}
+export const auditJob = (docs: Docs, actor: string, action: string, ok: boolean, now: Date, jobId?: string): Promise<void> =>
+  noteDown(docs, 'agentjobs', NO_AGENT_JOBS, (current) => ({
+    ...current,
+    audit: [...(current.audit ?? []), { at: now.toISOString(), actor: actor.slice(0, 80), action, ...(jobId ? { jobId } : {}), ok }].slice(-KEEP_AUDIT),
+  })).catch(() => undefined);
 
 /** It is not there or, while his app does not answer, nobody knows: then it is asked again later, never taken for deleted. */
 export const noReminder = ({ store }: Pick<Context, 'store'>): ApiError =>

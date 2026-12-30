@@ -72,11 +72,20 @@ export interface Journal {
 /** Where his data lives. The demo has its own. */
 export interface Store {
   readonly accountId: string;
+  /** His address in Recordatorios, by which what is written of his is followed. */
+  readonly email: string;
   readonly demo: boolean;
   /** The copy taken by `load`, with our own writes in it. */
   readonly data: Snapshot;
-  /** `maxAge`: milliseconds the last copy is still good for, to answer without waiting for the database. */
-  load(maxAge?: number): Promise<Snapshot>;
+  /**
+   * `maxAge`: milliseconds the last copy is still good for, to answer without waiting for the database. `hers`: it has
+   * nothing to do with his tasks, so nobody waits for Recordatorios nor wakes its database up.
+   */
+  load(maxAge?: number, only?: { hers?: boolean }): Promise<Snapshot>;
+  /** His tasks too, when only hers had been loaded. */
+  whole?(): Promise<void>;
+  /** Something has looked at his tasks while only hers were here: what it has said has to be asked again. */
+  missed?: boolean;
   /** Whole items with what changed. Version and date are set here. `build` runs again on fresh data for what it lost. */
   write(build: Build): Promise<void>;
   /** The writes inside `job` go out together when it ends: each trip to the database is time he waits. All of them or none. */
@@ -181,17 +190,25 @@ interface Copy {
   /** Session that Recordatorios accepted for it. */
   token: string;
   mark: string | null;
+  /** What Recordatorios calls this state of his data: brought back, it says at once whether there is anything new. */
+  theirs?: string;
 }
 const copies = new Map<string, Copy>();
 const queues = new Map<string, Promise<unknown>>();
 
 /** Recordatorios has just failed to answer: until when this server does not ask it again. */
 export const silence = { until: 0 };
+/** Her own rows as this server has them: what has not changed since does not travel again, nor is unlocked again. */
+export const shelves = new Map<string, ReadonlyMap<string, Raw>>();
+/** The session that has just opened his tasks. With it they are asked for at the same time as her documents. */
+export const lastSession = { token: '' };
 
 /** Forgets every copy. Only for tests. */
 export const resetCopies = (): void => {
   copies.clear();
+  shelves.clear();
   silence.until = 0;
+  lastSession.token = '';
 };
 
 /** One write at a time per account in this instance. */
@@ -260,9 +277,21 @@ export class RemoteStore implements Store {
       return last.data;
     }
     const copy = last?.data;
-    const { ok, body } = await this.call(`/api/sync/pull?${new URLSearchParams({ lastToken: String(copy?.serverTime ?? 0) })}`);
-    if (!ok || !Array.isArray(body?.tasks) || !Array.isArray(body?.lists)) throw down();
+    const { ok, body } = await this.call(`/api/sync/pull?${new URLSearchParams({ lastToken: String(copy?.serverTime ?? 0), ...(last?.theirs ? { mark: last.theirs } : {}) })}`);
+    const same = Boolean(copy && ok && body?.unchanged);
+    if (!same && (!ok || !Array.isArray(body?.tasks) || !Array.isArray(body?.lists))) throw down();
     const data = copy ?? emptySnapshot();
+    if (!same) this.take(data, body);
+    if (copies.size > 8) copies.clear();
+    this.loadedAt = Date.now();
+    copies.set(this.accountId, { data, at: this.loadedAt, token: this.token, mark: this.mark, ...(typeof body.mark === 'string' ? { theirs: body.mark } : {}) });
+    this.loaded = data;
+    await this.hear();
+    return data;
+  }
+
+  /** What Recordatorios has just said, over what was here. */
+  private take(data: Snapshot, body: any): void {
     for (const [kind, active, into] of [
       ['tasks', 'activeTaskIds', data.tasks],
       ['lists', 'activeListIds', data.lists],
@@ -279,12 +308,6 @@ export class RemoteStore implements Store {
     }
     data.preferences = body.preferences && typeof body.preferences === 'object' ? body.preferences : {};
     data.serverTime = Number(body.serverTime) || 0;
-    if (copies.size > 8) copies.clear();
-    this.loadedAt = Date.now();
-    copies.set(this.accountId, { data, at: this.loadedAt, token: this.token, mark: this.mark });
-    this.loaded = data;
-    await this.hear();
-    return data;
   }
 
   private async hear(): Promise<void> {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { POST as make } from '../src/app/api/devices/route.ts';
-import { GET, POST } from '../src/app/api/mcp/route.ts';
+import { mcpRoute as GET, mcpRoute as POST } from '../src/server/mcp.ts';
 import { POST as signIn } from '../src/app/api/session/route.ts';
 import { act } from '../src/server/actions.ts';
 import { readApprovals } from '../src/server/approvals.ts';
@@ -56,7 +56,7 @@ test('both ways of speaking work: the handshake of before and the one without it
   const seen = await POST(signed('/api/mcp', { jsonrpc: '2.0', method: 'notifications/initialized' }, { authorization: `Bearer ${muse}` }));
   assert.deepEqual([seen.status, await seen.text()], [202, '']);
   assert.deepEqual((await old(muse, 'ping')).body.result, {});
-  assert.deepEqual((await old(muse, 'tools/list')).body.result.tools.map(({ name }: any) => name), ['estado', 'mis_peticiones', 'retirar_peticion', 'avisos', 'portapapeles']);
+  assert.deepEqual((await old(muse, 'tools/list')).body.result.tools.map(({ name }: any) => name), ['estado', 'mis_peticiones', 'novedades', 'varias', 'retirar_peticion', 'avisos', 'portapapeles']);
 
   const found = await now(muse, 'server/discover');
   assert.deepEqual([found.body.result.resultType, found.body.result.supportedVersions[0], found.body.result.cacheScope], ['complete', NEW, 'private']);

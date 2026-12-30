@@ -12,7 +12,7 @@ import { env, redact } from './env.ts';
 import { ApiError } from './http.ts';
 import { HIDDEN } from './lists.ts';
 import { deliver, over, pack, pending, printOf, unpack, wait, type MeantimeDoc } from './meantime.ts';
-import { claims, emptySnapshot, inTurn, issuedAt, listeningTo, RemoteStore, silence, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
+import { claims, emptySnapshot, inTurn, issuedAt, lastSession, listeningTo, RemoteStore, shelves, silence, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { changed, mark, rest, type Heard } from './calm.ts';
 import { HOUR, MINUTE } from './time.ts';
 import type { DocName } from './tool.ts';
@@ -119,9 +119,19 @@ export class OwnDb {
       throw new ApiError(503, 'internal', 'La base de datos de Helen no contesta ahora mismo. Prueba en un momento.');
     }
   }
+  /** Every row is looked at each time, but only what this server does not have yet comes whole. */
   async docs(): Promise<Raw[]> {
-    const [rows] = await this.run(['SELECT id, version, updated_at, deleted_at, body FROM helen_docs WHERE account_id = ?', [this.accountId]]);
-    return rows!.map((r) => ({ ...JSON.parse(String(r.body)), id: String(r.id), version: Number(r.version), updated_at: String(r.updated_at), deleted_at: r.deleted_at ? String(r.deleted_at) : null }));
+    const before = shelves.get(this.accountId);
+    const have = [...(before?.values() ?? [])].map(({ id, version, updated_at }) => ` ${id}=${version}@${updated_at} `).join('');
+    const [rows] = await this.run([
+      "SELECT id, version, updated_at, deleted_at, CASE WHEN instr(?, ' ' || id || '=' || version || '@' || updated_at || ' ') THEN NULL ELSE body END AS body FROM helen_docs WHERE account_id = ?",
+      [have, this.accountId],
+    ]);
+    const now = rows!.map((r): Raw =>
+      r.body === null ? before!.get(String(r.id))! : { ...JSON.parse(String(r.body)), id: String(r.id), version: Number(r.version), updated_at: String(r.updated_at), deleted_at: r.deleted_at ? String(r.deleted_at) : null },
+    );
+    shelves.set(this.accountId, new Map(now.map((row) => [row.id, row])));
+    return now;
   }
   /** Highest version wins, same rule as Recordatorios: a late write never undoes a newer one. Answers what is there instead of the ones that came late. */
   async putDocs(items: Raw[]): Promise<Raw[]> {
@@ -132,7 +142,10 @@ export class OwnDb {
       ]),
     );
     const late = new Set(items.filter((_, i) => !taken[i]!.length).map(({ id }) => id));
-    return late.size ? (await this.docs()).filter(({ id }) => late.has(id)) : [];
+    if (late.size) return (await this.docs()).filter(({ id }) => late.has(id));
+    const shelf = shelves.get(this.accountId);
+    if (shelf) shelves.set(this.accountId, new Map([...shelf, ...items.map((item) => [item.id, item] as const)]));
+    return [];
   }
 
   private noted(wins: '>' | '>=', { id, kind, at, text, data, updatedAt, deleted }: JournalEntry): Statement {
@@ -200,6 +213,20 @@ function peek<T extends object>(lists: Map<string, Raw>, id: string): Partial<T>
     return {};
   }
 }
+/** The session of his tasks that she keeps. */
+const sessionIn = (lists: Map<string, Raw>): string | null => unseal<string>('his-tasks', peek<{ session: string }>(lists, IDENTITY).session);
+/** What has not been brought: it looks empty, and whoever looks at it is noticed. */
+const unbrought = (rows: Map<string, Raw>, noticed: () => void): Map<string, Raw> =>
+  new Proxy(rows, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key, target);
+      if (typeof value !== 'function') return noticed(), value;
+      return (...args: unknown[]) => {
+        if (typeof args[0] !== 'string' || !isHidden(args[0])) noticed();
+        return value.apply(target, args);
+      };
+    },
+  });
 /** Its next version, to be kept. */
 const next = (lists: Map<string, Raw>, id: string, value: object): Raw => ({ ...lists.get(id), id, deleted_at: null, version: version(lists.get(id)) + 1, updated_at: new Date().toISOString(), helen: kept({ lists }, id, value) });
 
@@ -215,6 +242,10 @@ export class SplitStore implements Store {
   degraded = false;
   /** Recordatorios answers, but does not take the session it was given. */
   refused = false;
+  /** Only her documents have been loaded, and somebody has looked at his tasks. */
+  missed = false;
+  private short = false;
+  private coming: Promise<void> | null = null;
   heard: Record<string, Heard> = {};
   mark: string | null = null;
   private merged: Snapshot | null = null;
@@ -228,22 +259,33 @@ export class SplitStore implements Store {
   get accountId(): string { return env.ownerId; }
   /** The session of his tasks, for what has to carry it: his computers and the keys of other agents. */
   get token(): string { return this.remote?.token ?? ''; }
-  private get email(): string { return this.remote?.email ?? env.email ?? env.ownerEmail ?? ''; }
+  get email(): string { return this.remote?.email ?? env.email ?? env.ownerEmail ?? ''; }
   get data(): Snapshot {
     if (!this.merged) throw new Error('load() has to come first');
     return this.merged;
   }
-  async load(maxAge = 0): Promise<Snapshot> {
+  async load(maxAge = 0, { hers: only = false } = {}): Promise<Snapshot> {
     // Before reading: what another channel writes meanwhile must show.
     this.mark = await mark(this.email);
-    const [ownDocs, first] = await Promise.all([this.own.docs(), this.tasks(maxAge)]);
+    // Whoever only Recordatorios can recognise is not left alone with her documents.
+    if (only && this.vouch === 'helen') return this.alone();
+    // Nobody has brought a session: the last one that was good is tried while her documents, which say which one it is, come.
+    const guess = this.remote || this.vouch !== 'helen' || !claims(lastSession.token) ? null : lastSession.token;
+    if (guess) this.remote = new RemoteStore(guess);
+    const [ownDocs, tried] = await Promise.all([this.own.docs(), this.tasks(maxAge)]);
     const hers = new Map(ownDocs.map((doc) => [doc.id, doc]));
+    const wrong = guess !== null && sessionIn(hers) !== guess;
+    if (wrong) this.remote = null;
+    else if (guess && this.refused) await this.put(hers, IDENTITY, { ...peek(hers, IDENTITY), session: undefined });
+    const first = wrong ? { data: emptySnapshot(), down: true } : tried;
     const remote = !this.remote || this.refused ? ((await this.again(hers, maxAge)) ?? first) : first;
+    this.short = false;
     this.degraded = remote.down;
     if (!remote.down) {
       await this.adopt(hers, remote.data);
       await this.trust(hers);
       await this.deliver(hers);
+      lastSession.token = sessionIn(hers) ?? '';
     }
     const his = remote.down ? await this.meanwhile(hers) : this.remote!.data;
     // Her database wins for hidden documents; what Recordatorios has of them is already in it.
@@ -251,6 +293,36 @@ export class SplitStore implements Store {
     this.merged = data;
     this.heard = await listeningTo(this, this.email);
     return data;
+  }
+  /** Only hers. */
+  private async alone(): Promise<Snapshot> {
+    const hers = new Map((await this.own.docs()).map((doc) => [doc.id, doc]));
+    const noticed = () => void (this.missed = true);
+    const { timeZone } = peek<MeantimeDoc>(hers, MEANTIME).seen ?? {};
+    const { tasks, sections, cycles, serverTime } = emptySnapshot();
+    this.short = true;
+    this.degraded = false;
+    this.merged = {
+      tasks: unbrought(tasks, noticed), lists: unbrought(hers, noticed), sections: unbrought(sections, noticed), cycles: unbrought(cycles, noticed), serverTime,
+      preferences: new Proxy<Record<string, unknown>>(timeZone ? { timeZone } : {}, { get: (known, key) => (key === 'timeZone' ? known.timeZone : (noticed(), undefined)) }),
+    };
+    this.heard = await listeningTo(this, this.email);
+    return this.merged;
+  }
+  whole(): Promise<void> {
+    if (!this.short) return Promise.resolve();
+    return (this.coming ??= this.load().then(() => undefined).finally(() => (this.coming = null)));
+  }
+  /** What a change says, going by his tasks if it has anything to do with them. */
+  private async built(build: Parameters<Store['write']>[0]): Promise<Change> {
+    const before = this.missed;
+    this.missed = false;
+    const change = build(this.data, new Set());
+    const his = this.missed || Boolean(change.tasks?.length) || Boolean(change.lists?.some(({ id }) => !isHidden(id)));
+    this.missed = before;
+    if (!this.short || !his) return change;
+    await this.whole();
+    return build(this.data, new Set());
   }
   /**
    * Her documents that Recordatorios has and she has not read yet. The ones she does not have are copied as they are, so a
@@ -307,22 +379,20 @@ export class SplitStore implements Store {
   }
   /** With no session of his app, or with one that is over: the last one he came in with. The one he has just been told is over is not looked for. */
   private async again(hers: Map<string, Raw>, maxAge: number): Promise<{ data: Snapshot; down: boolean } | null> {
-    const identity = peek<{ session: string }>(hers, IDENTITY);
-    const token = unseal<string>('his-tasks', identity.session);
+    const token = sessionIn(hers);
     if (!token || token === this.remote?.token || !claims(token)) return null;
     this.remote = new RemoteStore(token);
     const answer = await this.tasks(maxAge);
-    if (this.refused) await this.put(hers, IDENTITY, { ...identity, session: undefined });
+    if (this.refused) await this.put(hers, IDENTITY, { ...peek(hers, IDENTITY), session: undefined });
     return answer;
   }
   /** The session he came in with is the one she looks at his tasks with when he is not there. */
   private async trust(hers: Map<string, Raw>): Promise<void> {
     const { token, email } = this.remote!;
     const owner = env.email ?? env.ownerEmail;
-    const identity = peek<{ session: string }>(hers, IDENTITY);
-    const kept = unseal<string>('his-tasks', identity.session);
+    const kept = sessionIn(hers);
     if (!owner || email !== owner || (kept && (kept === token || (issuedAt(kept) >= issuedAt(token) && claims(kept)?.id === this.remote!.accountId)))) return;
-    await this.put(hers, IDENTITY, { ...identity, session: seal('his-tasks', token, 365 * 86_400) });
+    await this.put(hers, IDENTITY, { ...peek(hers, IDENTITY), session: seal('his-tasks', token, 365 * 86_400) });
   }
   /** Of what she keeps for herself. Without it everything goes on, so it breaks nothing. False when another server has written it first: that one is what there is. */
   private async put(hers: Map<string, Raw>, id: string, value: object): Promise<boolean> {
@@ -371,15 +441,16 @@ export class SplitStore implements Store {
   }
   /** A copy of his tasks, for the day they cannot be seen. */
   private async remember(): Promise<void> {
-    if (!this.remote || this.degraded) return;
+    if (!this.remote || this.degraded || this.short) return;
     // Locked or open, and with which key, it has to be like the rest, and that does not wait.
     const lock = version(this.data.lists.get(KEYS));
     const print = printOf(this.data);
     const { seen } = peek<MeantimeDoc>(this.data.lists, MEANTIME);
     if (seen && seen.lock === lock && (seen.print === print || Date.now() - Date.parse(seen.at) < FRESH)) return;
     const at = new Date().toISOString();
+    const { timeZone } = this.data.preferences;
     await this.own.apart(COPY).putDocs([{ id: COPY, version: Date.now(), updated_at: at, helen: kept(this.data, COPY, { text: pack(this.data) }) }]);
-    await this.write((data) => ({ lists: [{ ...data.lists.get(MEANTIME), id: MEANTIME, deleted_at: null, helen: kept(data, MEANTIME, { ...peek<MeantimeDoc>(data.lists, MEANTIME), seen: { at, print, lock } }) }] }));
+    await this.write((data) => ({ lists: [{ ...data.lists.get(MEANTIME), id: MEANTIME, deleted_at: null, helen: kept(data, MEANTIME, { ...peek<MeantimeDoc>(data.lists, MEANTIME), seen: { at, print, lock, ...(typeof timeZone === 'string' ? { timeZone } : {}) } }) }] }));
   }
   /** What goes from one place to the other when nobody is waiting for it. */
   async settle(): Promise<void> {
@@ -388,7 +459,7 @@ export class SplitStore implements Store {
   }
   /** Another channel has to look again. If two have written at once, so does this one. */
   private async written(): Promise<void> {
-    if (!this.remote || this.degraded) return void (this.mark = await changed(this.email, this.mark));
+    if (!this.remote || this.degraded || this.short) return void (this.mark = await changed(this.email, this.mark));
     if (this.remote.mark !== this.mark) this.remote.mark = null;
     await this.remote.written();
     this.mark = this.remote.mark;
@@ -411,7 +482,7 @@ export class SplitStore implements Store {
   async write(build: Parameters<Store['write']>[0]): Promise<void> {
     const his = ({ tasks = [], lists = [] }: Change): Required<Change> => ({ tasks, lists: lists.filter((item) => !isHidden(item.id)) });
     const { tasks, lists } = await inTurn(`hers ${this.accountId}`, async () => {
-      const first = build(this.data, new Set());
+      const first = await this.built(build);
       let change = first;
       // Another server may have written the same document meanwhile: it is done again over what it left, never on top of it.
       let lost: ReadonlySet<string> | null = null;
@@ -464,6 +535,7 @@ export class SplitStore implements Store {
     await job();
   }
   async mcp(name: AppTool, args: Record<string, unknown>): Promise<any> {
+    await this.whole();
     if (this.degraded && name === 'log_workout') {
       // What he does at the gym are changes in his tasks: they wait like the rest.
       const { logWorkout } = await import('./demo.ts');
@@ -491,7 +563,10 @@ export class SplitStore implements Store {
     if (!this.remote || this.degraded) return Promise.reject(new ApiError(503, 'recordatorios', 'Ahora mismo no puedo entrar por ti en Recordatorios. Ábrelo aparte y entra con tu contraseña.', { retry: false }));
     return this.remote.pass();
   }
-  push(notice: AppNotice): Promise<boolean> { return this.remote ? this.remote.push(notice).catch(() => false) : Promise.resolve(false); }
+  async push(notice: AppNotice): Promise<boolean> {
+    await this.whole();
+    return this.remote ? this.remote.push(notice).catch(() => false) : false;
+  }
   /** Hers, with what he writes in his app. It is all here, so it is the same with Recordatorios down. */
   readonly journal: Journal = {
     note: async (entries) => {
@@ -511,6 +586,7 @@ export class SplitStore implements Store {
   }
   /** What he has written there since the last time comes here. Everything, the first one. True when there was something new. */
   private async bring(upTo?: number): Promise<boolean> {
+    await this.whole();
     if (!this.remote || this.degraded) return false;
     let news = false;
     for (let since = upTo ?? (await this.own.readUpTo()); ; ) {
@@ -523,6 +599,7 @@ export class SplitStore implements Store {
   }
   /** What his app shows and does not have yet goes there. */
   private async send(): Promise<void> {
+    await this.whole();
     while (this.remote && !this.degraded) {
       const waiting = await this.own.waiting();
       if (!waiting.length || (await this.remote.noted(waiting)) === null) return;

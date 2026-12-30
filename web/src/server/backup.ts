@@ -24,7 +24,7 @@ export const EXPORT_DOCS = [
   'chat', 'memory', 'meals', 'diet', 'pc', 'nudges', 'contacts', 'people', 'errands', 'watches', 'money', 'lives',
   'nudgeprefs', 'logs', 'places', 'spots', 'intents', 'study', 'settings', 'inbox', 'threads', 'cleanup', 'whatsapp',
   'history', 'signups', 'team', 'grades', 'quiz', 'trips', 'details', 'house', 'lessons', 'failures', 'suggestions',
-  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agent', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'approvals', 'terminal', 'interventions', 'reglas', 'cuentasverificadas', 'duolingo', 'bunker', 'later',
+  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agent', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'approvals', 'orders', 'terminal', 'interventions', 'reglas', 'cuentasverificadas', 'duolingo', 'bunker', 'later',
 ] as const satisfies readonly DocName[];
 
 /** What stays out of the export, and why. It travels inside the file, so whoever opens it knows what is missing. */

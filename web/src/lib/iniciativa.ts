@@ -249,6 +249,11 @@ export interface HelenQueueItem {
   permissions: RunPermissions;
   at: string;
   status: 'pendiente' | 'hecha' | 'pregunta';
+  /** Muse has read it, and has begun with it. */
+  seenAt?: string;
+  takenAt?: string;
+  /** When she closed it. */
+  overAt?: string;
   result?: string;
   question?: string;
 }

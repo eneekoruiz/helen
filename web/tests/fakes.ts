@@ -68,6 +68,18 @@ export class World {
   private readonly saved = new Map<JournalEntry, number>();
   /** Her own database, with the same SQL as the real one. Null until `ownDb`. */
   turso: DatabaseSync | null = null;
+  /** The version of his app that says by itself whether anything has changed, and then sends only that. */
+  marks = false;
+  private tick = 0;
+  private readonly prints = new Map<string, [string, number]>();
+  /** What has changed since then. */
+  private since(rows: Map<string, Raw>, then: number): Raw[] {
+    return [...rows.values()].filter((row) => {
+      const print = JSON.stringify(row);
+      if (this.prints.get(row.id)?.[0] !== print) this.prints.set(row.id, [print, (this.tick += 1)]);
+      return this.prints.get(row.id)![1] > then;
+    });
+  }
 
   constructor() {
     resetCopies();
@@ -146,6 +158,14 @@ export class World {
     const bearer = new Headers(init.headers).get('authorization')?.slice(7);
     if (bearer !== token() || (this.refuse && this.refuse--)) return Response.json({ error: 'No autorizado' }, { status: 401 });
     const active = (rows: Map<string, Raw>) => [...rows.values()].filter((row) => !row.deleted_at).map(({ id }) => id);
+    if (url.pathname === '/api/sync/pull' && this.marks) {
+      const then = Number(url.searchParams.get('lastToken'));
+      const [tasks, lists, listSections] = [this.tasks, this.lists, this.sections].map((rows) => this.since(rows, then).map(jsonb));
+      const mark = `marca-${this.tick}`;
+      if (url.searchParams.get('mark') === mark) return Response.json({ unchanged: true, mark });
+      const whole = then ? {} : { activeTaskIds: active(this.tasks), activeListIds: active(this.lists), activeSectionIds: active(this.sections) };
+      return Response.json({ tasks, lists, listSections, cycles: [], ...whole, preferences: this.preferences, serverTime: this.tick, mark });
+    }
     if (url.pathname === '/api/sync/pull')
       return Response.json({
         tasks: [...this.tasks.values()].map(jsonb), lists: [...this.lists.values()].map((row) => ({ ...jsonb(row), isShared: false })), listSections: [...this.sections.values()].map(jsonb), cycles: [],

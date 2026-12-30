@@ -24,6 +24,7 @@ export class StoreCalendar implements Calendar {
   }
 
   async between(from: Date, to: Date): Promise<CalendarItem[]> {
+    await this.tasks.whole();
     const mine = this.tasks
       .all()
       .filter((task) => task.due && !task.done && this.tasks.kind(task.listId) === 'events')

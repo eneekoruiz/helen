@@ -7,12 +7,13 @@
  */
 import { z } from 'zod';
 import type { Card, Proposal } from '../lib/contract.ts';
-import { caller, type Caller } from './agentDoor.ts';
+import { caller, door, type Caller } from './agentDoor.ts';
 import { readApprovals, withdraw } from './approvals.ts';
 import { hear } from './askRoute.ts';
 import { capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
-import { ApiError, json, readJson, route, toApiError } from './http.ts';
+import { noteDown } from './docs.ts';
+import { ApiError, json, readJson, toApiError } from './http.ts';
 import { AGENT_DAILY_BUDGET, NO_KEYS, type AgentScope, type Key } from './keys.ts';
 import { secretInside } from './secrets.ts';
 import { dayOf } from './time.ts';
@@ -58,9 +59,7 @@ const body = z.object({
 
 async function audit({ ctx, key }: Agent, action: string, ok: boolean, taskId?: string): Promise<void> {
   // What was asked and whether it went through. Never the text, the answer or anything read along the way.
-  await ctx.docs
-    .update('agent', NO_AGENT, (doc) => ({ ...doc, audit: [...doc.audit, { at: ctx.now.toISOString(), keyId: key.id, action, ...(taskId ? { taskId } : {}), ok }].slice(-KEEP_AUDIT) }))
-    .catch(() => undefined);
+  await noteDown(ctx.docs, 'agent', NO_AGENT, (doc) => ({ ...doc, audit: [...doc.audit, { at: ctx.now.toISOString(), keyId: key.id, action, ...(taskId ? { taskId } : {}), ok }].slice(-KEEP_AUDIT) })).catch(() => undefined);
 }
 
 /** Only agents: he has his own chat. */
@@ -105,8 +104,8 @@ async function runTurn({ ctx, key }: Agent, text: string, timeZone?: string, sig
 }
 
 /** Once he has answered in his inbox, the task says how it ended. */
-function viewTask({ ctx, key }: Pick<Agent, 'ctx' | 'key'>, { id, text, status, createdAt, updatedAt, result, error }: AgentTask) {
-  const approval = result?.proposal && readApprovals(ctx, key.id).find((one) => one.id === result.proposal!.id);
+export function viewTask(ctx: Agent['ctx'], { id, keyId, text, status, createdAt, updatedAt, result, error }: AgentTask) {
+  const approval = result?.proposal && readApprovals(ctx, keyId).find((one) => one.id === result.proposal!.id);
   const now = status === 'needs_approval' && approval && approval.status !== 'pending' ? (approval.status === 'done' ? 'done' : approval.status === 'running' ? 'running' : approval.status === 'failed' ? 'failed' : 'cancelled') : status;
   return { id, text, status: now, createdAt, updatedAt, ...(result ? { result } : {}), ...(approval ? { approval } : {}), ...(error ? { error } : {}) };
 }
@@ -145,11 +144,23 @@ async function processTask(mine: Agent, task: AgentTask, timeZone?: string): Pro
   }
 }
 
-type Later = (job: () => Promise<void>) => void;
+/** Out of the queue, or out of his inbox. What has already begun ends by itself. */
+export async function cancelTask(mine: Caller, id: string): Promise<AgentTask> {
+  const agent = mine as Agent;
+  const task = taskOf(agent, id);
+  if (task.status === 'cancelled') return task;
+  if (task.status === 'needs_approval' && task.result?.proposal) await withdraw(mine.ctx, task.result.proposal.id, agent.key.id);
+  else if (task.status !== 'queued') throw new ApiError(409, 'internal', `Una tarea en estado ${task.status} ya no se puede cancelar.`, { retry: false });
+  const cancelled = await patchTask(agent, id, { status: 'cancelled' });
+  await audit(agent, 'tasks:cancel', true, id);
+  return cancelled ?? task;
+}
+
+export type Later = (job: () => Promise<void>) => void;
 type WithId = { params: Promise<{ id: string }> };
 
 export const agentRoutes = (later: Later) => ({
-  capabilities: route(async (req: Request) => {
+  capabilities: door(async (req: Request) => {
     const mine = await agent(req);
     return json({
       ok: true,
@@ -161,9 +172,9 @@ export const agentRoutes = (later: Later) => ({
     });
   }),
 
-  tools: route(async (req: Request) => json({ ok: true, tools: agentTools((await agent(req, 'tools:read')).ctx) })),
+  tools: door(async (req: Request) => json({ ok: true, tools: agentTools((await agent(req, 'tools:read')).ctx) })),
 
-  ask: route(async (req: Request) => {
+  ask: door(async (req: Request) => {
     const mine = await talker(req, 'ask');
     const { text, timeZone } = await readJson(req, body, 16_000);
     const budget = await spend(mine);
@@ -177,41 +188,35 @@ export const agentRoutes = (later: Later) => ({
     }
   }),
 
-  createTask: route(async (req: Request) => {
+  createTask: door(async (req: Request) => {
     const mine = await talker(req, 'tasks:create');
     const { ctx, key } = mine;
     const { text, timeZone } = await readJson(req, body, 16_000);
     const idempotencyKey = req.headers.get('idempotency-key')?.slice(0, 128) || undefined;
     const before = idempotencyKey && ctx.docs.read('agent', NO_AGENT).tasks.find((task) => task.keyId === key.id && task.idempotencyKey === idempotencyKey);
-    if (before) return json({ ok: true, task: viewTask(mine, before), budget: budgetNow(mine) }, { status: 202 });
+    if (before) return json({ ok: true, task: viewTask(ctx, before), budget: budgetNow(mine) }, { status: 202 });
     const budget = await spend(mine);
     const at = ctx.now.toISOString();
     const task: AgentTask = { id: newId(), keyId: key.id, text, status: 'queued', createdAt: at, updatedAt: at, ...(idempotencyKey ? { idempotencyKey } : {}) };
-    await ctx.docs.update('agent', NO_AGENT, (doc) => ({ ...doc, tasks: [...doc.tasks, task].slice(-KEEP_TASKS) }));
     await audit(mine, 'tasks:create', true, task.id);
+    await ctx.docs.update('agent', NO_AGENT, (doc) => ({ ...doc, tasks: [...doc.tasks, task].slice(-KEEP_TASKS) }));
     later(() => processTask(mine, task, timeZone));
-    return json({ ok: true, task: viewTask(mine, task), budget }, { status: 202 });
+    return json({ ok: true, task: viewTask(ctx, task), budget }, { status: 202 });
   }),
 
-  listTasks: route(async (req: Request) => {
+  listTasks: door(async (req: Request) => {
     const mine = await agent(req, 'tasks:read');
     const tasks = mine.ctx.docs.read('agent', NO_AGENT).tasks.filter((task) => task.keyId === mine.key.id);
-    return json({ ok: true, tasks: tasks.slice(-20).reverse().map((task) => viewTask(mine, task)) });
-  }),
+    return json({ ok: true, tasks: tasks.slice(-20).reverse().map((task) => viewTask(mine.ctx, task)) });
+  }, { reads: true }),
 
-  getTask: route(async (req: Request, context: WithId) => {
+  getTask: door(async (req: Request, context: WithId) => {
     const mine = await agent(req, 'tasks:read');
-    return json({ ok: true, task: viewTask(mine, taskOf(mine, (await context.params).id)) });
-  }),
+    return json({ ok: true, task: viewTask(mine.ctx, taskOf(mine, (await context.params).id)) });
+  }, { reads: true }),
 
-  cancelTask: route(async (req: Request, context: WithId) => {
+  cancelTask: door(async (req: Request, context: WithId) => {
     const mine = await agent(req, 'tasks:create');
-    const task = taskOf(mine, (await context.params).id);
-    if (task.status === 'cancelled') return json({ ok: true, task: viewTask(mine, task) });
-    if (task.status === 'needs_approval' && task.result?.proposal) await withdraw(mine.ctx, task.result.proposal.id, mine.key.id);
-    else if (task.status !== 'queued') throw new ApiError(409, 'internal', `Una tarea en estado ${task.status} ya no se puede cancelar.`, { retry: false });
-    const cancelled = await patchTask(mine, task.id, { status: 'cancelled' });
-    await audit(mine, 'tasks:cancel', true, task.id);
-    return json({ ok: true, task: viewTask(mine, cancelled ?? task) });
+    return json({ ok: true, task: viewTask(mine.ctx, await cancelTask(mine, (await context.params).id)) });
   }),
 });

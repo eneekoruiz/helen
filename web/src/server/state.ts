@@ -48,6 +48,7 @@ import { uniState } from './uni.ts';
 import { bunkerView, pullClips } from './bunker.ts';
 import { devicesView } from './monitor.ts';
 import { museLink } from './muse.ts';
+import { readOrders } from './orders.ts';
 import { perfNow } from './potencia.ts';
 import { reglasView } from './reglas.ts';
 import { readSignups } from './signups.ts';
@@ -159,6 +160,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     muse: museLink(ctx),
     reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),
+    orders: readOrders(ctx).slice(0, 30),
     interventions: readInterventions(docs).slice(0, 30),
     ...(runs.length ? { terminal: runs } : {}),
     automations,

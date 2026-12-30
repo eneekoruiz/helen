@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import type { House } from '../../src/lib/casa';
+import type { HelenQueueItem, IniciativaView } from '../../src/lib/iniciativa';
 import { RULES, type ReglasView } from '../../src/lib/reglas';
 import type { Failure } from '../../src/lib/failures';
-import type { AccessInfo, AgentSession, Approval, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem, TerminalRun, VaultKey } from '../../src/lib/contract';
+import type { AccessInfo, AgentSession, Approval, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, Order, PcState, Recap, TaskItem, TerminalRun, VaultKey } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -1128,6 +1129,29 @@ test('what Muse asks for waits for his tap: in the conversation, and behind her 
   await expect(behind.getByRole('tab', { name: 'Tus IA' })).toBeFocused();
   await behind.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(behind).toBeHidden();
+});
+
+test('how everything Muse has asked for is, and how far she has got with what was left for her', async ({ page }) => {
+  const order = (id: string, extra: Partial<Order> = {}): Order => ({ id, by: 'Muse', at: day(0), changedAt: new Date(Date.now() - 5 * 60_000).toISOString(), what: `Cosa ${id}`, status: 'done', says: 'Hecho.', ...extra });
+  const orders = [order('1', { what: 'Encender Lámpara', status: 'running', says: 'Se está haciendo.' }), order('2', { what: '¿Borro la tarea?', status: 'needs_approval', says: 'No está hecho: espera el sí de Eneko en Helen.' }), order('3', { what: 'Apuntar. Regar', result: 'Apuntado: Regar.' }), order('4'), order('5'), order('6', { what: 'La que no cabe' })];
+  const errand = { what: 'Reservar mesa', at: day(-1), permissions: {}, status: 'pendiente' } as HelenQueueItem;
+  const helenQueue = [{ ...errand, id: 'a' }, { ...errand, id: 'b', what: 'Buscar vuelos', seenAt: day(0), takenAt: new Date(Date.now() - 60_000).toISOString() }, { ...errand, id: 'c', what: 'Escribir al banco', status: 'pregunta' as const, question: '¿Desde qué cuenta?' }];
+  const iniciativa = { activity: [], watches: [], neverAsk: [], proposals: [], recurring: [], runs: [], helenQueue, calls: [], callReady: { ready: false } } as IniciativaView;
+  await open(page, { state: { ...base(), orders, iniciativa, muse: { on: true, seen: new Date(Date.now() - 3 * 60_000).toISOString() } } });
+  await page.getByRole('button', { name: /^Helen/ }).first().click();
+  const behind = page.getByRole('dialog', { name: 'Helen' });
+  await behind.getByRole('tab', { name: 'Tus IA' }).click();
+  const line = (what: string) => behind.getByRole('listitem').filter({ hasText: what });
+  await expect(line('Encender Lámpara')).toContainText('Muse, hace 5 minutos. Se está haciendo.');
+  await expect(line('¿Borro la tarea?')).toContainText('espera el sí');
+  await expect(line('Apuntar. Regar')).toContainText('Apuntado: Regar.');
+  await expect(line('La que no cabe')).toHaveCount(0);
+  await behind.getByRole('button', { name: 'Ver 1 más' }).click();
+  await expect(line('La que no cabe')).toBeVisible();
+  await expect(behind.getByText('Vino por última vez hace 3 minutos.')).toBeVisible();
+  await expect(line('Reservar mesa')).toContainText('Todavía no lo ha visto');
+  await expect(line('Buscar vuelos')).toContainText('Se puso con ello hace 1 minuto');
+  await expect(line('Escribir al banco')).toContainText('¿Desde qué cuenta?');
 });
 
 test('his day is one tap away from the conversation, with its ticks', async ({ page }) => {

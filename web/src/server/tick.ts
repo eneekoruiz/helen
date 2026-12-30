@@ -4,6 +4,7 @@
  */
 import type { Automation, Specialist, TaskItem, Timer } from '../lib/contract.ts';
 import { isShut } from './access.ts';
+import { syncJobs } from './agentJobs.ts';
 import { syncBooks } from './books.ts';
 import { tickUni } from './classes.ts';
 import { REST } from './calm.ts';
@@ -66,6 +67,8 @@ type Beat = (ctx: Context) => Promise<unknown>;
 const mirror: Beat = async (ctx) => (await syncAppleMirror(ctx), false);
 /** With two databases, each one gets what only the other has, and hers a copy of his tasks. */
 const settle: Beat = async (ctx) => ctx.store.settle?.();
+/** What he has tagged for Muse and it is time for: once noted down she hears of it with the news, without coming to look at the queue. */
+const forMuse: Beat = async (ctx) => (await syncJobs(ctx), false);
 /** What was left half locked, or half opened. */
 const locks: Beat = (ctx) => tidy(ctx.store);
 /** A copy a day, unless he has turned copies off. */
@@ -117,6 +120,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['casa', tickPantry],
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
+  [null, forMuse],
   [null, mirror],
   [null, settle],
   [null, locks],
@@ -131,7 +135,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
 const ALWAYS: ReadonlySet<Beat> = new Set<Beat>([tickHome, timers, tickAlarms, settle, locks, copies]);
 
 /** They go by which tasks there are. While Recordatorios does not answer the ones that are seen may not be all of them, so they wait: nothing is taken for deleted. */
-const BY_TASKS: ReadonlySet<Beat> = new Set<Beat>([tickThreads, mirror]);
+const BY_TASKS: ReadonlySet<Beat> = new Set<Beat>([tickThreads, forMuse, mirror]);
 
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo || isShut(ctx.store)) return;

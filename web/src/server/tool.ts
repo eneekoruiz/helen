@@ -219,6 +219,7 @@ export type DocName =
   | 'homedevices'
   | 'agent'
   | 'approvals'
+  | 'orders'
   | 'terminal'
   | 'interventions'
   | 'reglas'

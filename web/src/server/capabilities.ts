@@ -99,9 +99,13 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'approvals.list', title: 'Lo que este agente ha pedido a Eneko y cómo ha acabado cada cosa', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/approvals', available: true },
   { id: 'approvals.get', title: 'Cómo va una petición: pending, running, done, failed, denied o expired', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/approvals/{id}', available: true },
   { id: 'approvals.withdraw', title: 'Retirar una petición propia que aún espera', risk: 'execute', scope: 'capabilities:read', method: 'DELETE', path: '/api/agent/v2/approvals/{id}', available: true },
+  { id: 'orders.list', title: 'Todo lo que este agente ha pedido y cómo va cada cosa: running, queued, needs_approval, done, failed, denied, expired, cancelled o undone', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/orders', available: true },
+  { id: 'orders.get', title: 'Cómo va una petición. wait: segundos que espera a que acabe, 25 como mucho. check=1: va a mirar ahora el aparato o sus tareas y dice si sigue así', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/orders/{id}', available: true },
+  { id: 'orders.cancel', title: 'Retirar una petición propia que espera, o deshacer una hecha si se puede y la clave tiene el permiso con que se hizo', risk: 'execute', scope: 'capabilities:read', method: 'DELETE', path: '/api/agent/v2/orders/{id}', available: true },
+  { id: 'events.list', title: 'Lo nuevo desde la última vez que preguntó, cada cosa una vez: peticiones que han acabado, sus IA, encargos y cambios de avisos. for: desde dónde pregunta. wait: segundos que espera. repeat=1: otra vez lo último', risk: 'read', scope: 'capabilities:read', method: 'GET', path: '/api/agent/v2/events', available: true },
   { id: 'local.state', title: 'Estado local: equipo, dieta, búnker, heartbeat y espejo Apple', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/local/state', available: true },
   { id: 'local.clipboard', title: 'Portapapeles compartido PC-móvil (caducidad 30 min, sin secretos)', risk: 'execute', scope: 'local:write', method: 'POST', path: '/api/agent/v2/local/clipboard', available: true },
-  { id: 'local.queue.answer', title: 'Cerrar los encargos de la lista de Muse con su resultado o una pregunta', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/queue/answer', available: true },
+  { id: 'local.queue.answer', title: 'Coger un encargo de la lista de Muse, o cerrarlo con su resultado o una pregunta', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/local/queue/answer', available: true },
   { id: 'local.clipboard.pull', title: 'Recoger el portapapeles compartido', risk: 'read', scope: 'local:read', method: 'GET', path: '/api/agent/v2/local/clipboard', available: true },
 ] as const;
 
@@ -126,6 +130,8 @@ export type CapabilityErrorCode =
   | 'feature_off'
   | 'secret_refused'
   | 'approval_not_found'
+  | 'order_not_found'
+  | 'order_closed'
   | 'session_not_found'
   | 'session_changed';
 

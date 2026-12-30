@@ -33,6 +33,9 @@ export interface ApprovalsDoc {
 }
 export const NO_APPROVALS: ApprovalsDoc = { list: [] };
 
+/** What would be run, or has been, and the job of his computer where it goes on. Only for the server. */
+export const behind = (docs: Context['docs'], id: string): Pick<Stored, 'run' | 'job'> | undefined => docs.read('approvals', NO_APPROVALS).list.find((one) => one.id === id);
+
 const KEEP = 100;
 /** One agent cannot bury him in questions. */
 const MAX_WAITING = 20;
@@ -52,7 +55,7 @@ const statusOf = ({ status, until, decidedAt, job }: Stored, now: Date): Approva
 export function view(one: Stored, now: Date): Approval {
   const { run: _, no: _1, sign: _2, job: _3, by, ...rest } = one;
   const status = statusOf(one, now);
-  return { ...rest, by: by.name, status, ...(status === 'failed' && !rest.result ? { result: 'Se cortó a medias: no sé si llegó a hacerse.' } : {}) };
+  return { ...rest, by: by.name, status, ...(status === 'expired' ? { changedAt: one.until } : {}), ...(status === 'failed' && !rest.result ? { result: 'Se cortó a medias: no sé si llegó a hacerse.' } : {}) };
 }
 
 /** The newest first. `by`: only what that agent has asked for. */
@@ -64,7 +67,7 @@ export async function ask(ctx: Context, by: Asker, { question, detail, confirm, 
   const id = newId();
   const until = new Date(ctx.now.getTime() + (minutes ?? 24 * 60) * MINUTE).toISOString();
   const base = { id, by, until, run, ...(no ? { no } : {}) };
-  let kept: Stored = { ...base, at: ctx.now.toISOString(), question: question.slice(0, 300), ...(detail ? { detail: detail.slice(0, 2000) } : {}), confirm, cancel, status: 'pending', sign: signature(base, ctx.store.accountId) };
+  let kept: Stored = { ...base, at: ctx.now.toISOString(), question: question.slice(0, 300), ...(detail ? { detail: detail.slice(0, 2000) } : {}), confirm, cancel, status: 'pending', changedAt: ctx.now.toISOString(), sign: signature(base, ctx.store.accountId) };
   let fresh = true;
   await ctx.docs.update('approvals', NO_APPROVALS, (doc) => {
     const waiting = doc.list.filter((one) => one.by.id === by.id && statusOf(one, ctx.now) === 'pending');
@@ -99,7 +102,7 @@ export async function decide(ctx: Context, id: string, ok: boolean): Promise<App
         if (one.id !== id) return one;
         found = one;
         if (statusOf(one, ctx.now) !== 'pending' || !same(one.sign, signature(one, ctx.store.accountId))) return one;
-        return (mine = { ...one, status: ok ? 'running' : 'denied', decidedAt: ctx.now.toISOString() });
+        return (mine = { ...one, status: ok ? 'running' : 'denied', decidedAt: ctx.now.toISOString(), changedAt: ctx.now.toISOString() });
       }),
     };
   });
@@ -114,7 +117,7 @@ export async function decide(ctx: Context, id: string, ok: boolean): Promise<App
   // It needs something else from him: that is another question, and this one has already been answered.
   if (outcome.ask) await ask(ctx, by, outcome.ask);
   const result = (bad ? (outcome.result as { error: string }).error : outcome.done || plain(outcome.cards ?? [], ctx) || (outcome.ask ? 'Falta otro paso: te lo he preguntado aparte.' : 'Hecho.')).slice(0, 500);
-  const done: Stored = outcome.job && !bad ? { ...mine, job: outcome.job, result } : { ...mine, status: bad ? 'failed' : 'done', result };
+  const done: Stored = { ...mine, ...(outcome.job && !bad ? { job: outcome.job } : { status: bad ? 'failed' : 'done' }), result, changedAt: new Date().toISOString() };
   await ctx.docs.update('approvals', NO_APPROVALS, (doc) => ({ list: doc.list.map((one) => (one.id === id ? done : one)) }));
   if (bad) throw new ToolError(result);
   return view(done, ctx.now);
@@ -127,7 +130,7 @@ export async function finishApproval(ctx: Pick<Context, 'docs'>, over: Array<{ i
   await ctx.docs.update('approvals', NO_APPROVALS, (doc) => ({
     list: doc.list.map((one) => {
       const end = endOf(one);
-      return end ? { ...one, status: end.ok ? ('done' as const) : ('failed' as const), result: end.output.slice(0, LONG) } : one;
+      return end ? { ...one, status: end.ok ? ('done' as const) : ('failed' as const), result: end.output.slice(0, LONG), changedAt: new Date().toISOString() } : one;
     }),
   }));
 }
@@ -137,7 +140,7 @@ export async function withdraw(ctx: Context, id: string, by: string): Promise<Ap
   let mine: Stored | undefined;
   await ctx.docs.update('approvals', NO_APPROVALS, (doc) => {
     mine = undefined;
-    return { list: doc.list.map((one) => (one.id === id && one.by.id === by && statusOf(one, ctx.now) === 'pending' ? (mine = { ...one, status: 'denied', decidedAt: ctx.now.toISOString(), result: 'Lo ha retirado quien lo pidió.' }) : one)) };
+    return { list: doc.list.map((one) => (one.id === id && one.by.id === by && statusOf(one, ctx.now) === 'pending' ? (mine = { ...one, status: 'denied', decidedAt: ctx.now.toISOString(), changedAt: ctx.now.toISOString(), withdrawn: true, result: 'Lo ha retirado quien lo pidió.' }) : one)) };
   });
   if (!mine) throw capError(404, 'approval_not_found', 'Esa petición no existe o ya está contestada.');
   if (mine.no) await runApproved(mine.no, ctx);

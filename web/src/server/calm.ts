@@ -64,9 +64,11 @@ const beside = new Map<string, unknown>();
 export async function leave(name: string, value: unknown): Promise<void> {
   if (!(await keep(name, value))) beside.set(name, value);
 }
+/** What is there, without taking it. */
+export const glance = async <T>(name: string): Promise<T | null> => (await read<T>(name)) ?? ((beside.get(name) as T | undefined) ?? null);
 /** It is given once. */
 export async function take<T>(name: string): Promise<T | null> {
-  const found = (await read<T>(name)) ?? ((beside.get(name) as T | undefined) ?? null);
+  const found = await glance<T>(name);
   beside.delete(name);
   if (found) await keep(name, null);
   return found;
@@ -78,6 +80,12 @@ export async function mark(email: string): Promise<string | null> {
   if (known) return known;
   const fresh = newId();
   return (await keep(`mark ${who(email)}`, fresh)) ? fresh : null;
+}
+
+/** Whether anything has been written since the copy with that mark. Without a cache there is no way of knowing: it has to be looked at. */
+export async function outdated(email: string, known: string | null): Promise<boolean> {
+  const now = await mark(email);
+  return !now || now !== known;
 }
 
 /** After writing. `known` is the mark this copy of his data had: null comes back when another channel has written since. */

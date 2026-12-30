@@ -58,6 +58,12 @@ export class StoreTasks implements Tasks {
     this.saidAt = saidAt;
   }
 
+  /** When only her documents had been brought, his tasks too. */
+  async whole(): Promise<void> {
+    await this.store.whole?.();
+    this.view = null;
+  }
+
   all(): TaskItem[] {
     this.looked = true;
     return (this.view ??= [...this.store.data.tasks.values()].filter((raw) => this.visible(raw)).map((raw) => this.item(raw)));

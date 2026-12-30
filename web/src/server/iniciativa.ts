@@ -35,7 +35,7 @@ import { euros, people } from '../lib/money.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { quotaOf } from './devices.ts';
-import { NO_MEMORY } from './docs.ts';
+import { NO_MEMORY, noteDown } from './docs.ts';
 import { env } from './env.ts';
 import { checkUrl, htmlText, transport } from './extras/page.ts';
 import { handBack } from './gestiones/close.ts';
@@ -460,6 +460,10 @@ export async function tickRecurring(ctx: Context): Promise<void> {
   }
 }
 
+/** Muse has read what is on her list, or has begun with one of the things on it. */
+export const markHelenQueue = (docs: Docs, how: 'seenAt' | 'takenAt', now: Date, id?: string): Promise<void> =>
+  noteDown(docs, 'iniciativa', NO_INICIATIVA, (doc) => ({ ...doc, helenQueue: (doc.helenQueue ?? []).map((one) => (one.status === 'pendiente' && !one[how] && (!id || one.id === id) ? { ...one, [how]: now.toISOString() } : one)) }));
+
 /** Helen answers from her queue: result or pending question, told to Eneko either way. */
 export async function answerHelenQueue(ctx: Context, id: string, answer: { result?: string; question?: string }): Promise<HelenQueueItem> {
   let item: HelenQueueItem | undefined;
@@ -469,7 +473,7 @@ export async function answerHelenQueue(ctx: Context, id: string, answer: { resul
     const status = answer.question ? ('pregunta' as const) : ('hecha' as const);
     return {
       ...doc,
-      helenQueue: doc.helenQueue.map((q) => (q.id === id ? { ...q, status, ...(answer.result ? { result: answer.result.slice(0, 1000) } : {}), ...(answer.question ? { question: answer.question.slice(0, 500) } : {}) } : q)),
+      helenQueue: doc.helenQueue.map((q) => (q.id === id ? { ...q, status, overAt: ctx.now.toISOString(), ...(answer.result ? { result: answer.result.slice(0, 1000) } : {}), ...(answer.question ? { question: answer.question.slice(0, 500) } : {}) } : q)),
       runs: doc.runs.map((r) => (r.id === item!.runId ? { ...r, status: answer.question ? ('pregunta' as const) : ('hecha' as const), updatedAt: ctx.now.toISOString(), ...(answer.result ? { result: answer.result.slice(0, 600) } : {}), ...(answer.question ? { question: answer.question.slice(0, 300) } : {}) } : r)),
     };
   });

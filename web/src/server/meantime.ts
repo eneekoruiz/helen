@@ -41,8 +41,8 @@ export interface Waiting {
   is: Raw;
 }
 export interface MeantimeDoc {
-  /** The last copy of his tasks: of when, and what tells it apart from another one. */
-  seen?: { at: string; print: string; lock: number };
+  /** The last copy of his tasks: of when, what tells it apart from another one and where he was. */
+  seen?: { at: string; print: string; lock: number; timeZone?: string };
   waiting?: Waiting[];
 }
 /** The document goes with every request: more than this is not a few things said while his app was down. */

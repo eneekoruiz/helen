@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { agree, colorOf, hexOf, HOME_ACTIONS, howIs, reached, type AdapterId, type DeviceKind, type HomeAction, type HomeDevice, type HomeOrder } from '../lib/casa.ts';
 import { capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
+import { noteDown } from './docs.ts';
 import { haService, haState, haStates, homeAssistantReady, type HaEntity } from './hogar.ts';
 import { merossChannel, merossDevices, merossDo, merossLetGo, merossReady, merossState, merossStates } from './meross.ts';
 import { merossIs, type MerossChannel, type MerossReading } from './merossDevices.ts';
@@ -258,11 +259,12 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
       const tell = async (action: HomeAction) => {
         const service = DOMAINS[domain]?.does[action];
         if (!service) throw capError(400, 'validation_failed', 'Ese aparato no sabe hacer eso.');
-        await haService(ctx, domain, service[0], entityId, service[1]?.(order));
+        return (await haService(ctx, domain, service[0], entityId, service[1]?.(order))).find((entity) => entity.entity_id === entityId);
       };
-      await tell(order.action);
-      // Read back: a service call that "worked" while the device stayed off is unknown, not success.
+      const changed = await tell(order.action);
+      // Read back: a service call that "worked" while the device stayed off is unknown, not success. It answers with what has changed.
       const read = async () => view(await haState(ctx, entityId));
+      if (changed && reached(view(changed), order) === 'verified') return { device: view(changed) };
       if (order.action !== 'set_temperature') return { device: await settled(read, order) };
       // One that was off takes the temperature and stays off.
       if ((await read()).state === 'off') await tell('turn_on');
@@ -355,14 +357,11 @@ export async function scheduleAutoOff(ctx: ToolContext, actor: string, order: { 
 /** Did the device end where the action wanted? Unknown state is never a yes. */
 export const verified = (device: HomeDevice, action: HomeAction, temperature?: number) => reached(device, { action, temperature });
 
-export async function auditHome(docs: Docs, actor: string, action: string, ok: boolean, now: Date, entityId?: string, detail?: string): Promise<void> {
-  await docs
-    .update('homedevices', NO_HOME_DEVICES, (current) => ({
-      ...current,
-      audit: [...(current.audit ?? []), { at: now.toISOString(), actor: actor.slice(0, 80), action, ...(entityId ? { entityId } : {}), ok, ...(detail ? { detail: detail.slice(0, 200) } : {}) }].slice(-200),
-    }))
-    .catch(() => undefined);
-}
+export const auditHome = (docs: Docs, actor: string, action: string, ok: boolean, now: Date, entityId?: string, detail?: string): Promise<void> =>
+  noteDown(docs, 'homedevices', NO_HOME_DEVICES, (current) => ({
+    ...current,
+    audit: [...(current.audit ?? []), { at: now.toISOString(), actor: actor.slice(0, 80), action, ...(entityId ? { entityId } : {}), ok, ...(detail ? { detail: detail.slice(0, 200) } : {}) }].slice(-200),
+  })).catch(() => undefined);
 
 const editHome = (ctx: ToolContext, change: (doc: HomeDevicesDoc) => HomeDevicesDoc) => ctx.docs.update('homedevices', NO_HOME_DEVICES, change);
 export const waitingToGoOff = (docs: Docs): HomeTimer[] => (docs.read('homedevices', NO_HOME_DEVICES).timers ?? []).filter(({ status }) => status === 'pending');
@@ -422,11 +421,12 @@ export interface HomeResult {
 /**
  * Does it, reads it back and, if it heats, leaves written when it goes off by itself. Everything that turns something
  * on or off at home comes through here, whoever asks. It throws when the state cannot be read back: that is not done.
+ * `known`: what it is, when somebody has just looked.
  */
-export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder): Promise<HomeResult> {
+export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder, known?: HomeDevice): Promise<HomeResult> {
   const { entityId, action } = order;
   const adapter = readyAdapter(ctx, entityId, order.adapter);
-  const one = await adapter.about(ctx, entityId);
+  const one = known ?? (await adapter.about(ctx, entityId));
   const { minutes, temperature } = policyFor(one.kind, action, order);
   if (!one.can.includes(action))
     throw capError(400, 'validation_failed', one.can.length ? `${one.name} no puede ${WORDS[action]}: sabe ${one.can.map((each) => WORDS[each]).join(', ')}.` : `${one.name} solo se puede mirar.`, { device: one });
