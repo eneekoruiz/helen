@@ -25,9 +25,10 @@ Todas cuelgan de `/api/agent/v2`.
 | `POST /jobs/{id}/fail` | Marcar un trabajo fallido sin fingir éxito | `jobs:write` | lo hace |
 | `GET /failures` | Consultar el registro de fallos propios | `failures:read` | mira |
 | `POST /failures` | Registrar un fallo propio sin botón, deduplicado | `failures:write` | lo hace |
-| `GET home/devices` | Dispositivos de casa por adaptador (Home Assistant / Alexa) | `home:read` | mira |
-| `POST home/actions` | Encender/apagar luces con verificación de estado | `home:control` | lo hace |
+| `GET home/devices` | Aparatos de casa y cómo está cada uno (Home Assistant y Meross) | `home:read` | mira |
+| `POST home/actions` | Luces, persianas, ventiladores y parecidos: encender, abrir, nivel y color, leyendo después cómo quedan | `home:control` | lo hace |
 | `POST home/actions` | Estufa/calefacción: directo, límites y apagado automático | `home:control` | lo hace |
+| `POST home/actions` | Encender un enchufe o una escena, abrir una puerta, el garaje o un cierre | `home:control` | espera su sí |
 | `POST home/timers/run` | Ejecutar apagados automáticos vencidos de estufa/calefacción | `home:control` | lo hace |
 | `POST /finance/requests` | Pedir tarjetas o avisar de un pago (clave individual de una persona; queda como propuesta para Eneko) | `finance:request` | propone |
 | `GET /finance/requests` | Ver los pedidos propios (Eneko ve todos; cada persona solo los suyos) | `finance:request` | mira |
@@ -110,16 +111,20 @@ fecha; si no verifica, el trabajo vuelve a la cola y la respuesta es error.
 
 ## Casa: adaptadores y política de estufa
 
-Frontera de adaptador Home Assistant / Meross / Alexa. Home Assistant reutiliza
-el adaptador existente (token solo en `HELEN_HOME_ASSISTANT_TOKEN`); Meross es
-directo contra su nube con el protocolo no oficial de su app (credenciales solo
-en `HELEN_MEROSS_EMAIL`/`HELEN_MEROSS_PASSWORD`, ver `docs/MEROSS.md`), con
-`entityId` de la forma `meross:<uuid>:<canal>`. Encender y apagar leen el estado
-después y `unknown`/`unavailable` nunca es éxito, en los dos.
-Con un termostato de Home Assistant, `set_temperature` pone los grados y los lee
-después; un aparato Meross solo se enciende y se apaga. Listar Meross no
-interroga a los aparatos: su estado en la lista es `unknown` (o `unavailable`
-si consta desconectado) y el estado real se lee al pedir un aparato concreto.
+Frontera de adaptador Home Assistant / Meross / Alexa. Los dos primeros los
+conecta él en Ajustes → Conexiones y se guardan cifrados; el entorno del
+servidor queda como respaldo. Home Assistant trae aparatos de cualquier marca
+(`docs/CASA-COMPRA-DESPENSA.md`) y Meross va directo a su nube con el protocolo
+no oficial de su app (`docs/MEROSS.md`), con `entityId` de la forma
+`meross:<uuid>:<canal>`.
+
+`GET home/devices` pregunta a cada aparato cómo está y dice qué se le puede pedir
+(`can`); si uno de los dos no contesta, `failures` lo cuenta y el otro sale igual.
+Las acciones son `turn_on`, `turn_off`, `open`, `close`, `stop`, `set_level`
+(`level`, 0-100), `set_color` (`color`: «rojo», «cálido» o `#rrggbb`),
+`set_temperature` (`temperature`) y `schedule_off` (`minutes`). Con `minutes`,
+cualquier encendido se apaga solo. Después de cada una se lee cómo ha quedado, y
+`unknown` o `unavailable` nunca es éxito.
 Alexa devuelve siempre `501 adapter_unavailable`: la skill actual es de entrada
 (hablar con Helen desde el Echo), no una Smart Home skill con account linking,
 así que no controla luces ni estufa de la cuenta Amazon.

@@ -29,7 +29,8 @@ Reparto (`web/src/lib/routing.ts`): Muse, lo conectado a internet; Helen, tu vid
 | Recordatorios de Apple, en los dos sentidos | sin probar en tu iPhone | La app del iPhone, o Muse | Solo tu lista por defecto y «Helen»; las compartidas no se tocan |
 | Salud (pasos, sueño, pulso, peso) | sin probar en tu iPhone | La app | Con firma gratuita, Apple puede no dejar leerla |
 | Casa de Apple (HomeKit) | sin probar en tu iPhone | La app, en la red de casa | Lo mismo con la firma |
-| Luces, enchufes y estufa por Home Assistant | con requisito | Helen | Una instancia tuya. La estufa, cuando la pides y con apagado automático |
+| Aparatos Meross (enchufes, luces, garaje, persianas, termostatos, sensores) | sin probar con los tuyos | Helen | Tu cuenta de la app, en Ajustes → Conexiones. Protocolo no oficial. La estufa se apaga sola, también desde el propio enchufe |
+| Aparatos de otras marcas | sin probar con los tuyos | Helen, por Home Assistant | Una instancia tuya que se vea desde fuera, con https |
 | Casa por Alexa | no | Nadie | Haría falta otra skill. El Echo sirve para hablarle |
 | Alarmas | con requisito | Helen, por avisos y ordenadores | La que no puede fallar, en el reloj del móvil |
 | «Oye Helen» | con requisito | Tablet o web abierta, o Windows | Con el móvil bloqueado, no |

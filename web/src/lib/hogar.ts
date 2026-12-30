@@ -644,6 +644,5 @@ export interface HogarView {
   routes: RouteLearn[];
   guests: Array<Omit<Guest, 'codeHash'>>;
   savings: SavingsMonth[];
-  homeAssistant: { configured: boolean; url?: string; missing?: string };
   kitchen?: { recipe: string; servings: number; steps: KitchenStep[]; ingredients: Array<{ name: string; amount: number; unit: string }>; allergens?: string[] };
 }

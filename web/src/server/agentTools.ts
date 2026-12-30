@@ -71,8 +71,8 @@ export const LOOKS: Record<string, May> = {
   vigilar_web: ['ver'],
 };
 
-/** The permission that each of these takes. His computers have their own. */
-export const writeScope = (tool: string): 'tools:write' | 'devices:control' => (tool === 'ordenador' ? 'devices:control' : 'tools:write');
+/** The permission that each of these takes. His computers and his house have their own, and he may have given one and not the others. */
+export const writeScope = (tool: string): 'tools:write' | 'devices:control' | 'home:control' => (tool === 'ordenador' ? 'devices:control' : tool === 'casa_conectada' ? 'home:control' : 'tools:write');
 
 /** Only with its permission. Notes of his own life and small things of his computers: nothing goes out, nothing is spent and nothing is deleted. */
 export const WRITES: Record<string, May> = {
@@ -82,7 +82,8 @@ export const WRITES: Record<string, May> = {
   biblioteca: ['apuntar'],
   cambiar_tareas: ['cuales', 'cuando', 'sin_fecha', 'titulo', 'lista', 'repite', 'urgente', 'notas'],
   casa: ['hecho'],
-  casa_conectada: ['apagar', 'apagar_en', 'encender'],
+  // What needs his yes, a plug or a door, the tool itself asks.
+  casa_conectada: ['apagar', 'apagar_en', 'encender', 'abrir', 'cerrar', 'parar', 'nivel', 'color', 'temperatura'],
   comidas: ['apuntar', 'corregir'],
   comparador: ['comparar'],
   completar_tareas: ['cuales', 'pendiente'],

@@ -4941,6 +4941,12 @@ a.back {
   list-style: none;
 }
 
+/* What opens inside a topic is one line more of it, not another topic. */
+.topic .fold summary {
+  min-height: 44px;
+  padding: 0;
+}
+
 .topic summary::-webkit-details-marker {
   display: none;
 }

@@ -13,9 +13,9 @@ export function Topics({ title, children }: { title: string; children: ReactNode
 }
 
 /** One of them: how it is, how much of it waits for him, and what can be done once it is opened. */
-export default function Topic({ title, text, n, mark, children }: { title: string; text?: string; n?: number; mark?: ReactNode; children: ReactNode }) {
+export default function Topic({ title, text, n, mark, onOpen, children }: { title: string; text?: string; n?: number; mark?: ReactNode; onOpen?: () => void; children: ReactNode }) {
   return (
-    <details className="topic">
+    <details className="topic" onToggle={onOpen && ((event) => event.currentTarget.open && onOpen())}>
       <summary>
         <span>
           {title}

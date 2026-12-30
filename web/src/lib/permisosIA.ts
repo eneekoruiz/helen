@@ -11,7 +11,7 @@ export const MAY: readonly May[] = [
   { id: 'hacer', name: 'Apuntar y cambiar', does: 'Tareas, compra, comidas, entrenos, cuentas. Todo sale en tu historial y se deshace.', scopes: ['reminders:write', 'tools:write', 'jobs:write', 'local:write', 'failures:write', 'tasks:create', 'ask'], on: true },
   { id: 'ia', name: 'Contestar a tus IA', does: 'Te propone la respuesta y sale solo con tu sí.', scopes: ['sessions:respond'], on: true },
   { id: 'pc', name: 'Usar tus ordenadores', does: 'Encender, volumen, música, avisos y buscarte un archivo. Apagar y capturar te lo pregunta.', scopes: ['devices:control'], on: true },
-  { id: 'casa', name: 'Controlar la casa', does: 'Las luces, sin preguntar. La estufa y los enchufes, con tu sí y apagado automático.', scopes: ['home:control'], on: false },
+  { id: 'casa', name: 'Controlar la casa', does: 'Luces, persianas y la estufa, sin preguntar; lo que calienta se apaga solo. Enchufes, puertas y garaje, con tu sí.', scopes: ['home:control'], on: false },
   { id: 'galeria', name: 'Revisar tu galería', does: 'Encarga y lee el repaso de fotos. No borra ninguna.', scopes: ['gallery:review'], on: false },
 ];
 /** These always go, and with them the right to renew itself. */

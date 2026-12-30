@@ -14,6 +14,7 @@ import { euros } from '@/lib/money';
 import AppleHome from '../AppleHome';
 import { useData } from '../HelenProvider';
 import Topic, { Topics } from '../Topic';
+import Aparatos from './Aparatos';
 
 /**
  * The house: what is in the pantry, the shop, the recipe on the go, his news and his papers, and who else can see
@@ -34,7 +35,6 @@ export default function Casa({ state }: { state: HelenState }) {
   const [topic, setTopic] = useState('');
   const [guestName, setGuestName] = useState('');
   const [guestCode, setGuestCode] = useState('');
-  const [haUrl, setHaUrl] = useState('');
   const [radio, setRadio] = useState<'parada' | 'leyendo'>('parada');
   const [step, setStep] = useState(1);
   const video = useRef<HTMLVideoElement>(null);
@@ -407,18 +407,7 @@ export default function Casa({ state }: { state: HelenState }) {
             <AppleHome />
           </Topic>
         )}
-        <Topic title="Luces y enchufes" text={view.homeAssistant.configured ? 'Conectados' : 'Con Home Assistant'}>
-          <p className="empty">
-            {view.homeAssistant.configured ? `Conectada en ${view.homeAssistant.url}.` : 'Si tienes Home Assistant, dime en qué dirección está y podré encender luces y enchufes.'}
-          </p>
-          <p>
-            <input aria-label="Dirección de Home Assistant" placeholder="http://192.168.1.50:8123" value={haUrl} onChange={(event) => setHaUrl(event.target.value)} />
-            <button type="button" className="chip" onClick={() => haUrl.trim() && void send({ action: 'homeAssistantUrl', url: haUrl.trim() }, 'Dirección guardada.')}>
-              Guardar dirección
-            </button>
-          </p>
-          <p className="empty">La clave se pone en el servidor, en HELEN_HOME_ASSISTANT_TOKEN. No la escribas aquí.</p>
-        </Topic>
+        <Aparatos />
         <Topic title="Familia" text={guests.length ? guests.map(({ name }) => name).join(', ') : 'Que vean el menú y apunten en la compra'}>
           {guests.length ? (
             <ul className="failures">

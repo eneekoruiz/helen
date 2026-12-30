@@ -29,7 +29,7 @@ export const FUNCTIONS: FunctionRule[] = [
   { id: 'correo', name: 'Correo', does: 'Clasificar, preparar borradores y limpiar la bandeja', starts: 'consultando' },
   { id: 'compra', name: 'Compra', does: 'La lista, los precios y las cantidades', starts: 'consultando' },
   { id: 'llamadas', name: 'Llamadas y mensajes a contactos', does: 'Llamar o escribir a alguien por ti', starts: 'consultando', alwaysAsks: true },
-  { id: 'casa', name: 'Casa conectada', does: 'Luces y aparatos de tu Home Assistant', starts: 'consultando' },
+  { id: 'casa', name: 'Casa conectada', does: 'Luces, persianas, enchufes y calefacción', starts: 'consultando' },
   { id: 'musica', name: 'Música y altavoz', does: 'Parar, saltar y subir la música del ordenador, y poner radio', starts: 'sola' },
   { id: 'avisos', name: 'Avisos por iniciativa propia', does: 'Escribirte cuando toca sin que lo pidas', starts: 'sola' },
   { id: 'rutinas', name: 'Rutinas', does: 'Lo que hace sola a su hora o con tu frase', starts: 'sola' },

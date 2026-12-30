@@ -8,6 +8,7 @@
  * yes elsewhere and never pays by herself. A shopping change that touches the
  * diet goes to la nutricionista as a proposal; watched allergens block.
  */
+import { agree, HOME_WORDS, howIs, type HomeDevice, type HomeOrder } from '../../lib/casa.ts';
 import { euros } from '../../lib/money.ts';
 import { kitchenSay, plain } from '../../lib/hogar.ts';
 import { own } from '../context.ts';
@@ -23,8 +24,6 @@ import {
   findPantry,
   forgetDocument,
   guestView,
-  haState,
-  haStates,
   hogarView,
   homeAssistantReady,
   indexDocument,
@@ -42,16 +41,16 @@ import {
   revokeGuest,
   routeOf,
   saveProduct,
-  setHomeAssistantUrl,
   setNewsTopic,
   setPantryState,
   shoppingPlan,
   startKitchen,
   tapPantry,
 } from '../hogar.ts';
-import { findDevice, HEATER_MAX_MINUTES, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeAdapters, homeDone, policyFor, runHome, scheduleAutoOff } from '../homeDevices.ts';
+import { adapterOf, askHome, findDevice, findDevices, harmless, HEATER_MAX_TEMPERATURE, HEATER_MIN_TEMPERATURE, homeAdapters, homeDone, listHome, MAX_MINUTES, policyFor, runHome, scheduleAutoOff } from '../homeDevices.ts';
 import { RECIPES } from '../recipes.ts';
 import { likeness } from '../tasks.ts';
+import { clock } from '../time.ts';
 import { NotConnected, ToolError, type HelenTool } from '../tool.ts';
 
 const text = (max = 300) => ({ type: 'string', maxLength: max });
@@ -390,27 +389,30 @@ export const especialistaCompraTool: HelenTool = {
 
 // ---------------------------------------------------------------- 31: casa conectada (Home Assistant y Meross)
 
-const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' } as const;
+const HOME =
+  /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|bombilla|enchufe|regleta|persiana|toldo|cortina|garaje|cerradura|termostato|estufa|calefac|radiador|ventilador|humidificador|aspirador|casa conectada|\bescena\b|\b(?:apag|enciend|encend)\w* todo\b/;
+/** That it is he who asks for it, in his own words. */
+const ASKED = /\b(?:enciend|encend|prend|pon|sub|baj|abr|calient|calent|activ|dej|aten|cambi|arranc|mete)/;
 
-const HOME = /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/;
-const TURN_ON = /\b(?:enciend|encend|prend|pon|sub|calient|calent|activ)/;
+/** Several at once only for what is easily undone: nobody opens all the doors or turns on all the plugs with one sentence. */
+const SEVERAL = 12;
 
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); apagar es al momento y sin aprobación; lo que calienta se apaga solo, a los minutos que diga o a los 45. apagar_en: programa el apagado de algo ya encendido. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross se conecta en Ajustes, en Conexiones, con su tarjeta: la contraseña de Meross nunca se pide por chat.',
+    'Los aparatos de su casa, de cualquier marca por Home Assistant o de Meross directo, lo que esté conectado: luces, enchufes, estufa, termostatos, persianas, garaje, cerraduras, ventiladores, sensores. entidad: como él lo llama («la estufa», «las luces del salón», «todo»). encender, apagar, abrir, cerrar, parar, nivel (brillo, apertura, velocidad o volumen), color y temperatura lo hacen. minutos: en cuánto se apaga; lo que calienta se apaga solo, a los que diga o a los 45. apagar_en: programa el apagado de algo ya encendido. entidad: cómo está uno. entidades: lo que hay y cómo está. estado: qué está conectado y qué falta. Se conectan en Ajustes, en Conexiones, con su tarjeta: ni la contraseña de Meross ni el token de Home Assistant se piden por chat.',
   status: 'Con la casa',
   when: (ctx) => mentions(ctx, HOME),
-  asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
     properties: {
-      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'apagar_en', 'temperatura', 'direccion'] },
+      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', ...Object.keys(HOME_WORDS), 'apagar_en'] },
       dominio: text(40),
       entidad: text(120),
-      minutos: { type: 'integer', minimum: 1, maximum: HEATER_MAX_MINUTES, description: 'En cuánto se apaga, si lo dice' },
+      minutos: { type: 'integer', minimum: 1, maximum: MAX_MINUTES },
       grados: { type: 'number', minimum: HEATER_MIN_TEMPERATURE, maximum: HEATER_MAX_TEMPERATURE },
-      direccion: text(300),
+      nivel: { type: 'integer', minimum: 0, maximum: 100 },
+      color: { ...text(40), description: '«rojo», «blanco cálido» o #rrggbb' },
     },
     required: ['hacer'],
   },
@@ -422,59 +424,62 @@ export const casaConectadaTool: HelenTool = {
       const meross = homeAdapters.meross.available(ctx);
       return {
         result: { home_assistant: { configurado: ready.ready, direccion: ready.url, falta: ready.missing }, meross: { configurado: meross.ready, falta: meross.reason } },
-        done: [ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross conectado: puedo listar sus aparatos y leer su estado.' : meross.reason].join(' '),
+        done: [ready.ready ? `Home Assistant conectado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross conectado.' : meross.reason].join(' '),
       };
     }
-    if (hacer === 'direccion') {
-      await setHomeAssistantUrl(ctx, String(args.direccion ?? ''));
-      const ready = homeAssistantReady(ctx);
-      return { result: { configurado: ready.ready, falta: ready.missing }, done: ready.ready ? 'Dirección guardada y token en el entorno: ya puedo mirar tu casa.' : `Dirección guardada. ${ready.missing}` };
-    }
     if (hacer === 'entidades') {
-      const entities = homeAssistantReady(ctx).ready ? await haStates(ctx, args.dominio) : [];
-      const meross = homeAdapters.meross.available(ctx).ready && !args.dominio ? await homeAdapters.meross.list(ctx) : [];
-      const all = [
-        ...entities.map((entity) => ({ id: entity.entity_id, nombre: entity.attributes?.friendly_name, estado: entity.state, adaptador: 'home_assistant' })),
-        ...meross.map((device) => ({ id: device.entityId, nombre: device.name, estado: device.state, adaptador: 'meross' })),
-      ];
+      const { devices, failures } = await listHome(ctx, { live: true });
+      const domain = args.dominio && String(args.dominio);
+      const all = devices.filter(({ entityId, kind }) => !domain || kind === domain || entityId.startsWith(`${domain}.`));
       return {
-        result: { entidades: all },
+        result: { entidades: all.map((device) => ({ id: device.entityId, nombre: device.name, tipo: device.kind, estado: howIs(device) })), ...(failures.length ? { no_contesta: failures } : {}) },
         done: all.length
-          ? `En tu casa hay ${all.length} cosas${args.dominio ? ` de ${args.dominio}` : ''}: ${all.slice(0, 8).map((one) => `${one.nombre ?? one.id} (${one.estado})`).join(', ')}.`
-          : 'Ni Home Assistant ni Meross me enseñan ningún aparato: revisa con «estado» qué falta configurar.',
+          ? `En tu casa hay ${all.length} ${all.length === 1 ? 'aparato' : 'aparatos'}${domain ? ` de ${domain}` : ''}: ${all.slice(0, 8).map((one) => `${one.name} (${howIs(one)})`).join(', ')}${all.length > 8 ? ` y ${all.length - 8} más` : ''}.${failures.length ? ` ${failures.join(' ')}` : ''}`
+          : failures.join(' ') || 'Ni Home Assistant ni Meross me enseñan ningún aparato: revisa con «estado» qué falta conectar.',
       };
     }
     if (!args.entidad) throw new ToolError('¿Qué aparato?');
-    if (hacer === 'entidad' && /^[a-z_]+\.[a-z0-9_]+$/.test(args.entidad)) {
-      const entity = await haState(ctx, args.entidad);
-      return { result: { entidad: entity }, done: `${entity.attributes?.friendly_name ?? entity.entity_id} está ${entity.state}.` };
-    }
     if (!homeAssistantReady(ctx).ready && !homeAdapters.meross.available(ctx).ready)
-      throw new ToolError('No hay casa conectada: ni Home Assistant ni Meross están conectados. Meross se conecta en Ajustes, en Conexiones.');
-    const device = await findDevice(ctx, String(args.entidad));
-    if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
-    if (hacer === 'apagar_en') {
-      const done = await scheduleAutoOff(ctx, ctx.behalf ?? 'eneko', { adapter: device.adapter, entityId: device.entityId, minutes: args.minutos });
-      return { result: { aparato: done.device, se_apaga: done.timer.offAt }, done: `${device.name} se apaga solo a las ${done.timer.offAt}.` };
+      throw new NotConnected('meross', 'No hay nada de tu casa conectado. Si tus aparatos son Meross, basta con tu cuenta. Los de otras marcas entran por Home Assistant, en Ajustes, en Conexiones.');
+    const words = String(args.entidad);
+    const actor = ctx.behalf ?? 'eneko';
+    if (hacer === 'entidad') {
+      const { adapter, entityId } = await findDevice(ctx, words);
+      const device = await adapterOf(adapter).state(ctx, entityId);
+      return { result: { entidad: device }, done: `${device.name}: ${howIs(device)}.` };
     }
-    const action = ORDERS[hacer as keyof typeof ORDERS];
+    if (hacer === 'apagar_en') {
+      const device = await findDevice(ctx, words);
+      const done = await scheduleAutoOff(ctx, actor, { adapter: device.adapter, entityId: device.entityId, minutes: args.minutos });
+      return { result: { aparato: done.device, se_apaga: done.timer.offAt }, done: `${device.name} ${agree(device.name, 'se apaga solo')} a las ${clock(new Date(done.timer.offAt), ctx.timeZone)}.` };
+    }
+    const action = HOME_WORDS[hacer as keyof typeof HOME_WORDS];
+    if (!action) throw new ToolError('Eso no sé hacerlo con un aparato.');
     if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
-    const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });
-    const order = { adapter: device.adapter, entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
+    const orderFor = (device: HomeDevice): HomeOrder =>
+      Object.fromEntries(
+        Object.entries({ adapter: device.adapter, entityId: device.entityId, action, minutes: args.minutos, temperature: args.grados, level: args.nivel, color: args.color }).filter(([, value]) => value !== undefined),
+      ) as unknown as HomeOrder;
+    const devices = await findDevices(ctx, words);
     // Directly is when he asks for it: read in a mail or on a page, it is a question.
-    const notHisIdea = !ctx.agent && action !== 'turn_off' && (notHis(ctx, HOME) || notHis(ctx, TURN_ON));
+    const notHisIdea = !ctx.agent && devices.some(({ kind }) => !harmless(action, kind)) && (notHis(ctx, HOME) || notHis(ctx, ASKED));
+    if (devices.length > 1) {
+      const names = devices.map(({ name }) => name);
+      if (devices.length > SEVERAL || notHisIdea || devices.some(({ kind }) => policyFor(kind, action, { minutes: args.minutos, temperature: args.grados }).risk === 'approval'))
+        throw new ToolError(`Son varios y eso lo hago de uno en uno: ${names.slice(0, SEVERAL).join(', ')}. ¿Cuál?`);
+      const able = devices.filter(({ can }) => can.includes(action));
+      if (!able.length) throw new ToolError(`Ninguno de esos sabe hacerlo: ${names.join(', ')}.`);
+      const tried = await Promise.allSettled(able.map((device) => runHome(ctx, actor, orderFor(device))));
+      const said = tried.map((one, i) => (one.status === 'fulfilled' ? homeDone(one.value, orderFor(able[i]!), ctx.timeZone) : `${able[i]!.name}: no ha podido ser. ${one.reason instanceof Error ? one.reason.message : ''}`.trim()));
+      if (tried.every(({ status }) => status === 'rejected')) throw new ToolError(said.join(' '));
+      return { result: { aparatos: said }, done: said.join(' ') };
+    }
+    const device = devices[0]!;
+    const order = orderFor(device);
+    const { risk, minutes } = policyFor(device.kind, action, order);
     if ((risk === 'approval' || notHisIdea) && !ctx.behalf)
-      return {
-        result: { pendiente: 'Se lo he preguntado.' },
-        ask: {
-          question: action === 'set_temperature' ? `¿Pongo ${device.name} a ${temperature} °C?` : `¿Enciendo ${device.name}?`,
-          detail: minutes ? `Se apaga a los ${minutes} minutos.` : 'No se apaga por su cuenta.',
-          confirm: 'Sí',
-          cancel: 'No',
-          run: { tool: 'casa_ok', args: order },
-        },
-      };
-    const done = await runHome(ctx, ctx.behalf ?? 'eneko', order);
+      return { result: { pendiente: 'Se lo he preguntado.' }, ask: { ...askHome(device, order, minutes), confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(minutes ? { minutes } : {}) } } } };
+    const done = await runHome(ctx, actor, order);
     return { result: { aparato: done.device, ...(done.timer ? { se_apaga: done.timer.offAt } : {}) }, done: homeDone(done, order, ctx.timeZone) };
   },
 };

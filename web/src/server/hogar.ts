@@ -53,7 +53,7 @@ import { allergenWarning, watchedIn } from '../lib/alimentos.ts';
 import type { RecipeSummary } from '../lib/contract.ts';
 import type { Context } from './context.ts';
 import { addProposal, readCuerpo } from './cuerpo.ts';
-import { newId } from './crypto.ts';
+import { newId, seal, unseal } from './crypto.ts';
 import { readFood } from './diet.ts';
 import { redact } from './env.ts';
 import { readMoney } from './money.ts';
@@ -71,7 +71,9 @@ export interface HogarDoc {
   likes?: BrandLike[];
   routes?: RouteLearn[];
   guests?: Guest[];
-  /** Home Assistant base URL, his own instance. The token never lives here. */
+  /** The address and the token of his Home Assistant, sealed together: the token is never sent to another address. */
+  homeAssistant?: string;
+  /** From when only the address was kept here and the token went in the environment. */
   homeAssistantUrl?: string;
   /** Pantry alerts already told, so the same one is not repeated. */
   told?: string[];
@@ -441,26 +443,36 @@ export async function guestAddShopping(ctx: Context, code: string, name: string)
 // ---------------------------------------------------------------- Home Assistant (31)
 
 /**
- * Optional connector, his instance only: URL in his data or HELEN_HOME_ASSISTANT_URL,
- * the long-lived token only in HELEN_HOME_ASSISTANT_TOKEN (environment, never in
- * his documents, never in the repo). Without both, it says so plainly and does
- * nothing. Connecting, not copying: plain REST calls to his own Home Assistant.
+ * Optional connector, his instance only, and with it every device that Home Assistant speaks to, whoever makes it.
+ * He connects it from Helen (Ajustes → Conexiones) with its address and a long-lived token: she checks them with one
+ * question and keeps them sealed. HELEN_HOME_ASSISTANT_URL and HELEN_HOME_ASSISTANT_TOKEN stay as a fallback for
+ * whoever installs her. Without both, it says so plainly and does nothing. Connecting, not copying: plain REST calls.
  */
-export function homeAssistantReady(ctx: Pick<ToolContext, 'docs'>): { ready: boolean; url?: string; missing?: string } {
-  const url = (process.env.HELEN_HOME_ASSISTANT_URL?.trim() || readHogar(ctx.docs).homeAssistantUrl || '').replace(/\/+$/, '');
-  const token = process.env.HELEN_HOME_ASSISTANT_TOKEN?.trim();
-  if (!url && !token) return { ready: false, missing: 'No hay Home Assistant configurado: falta su dirección y el token de larga duración en el entorno (HELEN_HOME_ASSISTANT_URL y HELEN_HOME_ASSISTANT_TOKEN). Sin tu instancia no puedo conectar nada.' };
-  if (!url) return { ready: false, missing: 'Falta la dirección de tu Home Assistant (HELEN_HOME_ASSISTANT_URL).' };
-  if (!token) return { ready: false, missing: 'Falta el token de larga duración de Home Assistant en el entorno (HELEN_HOME_ASSISTANT_TOKEN). No lo guardes en el repo ni me lo pegues en el chat.' };
+interface HomeAssistant {
+  url: string;
+  token: string;
+}
+const YEARS = 100 * 365 * 24 * 3600;
+
+function homeAssistant(docs?: Docs): HomeAssistant {
+  const { homeAssistant: kept, homeAssistantUrl = '' } = docs ? readHogar(docs) : NO_HOGAR;
+  return (
+    unseal<HomeAssistant>('home-assistant', kept) ?? {
+      url: (process.env.HELEN_HOME_ASSISTANT_URL?.trim() || homeAssistantUrl).replace(/\/+$/, ''),
+      token: process.env.HELEN_HOME_ASSISTANT_TOKEN?.trim() ?? '',
+    }
+  );
+}
+
+export function homeAssistantReady({ docs }: Partial<Pick<ToolContext, 'docs'>> = {}): { ready: boolean; url?: string; missing?: string } {
+  const { url, token } = homeAssistant(docs);
+  if (!url || !token) return { ready: false, missing: 'Home Assistant no está conectado. Se conecta en Ajustes, en Conexiones, con su dirección y un token de larga duración.' };
   if (!/^https?:\/\//.test(url)) return { ready: false, missing: 'La dirección de Home Assistant tiene que empezar por http:// o https://.' };
   return { ready: true, url };
 }
 
-export async function setHomeAssistantUrl(ctx: ToolContext, url: string): Promise<void> {
-  const cleanUrl = clean(url, 300).replace(/\/+$/, '');
-  if (cleanUrl && !/^https?:\/\/[^\s]+$/.test(cleanUrl)) throw new ToolError('Esa dirección no me cuadra: tiene que ser como http://192.168.1.50:8123 o https://casa.tudominio.es.');
-  await edit(ctx, (stored) => ({ ...stored, homeAssistantUrl: cleanUrl || undefined }));
-}
+/** Whether he connected it here, and not whoever installed her. */
+export const homeAssistantIsHis = (docs: Docs): boolean => Boolean(unseal('home-assistant', readHogar(docs).homeAssistant));
 
 /** The transport, so tests answer with a fake instance and no real one is touched. */
 export const haTransport = {
@@ -473,37 +485,65 @@ export interface HaEntity {
   attributes?: { friendly_name?: string; [key: string]: unknown };
 }
 
-async function haCall(ctx: ToolContext, path: string, init: RequestInit = {}): Promise<unknown> {
-  const ready = homeAssistantReady(ctx);
-  if (!ready.ready) throw new ToolError(ready.missing!);
-  const token = process.env.HELEN_HOME_ASSISTANT_TOKEN!.trim();
+/** What only exists inside his house or his own private network. */
+const AT_HOME = /^(?:[a-z0-9-]+|.+\.(?:local|lan|home|internal|home\.arpa)|127\..+|10\..+|192\.168\..+|172\.(?:1[6-9]|2\d|3[01])\..+|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\..+|\[(?:::1|f[cd].+|fe80.+)\])$/i;
+
+async function haCall({ url, token }: HomeAssistant, path: string, init: RequestInit = {}): Promise<unknown> {
   let response: Response;
   try {
-    response = await haTransport.fetch(`${ready.url}${path}`, {
+    response = await haTransport.fetch(`${url}${path}`, {
       ...init,
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', ...(init.headers ?? {}) },
+      // Its answers never send elsewhere: whoever does is not it.
+      redirect: 'error',
       signal: AbortSignal.timeout(10_000),
     });
   } catch (error) {
-    throw new ToolError(`No llego a tu Home Assistant (${redact(error instanceof Error ? error.message : 'sin respuesta')}). ¿Está encendido y en la misma red o con su dirección pública?`);
+    throw new ToolError(
+      `No llego a tu Home Assistant (${redact(error instanceof Error ? error.message : 'sin respuesta')}). ${
+        AT_HOME.test(new URL(url).hostname) ? 'Esa dirección solo existe dentro de tu casa y yo estoy fuera, en Internet: conéctalo con la de fuera, la de Nabu Casa o la de tu dominio.' : '¿Está encendido y con Internet?'
+      }`,
+    );
   }
-  if (response.status === 401) throw new ToolError('Home Assistant rechaza el token: crea uno nuevo de larga duración en tu perfil y ponlo en el entorno.');
+  if (response.status === 401) throw new ToolError('Home Assistant rechaza el token: crea uno nuevo de larga duración en tu perfil, en Seguridad, y conéctalo otra vez en Ajustes.');
   if (!response.ok) throw new ToolError(`Home Assistant ha contestado ${response.status}. No he tocado nada.`);
   return response.json().catch(() => null);
 }
 
-export async function haStates(ctx: ToolContext, domain?: string): Promise<HaEntity[]> {
-  const all = (await haCall(ctx, '/api/states')) as HaEntity[];
-  return (Array.isArray(all) ? all : []).filter((entity) => !domain || entity.entity_id.startsWith(`${domain}.`)).slice(0, 100);
+function connected({ docs }: Pick<ToolContext, 'docs'>): HomeAssistant {
+  const ready = homeAssistantReady({ docs });
+  if (!ready.ready) throw new ToolError(ready.missing!);
+  return homeAssistant(docs);
 }
 
-export const haState = (ctx: ToolContext, entityId: string): Promise<HaEntity> => haCall(ctx, `/api/states/${encodeURIComponent(entityId)}`) as Promise<HaEntity>;
+const statesOf = async (instance: HomeAssistant): Promise<HaEntity[]> => {
+  const all = await haCall(instance, '/api/states');
+  if (!Array.isArray(all)) throw new ToolError('Esa dirección contesta, pero no es un Home Assistant.');
+  return all as HaEntity[];
+};
+export const haStates = async (ctx: ToolContext): Promise<HaEntity[]> => statesOf(connected(ctx));
+
+/** Checks it by reading what there is, and only then keeps it. */
+export async function connectHomeAssistant(ctx: ToolContext, address: string, token: string): Promise<{ url: string }> {
+  const said = address.trim();
+  const parsed = URL.parse(/^https?:\/\//i.test(said) ? said : `https://${said}`);
+  if (!parsed || parsed.username || parsed.password) throw new ToolError('Esa dirección no me cuadra: tiene que ser como https://casa.tudominio.es o https://….ui.nabu.casa.');
+  if (parsed.protocol !== 'https:' && !AT_HOME.test(parsed.hostname)) throw new ToolError('Fuera de casa la dirección tiene que ser https: con http, cualquiera por el camino podría leer tu token.');
+  const instance = { url: parsed.origin, token: token.trim() };
+  await statesOf(instance);
+  await edit(ctx, ({ homeAssistantUrl: _, ...stored }) => ({ ...stored, homeAssistant: seal('home-assistant', instance, YEARS) }));
+  return { url: instance.url };
+}
+
+export const disconnectHomeAssistant = (ctx: Pick<ToolContext, 'docs'>): Promise<HogarDoc> => edit(ctx, ({ homeAssistant: _, homeAssistantUrl: __, ...stored }) => stored);
+
+export const haState = async (ctx: ToolContext, entityId: string): Promise<HaEntity> => (await haCall(connected(ctx), `/api/states/${encodeURIComponent(entityId)}`)) as HaEntity;
 
 /** Only `runHome` and `tickHome` (`homeDevices.ts`) call it: that is where the limits and the going off are. */
 export async function haService(ctx: ToolContext, domain: string, service: string, entityId: string, data: object = {}): Promise<HaEntity[]> {
   if (!/^[a-z_]+$/.test(domain) || !/^[a-z_]+$/.test(service) || !/^[a-z_]+\.[a-z0-9_]+$/.test(entityId))
     throw new ToolError('Eso no parece una entidad de Home Assistant («light.salon», «switch.enchufe»).');
-  const changed = (await haCall(ctx, `/api/services/${domain}/${service}`, { method: 'POST', body: JSON.stringify({ entity_id: entityId, ...data }) })) as HaEntity[];
+  const changed = (await haCall(connected(ctx), `/api/services/${domain}/${service}`, { method: 'POST', body: JSON.stringify({ entity_id: entityId, ...data }) })) as HaEntity[];
   return Array.isArray(changed) ? changed : [];
 }
 
@@ -527,7 +567,6 @@ export async function startKitchen(ctx: ToolContext, recipe: RecipeSummary, serv
 export function hogarView(ctx: Context): HogarView {
   const doc = readHogar(ctx.docs);
   const day = today(ctx);
-  const ready = homeAssistantReady(ctx);
   return {
     documents: (doc.documents ?? []).map(({ chunks, ...rest }) => ({ ...rest, parts: chunks.length })),
     news: { profile: doc.newsProfile ?? [], queue: newsQueue(ctx), script: newsScript(ctx) },
@@ -541,7 +580,6 @@ export function hogarView(ctx: Context): HogarView {
     routes: doc.routes ?? [],
     guests: (doc.guests ?? []).map(({ codeHash: _, ...guest }) => guest),
     savings: monthlySavings(readMoney(ctx).movements),
-    homeAssistant: { configured: ready.ready, ...(ready.url ? { url: ready.url } : {}), ...(ready.missing ? { missing: ready.missing } : {}) },
     ...(doc.kitchen ? { kitchen: doc.kitchen } : {}),
   };
 }

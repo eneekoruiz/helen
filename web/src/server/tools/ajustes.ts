@@ -11,6 +11,7 @@ import { mentions, notHis } from '../extras/shared.ts';
 import { accounts } from '../google/accounts.ts';
 import { disconnect } from '../google/auth.ts';
 import { listKeys, removeKey } from '../keys.ts';
+import { disconnectHomeAssistant, homeAssistantIsHis, homeAssistantReady } from '../hogar.ts';
 import { disconnectMeross, merossAccountState } from '../meross.ts';
 import { museLink } from '../muse.ts';
 import { nudgesOff, setNudge } from '../nudges.ts';
@@ -70,6 +71,7 @@ function connections(ctx: ToolContext): Record<ConnectionId, string> {
     echo: server(env.alexaSkills.length > 0),
     gestor: vaultState(ctx.docs) ? 'conectado' : env.channels ? 'sin conectar' : UNREADY,
     meross: (() => { const meross = merossAccountState(ctx.docs); return meross.connected ? `conectado: ${meross.email}` : meross.fromServer ? 'conectado en el servidor' : 'sin conectar'; })(),
+    home_assistant: homeAssistantReady(ctx).ready ? `conectado: ${homeAssistantReady(ctx).url}` : 'sin conectar',
   };
 }
 
@@ -87,6 +89,11 @@ async function cut(ctx: ToolContext, what: ConnectionId, which?: string): Promis
     if (!merossAccountState(ctx.docs).connected) throw new ToolError('Meross no está conectado desde Helen.');
     await disconnectMeross(ctx.docs);
     return 'Meross ya no está conectado: he olvidado tu cuenta.';
+  }
+  if (what === 'home_assistant') {
+    if (!homeAssistantIsHis(ctx.docs)) throw new ToolError('Home Assistant no está conectado desde Helen.');
+    await disconnectHomeAssistant(ctx);
+    return 'Home Assistant ya no está conectado: he olvidado su dirección y su token.';
   }
   if (what === 'gestor') {
     await unlink(ctx.docs);

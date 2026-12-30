@@ -1,7 +1,7 @@
 /** Who is asking: his Recordatorios session in a sealed cookie, or the demo that travels in the browser. */
 import type { LockedWhy, SessionInfo } from '../lib/contract.ts';
 import { AFTER, barrier, cameIn, closed, closePlace, isGone, placeName, readAccess, visited, type Ticket } from './access.ts';
-import { createContext } from './context.ts';
+import { createContext, type Context } from './context.ts';
 import { newId, seal, unseal } from './crypto.ts';
 import { StoreDocs } from './docs.ts';
 import { DemoStore } from './demo.ts';
@@ -9,6 +9,7 @@ import { env, redact } from './env.ts';
 import { mainModel } from './gemini.ts';
 import { callsEnabled } from './gestiones/index.ts';
 import { googleState } from './google/auth.ts';
+import { homeAssistantReady } from './hogar.ts';
 import { merossReady } from './meross.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, login, RemoteStore, type Store } from './recordatorios.ts';
@@ -150,6 +151,13 @@ export async function open(req: Request, sealed?: unknown, timeZone?: string, ma
   return { store, headers };
 }
 
+/** For what only he does, from a session of his: the demo connects nothing and moves nothing. */
+export async function mine(req: Request): Promise<{ ctx: Context; headers: Headers }> {
+  const { store, headers } = await open(req);
+  if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
+  return { ctx: createContext(store), headers };
+}
+
 /** `sessionInfo`, looking in his data to see whether she is open and whether Google is connected. */
 export async function sessionStatus(req: Request): Promise<{ info: SessionInfo; headers: Headers }> {
   const info = sessionInfo(req);
@@ -159,7 +167,10 @@ export async function sessionStatus(req: Request): Promise<{ info: SessionInfo; 
     const { faces, after = AFTER } = readAccess(store);
     if (faces?.length) info.lock = after;
     if (why) info.locked = why;
-    else { info.features.google = googleState(new StoreDocs(store)); info.features.meross = merossReady(new StoreDocs(store)).ready; }
+    else {
+      const docs = new StoreDocs(store);
+      Object.assign(info.features, { google: googleState(docs), meross: merossReady(docs).ready, homeAssistant: homeAssistantReady({ docs }).ready });
+    }
     // The ones from before did not say which one they were.
     const { id = newId(), at = Date.now() } = session;
     if (!session.id) headers.append('set-cookie', sessionCookie(req, { token: session.token, id, at }));
@@ -223,6 +234,7 @@ export function sessionInfo(req: Request, signedInWith: string | null = sessionO
       alexa: env.alexaSkills.length > 0,
       google: env.googleClient ? 'ready' : 'off',
       meross: merossReady().ready,
+      homeAssistant: homeAssistantReady().ready,
       calls: callsEnabled(),
       live: Boolean(env.geminiKey),
     },

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import type { House } from '../../src/lib/casa';
 import { RULES, type ReglasView } from '../../src/lib/reglas';
 import type { Failure } from '../../src/lib/failures';
 import type { AccessInfo, AgentSession, Approval, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
@@ -51,6 +52,8 @@ interface Server {
   access: AccessInfo;
   accessed: Array<Record<string, unknown>>;
   lessons: Lesson[];
+  /** What is connected besides the usual. */
+  features?: object;
 }
 
 const PEOPLE: Found[] = [
@@ -86,7 +89,7 @@ async function open(page: Page, change: Partial<Server> = {}, path = '/'): Promi
     demo: false,
     ...(server.locked ? { locked: server.locked } : {}),
     ...(server.access.faces.length ? { lock: server.access.after } : {}),
-    features: { model: 'gemini', recordatorios: true, channels: true, telegram: false, alexa: false, google: 'off', calls: false, live: false },
+    features: { model: 'gemini', recordatorios: true, channels: true, telegram: false, alexa: false, google: 'off', calls: false, live: false, meross: false, homeAssistant: false, ...server.features },
   });
   await page.route('**/api/**', async (route) => {
     const url = new URL(route.request().url());
@@ -1351,4 +1354,103 @@ test('without a diet she offers where to start, and a recipe of his can be taken
   await page.getByRole('button', { name: 'Calcular por dónde empezar' }).click();
   await expect(page.getByText('¿Cuánto mides?')).toBeVisible();
   expect(server.asked.at(-1)!.text).toContain('cuántas kcal');
+});
+
+const HOUSE: House = {
+  devices: [
+    { adapter: 'meross', entityId: 'meross:e:0', name: 'Estufa del salón', kind: 'heater', state: 'on', can: ['turn_on', 'turn_off'], watts: 1480, offAt: day(0, 22) },
+    { adapter: 'meross', entityId: 'meross:b:0', name: 'Bombilla del pasillo', kind: 'light', state: 'on', can: ['turn_on', 'turn_off', 'set_level', 'set_color'], level: 40 },
+    { adapter: 'meross', entityId: 'meross:g:0', name: 'Garaje', kind: 'door', state: 'closed', can: ['open', 'close'] },
+    { adapter: 'home_assistant', entityId: 'cover.cuarto', name: 'Persiana del cuarto de invitados', kind: 'cover', state: 'open', can: ['open', 'close', 'stop', 'set_level'], level: 60 },
+    { adapter: 'home_assistant', entityId: 'climate.piso', name: 'Termostato', kind: 'climate', state: 'heat', can: ['turn_on', 'turn_off', 'set_temperature'], temperature: 19.5, target: 21 },
+    { adapter: 'home_assistant', entityId: 'scene.cine', name: 'Cine', kind: 'scene', state: 'unknown', can: ['turn_on'] },
+    { adapter: 'home_assistant', entityId: 'sensor.bano', name: 'Baño', kind: 'sensor', state: '21.4', can: [], temperature: 21.4, humidity: 62 },
+    { adapter: 'meross', entityId: 'meross:t:0', name: 'Enchufe del trastero', kind: 'switch', state: 'unavailable', can: ['turn_on', 'turn_off'] },
+  ],
+  failures: ['Tu Home Assistant tarda en contestar.'],
+};
+const HOGAR = { documents: [], news: { profile: [], queue: [], script: [] }, pantry: [], alerts: [], products: [], prices: [], likes: [], routes: [], guests: [], savings: [] };
+
+test('sees how his house is and moves it, and what opens it is asked twice', async ({ page }) => {
+  const orders: Array<Record<string, unknown>> = [];
+  const house = structuredClone(HOUSE);
+  await open(page, { state: { ...base(), hogar: HOGAR }, features: { meross: true, homeAssistant: true } }, '/control');
+  await page.route('**/api/casa', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: house });
+    const order = route.request().postDataJSON() as Record<string, unknown>;
+    orders.push(order);
+    const device = house.devices.find(({ entityId }) => entityId === order.entityId)!;
+    if (order.action === 'set_color') return route.fulfill({ status: 502, json: { message: 'Bombilla del pasillo no contesta: parece desenchufado o sin wifi. No le he podido decir nada.' } });
+    Object.assign(device, { state: { turn_on: 'on', turn_off: 'off', open: 'opening' }[order.action as string] ?? device.state, level: order.level ?? device.level, target: order.temperature ?? device.target });
+    if (order.action === 'turn_off') delete device.offAt;
+    return route.fulfill({ json: { device, said: `${device.name}: hecho.` } });
+  });
+  await section(page, 'Casa');
+  await page.getByText('Luces y aparatos').click();
+  const things = page.getByRole('list', { name: 'Tus aparatos' });
+  const one = (name: string) => things.getByRole('listitem').filter({ hasText: name });
+  await expect(one('Estufa del salón')).toContainText('encendida, gasta 1480 W, se apaga sola a las 22:00');
+  await expect(one('Baño')).toContainText('21,4 °C, 62 % de humedad');
+  await expect(page.getByRole('alert').filter({ hasText: 'tarda en contestar' })).toBeVisible();
+  await expect(one('Enchufe del trastero').getByRole('switch')).toBeDisabled();
+  await expect(one('Enchufe del trastero')).toContainText('sin conexión');
+
+  await one('Estufa del salón').getByRole('switch').click();
+  await expect(one('Estufa del salón')).toContainText('apagada');
+  await expect(one('Estufa del salón').getByRole('switch')).not.toBeChecked();
+  expect(orders).toEqual([{ adapter: 'meross', entityId: 'meross:e:0', action: 'turn_off' }]);
+
+  await one('Garaje').getByRole('button', { name: 'Abrir' }).click();
+  await expect(one('Garaje').getByRole('button', { name: 'Abrir ahora' })).toBeVisible();
+  expect(orders).toHaveLength(1);
+  await one('Garaje').getByRole('button', { name: 'Abrir ahora' }).click();
+  await expect(one('Garaje')).toContainText('abriéndose');
+
+  await one('Bombilla del pasillo').getByText('Ajustar').click();
+  await one('Bombilla del pasillo').getByLabel('Brillo').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(one('Bombilla del pasillo')).toContainText('encendida al 45 %');
+  await one('Bombilla del pasillo').getByLabel('Color').selectOption('azul');
+  await expect(page.getByText('parece desenchufado o sin wifi')).toBeVisible();
+  await one('Termostato').getByText('Ajustar').click();
+  await one('Termostato').getByLabel('Temperatura').selectOption('22');
+  await expect(one('Termostato')).toContainText('puesto a 22 °C');
+  expect(orders.slice(1).map(({ action, level, color, temperature }) => [action, level ?? color ?? temperature])).toEqual([['open', undefined], ['set_level', 45], ['set_color', 'azul'], ['set_temperature', 22]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/casa.png`, fullPage: true });
+});
+
+test('connects his house by himself: with the code of the second step, and with what is wrong said', async ({ page }) => {
+  const sent: Array<Record<string, unknown>> = [];
+  const server = await open(page, {}, '/settings#meross');
+  let meross: object = { connected: false, devices: [], fromServer: false };
+  await page.route('**/api/meross', async (route) => {
+    const body = route.request().method() === 'POST' ? (route.request().postDataJSON() as Record<string, unknown>) : undefined;
+    if (!body) return route.fulfill({ json: meross });
+    sent.push(body);
+    if (!body.code) return route.fulfill({ json: { needsCode: true } });
+    meross = { connected: true, email: body.email, devices: ['Estufa del salón', 'Garaje'], fromServer: false };
+    server.features = { meross: true };
+    return route.fulfill({ json: { email: body.email, devices: ['Estufa del salón', 'Garaje'] } });
+  });
+  await page.route('**/api/home-assistant', async (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { connected: false, fromServer: false } })
+      : route.fulfill({ status: 409, json: { message: 'Home Assistant rechaza el token: crea uno nuevo de larga duración en tu perfil.' } }),
+  );
+  await page.getByLabel('Correo de Meross').fill('yo@example.com');
+  await page.getByLabel('Contraseña de Meross').fill('una-clave');
+  await page.getByRole('button', { name: 'Conectar Meross' }).click();
+  await page.getByLabel('Código de dos pasos').fill('123456');
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/meross-codigo.png` });
+  await page.getByRole('button', { name: 'Conectar Meross' }).click();
+  await expect(page.getByText('Conectado como yo@example.com. Tus aparatos: Estufa del salón, Garaje.')).toBeVisible();
+  expect(sent).toEqual([{ email: 'yo@example.com', password: 'una-clave' }, { email: 'yo@example.com', password: 'una-clave', code: '123456' }]);
+
+  await page.goto('/settings#home_assistant');
+  await page.getByLabel('Dirección de Home Assistant').fill('casa.ejemplo.ui.nabu.casa');
+  await page.getByLabel('Token de larga duración').fill('un-token-que-no-es');
+  await page.getByRole('button', { name: 'Conectar Home Assistant' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'rechaza el token' })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-assistant.png` });
 });

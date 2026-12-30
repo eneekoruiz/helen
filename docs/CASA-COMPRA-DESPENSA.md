@@ -77,12 +77,19 @@ reconoce la próxima, con marca, tamaño y alérgenos si se le dicen.
 
 ## Home Assistant (31)
 
-Conector opcional a **su** instancia: dirección guardable en Control → Casa o
-`HELEN_HOME_ASSISTANT_URL`, y el token de larga duración **solo** en el entorno del
-servidor (`HELEN_HOME_ASSISTANT_TOKEN`), nunca en sus documentos, en el repo ni por chat.
-Sin instancia o sin token lo dice claro y no toca nada (**bloqueo actual**: falta su
-instancia). Encender/apagar pide su sí antes. En tests se responde con una instancia
-falsa; ninguna real se toca.
+Conector opcional a **su** instancia, y con él los aparatos de cualquier marca que
+Home Assistant conozca: luces, enchufes, termostatos, persianas, garaje, cerraduras,
+ventiladores, humidificadores, teles, aspiradores, escenas y sensores. Se conecta en
+Ajustes → Conexiones con su dirección y un token de larga duración (en Home Assistant:
+perfil → Seguridad). Helen lo comprueba leyendo una vez lo que hay y solo entonces lo
+guarda, dirección y token cifrados juntos. `HELEN_HOME_ASSISTANT_URL` y
+`HELEN_HOME_ASSISTANT_TOKEN` quedan como respaldo para quien instala.
+
+La dirección tiene que ser la de fuera de casa, con https (Nabu Casa o un dominio
+propio): Helen está en Internet y una `192.168…` solo existe dentro. Si no llega, lo
+explica así. Qué va directo y qué espera su sí, en
+[`API-CAPACIDADES-V2.md`](API-CAPACIDADES-V2.md). En los tests contesta una instancia
+falsa con los atributos de las reales; ninguna de verdad se toca.
 
 ## Gastos compartidos (42), tareas de casa (63), ahorro (75)
 
@@ -115,6 +122,6 @@ herramienta `cocina` entiende lo mismo. Avisa de alérgenos vigilados al empezar
 ## Datos
 
 Todo vive en el documento oculto `hogar` (índice, perfil y cola de noticias, despensa,
-catálogo, precios, marcas, recorridos, invitados con hash, dirección de Home Assistant y
-receta en marcha). Entra en copias y exportación como el resto; el token de Home
-Assistant y los códigos de invitados en claro no están ahí.
+catálogo, precios, marcas, recorridos, invitados con hash, la conexión con Home Assistant
+cifrada y la receta en marcha). Entra en copias y exportación como el resto; el token de
+Home Assistant y los códigos de invitados no están ahí en claro.

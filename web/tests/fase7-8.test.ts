@@ -278,14 +278,14 @@ test('point 74: the timer of each step is what the recipe says', () => {
 
 // ---------------------------------------------------------------- 31: Home Assistant
 
-test('point 31: Home Assistant is optional, token only in the environment, fakes in tests', async () => {
+test('point 31: Home Assistant is optional, and whoever installs her can leave it in the environment', async () => {
   new World();
   delete process.env.HELEN_HOME_ASSISTANT_URL;
   delete process.env.HELEN_HOME_ASSISTANT_TOKEN;
   const ctx = await open();
   const ready = homeAssistantReady(ctx);
   assert.equal(ready.ready, false);
-  assert.match(ready.missing ?? '', /HELEN_HOME_ASSISTANT_TOKEN/);
+  assert.match(ready.missing ?? '', /en Ajustes, en Conexiones/);
   await assert.rejects(haStates(ctx), /Home Assistant/);
 
   process.env.HELEN_HOME_ASSISTANT_URL = 'http://casa.local:8123';
@@ -299,7 +299,7 @@ test('point 31: Home Assistant is optional, token only in the environment, fakes
   };
   try {
     assert.equal(homeAssistantReady(ctx).ready, true);
-    assert.equal((await haStates(ctx, 'light'))[0]!.entity_id, 'light.salon');
+    assert.equal((await haStates(ctx))[0]!.entity_id, 'light.salon');
     assert.match(seen[0]!.auth ?? '', /^Bearer /);
     const changed = await haService(ctx, 'light', 'turn_on', 'light.salon');
     assert.equal(changed[0]!.state, 'on');

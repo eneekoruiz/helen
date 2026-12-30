@@ -126,8 +126,9 @@ test('home policy: lights execute, heater executes with limits, unknown is never
   assert.equal(policyFor('heater', 'turn_on', {}).risk, 'execute');
   assert.throws(() => policyFor('heater', 'turn_on', { minutes: 999 }), /120 minutos/);
   assert.throws(() => policyFor('climate', 'set_temperature', { temperature: 31 }), /límites/);
-  assert.equal(verified({ adapter: 'home_assistant', entityId: 'light.salon', name: 'Salón', kind: 'light', state: 'unavailable' }, 'turn_on'), 'unknown');
-  assert.equal(verified({ adapter: 'home_assistant', entityId: 'light.salon', name: 'Salón', kind: 'light', state: 'off' }, 'turn_on'), 'mismatch');
+  const light = { adapter: 'home_assistant', entityId: 'light.salon', name: 'Salón', kind: 'light', can: [] } as const;
+  assert.equal(verified({ ...light, can: [], state: 'unavailable' }, 'turn_on'), 'unknown');
+  assert.equal(verified({ ...light, can: [], state: 'off' }, 'turn_on'), 'mismatch');
 });
 
 test('home actions verify state, heater leaves an auto-off timer, Alexa refuses honestly', async () => {

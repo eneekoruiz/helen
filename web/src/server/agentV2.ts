@@ -17,6 +17,7 @@ import { alexaCustomEstado } from './alexaEstado.ts';
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
 import { SEEN_MAX } from '../lib/appleMirror.ts';
+import { HOME_ACTIONS } from '../lib/casa.ts';
 import { appleMirrorView, appleResult, appleRound, appleSeen } from './appleMirror.ts';
 import { bunkerView, deviceHeartbeats, pullClips, pushClip } from './bunker.ts';
 import { CAPABILITIES, capError } from './capabilities.ts';
@@ -46,7 +47,7 @@ import {
   GALLERY_ENTRADA_FOLDER,
   type GalleryReview,
 } from './galleryReviews.ts';
-import { adapterForEntity, adapterOf, auditHome, homeAdapters, policyFor, runHome, scheduleAutoOff, tickHome, waitingToGoOff } from './homeDevices.ts';
+import { adapterForEntity, adapterOf, askHome, auditHome, homeAdapters, homeOrder, listHome, policyFor, runHome, scheduleAutoOff, tickHome, waitingToGoOff } from './homeDevices.ts';
 import { hereBody, takeIn } from './hereRoute.ts';
 import { ApiError, json, readJson, route } from './http.ts';
 import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
@@ -705,16 +706,12 @@ export const agentV2Routes = {
       const adapter = adapterOf(wanted);
       const available = adapter.available(mine.ctx);
       if (!available.ready) return json({ ok: true, adapter: adapter.id, available, devices: [] });
-      return json({ ok: true, adapter: adapter.id, available, devices: await adapter.list(mine.ctx) });
+      return json({ ok: true, adapter: adapter.id, available, devices: await adapter.list(mine.ctx, { live: true }) });
     }
     // Sin adaptador dicho: todo lo conectado, para que «ver la casa» no esconda Meross tras Home Assistant.
-    const devices = [];
-    const available: Record<string, { ready: boolean; reason?: string }> = {};
-    for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross]) {
-      available[adapter.id] = adapter.available(mine.ctx);
-      if (available[adapter.id]!.ready) devices.push(...(await adapter.list(mine.ctx)));
-    }
-    return json({ ok: true, available, devices });
+    const { devices, failures } = await listHome(mine.ctx, { live: true });
+    const available = { home_assistant: homeAdapters.home_assistant.available(mine.ctx), meross: homeAdapters.meross.available(mine.ctx) };
+    return json({ ok: true, available, devices, ...(failures.length ? { failures } : {}) });
   }),
 
   deviceState: route(async (req: Request) => {
@@ -731,12 +728,8 @@ export const agentV2Routes = {
     const mine = await caller(req, 'home:control');
     const { approvalId, ...order } = await readJson(
       req,
-      z.object({
-        adapter: z.enum(['home_assistant', 'meross', 'alexa']).optional(),
-        entityId: z.string().trim().min(3).max(120),
-        action: z.enum(['turn_on', 'turn_off', 'set_temperature', 'schedule_off']),
-        minutes: z.number().min(1).max(600).optional(),
-        temperature: z.number().min(0).max(40).optional(),
+      homeOrder.extend({
+        action: z.enum([...HOME_ACTIONS, 'schedule_off']),
         /** Asking again with it only says how it is: once he says yes, it is done here and with what he saw. */
         approvalId: z.string().max(80).optional(),
       }),
@@ -755,14 +748,13 @@ export const agentV2Routes = {
       const { device, timer } = await scheduleAutoOff(mine.ctx, mine.actor, { adapter: adapter.id, entityId: order.entityId, minutes: order.minutes });
       return json({ ok: true, status: 'scheduled', device, autoOffTimer: timer });
     }
-    const device = await adapter.state(mine.ctx, order.entityId);
     const action = order.action;
+    const device = await adapter.about(mine.ctx, order.entityId);
     const policy = policyFor(device.kind, action, order);
     await supervised(mine, 'api_v2_home_action', 'home:control', order);
     if (policy.risk === 'approval' && !mine.owner) {
       await auditHome(mine.ctx.docs, mine.actor, 'home:approval:requested', true, mine.ctx.now, order.entityId, policy.why);
-      const what = order.action === 'set_temperature' ? `¿Pongo ${device.name} a ${policy.temperature} °C?` : `¿Enciendo ${device.name}?`;
-      const approval = await ask(mine.ctx, asker(mine), { question: what, detail: policy.minutes ? `Se apagará sola a los ${policy.minutes} minutos.` : 'No se apaga sola.', confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
+      const approval = await ask(mine.ctx, asker(mine), { ...askHome(device, { ...order, action }, policy.minutes), confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
       return waits(approval, policy.why, { device });
     }
     const { device: after, timer } = await runHome(mine.ctx, mine.actor, { ...order, adapter: adapter.id, action });

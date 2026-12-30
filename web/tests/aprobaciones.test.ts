@@ -279,14 +279,14 @@ test('at home by voice: a light and what heats go on at once, with the hour it g
     return runTool('casa_conectada', args, ctx);
   };
   try {
-    assert.equal((await says({ hacer: 'encender', entidad: 'la luz del salón' }, 'enciende la luz del salón')).done, 'Luz del salón: encendido.');
+    assert.equal((await says({ hacer: 'encender', entidad: 'la luz del salón' }, 'enciende la luz del salón')).done, 'Luz del salón: encendida.');
     // Written in a mail that she has just read, it is not him asking for it.
     const read = await says({ hacer: 'encender', entidad: 'la estufa' }, '¿dice algo de la estufa el correo del casero?', true);
     assert.deepEqual([read.ask!.question, read.ask!.detail, state['switch.estufa']], ['¿Enciendo Estufa?', 'Se apaga a los 45 minutos.', 'off']);
-    assert.match((await runApproved(read.ask!.run, await his())).done!, /^Estufa: encendido, y se apaga solo a las 15:05\.$/);
+    assert.match((await runApproved(read.ask!.run, await his())).done!, /^Estufa: encendida, y se apaga sola a las 15:05\.$/);
     state['switch.estufa'] = 'off';
-    assert.match((await says({ hacer: 'encender', entidad: 'la estufa' }, 'pon la estufa')).done!, /^Estufa: encendido, y se apaga solo a las 15:05\.$/);
-    assert.equal((await says({ hacer: 'apagar', entidad: 'la estufa' }, 'apaga la estufa')).done, 'Estufa: apagado.');
+    assert.match((await says({ hacer: 'encender', entidad: 'la estufa' }, 'pon la estufa')).done!, /^Estufa: encendida, y se apaga sola a las 15:05\.$/);
+    assert.equal((await says({ hacer: 'apagar', entidad: 'la estufa' }, 'apaga la estufa')).done, 'Estufa: apagada.');
     assert.equal(waitingToGoOff((await his()).docs).length, 0);
     const warm = await says({ hacer: 'temperatura', entidad: 'el termostato', grados: 21, minutos: 60 }, 'pon el termostato a 21');
     assert.deepEqual([degrees, /a 21 °C, y se apaga solo a las 15:20/.test(warm.done!)], [21, true]);

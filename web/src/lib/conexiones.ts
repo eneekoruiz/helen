@@ -8,6 +8,7 @@ export const CONNECTIONS = {
   echo: 'Echo',
   gestor: 'Gestor de contraseñas',
   meross: 'Meross',
+  home_assistant: 'Home Assistant',
 } as const;
 export type ConnectionId = keyof typeof CONNECTIONS;
 export const CONNECTION_IDS = Object.keys(CONNECTIONS) as [ConnectionId, ...ConnectionId[]];

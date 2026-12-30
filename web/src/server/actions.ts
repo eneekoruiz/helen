@@ -65,7 +65,7 @@ import { answerExam } from './exams.ts';
 import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
-import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setHomeAssistantUrl, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
+import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
 import { addNeverAsk, answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
 import { addStation, markHeard as markIntercomHeard, playStation, registerDevice, saveBookPosition, setRainWatch, snoozeAlarm, stopAlarm } from './altavoz.ts';
 import { pauseAll, resumeAll, setCap, setLevel } from './permisos.ts';
@@ -421,7 +421,6 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('newsHeard') }),
   z.object({ action: z.literal('guestAdd'), name }),
   z.object({ action: z.literal('guestRevoke'), id }),
-  z.object({ action: z.literal('homeAssistantUrl'), url: z.string().trim().max(300) }),
   z.object({ action: z.enum(['alarmSnooze', 'alarmStop', 'alarmDrop']), id }),
   z.object({ action: z.literal('stationAdd'), name, kind: z.enum(['radio', 'podcast']), url: z.string().trim().min(8).max(600) }),
   z.object({ action: z.literal('stationPlay'), name }),
@@ -958,8 +957,6 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
     }
     case 'guestRevoke':
       return void (await revokeGuest(ctx, request.id));
-    case 'homeAssistantUrl':
-      return void (await setHomeAssistantUrl(ctx, request.url));
     case 'alarmSnooze':
       return void (await snoozeAlarm(ctx, request.id));
     case 'alarmStop':

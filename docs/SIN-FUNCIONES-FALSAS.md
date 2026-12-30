@@ -10,10 +10,11 @@ Leer y mandar WhatsApp, llamar por teléfono, elegir la música en Spotify, Inst
 
 ## En «Próximamente» porque falta algo tuyo
 
-Luces, enchufes y estufa (un Home Assistant en casa), la app del iPhone (instalarla) y saber quién habla por la voz (un altavoz que no mande tu voz fuera).
+La app del iPhone (instalarla) y saber quién habla por la voz (un altavoz que no mande tu voz fuera).
 
 ## Funciona, y su requisito se dice donde se usa
 
+- Luces y aparatos de casa: con tu cuenta Meross, o con un Home Assistant para los de otras marcas. Sin conectar ninguno, Helen te ofrece hacerlo y no finge.
 - Tus ordenadores y las conversaciones de tus IA: con el ordenador encendido y Helen instalada en él. Sin eso consta como «no observable», nunca con un estado inventado.
 - «Oye Helen»: con la tablet o la web abierta, o en Windows. Con el móvil bloqueado, no.
 - Alarmas: suenan por avisos y ordenadores. La que no puede fallar va en el reloj del móvil.

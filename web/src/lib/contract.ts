@@ -1094,6 +1094,8 @@ export interface SessionInfo {
     google: 'off' | 'ready' | 'connected';
     /** Meross connected, from his account in Helen or the installer's environment. */
     meross: boolean;
+    /** The same with his Home Assistant. */
+    homeAssistant: boolean;
     /** She can phone someone. */
     calls: boolean;
     /** Real-time conversation with her natural voice. */
@@ -1731,7 +1733,6 @@ export type ActionRequest =
   | { action: 'newsHeard' }
   | { action: 'guestAdd'; name: string }
   | { action: 'guestRevoke'; id: string }
-  | { action: 'homeAssistantUrl'; url: string }
   /** Phase 9 + rest of phase 1 buttons: speaker, alarms, devices, levels, cap, pause, pending. */
   | { action: 'alarmSnooze' | 'alarmStop' | 'alarmDrop'; id: string }
   | { action: 'stationAdd'; name: string; kind: 'radio' | 'podcast'; url: string }

@@ -25,7 +25,6 @@ export const PROXIMAMENTE: readonly Coming[] = [
   { id: 'tramites', label: 'Cancelar suscripciones y cambiar de tarifa o de seguro', muse: true, meanwhile: 'Lo tramita Muse. Aquí te digo qué pagas, qué te compensa y dónde se hace.', words: /cancel.{0,20}suscrip|suscrip.{0,20}cancel|date de baja|dame de baja|cambi.{0,15}(?:tarifa|compania|seguro)/ },
   { id: 'imagenes', label: 'Crear imágenes, vídeos y juegos con tu foto', muse: true, meanwhile: 'Lo hace Muse.', words: /\b(?:haz|hazme|crea|creame|genera|generame|dibuja|dibujame)\b.{0,25}(?:video|imagen|foto|dibujo|poster|cartel)|selfie/ },
   { id: 'navegador', label: 'Entrar en webs con tu usuario y rellenar formularios', muse: true, meanwhile: 'Lo hace Muse. Aquí leo los enlaces que me pases.', words: /formulario|rellena|entra en (?:la|esa|esta) (?:web|pagina)/ },
-  { id: 'casa', label: 'Luces, enchufes y estufa', muse: false, meanwhile: 'Falta un Home Assistant en casa. Hasta entonces, la app de Casa o Alexa.', words: /\bluz\b|\bluces\b|enchufe|estufa|persiana/ },
   { id: 'iphone', label: 'App del iPhone con Recordatorios, Salud y Casa', muse: false, meanwhile: 'Está escrita y falta instalarla en tu iPhone.', words: /healthkit|homekit/ },
   { id: 'voces', label: 'Saber quién habla por la voz', muse: false, meanwhile: 'Falta un altavoz que lo haga sin mandar tu voz fuera.', words: /quien (?:ha|esta) habla|reconoce.{0,15}voz/ },
 ];

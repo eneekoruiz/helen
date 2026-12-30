@@ -3,7 +3,8 @@ import type { Approval } from '../../lib/contract.ts';
 import { decide, readApprovals } from '../approvals.ts';
 import { own, type Context } from '../context.ts';
 import { decideRequest, requestTitle } from '../financeRequests.ts';
-import { homeDone, runHome, type HomeOrder } from '../homeDevices.ts';
+import { HOME_ACTIONS, type HomeOrder } from '../../lib/casa.ts';
+import { homeDone, runHome } from '../homeDevices.ts';
 import { likeness } from '../tasks.ts';
 import { ToolError, type HelenTool } from '../tool.ts';
 
@@ -50,11 +51,11 @@ export const agentesTools: HelenTool[] = [
   },
   {
     name: 'casa_ok',
-    description: 'Lo que ha aprobado encender, apagar o poner en casa.',
+    description: 'Lo que ha aprobado encender, abrir o poner en casa.',
     approvedOnly: true,
     parameters: {
       type: 'object',
-      properties: { adapter: { type: 'string', enum: ['home_assistant', 'meross', 'alexa'] }, entityId: text(120), action: { type: 'string', enum: ['turn_on', 'turn_off', 'set_temperature'] }, minutes: { type: 'number' }, temperature: { type: 'number' } },
+      properties: { adapter: { type: 'string', enum: ['home_assistant', 'meross', 'alexa'] }, entityId: text(120), action: { type: 'string', enum: [...HOME_ACTIONS] }, minutes: { type: 'number' }, temperature: { type: 'number' }, level: { type: 'number' }, color: text(40) },
       required: ['entityId', 'action'],
     },
     async run(order: HomeOrder, context) {
