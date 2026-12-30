@@ -66,6 +66,8 @@ const StateSchema = z.object({
   device: z.string().uuid(),
   cursor: z.number().nonnegative().default(0),
   date: z.string().default(""),
+  /** The one the app gave with what is here: while it is still the same, there is nothing to download. */
+  mark: z.string().max(200).optional(),
   entries: z.array(EntrySchema).max(10000).default([]),
   mode: ModeSchema.optional(),
   modeConflict: z.object({ local: ModeSchema, remote: ModeSchema }).optional(),
@@ -661,14 +663,28 @@ async function performSync(
     "since",
     String(state.date === date ? state.cursor : 0),
   );
-  const pull = z
-    .object({
-      accountId: z.string().min(1).max(200),
-      serverTime: z.number().nonnegative(),
-      tasks: z.array(RemoteSchema).max(5000),
-      activeIds: z.array(z.string().min(1).max(200)).max(5000),
-      mode: ModeSchema,
-    })
+  // Another day, or a mode that is over, changes what the same tasks look like.
+  const over =
+    state.mode?.until !== undefined &&
+    state.mode.mode !== "normal" &&
+    Date.parse(state.mode.until) <= now.getTime();
+  if (state.mark && state.mode && state.date === date && !over)
+    query.searchParams.set("mark", state.mark);
+  const answer = z
+    .union([
+      z.object({
+        accountId: z.string().min(1).max(200),
+        unchanged: z.literal(true),
+      }),
+      z.object({
+        accountId: z.string().min(1).max(200),
+        serverTime: z.number().nonnegative(),
+        mark: z.string().max(200).nullish(),
+        tasks: z.array(RemoteSchema).max(5000),
+        activeIds: z.array(z.string().min(1).max(200)).max(5000),
+        mode: ModeSchema,
+      }),
+    ])
     .parse(
       await recordatoriosRequest(
         home,
@@ -678,10 +694,14 @@ async function performSync(
         options,
       ),
     );
+  const pull = "unchanged" in answer ? undefined : answer;
+  if (!pull && !query.searchParams.has("mark"))
+    throw new Error("Recordatorios answered something that was not asked");
   if (
-    new Set(pull.tasks.map((row) => row.id)).size !== pull.tasks.length ||
-    new Set(pull.activeIds).size !== pull.activeIds.length ||
-    pull.tasks.some((row) => row.deleted === pull.activeIds.includes(row.id))
+    pull &&
+    (new Set(pull.tasks.map((row) => row.id)).size !== pull.tasks.length ||
+      new Set(pull.activeIds).size !== pull.activeIds.length ||
+      pull.tasks.some((row) => row.deleted === pull.activeIds.includes(row.id)))
   )
     throw new Error("Recordatorios returned inconsistent task identities");
   options.signal?.throwIfAborted();
@@ -690,26 +710,28 @@ async function performSync(
   let modeInput: Record<string, unknown> | undefined;
   withHomeLock(home, () => {
     state = loadState(home, config);
-    assertRecordatoriosAccount(home, config, pull.accountId);
-    state.accountId = pull.accountId;
-    applyRemote(home, state, pull.tasks);
-    const missing = state.entries.filter(
-      (entry) =>
-        entry.version !== null &&
-        !entry.deleted &&
-        !pull.activeIds.includes(entry.remoteId) &&
-        !pull.tasks.some((row) => row.id === entry.remoteId),
-    );
-    applyRemote(
-      home,
-      state,
-      missing.map((entry) => ({
-        id: entry.remoteId,
-        version: entry.version!,
-        deleted: true,
-        task: entry.snapshot!,
-      })),
-    );
+    assertRecordatoriosAccount(home, config, answer.accountId);
+    state.accountId = answer.accountId;
+    if (pull) {
+      applyRemote(home, state, pull.tasks);
+      const missing = state.entries.filter(
+        (entry) =>
+          entry.version !== null &&
+          !entry.deleted &&
+          !pull.activeIds.includes(entry.remoteId) &&
+          !pull.tasks.some((row) => row.id === entry.remoteId),
+      );
+      applyRemote(
+        home,
+        state,
+        missing.map((entry) => ({
+          id: entry.remoteId,
+          version: entry.version!,
+          deleted: true,
+          task: entry.snapshot!,
+        })),
+      );
+    }
     const tasks = readCollection(home, "tasks", TaskSchema);
     if (tasks.invalid.length)
       throw new Error("Repair invalid tasks before synchronizing");
@@ -763,9 +785,10 @@ async function performSync(
     if (localChanged && !state.modeConflict)
       modeInput = {
         ...localMode,
-        expectedUpdatedAt: state.mode?.updatedAt ?? pull.mode.updatedAt,
+        expectedUpdatedAt: (state.mode ?? pull?.mode)?.updatedAt,
       };
     else if (
+      pull &&
       !localChanged &&
       JSON.stringify(localMode) !== JSON.stringify(pull.mode)
     )
@@ -773,10 +796,13 @@ async function performSync(
         until: pull.mode.until,
         reason: pull.mode.reason,
       });
-    state.mode = pull.mode;
-    state.cursor = Math.min(pull.serverTime, now.getTime());
-    state.date = date;
-    saveState(home, state);
+    if (pull) {
+      state.mode = pull.mode;
+      state.cursor = Math.min(pull.serverTime, now.getTime());
+      state.date = date;
+      state.mark = pull.mark ?? undefined;
+      saveState(home, state);
+    } else if (mutations.length) saveState(home, state);
   });
   let uploaded = 0;
   for (let start = 0; start < mutations.length || modeInput; start += 100) {
@@ -841,18 +867,27 @@ async function performSync(
     uploaded += reply.applied.length;
     if (start + 100 >= mutations.length) break;
   }
-  return { uploaded, downloaded: pull.tasks.length };
+  return { uploaded, downloaded: pull?.tasks.length ?? 0 };
 }
+/** How long it can take to look again by itself. What he asks her looks first, and what changes here is sent at once. */
+const LONGEST_PAUSE = 900_000;
+/** After one that failed: some five minutes, which is what the app asks for when its database is stopped. */
+const AFTER_FAILING = 6;
 /**
- * Milliseconds until the next look. With Helen on the web the local copy is only for asking offline, and what
- * changes here is sent at once anyway: asking every few seconds would keep the app's database awake all month.
+ * Milliseconds until the next look, longer each time in a row (`quiet`) that there was nothing. With Helen on the web
+ * the local copy is only for asking offline. Asking every few seconds would keep the app's database awake all month.
  */
-export function syncPause(home: string, config: AssistantConfig): number {
+export function syncPause(
+  home: string,
+  config: AssistantConfig,
+  quiet = 0,
+): number {
   const usual = config.recordatorios?.pollMs ?? 5000;
+  const next = Math.min(usual * 2 ** Math.min(quiet, 20), LONGEST_PAUSE);
   try {
-    return readConfig(home).cloud ? 3_600_000 : usual;
+    return readConfig(home).cloud ? 3_600_000 : next;
   } catch {
-    return usual;
+    return next;
   }
 }
 export async function runRecordatoriosSync(options: {
@@ -864,6 +899,7 @@ export async function runRecordatoriosSync(options: {
 }): Promise<void> {
   let wake: (() => void) | undefined;
   let dirty = false;
+  let quiet = 0;
   const watcher = fs.watch(options.home, (_event, file) => {
     if (file && ["tasks.json", "app-mode.json"].includes(String(file))) {
       dirty = true;
@@ -880,11 +916,14 @@ export async function runRecordatoriosSync(options: {
       dirty = false;
       if (options.config.recordatorios)
         try {
-          await syncRecordatorios(options.home, options.config.recordatorios, {
-            ...options,
-            timezone: options.config.timezone,
-          });
+          const moved = await syncRecordatorios(
+            options.home,
+            options.config.recordatorios,
+            { ...options, timezone: options.config.timezone },
+          );
+          quiet = moved.uploaded || moved.downloaded ? 0 : quiet + 1;
         } catch {
+          quiet = Math.max(quiet + 1, AFTER_FAILING);
           if (!options.signal.aborted)
             options.log?.(
               "Recordatorios: sincronización pendiente; revisa la conexión. Tus cambios locales se conservan.",
@@ -897,9 +936,11 @@ export async function runRecordatoriosSync(options: {
       options.signal.addEventListener("abort", abort, { once: true });
       try {
         if (!options.signal.aborted)
-          await delay(syncPause(options.home, options.config), undefined, {
-            signal: controller.signal,
-          });
+          await delay(
+            syncPause(options.home, options.config, quiet),
+            undefined,
+            { signal: controller.signal },
+          );
       } catch {
         /* A local write wakes the next pass. */
       } finally {

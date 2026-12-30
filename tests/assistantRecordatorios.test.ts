@@ -189,6 +189,60 @@ it("mirrors creation, completion, web edits and seasonal mode in both directions
     "Título cambiado en la web",
   );
 });
+it("downloads only when the app says that something has changed, and still sends what changes here", async () => {
+  const api = backend();
+  api.rows.set("pwa-1", remote());
+  let mark = "one";
+  const asked: string[] = [];
+  const options = {
+    ...api.options,
+    fetcher: (async (url: URL, init?: RequestInit) => {
+      const known = url.searchParams.get("mark");
+      asked.push(init?.method === "POST" ? "send" : `ask ${known}`);
+      if (init?.method !== "POST" && known === mark)
+        return Response.json({ accountId: "owner", unchanged: true, mark });
+      const reply = await api.options.fetcher(url, init);
+      return init?.method === "POST"
+        ? reply
+        : Response.json({ ...((await reply.json()) as object), mark });
+    }) as typeof fetch,
+  };
+  const sync = (at = now) =>
+    syncRecordatorios(home, config, { ...options, now: at });
+  expect(await sync()).toEqual({ uploaded: 0, downloaded: 1 });
+  expect(await sync()).toEqual({ uploaded: 0, downloaded: 0 });
+  expect(listTasks(home)).toHaveLength(1);
+
+  completeTask(home, listTasks(home)[0]!.id, now);
+  expect(await sync()).toEqual({ uploaded: 1, downloaded: 0 });
+  expect(api.rows.get("pwa-1")!.task.status).toBe("done");
+
+  api.rows.set("pwa-2", remote("pwa-2"));
+  mark = "two";
+  await sync();
+  expect(listTasks(home)).toHaveLength(1);
+  // Tomorrow the same tasks can look different, so it asks for them all.
+  await sync(new Date(now.getTime() + 86_400_000));
+  expect(asked).toEqual([
+    "ask null",
+    "ask one",
+    "ask one",
+    "send",
+    "ask one",
+    "ask null",
+  ]);
+});
+it("does not believe that nothing has changed when it did not say what it had", async () => {
+  const fetcher = (async () =>
+    Response.json({
+      accountId: "owner",
+      unchanged: true,
+      mark: "x",
+    })) as unknown as typeof fetch;
+  await expect(
+    syncRecordatorios(home, config, { ...backend().options, fetcher }),
+  ).rejects.toThrow("not asked");
+});
 it("recovers a lost creation response without creating a duplicate", async () => {
   const api = backend();
   addTasks(home, { text: "Llamar", now });

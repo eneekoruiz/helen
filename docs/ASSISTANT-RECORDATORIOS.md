@@ -10,4 +10,6 @@ Antes de conservar el token privado, HELEN comprueba el endpoint de sincronizaci
 
 **Actualizar conexión** comprueba el estado disponible. **Desconectar Recordatorios** elimina la autorización local y desactiva la conexión; conserva tareas y registro de sincronización para no perder datos ni duplicarlos al volver a conectar la misma cuenta. Desconectar HELEN no cambia tu contraseña ni cierra otras sesiones de la aplicación.
 
+Lo que cambias en HELEN se envía en el momento, y cuando le preguntas por tus tareas mira antes si hay algo nuevo. El resto del tiempo pregunta sola: a los 5 segundos si acaba de haber cambios y, mientras no los haya, cada vez más tarde, hasta un cuarto de hora. Junto con la pregunta envía la marca de lo último que descargó; si sigue siendo la misma, la aplicación contesta que no hay nada nuevo sin despertar su base de datos. Así un ordenador siempre encendido no gasta el uso mensual. Con la Helen de la web conectada basta con mirar una vez cada hora.
+
 La sincronización necesita el servidor de HELEN en ejecución y la integración remota desplegada. Las pruebas usan transporte simulado y datos de prueba: no comprueban una cuenta real ni confirman que el despliegue público esté actualizado. El correo, la contraseña y los tokens nunca deben pegarse en una conversación con un modelo.

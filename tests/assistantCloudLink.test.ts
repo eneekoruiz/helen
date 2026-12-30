@@ -93,9 +93,14 @@ it("connects with the owner's session and reports who this computer is", async (
 });
 
 it("stops asking Recordatorios every few seconds once the web looks after it", async () => {
-  expect(syncPause(home, readConfig(home))).toBe(5000);
+  const pause = (quiet?: number) => syncPause(home, readConfig(home), quiet);
+  expect(pause()).toBe(5000);
+  // The longer nothing changes, the less it asks, up to a quarter of an hour.
+  expect([1, 2, 6, 7, 8, 5000].map(pause)).toEqual([
+    10_000, 20_000, 320_000, 640_000, 900_000, 900_000,
+  ]);
   await connect({});
-  expect(syncPause(home, readConfig(home))).toBe(3_600_000);
+  expect(pause()).toBe(3_600_000);
 });
 
 it("runs a job once, even after a restart, and tells the result", async () => {
