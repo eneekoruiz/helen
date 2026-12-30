@@ -96,6 +96,8 @@ export interface PcDoc {
   sessions?: Array<{ id: string; at: string; closed?: string; sent?: string; since?: string; tried?: string[] }>;
   /** The pace each one was told last. */
   power?: Record<string, import('../lib/bunker.ts').PerfMode>;
+  /** And when, so that one that cannot change it is not told every minute. */
+  powerTry?: Record<string, { mode: import('../lib/bunker.ts').PerfMode; at: string }>;
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 

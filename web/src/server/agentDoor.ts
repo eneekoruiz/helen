@@ -9,7 +9,7 @@ import { requireOpen } from './access.ts';
 import { auditJob } from './agentJobs.ts';
 import { CAPABILITIES, capError, type CapabilityScope } from './capabilities.ts';
 import { createContext, type Context } from './context.ts';
-import { StoreDocs } from './docs.ts';
+import { docId, StoreDocs } from './docs.ts';
 import { env } from './env.ts';
 import { record } from './history.ts';
 import { ApiError, limit } from './http.ts';
@@ -69,16 +69,17 @@ async function keyed(token: string): Promise<{ store: Store; key: Key; sealedSer
   const service = agentServiceToken(token);
   if (!hasOwnDb() && !service && !env.channels) throw new ApiError(503, 'recordatorios', `Esta clave de agente no lleva token de servicio vivo y no hay cuenta de canales en Vercel. No se puede autorrenovar sin sesión: ${NEW_KEY}, que nace con su token de servicio y ya se renueva sola.`, { retry: false });
   const store = hasOwnDb()
-    ? withOwnDb(service ? new RemoteStore(service.sessionToken) : null)
-    : service ? withOwnDb(await agentStore(service.sessionToken)) : await serviceStore();
+    ? withOwnDb(service ? new RemoteStore(service.sessionToken) : null, 'helen')
+    : service ? await agentStore(service.sessionToken) : await serviceStore();
   // With her own database agentStore/serviceStore return unloaded on purpose
   // (the door must open degraded): load before reading the keys, or
   // SplitStore.data throws «load() has to come first» and the door 500s.
   await store.load();
   const docs = new StoreDocs(store);
   const now = new Date();
-  // Empty own database + a key this server signed: seed it once (see keys.ts).
-  const key = listKeys(docs).find((one) => one.id === id) ?? (await seedBootstrapKey(docs, id, now)) ?? undefined;
+  // A list of keys, even an empty one, already says which ones there are: one that is missing was taken away.
+  const born = store.data.lists.has(docId('devices'));
+  const key = listKeys(docs).find((one) => one.id === id) ?? (born ? undefined : ((await seedBootstrapKey(docs, id, now)) ?? undefined));
   // Its own session lasts a month. With her own database, or his account on
   // the server, the key goes on until its date: no Recordatorios session needed.
   const problem = agentKeyProblem(key, now, env.channels || hasOwnDb());
@@ -107,7 +108,8 @@ export async function caller(req: Request, scope?: AgentScope, { agentOnly = fal
     store = ownStore();
   } else {
     requireOwner(token);
-    store = withOwnDb(new RemoteStore(token));
+    // Its address is only what it says of itself: Recordatorios has to accept it before anything is opened.
+    store = withOwnDb(new RemoteStore(token), 'nadie');
   }
   await store.load();
   requireOpen(store);

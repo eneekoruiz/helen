@@ -5,6 +5,7 @@ La web funciona sola con `GEMINI_API_KEY` y `HELEN_SECRET`. Lo demás se enciend
 | Para tener | Hace falta |
 |---|---|
 | Telegram, Alexa, Siri y avisos | `RECORDATORIOS_EMAIL` y `RECORDATORIOS_PASSWORD`. Además, la web solo deja entrar a esa cuenta |
+| Que Helen siga aunque Recordatorios no conteste | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` y `HELEN_OWNER_EMAIL`: [su base propia](BASE-PROPIA.md) |
 | Telegram | `TELEGRAM_BOT_TOKEN` y `TELEGRAM_OWNER_ID` |
 | Alexa | `ALEXA_SKILL_ID` |
 

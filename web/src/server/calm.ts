@@ -29,6 +29,10 @@ interface Known extends Heard {
 export const REST = 40 * MINUTE;
 const DAY_SECONDS = 86_400;
 
+const ownDb = (): boolean => Boolean(env.ownDb.url && env.ownDb.token);
+/** In her own database there is only one person, whatever address each door knows him by. */
+const who = (email: string): string => (ownDb() ? env.ownerId : email);
+
 /** The one `getCache` of `@vercel/functions` hands out. Outside Vercel there is none, and everything asks the database. */
 const cache = (): Cache | undefined => (globalThis as unknown as Record<symbol, { get?(): { cache?: Cache } | undefined } | undefined>)[Symbol.for('@vercel/request-context')]?.get?.()?.cache;
 
@@ -70,51 +74,51 @@ export async function take<T>(name: string): Promise<T | null> {
 
 /** Changes every time Helen writes something of his, from any channel. Null without a cache. */
 export async function mark(email: string): Promise<string | null> {
-  const known = await read<string>(`mark ${email}`);
+  const known = await read<string>(`mark ${who(email)}`);
   if (known) return known;
   const fresh = newId();
-  return (await keep(`mark ${email}`, fresh)) ? fresh : null;
+  return (await keep(`mark ${who(email)}`, fresh)) ? fresh : null;
 }
 
 /** After writing. `known` is the mark this copy of his data had: null comes back when another channel has written since. */
 export async function changed(email: string, known: string | null): Promise<string | null> {
   if (!cache()) return null;
-  const before = await read<string>(`mark ${email}`);
+  const before = await read<string>(`mark ${who(email)}`);
   const fresh = newId();
-  return (await keep(`mark ${email}`, fresh)) && before === known ? fresh : null;
+  return (await keep(`mark ${who(email)}`, fresh)) && before === known ? fresh : null;
 }
 
 /** Nothing is due before `until`, going by the data that had this mark. */
 export async function rest(email: string, seen: string | null, until: number): Promise<void> {
-  if (seen && until > Date.now()) await keep(`rest ${email}`, { mark: seen, until });
+  if (seen && until > Date.now()) await keep(`rest ${who(email)}`, { mark: seen, until });
 }
 
 /** Until when there is nothing to do; null when it has to be looked at. */
 export async function resting(email: string): Promise<{ mark: string; until: number } | null> {
-  const [now, quiet] = await Promise.all([read<string>(`mark ${email}`), read<{ mark: string; until: number }>(`rest ${email}`)]);
+  const [now, quiet] = await Promise.all([read<string>(`mark ${who(email)}`), read<{ mark: string; until: number }>(`rest ${who(email)}`)]);
   return now && quiet && quiet.mark === now && quiet.until > Date.now() ? quiet : null;
 }
 
 /** The last word of each computer, which is often newer than what the database has. */
 export async function heard(email: string, ids: string[]): Promise<Record<string, Heard>> {
   if (!cache()) return {};
-  const all = await Promise.all(ids.map(async (id) => [id, await read<Known>(`pc ${email} ${id}`)] as const));
+  const all = await Promise.all(ids.map(async (id) => [id, await read<Known>(`pc ${who(email)} ${id}`)] as const));
   return Object.fromEntries(all.flatMap(([id, known]) => (known ? [[id, { at: known.at, report: known.report }]] : [])));
 }
 
 const fingerprint = (token: string): string => sign('calm', token);
 
 export const listen = (email: string, token: string, seen: string | null, report: PcReport, answer: Known['answer']): Promise<boolean> =>
-  keep(`pc ${email} ${report.device.id}`, { at: new Date().toISOString(), report, token: fingerprint(token), mark: seen ?? '', answer } satisfies Known);
+  keep(`pc ${who(email)} ${report.device.id}`, { at: new Date().toISOString(), report, token: fingerprint(token), mark: seen ?? '', answer } satisfies Known);
 
 /** The answer for a computer that says nothing new while nothing is due, or null to do it properly. */
 export async function shortcut(email: string, token: string, report: PcReport, alike: (a: PcReport, b: PcReport) => boolean): Promise<PcReply | null> {
   if (!cache() || report.results?.length) return null;
-  const [quiet, known] = await Promise.all([resting(email), read<Known>(`pc ${email} ${report.device.id}`)]);
+  const [quiet, known] = await Promise.all([resting(email), read<Known>(`pc ${who(email)} ${report.device.id}`)]);
   if (!quiet || !known || known.mark !== quiet.mark || known.token !== fingerprint(token) || !alike(known.report, report)) return null;
   await listen(email, token, quiet.mark, report, known.answer);
   return { ok: true, jobs: [], ...known.answer, next: Math.max(3, Math.min(known.answer.next, Math.ceil((quiet.until - Date.now()) / 1000))) };
 }
 
 /** The account the scheduled look works for. */
-export const nothingDue = async (): Promise<boolean> => Boolean(env.email && (await resting(env.email)));
+export const nothingDue = async (): Promise<boolean> => Boolean((env.email || ownDb()) && (await resting(env.email ?? '')));

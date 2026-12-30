@@ -9,6 +9,7 @@ import { docId, NO_PC, type StoredJob } from '../src/server/docs.ts';
 import { makeDraft } from '../src/server/google/send.ts';
 import { pcRoute } from '../src/server/pcRoute.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { runApproved, runTool } from '../src/server/tools/index.ts';
 import { token, World } from './fakes.ts';
 
 /** What the program of the computer accepts, copied from src/assistant/cloudLink.ts. */
@@ -169,6 +170,22 @@ test('saying the same again writes nothing, and a timer brings the computer back
   const { next } = await tells(pc('Torre'));
   assert.ok(next >= 18 && next <= 21, String(next));
   assert.ok((await ctx()).docs.read('pc', NO_PC).devices.torre);
+});
+
+test('a command for his terminal waits for his yes to the exact words, and only goes where he said «Todo»', async () => {
+  const world = new World();
+  const order = { hacer: 'terminal', valor: 'git pull; npm ci' };
+  await tells(pc('Torre', { can: ['open'] }));
+  const not = await runTool('ordenador', order, await ctx());
+  assert.deepEqual([not.ask, /no deja usar su terminal/.test(JSON.stringify(not.result))], [undefined, true], 'he is not asked for what cannot be');
+  await tells(pc('Torre', { can: ['terminal'] }));
+  const { ask } = await runTool('ordenador', order, await ctx());
+  assert.equal(ask?.detail, 'Ejecutar en la terminal de Torre: git pull; npm ci');
+  assert.match(JSON.stringify((await runTool('ordenador', { hacer: 'terminal', valor: 'dir \u202e; echo' }, await ctx())).result), /caracteres que no se ven/);
+  assert.ok((await runTool('ordenador', { hacer: 'terminal', valor: 'x'.repeat(701) }, await ctx())).result, 'longer than what his phone shows is not even asked');
+  assert.deepEqual(world.doc('pc').jobs, [], 'nothing goes out before he says yes');
+  await runApproved(ask.run, await ctx());
+  assert.deepEqual(world.doc('pc').jobs.map(({ kind, command, device }: any) => [kind, command, device]), [['terminal', 'git pull; npm ci', 'torre']]);
 });
 
 test('a WhatsApp draft is never queued to a computer: he sends it', async () => {

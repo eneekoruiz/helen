@@ -12,12 +12,12 @@ import { noticeIntents } from './extras/index.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
 import { ownerClaims } from './identity.ts';
-import { ownStore } from './ownStore.ts';
+import { ownStore, withOwnDb } from './ownStore.ts';
 import { RemoteStore } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
 import { followed, ofTask } from './sessions.ts';
 import { nextTimer, TALKING, tick } from './tick.ts';
-import { MINUTE } from './time.ts';
+import { dayOf, MINUTE } from './time.ts';
 
 const text = (max: number) => z.string().transform((value) => value.slice(0, max));
 /** Keeps what is well formed of a list and drops the rest: one odd item must not silence a whole computer. */
@@ -60,8 +60,9 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   // session still works as the old way in, until he reconnects the computer.
   const own = ownerClaims(token);
   if (!own) requireOwner(token);
-  const store = own ? ownStore() : new RemoteStore(token);
-  const email = own?.email ?? (store as RemoteStore).email;
+  const remote = own ? null : new RemoteStore(token);
+  const store = own ? ownStore() : withOwnDb(remote);
+  const email = own?.email ?? remote!.email;
   limit(`pc ${store.accountId} ${report.device.id}`, 60, 60);
   const nothing = await shortcut(email, token, report, alike);
   if (nothing) return json(nothing);
@@ -71,15 +72,14 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   const ctx = createContext(store, { channel: 'cron' });
   // First, that it is there: the rest may take a while.
   const kept = await listen(email, token, null, report, { next: 60 });
-  (store as { heard?: Record<string, unknown> }).heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
+  store.heard = { ...store.heard, [report.device.id]: { at: ctx.now.toISOString(), report } };
   const reply = await receive(report, ctx, kept);
   if (reply.leave) return json(reply);
   const { next, peers } = reply;
   later(async () => {
     await tick(ctx);
-    await listen(email, token, store instanceof RemoteStore ? store.mark : null, report, { next, peers });
+    await listen(email, token, store.mark ?? null, report, { next, peers });
   });
-  const remote = store instanceof RemoteStore ? store : null;
   return json(reply, remote?.renewed ? { headers: { 'x-refreshed-token': remote.token } } : {});
 });
 
@@ -192,7 +192,9 @@ async function tell(ctx: Context, news: { closed: Array<{ job: StoredJob; ok: bo
   for (const { job, ok, message } of news.closed) {
     if (ok && !(job.tell && message)) continue;
     const title = job.kind === 'queue' ? `Encargo a ${AGENTS[job.agent]}` : name(job.device);
-    await ctx.notify({ id: `job-${job.id}`, title, text: message ?? 'No ha podido hacerlo.', sensitive: true });
+    // The pace is tried again by itself: that it cannot be done is news once a day.
+    const id = job.kind === 'do' && job.action === 'power' ? `power-${job.device}-${job.arg}-${dayOf(ctx.now, ctx.timeZone)}` : `job-${job.id}`;
+    await ctx.notify({ id, title, text: message ?? 'No ha podido hacerlo.', sensitive: true });
   }
   for (const job of news.unsure)
     if (job.kind === 'do') await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'Se ha apagado justo cuando le pedía algo y no sé si llegó a hacerlo.' });

@@ -8,10 +8,9 @@ helen conectar --todo --nombre "PC de casa" --siempre
 ```
 
 Pide el código de la web (Control → Ordenadores → Añadir) o el correo y la
-contraseña **de Helen**. La sesión que guarda el PC (`cloud-auth.json`, privado)
-la emite Helen; Recordatorios no interviene. Solo si la identidad propia aún no
-está sembrada, una contraseña probada en Recordatorios la siembra una vez y a
-partir de ahí manda Helen. Sin preguntas, con código:
+contraseña con los que entras en la web: solo valen los del dueño de esa Helen.
+La sesión que guarda el PC (`cloud-auth.json`, privado) la emite Helen y sigue
+valiendo aunque Recordatorios no conteste. Sin preguntas, con código:
 `helen conectar --todo --nombre "PC de casa" --siempre --si --codigo XXXX-XXXX`.
 
 ## Runner remoto (terminal y navegador, sin túnel)
@@ -20,8 +19,10 @@ No hay `runner/`, ni túnel HTTPS, ni variables `HELEN_RUNNER_*` en Vercel: el P
 llama fuera (`POST /api/pc`), recoge encargos y reporta. Con «Todo»:
 
 - **Terminal**: herramienta `ordenador` con `hacer: terminal` y el comando en
-  `valor`. Se ejecuta en el PC (PowerShell en Windows), 120 s máximo, salida
-  recortada y sin secretos en el entorno. La salida llega como aviso.
+  `valor`. **Siempre espera tu sí**, lo pida quien lo pida, y te enseña el comando
+  entero, tal cual se va a ejecutar. Por eso no admite más de 700 letras ni
+  caracteres que no se ven. Se ejecuta en el PC (PowerShell en Windows), 120 s
+  máximo, salida recortada y sin secretos en el entorno. La salida llega como aviso.
 - **Navegador**: `ordenador` con `hacer: abrir` y una URL https abre el
   navegador del PC. Captura con `hacer: captura` (a Telegram).
 
@@ -35,11 +36,12 @@ para esto.
 
 ## Acuse del ritmo
 
-Encargado no es aplicado. El PC lee de vuelta de Windows su máximo de
-procesador (`powercfg /query`) tras aplicar un ritmo y en cada informe
-(`power.cpuMax`); `ordenador ver` distingue `confirmado_a` de
-`esperando_acuse`, y si el acuse dice otro ritmo o el encargo falla, Helen lo
-vuelve a encargar. Sin acuse (programa antiguo) se dice tal cual.
+Encargado no es aplicado. El PC lee de vuelta de Windows su máximo de procesador
+(`powercfg /query`) tras aplicar un ritmo y en cada informe (`power.cpuMax`);
+`ordenador ver` distingue `confirmado_a` de `esperando_acuse`, y si el acuse
+dice otro ritmo o el encargo falla, Helen lo vuelve a encargar, una vez por
+hora: hay portátiles en los que Windows no deja cambiarlo, y eso se avisa una
+vez al día. Sin acuse (programa antiguo) se dice tal cual.
 
 ## IA locales
 

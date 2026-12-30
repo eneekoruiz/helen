@@ -1,4 +1,5 @@
-/** A Recordatorios and a Gemini that live in memory, so the tests go through the same code as in production. */
+/** A Recordatorios, a Gemini and a Turso that live in memory, so the tests go through the same code as in production. */
+import { DatabaseSync } from 'node:sqlite';
 import { logWorkout, newer, searchEntries } from '../src/server/demo.ts';
 import { resetLimits } from '../src/server/http.ts';
 import { wakeModels, type Part } from '../src/server/gemini.ts';
@@ -20,7 +21,7 @@ globalThis.Date = class extends Real {
 /** For the tests with certificates: openssl makes them with today's date. */
 export const realClock = (): void => void (globalThis.Date = Real);
 export const EMAIL = 'eneko@example.com';
-const PASSWORD = 'una-clave-de-prueba';
+export const PASSWORD = 'una-clave-de-prueba';
 const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
 export const token = (email = EMAIL, id = 'cuenta-1') => `${encode({ alg: 'HS256' })}.${encode({ id, email })}.firma`;
 
@@ -55,20 +56,38 @@ export class World {
   /** Runs before each push, to be someone else writing at the same time. */
   meanwhile?: () => void;
   needsCode = false;
+  /** The password of his account there. */
+  password = PASSWORD;
+  /** How many times more it does not take a session that was good. */
+  refuse = 0;
   /** What it answers to who wants to open it already signed in; without it, it is a version that does not know how. */
   pass: string | null = 'pase.de.un-minuto';
   /** Without it, the version from before it had one. */
   journal: JournalEntry[] | null = [];
+  /** Her own database, with the same SQL as the real one. Null until `ownDb`. */
+  turso: DatabaseSync | null = null;
 
   constructor() {
     resetCopies();
     resetService();
     resetLimits();
     wakeModels();
-    for (const name of Object.keys(process.env)) if (/^(HELEN_|GEMINI_|GOOGLE_|RECORDATORIOS_|TELEGRAM_|VERCEL|ALEXA_)/.test(name)) delete process.env[name];
+    for (const name of Object.keys(process.env)) if (/^(HELEN_|GEMINI_|GOOGLE_|RECORDATORIOS_|TELEGRAM_|TURSO_|VERCEL|ALEXA_)/.test(name)) delete process.env[name];
     process.env.GEMINI_API_KEY = 'clave-de-prueba';
     process.env.HELEN_SECRET = 'secreto-de-prueba';
     globalThis.fetch = this.fetch as typeof fetch;
+  }
+
+  /** From here on she has a database of her own, and the server says whose it is. */
+  ownDb(): void {
+    this.turso = new DatabaseSync(':memory:');
+    Object.assign(process.env, { TURSO_DATABASE_URL: 'libsql://helen-prueba.turso.io', TURSO_AUTH_TOKEN: 'token-de-turso', HELEN_OWNER_EMAIL: EMAIL });
+  }
+  /** What a document says in her own database. */
+  own(name: string): any {
+    if (!this.turso!.prepare("SELECT 1 FROM sqlite_master WHERE name = 'helen_docs'").get()) return undefined;
+    const row = this.turso!.prepare('SELECT body FROM helen_docs WHERE id = ?').get(`user_preferences_helen_${name}`) as { body: string } | undefined;
+    return row && JSON.parse(row.body).helen;
   }
 
   add(title: string, extra: Partial<Raw> = {}): string {
@@ -95,8 +114,16 @@ export class World {
     const body = init.body ? JSON.parse(String(init.body)) : undefined;
     if (url.hostname === 'generativelanguage.googleapis.com') {
       const wait = typeof this.thinks === 'number' ? this.thinks : (Object.entries(this.thinks).find(([model]) => url.pathname.includes(model))?.[1] ?? 0);
-      if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
+      if (wait)
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(resolve, wait);
+          init.signal?.addEventListener('abort', () => (clearTimeout(timer), reject(init.signal!.reason)), { once: true });
+        });
       return this.gemini(url, body, init.signal ?? undefined);
+    }
+    if (url.hostname.endsWith('.turso.io')) {
+      this.calls.push('TURSO');
+      return this.sql(new Headers(init.headers).get('authorization'), body);
     }
     if (url.hostname === 'api.telegram.org') {
       const method = url.pathname.split('/').at(-1)!;
@@ -109,17 +136,17 @@ export class World {
     this.calls.push(`${init.method ?? 'GET'} ${url.pathname}`);
     if (this.down) throw new TypeError('fetch failed');
     if (url.pathname === '/api/auth/login') {
-      if (body.email !== EMAIL || body.password !== PASSWORD) return Response.json({ error: 'Email o contraseña incorrectos.' }, { status: 401 });
+      if (body.email !== EMAIL || body.password !== this.password) return Response.json({ error: 'Email o contraseña incorrectos.' }, { status: 401 });
       if (this.needsCode && !body.code) return Response.json({ error: 'Introduce el código de verificación de tu app.', twoFactorRequired: true }, { status: 401 });
       if (this.needsCode && body.code !== '123456') return Response.json({ error: 'El código no es correcto o ha caducado.', twoFactorRequired: true }, { status: 401 });
       return Response.json({ token: token() });
     }
     const bearer = new Headers(init.headers).get('authorization')?.slice(7);
-    if (bearer !== token()) return Response.json({ error: 'No autorizado' }, { status: 401 });
+    if (bearer !== token() || (this.refuse && this.refuse--)) return Response.json({ error: 'No autorizado' }, { status: 401 });
     const active = (rows: Map<string, Raw>) => [...rows.values()].filter((row) => !row.deleted_at).map(({ id }) => id);
     if (url.pathname === '/api/sync/pull')
       return Response.json({
-        tasks: [...this.tasks.values()].map(jsonb), lists: [...this.lists.values()].map(jsonb), listSections: [...this.sections.values()].map(jsonb), cycles: [],
+        tasks: [...this.tasks.values()].map(jsonb), lists: [...this.lists.values()].map((row) => ({ ...jsonb(row), isShared: false })), listSections: [...this.sections.values()].map(jsonb), cycles: [],
         activeTaskIds: active(this.tasks), activeListIds: active(this.lists), activeSectionIds: active(this.sections), preferences: this.preferences, serverTime: Date.now() - 5000,
       });
     if (url.pathname === '/api/sync/push') {
@@ -153,6 +180,28 @@ export class World {
     }
     return Response.json({ error: 'no existe' }, { status: 404 });
   };
+
+  /** The pipeline of Turso over a real SQLite: https://docs.turso.tech/sdk/http/reference */
+  private sql(bearer: string | null, body: any): Response {
+    if (!this.turso || bearer !== 'Bearer token-de-turso') return Response.json({ error: 'no autorizado' }, { status: 401 });
+    const typed = (value: unknown) => (value === null ? { type: 'null' } : typeof value === 'number' ? { type: 'integer', value: String(value) } : { type: 'text', value: String(value) });
+    return Response.json({
+      baton: null,
+      results: body.requests.map(({ type, stmt }: any) => {
+        if (type === 'close') return { type: 'ok', response: { type } };
+        try {
+          const query = this.turso!.prepare(stmt.sql);
+          const args = (stmt.args ?? []).map((arg: any) => (arg.type === 'null' ? null : arg.type === 'integer' ? Number(arg.value) : arg.value));
+          const cols = query.columns().map(({ name }) => ({ name }));
+          const rows = cols.length ? (query.all(...args) as Array<Record<string, unknown>>) : [];
+          const changes = cols.length ? 0 : Number(query.run(...args).changes);
+          return { type: 'ok', response: { type, result: { cols, rows: rows.map((row) => cols.map(({ name }) => typed(row[name]))), affected_row_count: changes, last_insert_rowid: null } } };
+        } catch (error) {
+          return { type: 'error', error: { message: (error as Error).message, code: 'SQLITE_ERROR' } };
+        }
+      }),
+    });
+  }
 
   private gemini(url: URL, body: any, signal?: AbortSignal): Response {
     const model = /models\/([^:]+):/.exec(url.pathname)![1]!;

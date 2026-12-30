@@ -47,7 +47,12 @@ import {
   type OrcaTask,
 } from "./orcaBridge.js";
 import { prepareAntigravity } from "./pcAgy.js";
-import { readPower, runPcAction, type ControlDeps, type PcPower } from "./pcControl.js";
+import {
+  readPower,
+  runPcAction,
+  type ControlDeps,
+  type PcPower,
+} from "./pcControl.js";
 import {
   cpuMeter,
   ensureDevice,
@@ -389,9 +394,10 @@ async function runQueueJob(
     // answer comes back as the job result. No tunnel, no open port: this
     // computer called out and took the work.
     const out = await runTerminal(
-      `opencode run ${JSON.stringify(job.goal)}`,
+      "opencode run",
       project.path,
       options,
+      job.goal,
     );
     return out.ok
       ? { ok: true, message: out.output || "OpenCode ha terminado." }
@@ -472,14 +478,18 @@ async function runJob(
   }
   if (job.kind === "terminal") {
     if (!deps.config.cloud?.control.includes("terminal"))
-      return refuse("Este PC no deja usar su terminal desde la nube: al conectarlo hay que contestar «Todo».");
+      return refuse(
+        "Este PC no deja usar su terminal desde la nube: al conectarlo hay que contestar «Todo».",
+      );
     const settings = automationSettings(deps.config, "web");
     const projects = settings ? listProjects(settings) : [];
     const project = job.project
       ? mentionedProject(projects, job.project)
       : undefined;
     if (job.project && !project)
-      return refuse(`No conozco el proyecto «${clip(job.project, 60)}» en este PC.`);
+      return refuse(
+        `No conozco el proyecto «${clip(job.project, 60)}» en este PC.`,
+      );
     const out = await runTerminal(job.command, project?.path, options);
     return out.ok
       ? { ok: true, message: out.output || "Hecho, sin salida." }
@@ -556,10 +566,10 @@ export function createCloudLink(options: CloudOptions): {
   let peers: Array<{ name: string; share: string }> = [];
 
   /** Everything about the computer itself; none of it may stop the report. */
-  async function machine(
-    config: AssistantConfig,
-  ): Promise<
-    Pick<PcReport, "load" | "repos" | "lan" | "share" | "power"> & { device: Device }
+  async function machine(config: AssistantConfig): Promise<
+    Pick<PcReport, "load" | "repos" | "lan" | "share" | "power"> & {
+      device: Device;
+    }
   > {
     const identity = ensureDevice(home);
     const at = clock().getTime();
@@ -573,10 +583,10 @@ export function createCloudLink(options: CloudOptions): {
     if (!power || at - power.at > 60_000)
       power = {
         at,
-        value: await (options.system?.power ??
-          (() => readPower(options.system?.exec, options.system?.platform)))().catch(
-          () => undefined,
-        ),
+        value: await (
+          options.system?.power ??
+          (() => readPower(options.system?.exec, options.system?.platform))
+        )().catch(() => undefined),
       };
     const settings = automationSettings(config, "web");
     const seen = repos(settings ? listProjects(settings) : [], clock());
@@ -828,7 +838,9 @@ function tokenFor(
   const own = config.cloud ? cloudToken(home, config.cloud.url) : undefined;
   if (own) return own;
   if (!config.recordatorios)
-    throw new Error("Conecta primero este PC con tu cuenta de Helen: helen conectar.");
+    throw new Error(
+      "Conecta primero este PC con tu cuenta de Helen: helen conectar.",
+    );
   return recordatoriosToken(home, config.recordatorios, env);
 }
 

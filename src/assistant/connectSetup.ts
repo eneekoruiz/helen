@@ -105,6 +105,12 @@ async function pair(deps: SetupDeps, web: string, code: string): Promise<void> {
   saveCloudAuth(home, { url: web, token });
 }
 
+const LoginReply = z.object({
+  token: z.string().min(1).max(16_000).optional(),
+  needsCode: z.boolean().optional(),
+  message: z.string().max(300).optional(),
+});
+
 async function signIn(
   deps: SetupDeps,
   flags: SetupFlags,
@@ -126,28 +132,37 @@ async function signIn(
   for (let attempt = 1; ; attempt += 1) {
     const email = answered(await ui.text("Correo")).trim();
     const password = answered(await ui.password("Contraseña"));
-    try {
+    const enter = async (second?: string) => {
       const response = await (deps.cloud?.fetcher ?? fetch)(
         new URL("/api/pc/login", web),
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          body: JSON.stringify({ email, password, code: second }),
           redirect: "error",
           signal: AbortSignal.timeout(15_000),
         },
       );
-      if (response.ok) {
-        const { token } = z
-          .object({ token: z.string().min(1).max(16_000) })
-          .parse(await response.json());
-        saveCloudAuth(home, { url: web, token });
+      const said = LoginReply.safeParse(
+        await response.json().catch(() => undefined),
+      );
+      return { status: response.status, ...(said.success ? said.data : {}) };
+    };
+    try {
+      let reply = await enter();
+      if (reply.needsCode)
+        reply = await enter(
+          answered(await ui.text("Código de dos pasos")).trim(),
+        );
+      if (reply.token) {
+        saveCloudAuth(home, { url: web, token: reply.token });
         return;
       }
       ui.note(
-        response.status === 404
+        reply.status === 404
           ? "Esa web de Helen todavía no tiene la conexión con el PC sin Recordatorios: actualízala."
-          : "No he podido entrar. Revisa el correo y la contraseña de Helen.",
+          : (reply.message ??
+              "No he podido entrar. Revisa el correo y la contraseña de Helen."),
       );
     } catch (error) {
       if (error instanceof Cancelled) throw error;
@@ -473,7 +488,9 @@ export async function setupComputer(
     ["codex", "Codex (npm i -g @openai/codex)"],
     ["opencode", "OpenCode (npm i -g opencode-ai)"],
   ] as const)
-    if ((await exec(platform === "win32" ? "where" : "which", [bin])).code !== 0)
+    if (
+      (await exec(platform === "win32" ? "where" : "which", [bin])).code !== 0
+    )
       missing.push(hint);
 
   if (permissions.runAgentTasks || hasPermissionHook(settingsOf(deps)))

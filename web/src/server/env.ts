@@ -43,16 +43,20 @@ export const env = {
   get email() {
     return read('RECORDATORIOS_EMAIL')?.toLowerCase();
   },
-  /** Helen's own owner identity, independent of Recordatorios. The Recordatorios
-   * pair is only a bootstrap fallback to seed it once into her own database. */
+  /** Helen's own owner identity, independent of Recordatorios. */
   get ownerId() {
     return read('HELEN_OWNER_ID') ?? 'eneko';
   },
   get ownerEmail() {
     return (read('HELEN_OWNER_EMAIL') ?? read('RECORDATORIOS_EMAIL'))?.toLowerCase();
   },
+  /** A password only for Helen. While it is there it is the one of her own door, whatever has been kept before. */
   get ownerPassword() {
-    return read('HELEN_OWNER_PASSWORD') ?? read('RECORDATORIOS_PASSWORD');
+    return read('HELEN_OWNER_PASSWORD');
+  },
+  /** The only agent key that may come into a database that has just been made, by its id. */
+  get firstKey() {
+    return read('HELEN_FIRST_KEY');
   },
   get password() {
     return read('RECORDATORIOS_PASSWORD');
@@ -97,7 +101,7 @@ export const env = {
 /** Takes every configured secret out of a text before it reaches a log. */
 export function redact(text: string): string {
   let out = text.replace(/hl[nv]_[\w-]+|ya29\.[\w.-]+|1\/\/[\w-]+|Bearer\s+[\w.~+/-]+=*|\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[secreto]');
-  for (const secret of [env.geminiKey, env.secret, env.password, env.telegramToken, env.googleClient?.secret, read('TWILIO_AUTH_TOKEN'), read('HELEN_FALLBACK_KEY'), read('HELEN_SPOTIFY_ACCESS_TOKEN'), read('HELEN_SPOTIFY_CLIENT_SECRET'), read('HELEN_MEROSS_PASSWORD')])
+  for (const secret of [env.geminiKey, env.secret, env.password, env.ownerPassword, env.ownDb.token, env.telegramToken, env.googleClient?.secret, read('TWILIO_AUTH_TOKEN'), read('HELEN_FALLBACK_KEY'), read('HELEN_SPOTIFY_ACCESS_TOKEN'), read('HELEN_SPOTIFY_CLIENT_SECRET'), read('HELEN_MEROSS_PASSWORD')])
     if (secret && secret.length > 5) out = out.split(secret).join('[secreto]');
   return out;
 }

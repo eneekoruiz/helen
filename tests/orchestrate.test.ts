@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApplyPlan, PlaybookStep } from "../src/core/apply.js";
 import {
   ClaimConflictError,
@@ -90,6 +90,28 @@ describe("coordination primitives", () => {
       expect(
         withLockSync(lock, () => "taken", { timeoutMs: 500, staleMs: 1000 }),
       ).toBe("taken");
+    });
+
+    it("waits for a lock that Windows is still removing, and says so when nothing may be written", () => {
+      const lock = path.join(tmp, ".helen", "z.lock");
+      const denied = Object.assign(new Error("not permitted"), {
+        code: "EPERM",
+      });
+      const open = vi.spyOn(fs, "openSync").mockImplementationOnce(() => {
+        throw denied;
+      });
+      try {
+        expect(withLockSync(lock, () => "mine")).toBe("mine");
+        expect(open).toHaveBeenCalledTimes(2);
+        open.mockImplementation(() => {
+          throw denied;
+        });
+        expect(() => withLockSync(lock, () => 1, { timeoutMs: 60 })).toThrow(
+          denied,
+        );
+      } finally {
+        open.mockRestore();
+      }
     });
   });
 

@@ -11,9 +11,9 @@ import { callsEnabled } from './gestiones/index.ts';
 import { googleState } from './google/auth.ts';
 import { merossReady } from './meross.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
-import { claims, RemoteStore, type Store } from './recordatorios.ts';
-import { ownerClaims } from './identity.ts';
-import { ownStore, withOwnDb } from './ownStore.ts';
+import { claims, login, RemoteStore, type Store } from './recordatorios.ts';
+import { isHisAccount, needTwoSteps, ownerClaims, ownLogin, seedIdentity } from './identity.ts';
+import { hasOwnDb, ownStore, withOwnDb } from './ownStore.ts';
 import { safeTimeZone } from './time.ts';
 
 const COOKIE = 'helen';
@@ -54,9 +54,48 @@ export function forgotten(req: Request): Headers {
   return headers;
 }
 
+/** In her own database there is only one person: a server that does not say who it is lets nobody in. */
+const isHis = (email?: string): boolean => (hasOwnDb() ? isHisAccount(email) : !env.email || email === env.email);
+
 /** When the server is set up for one account, nobody else gets in, even with a valid one of their own. */
 export function requireOwner(token: string): void {
-  if (env.email && claims(token)?.email !== env.email) throw new ApiError(403, 'signed_out', 'Esta Helen es de otra cuenta.', { retry: false });
+  if (isHis(claims(token)?.email)) return;
+  throw new ApiError(403, 'signed_out', env.ownerEmail ? 'Esta Helen es de otra cuenta.' : 'Falta HELEN_OWNER_EMAIL en el servidor: sin él no sé de quién es esta Helen.', { retry: false });
+}
+
+/** Recordatorios not answering is one thing; saying that the password is wrong, another. */
+const isDown = (error: unknown): boolean => !(error instanceof ApiError) || error.status === 429 || error.status >= 500;
+
+/** Something about his identity in her own database, if she has one. Coming in does not wait for it to go well. */
+async function hers(job: (store: Store) => Promise<unknown>): Promise<void> {
+  if (!hasOwnDb()) return;
+  const store = ownStore();
+  await store.load().then(() => job(store)).catch((error: unknown) => console.error('[helen] identidad:', redact(error instanceof Error ? error.message : 'unknown')));
+}
+
+/**
+ * His address and his password, from the web or from one of his computers: the session they give, or null when his account
+ * asks for a second step and there is no code yet. Both doors are tried at once. Recordatorios comes first while it
+ * answers: it brings his tasks, asks for the second step and knows whether he has changed the password. Helen's own lets
+ * him in when it does not.
+ */
+export async function signIn(email: string, password: string, code?: string): Promise<string | null> {
+  // Whoever tries from many places at once is also only one account.
+  limit('login', 40, 600);
+  const [own, token] = await Promise.all([ownLogin(email, password).catch(() => null), login(email, password, code).catch((error: unknown) => error)]);
+  if (typeof token !== 'string') {
+    if (token instanceof ApiError && token.extra.twoFactorRequired && !code) {
+      await hers((store) => needTwoSteps(store, email));
+      return null;
+    }
+    if (own && (env.ownerPassword || isDown(token))) return own;
+    throw token;
+  }
+  // Another account of Recordatorios is somebody else: out before anything is written.
+  requireOwner(token);
+  // He has just proved this password, so the next time she can recognise him by herself. With a second step it is not enough.
+  await hers((store) => (code ? needTwoSteps(store, email) : seedIdentity(store, email, password)));
+  return token;
 }
 
 export interface Access {
@@ -85,7 +124,7 @@ export async function knock(req: Request, maxAge = 0): Promise<Visitor> {
   const own = ownerClaims(session.token);
   if (!own) requireOwner(session.token);
   const remote = own ? null : new RemoteStore(session.token);
-  const store: Store = own ? ownStore() : withOwnDb(remote);
+  const store: Store = own ? ownStore() : withOwnDb(remote, 'cookie');
   limit(`account ${store.accountId}`, 240, 60);
   await store.load(maxAge);
   const access = readAccess(store);
@@ -140,7 +179,7 @@ export async function enter(req: Request, token: string): Promise<{ info: Sessio
   const info = sessionInfo(req, token);
   const headers = new Headers({ 'set-cookie': sessionCookie(req, session) });
   try {
-    const store: Store = ownerClaims(token) ? ownStore() : withOwnDb(new RemoteStore(token));
+    const store: Store = ownerClaims(token) ? ownStore() : withOwnDb(new RemoteStore(token), 'cookie');
     await store.load();
     const { faces, after = AFTER } = readAccess(store);
     if (faces?.length) {
@@ -170,7 +209,7 @@ export const again = (req: Request, { token, id }: Session): string => sessionCo
 
 export function sessionInfo(req: Request, signedInWith: string | null = sessionOf(req)?.token ?? null): SessionInfo {
   const who = signedInWith ? (ownerClaims(signedInWith) ?? claims(signedInWith)) : null;
-  const signedIn = Boolean(who) && (Boolean(signedInWith && ownerClaims(signedInWith)) || !env.email || who!.email === env.email);
+  const signedIn = Boolean(who) && (Boolean(ownerClaims(signedInWith!)) || isHis(who!.email));
   return {
     signedIn,
     ...(signedIn ? { email: who!.email } : {}),

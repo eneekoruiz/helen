@@ -82,7 +82,7 @@ export const WRITES: Record<string, May> = {
   apuntar: ['cosas'],
   biblioteca: ['apuntar'],
   cambiar_tareas: ['cuales', 'cuando', 'sin_fecha', 'titulo', 'lista', 'repite', 'urgente', 'notas'],
-  casa: ['hecho', 'encender'],
+  casa: ['hecho'],
   casa_conectada: ['apagar', 'apagar_en', 'encender'],
   comidas: ['apuntar', 'corregir'],
   duolingo: ['conectar', 'mirar', 'desconectar'],

@@ -35,6 +35,7 @@ import {
 } from '../lib/appleMirror.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
+import { ApiError } from './http.ts';
 import { listKind, listOf } from './lists.ts';
 import type { Raw } from './recordatorios.ts';
 import { isOff, setFeature } from './switches.ts';
@@ -93,6 +94,7 @@ export function mirrorTasks(ctx: Context): MirrorTask[] {
  * Off (or demo): queues nothing and says so. Returns the pending queue.
  */
 export async function syncAppleMirror(ctx: Context): Promise<MirrorOp[]> {
+  if (ctx.store.degraded) return [];
   if (!appleOn(ctx)) return (readApple(ctx.docs).queue ?? []).filter((op) => op.status === 'pendiente');
   const now = ctx.now.toISOString();
   let pending: MirrorOp[] = [];
@@ -167,6 +169,8 @@ export async function applyAppleReport(
   report: AppleReport,
 ): Promise<{ completed: string[]; captured: Array<{ appleId: string; taskId: string; listId: string; why: string }>; conflicts: number; orphans: string[] }> {
   if (!appleOn(ctx)) throw new ToolError('El espejo de Apple está apagado. Puedes encenderlo en Control, en Funciones.');
+  // With his tasks out of sight, every reminder of hers looks like one whose task is gone, and it would be taken off his iPhone.
+  if (ctx.store.degraded) throw new ApiError(503, 'recordatorios', 'Recordatorios no responde: el espejo de Apple espera. No borres ni cambies nada en el iPhone hasta que vuelva.');
   const now = ctx.now.toISOString();
   const doc = readApple(ctx.docs);
   const tasks = mirrorTasks(ctx);
@@ -232,7 +236,9 @@ export async function applyAppleReport(
     for (const { taskId, appleId } of [...links.values()]) if (appleId && gone.has(appleId)) links.set(taskId, { taskId, state: 'no_espejar', at: now });
     for (const { taskId } of conflicts) links.set(taskId, { ...links.get(taskId)!, state: 'conflicto', hash: undefined, at: now });
     const settled = new Set([...adopted.keys(), ...completed, ...[...links.values()].flatMap(({ taskId, state }) => (state === 'no_espejar' ? [taskId] : []))]);
-    const queue = (current.queue ?? []).filter((op) => op.status === 'pendiente' && !settled.has(op.taskId));
+    // One that was going to be taken off because its task could not be found, and here is its task.
+    const found = new Set(adopted.values());
+    const queue = (current.queue ?? []).filter((op) => op.status === 'pendiente' && !settled.has(op.taskId) && !(op.appleId && found.has(op.appleId)));
     const waiting = new Set(queue.map(({ appleId }) => appleId));
     const add = (op: 'borrar' | 'completar', taskId: string, appleId: string) => !waiting.has(appleId) && queue.push({ id: newId(), op, taskId, appleId, at: now, tries: 0, status: 'pendiente' });
     for (const appleId of orphans) add('borrar', `huerfano:${appleId}`, appleId);
@@ -274,7 +280,7 @@ export const APPLE_ROUND = 25;
 export async function appleRound(ctx: Context, { seen, results }: { seen?: AppleSeen[]; results?: Parameters<typeof confirmAppleOps>[1] }): Promise<MirrorOp[]> {
   if (!appleOn(ctx)) throw new ToolError('El espejo de Apple está apagado. Se enciende en Ajustes, App del móvil.');
   if (results?.length) await confirmAppleOps(ctx, results);
-  if (seen) {
+  if (seen && !ctx.store.degraded) {
     const { captured, links = [] } = readApple(ctx.docs);
     if (!captured) await edit(ctx, (doc) => ({ ...doc, captured: seen.filter(({ notes }) => !taskIdIn(notes)).map(({ appleId }) => appleId) }));
     const there = new Set(seen.map(({ appleId }) => appleId));

@@ -6,9 +6,10 @@
  * The policy lives here, not in the
  * adapters: lights are low risk, a heater/stove is not.
  *
- * Heater rules, fixed in code: turning it on or setting a temperature needs
- * Eneko's approval, a bounded run time and a bounded temperature, and it
- * always leaves an auto-off timer. Turning anything off is always allowed.
+ * Heater rules, fixed in code: turning it on or setting a temperature is done
+ * when he asks for it, with a bounded run time and a bounded temperature, and it
+ * always leaves an auto-off timer. Turning anything off is always allowed. A plug
+ * may feed anything, so that one waits for his yes.
  * A state that cannot be read back is `unknown`, never success.
  */
 import { capError } from './capabilities.ts';

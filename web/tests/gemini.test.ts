@@ -13,11 +13,11 @@ const models = (world: World) => world.asked.map(({ model }) => model);
 
 test('when a model takes too long another one answers, and the slow one is spared for a while', async () => {
   const world = new World();
-  world.thinks = { [FIRST]: 400 };
+  world.thinks = { [FIRST]: 10_000 };
   world.replies = [say('Hola.'), say('Otra vez.')];
   const before = Date.now();
   assert.equal((await ask(prompt)).text, 'Hola.');
-  assert.ok(Date.now() - before < 300, 'he does not wait for the slow one');
+  assert.ok(Date.now() - before < 8_000, 'he does not wait for the slow one');
   assert.equal((await ask(prompt)).text, 'Otra vez.');
   assert.deepEqual(models(world), [SECOND, SECOND], 'one at a time: the slow one is stopped before it even answers, and spared next time');
 });

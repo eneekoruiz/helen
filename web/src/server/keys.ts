@@ -323,14 +323,14 @@ export function agentKeyProblem(
 /**
  * Bootstrap at decoupling: her own database is empty because the key records
  * lived in Recordatorios and Neon is down, so migration cannot copy them.
- * The presented key is signed by this server (only Helen could have issued
- * it), so the first such key seeds its own record in Turso, once, only while
- * there are no keys at all. Version 1 on purpose: when Recordatorios answers
- * again, migration overwrites this with the real record (scopes, revocation).
- * Guest scope `finance:request` is never seeded.
+ * Being signed by this server only says that the key was hers one day: it may
+ * be revoked, or the one of a guest. So the server has to name which one comes
+ * in (HELEN_FIRST_KEY, its id), and it is seeded once, before there is any list
+ * of keys. When Recordatorios answers again, the real record (scopes,
+ * revocation) takes its place. Guest scope `finance:request` is never seeded.
  */
 export async function seedBootstrapKey(docs: Docs, id: string, now: Date): Promise<Key | null> {
-  if (!hasOwnDb()) return null;
+  if (!hasOwnDb() || env.firstKey !== id) return null;
   let seeded: Key | null = null;
   await docs.update('devices', NO_KEYS, ({ devices }) => {
     if (devices.length) return { devices };
