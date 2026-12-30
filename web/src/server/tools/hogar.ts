@@ -392,12 +392,15 @@ export const especialistaCompraTool: HelenTool = {
 
 const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' } as const;
 
+const HOME = /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/;
+const TURN_ON = /\b(?:enciend|encend|prend|pon|sub|calient|calent|activ)/;
+
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
     'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); apagar es al momento y sin aprobación; lo que calienta se apaga solo, a los minutos que diga o a los 45. apagar_en: programa el apagado de algo ya encendido. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross se conecta en Ajustes, en Conexiones, con su tarjeta: la contraseña de Meross nunca se pide por chat.',
   status: 'Con la casa',
-  when: (ctx) => mentions(ctx, /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/),
+  when: (ctx) => mentions(ctx, HOME),
   asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
@@ -458,7 +461,9 @@ export const casaConectadaTool: HelenTool = {
     if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
     const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });
     const order = { adapter: device.adapter, entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
-    if (risk === 'approval' && !ctx.behalf)
+    // Directly is when he asks for it: read in a mail or on a page, it is a question.
+    const notHisIdea = !ctx.agent && action !== 'turn_off' && (notHis(ctx, HOME) || notHis(ctx, TURN_ON));
+    if ((risk === 'approval' || notHisIdea) && !ctx.behalf)
       return {
         result: { pendiente: 'Se lo he preguntado.' },
         ask: {

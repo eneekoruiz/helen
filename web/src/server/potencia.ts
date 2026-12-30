@@ -1,11 +1,11 @@
 /** How hard his computers may work: all of it while he is out, without being noticed when he is at home, and as quiet as they can while he sleeps. */
 import { perfRules, type PerfMode, type PerfSwitch } from '../lib/bunker.ts';
 import type { Context } from './context.ts';
-import { NO_PC } from './docs.ts';
+import { NO_PC, type StoredJob } from './docs.ts';
 import { asleep } from './notices.ts';
 import { FACTORY, readQuiet } from './settings.ts';
 import { presence } from './spots.ts';
-import { addDays, dayOf, instant } from './time.ts';
+import { addDays, dayOf, HOUR, instant } from './time.ts';
 
 export function perfNow(ctx: Context): { manual: PerfSwitch; mode: PerfMode; why: string } {
   const manual = ctx.docs.read('settings', FACTORY).perf ?? 'auto';
@@ -25,15 +25,21 @@ export const CPU_MAX: Record<PerfMode, number> = { pleno: 100, equilibrado: 99, 
 
 /**
  * Part of the heartbeat. A computer is told once each time it changes; what is off is told when it comes back.
- * Told is not applied: if its own read-back says another pace, it is told again.
+ * Told is not applied: if its own read-back says another pace, it is told again, once an hour: there are computers
+ * whose Windows does not let it be changed. One on its way that is no longer the right one is replaced.
  */
 export async function tickPerf(ctx: Context): Promise<void> {
   const { mode } = perfNow(ctx);
   const doc = ctx.docs.read('pc', NO_PC);
   const told = doc.power ?? {};
-  const waiting = new Set(doc.jobs.filter((job) => job.kind === 'do' && job.action === 'power').map((job) => job.device));
-  for (const { id } of able(ctx).filter((device) => !waiting.has(device.id) && device.power?.cpuMax !== CPU_MAX[mode] && (told[device.id] !== mode || device.power))) {
-    await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, power: { ...doc.power, [id]: mode } }));
+  const isPace = (job: StoredJob, id: string) => job.device === id && job.kind === 'do' && job.action === 'power';
+  for (const { id, power } of able(ctx)) {
+    const coming = doc.jobs.findLast((job) => isPace(job, id)) as { arg?: string } | undefined;
+    if (coming ? coming.arg === mode : power ? power.cpuMax === CPU_MAX[mode] : told[id] === mode) continue;
+    const tried = doc.powerTry?.[id];
+    if (!coming && tried?.mode === mode && ctx.now.getTime() - Date.parse(tried.at) < HOUR) continue;
+    const at = ctx.now.toISOString();
+    await ctx.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => !isPace(job, id)), power: { ...doc.power, [id]: mode }, powerTry: { ...doc.powerTry, [id]: { mode, at } } }));
     await ctx.pc.control(id, 'power', mode);
   }
 }

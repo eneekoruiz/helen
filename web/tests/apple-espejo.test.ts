@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { classifyCapture, mirrors, planMirror, reconcile, whatCounts, type AppleSeen, type MirrorTask } from '../src/lib/appleMirror.ts';
-import { applyAppleReport, appleMirrorView, appleRound, confirmAppleOps, setAppleMirror, syncAppleMirror } from '../src/server/appleMirror.ts';
+import { applyAppleReport, appleMirrorView, appleRound, confirmAppleOps, NO_APPLE, setAppleMirror, syncAppleMirror } from '../src/server/appleMirror.ts';
+import { readBackups } from '../src/server/backup.ts';
 import { createContext, type Context } from '../src/server/context.ts';
-import { RemoteStore } from '../src/server/recordatorios.ts';
+import { withOwnDb } from '../src/server/ownStore.ts';
+import { RemoteStore, resetCopies } from '../src/server/recordatorios.ts';
+import { tick } from '../src/server/tick.ts';
 import { NOW, token, World } from './fakes.ts';
 
 const task = (extra: Partial<MirrorTask>): MirrorTask => ({
@@ -229,6 +232,44 @@ test('espejo con el iPhone: completar allí algo que se repite vale una vez, y l
   assert.deepEqual(await phone.round(), ['crear']);
   for (let again = 0; again < 3; again++) assert.deepEqual(await phone.round(), []);
   assert.deepEqual([world.tasks.get(id)!.dueDate, phone.titles()], [next, ['Pagar el alquiler']], 'el que completó sigue allí y no vuelve a contar');
+});
+
+test('espejo con el iPhone: con Recordatorios caído no se quita nada, y al volver todo sigue en su sitio', async () => {
+  const world = new World();
+  world.ownDb();
+  world.list('eventos', 'Eventos', { listType: 'events' });
+  world.add('Dentista', { categoryId: 'eventos', dueDate: '2026-12-23T09:00:00.000Z' });
+  const DAY = 86_400_000;
+  /** Another server, another day. */
+  const look = async (days = 0) => {
+    resetCopies();
+    const store = withOwnDb(new RemoteStore(token()), 'helen');
+    await store.load();
+    return createContext(store, { now: new Date(NOW.getTime() + days * DAY), timeZone: 'Europe/Madrid' });
+  };
+  const phone = new Phone(await look());
+  await setAppleMirror(phone.ctx, true);
+  await phone.round();
+  await tick(phone.ctx);
+  const [good] = readBackups(phone.ctx.docs);
+  assert.deepEqual([phone.titles(), Boolean(good)], [['Dentista'], true]);
+
+  world.down = true;
+  for (let day = 1; day <= 4; day += 1) {
+    phone.ctx = await look(day);
+    await tick(phone.ctx);
+    assert.deepEqual([await phone.round(), phone.titles()], [[], ['Dentista']]);
+  }
+  await assert.rejects(applyAppleReport(phone.ctx, { seen: [] }), /No borres ni cambies nada/);
+  assert.deepEqual(readBackups(phone.ctx.docs), [good], 'a copy without his tasks does not push out the good one');
+
+  // A version from before had already left it in the list of things to take off.
+  const { appleId } = phone.all[0]!;
+  await phone.ctx.docs.update('apple', NO_APPLE, (doc) => ({ ...doc, links: [], queue: [{ id: 'q1', op: 'borrar' as const, taskId: `huerfano:${appleId}`, appleId, at: NOW.toISOString(), tries: 0, status: 'pendiente' as const }] }));
+  world.down = false;
+  phone.ctx = await look(5);
+  await phone.round();
+  assert.deepEqual([await phone.round(), phone.titles()], [[], ['Dentista']]);
 });
 
 test('espejo con el iPhone: si se corta antes de contarlo no lo escribe dos veces, y lo que borra allí deja de sonar', async () => {

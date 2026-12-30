@@ -112,8 +112,9 @@ export async function readPower(
   // Possible values come first (0..100); the current AC/DC indexes are the last ones.
   const cpuMax = hex.filter((n) => n >= 1 && n <= 100).at(-1);
   if (cpuMax === undefined) return undefined;
-  const mode = (Object.entries(POWER).find(([, v]) => Number(v) === cpuMax)?.[0] ??
-    undefined) as PcPower["mode"];
+  const mode = (Object.entries(POWER).find(
+    ([, v]) => Number(v) === cpuMax,
+  )?.[0] ?? undefined) as PcPower["mode"];
   return { cpuMax, ...(mode ? { mode } : {}) };
 }
 

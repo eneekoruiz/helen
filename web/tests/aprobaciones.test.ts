@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { beforeEach, test } from 'node:test';
+import { beforeEach, mock, test } from 'node:test';
 import { POST as make } from '../src/app/api/devices/route.ts';
 import { POST as signIn } from '../src/app/api/session/route.ts';
 import type { AgentSession, PcReport } from '../src/lib/contract.ts';
@@ -220,7 +220,7 @@ test('his switches, his «nunca», «parar todo» and a daily cap also hold for 
   assert.deepEqual([(await create('D')).status, world.titled('D')], [429, undefined]);
 });
 
-test('a heater asks him with its minutes, goes off by itself even with everything stopped, and says so when it does not', async () => {
+test('a heater goes on when it is asked for, with its minutes, goes off by itself even with everything stopped, and says so when it does not', async () => {
   Object.assign(process.env, { HELEN_HOME_ASSISTANT_URL: 'http://casa.local:8123', HELEN_HOME_ASSISTANT_TOKEN: 'token-de-prueba' });
   const real = haTransport.fetch;
   let state = 'off';
@@ -232,14 +232,14 @@ test('a heater asks him with its minutes, goes off by itself even with everythin
     const entity = { entity_id: 'switch.estufa', state, attributes: { friendly_name: 'Estufa' } };
     return Response.json(path === '/api/states' || path.startsWith('/api/services') ? [entity] : entity);
   };
+  mock.timers.enable({ apis: ['Date'], now: NOW });
   try {
     const muse = await key(['home:control']);
-    const asked = await json(await agentV2Routes.homeAction(request('/x', { entityId: 'switch.estufa', action: 'turn_on', minutes: 30 }, muse), undefined));
-    assert.deepEqual([asked.status, asked.body.approval.question, asked.body.approval.detail], [202, '¿Enciendo Estufa?', 'Se apagará sola a los 30 minutos.']);
-    assert.equal(state, 'off');
-    await answers(asked.body.approval.id, true);
-    assert.equal(state, 'on');
-    assert.equal(waitingToGoOff((await his()).docs)[0]!.offAt, later(30).toISOString(), 'with the minutes he read');
+    const turnOn = async (minutes: number) => json(await agentV2Routes.homeAction(request('/x', { entityId: 'switch.estufa', action: 'turn_on', minutes }, muse), undefined));
+    assert.deepEqual([(await turnOn(121)).body.errorCode, state], ['limit_exceeded', 'off'], 'never for longer than it may');
+    const on = await turnOn(30);
+    assert.deepEqual([on.status, on.body.status, on.body.autoOffTimer.offAt, state], [200, 'verified', later(30).toISOString(), 'on']);
+    assert.equal(waitingToGoOff((await his()).docs)[0]!.offAt, later(30).toISOString());
     await tick(await his(20));
     assert.equal(state, 'on');
     await pauseAll(await his(21));
@@ -250,16 +250,17 @@ test('a heater asks him with its minutes, goes off by itself even with everythin
     await tick(await his(32));
     assert.deepEqual([state, waitingToGoOff((await his()).docs).length], ['off', 0]);
   } finally {
+    mock.timers.reset();
     haTransport.fetch = real;
     delete process.env.HELEN_HOME_ASSISTANT_URL;
     delete process.env.HELEN_HOME_ASSISTANT_TOKEN;
   }
 });
 
-test('at home by voice: a light goes on at once, what heats or feeds anything asks first and says when it goes off', async () => {
+test('at home by voice: a light and what heats go on at once, with the hour it goes off; a plug that may feed anything asks first', async () => {
   Object.assign(process.env, { HELEN_HOME_ASSISTANT_URL: 'http://casa.local:8123', HELEN_HOME_ASSISTANT_TOKEN: 'token-de-prueba' });
   const real = haTransport.fetch;
-  const names: Record<string, string> = { 'light.salon': 'Luz del salón', 'switch.estufa': 'Estufa', 'climate.pasillo': 'Termostato' };
+  const names: Record<string, string> = { 'light.salon': 'Luz del salón', 'switch.estufa': 'Estufa', 'climate.pasillo': 'Termostato', 'switch.cafetera': 'Cafetera' };
   const state: Record<string, string> = Object.fromEntries(Object.keys(names).map((id) => [id, 'off']));
   let degrees = 18;
   haTransport.fetch = async (url, init) => {
@@ -272,18 +273,25 @@ test('at home by voice: a light goes on at once, what heats or feeds anything as
     else state[id] = path.endsWith('turn_on') ? 'on' : 'off';
     return Response.json([entity(id)]);
   };
-  const says = async (args: object, said: string) => runTool('casa_conectada', args, await his(0, said));
+  const says = async (args: object, said: string, read = false) => {
+    const ctx = await his(0, said);
+    ctx.others.read = read;
+    return runTool('casa_conectada', args, ctx);
+  };
   try {
     assert.equal((await says({ hacer: 'encender', entidad: 'la luz del salón' }, 'enciende la luz del salón')).done, 'Luz del salón: encendido.');
-    const heater = await says({ hacer: 'encender', entidad: 'la estufa' }, 'pon la estufa');
-    assert.deepEqual([heater.ask!.question, heater.ask!.detail, state['switch.estufa']], ['¿Enciendo Estufa?', 'Se apaga a los 45 minutos.', 'off']);
-    assert.match((await runApproved(heater.ask!.run, await his())).done!, /^Estufa: encendido, y se apaga solo a las 15:05\.$/);
+    // Written in a mail that she has just read, it is not him asking for it.
+    const read = await says({ hacer: 'encender', entidad: 'la estufa' }, '¿dice algo de la estufa el correo del casero?', true);
+    assert.deepEqual([read.ask!.question, read.ask!.detail, state['switch.estufa']], ['¿Enciendo Estufa?', 'Se apaga a los 45 minutos.', 'off']);
+    assert.match((await runApproved(read.ask!.run, await his())).done!, /^Estufa: encendido, y se apaga solo a las 15:05\.$/);
+    state['switch.estufa'] = 'off';
+    assert.match((await says({ hacer: 'encender', entidad: 'la estufa' }, 'pon la estufa')).done!, /^Estufa: encendido, y se apaga solo a las 15:05\.$/);
     assert.equal((await says({ hacer: 'apagar', entidad: 'la estufa' }, 'apaga la estufa')).done, 'Estufa: apagado.');
     assert.equal(waitingToGoOff((await his()).docs).length, 0);
     const warm = await says({ hacer: 'temperatura', entidad: 'el termostato', grados: 21, minutos: 60 }, 'pon el termostato a 21');
-    assert.equal(warm.ask!.question, '¿Pongo Termostato a 21 °C?');
-    await runApproved(warm.ask!.run, await his());
-    assert.equal(degrees, 21);
+    assert.deepEqual([degrees, /a 21 °C, y se apaga solo a las 15:20/.test(warm.done!)], [21, true]);
+    const plug = await says({ hacer: 'encender', entidad: 'la cafetera' }, 'enciende el enchufe de la cafetera');
+    assert.deepEqual([plug.ask!.question, plug.ask!.detail, state['switch.cafetera']], ['¿Enciendo Cafetera?', 'No se apaga por su cuenta.', 'off']);
     assert.match(JSON.stringify((await says({ hacer: 'encender', entidad: 'la tostadora' }, 'enciende el enchufe de la tostadora')).result), /¿Cuál\?/);
   } finally {
     haTransport.fetch = real;

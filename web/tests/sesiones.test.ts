@@ -267,6 +267,21 @@ test('his computers roar when he is out and are quiet while he sleeps, and each 
   assert.equal(world.doc('pc').jobs.filter(({ action }: any) => action === 'power').length, sent, 'nothing new to say');
 });
 
+test('a computer that cannot change its pace is told once an hour, and he hears about it once', async () => {
+  const world = new World();
+  Object.assign(process.env, { TELEGRAM_BOT_TOKEN: '1:prueba', TELEGRAM_OWNER_ID: '7' });
+  let told = 0;
+  for (let minute = 0; minute < 120; minute += 1) {
+    const [job] = (world.doc('pc')?.jobs ?? []).filter(({ action }: any) => action === 'power');
+    if (job) told += 1;
+    // It reads 100 whatever it is told, as Windows leaves it on some laptops.
+    await receive({ ...report(), can: ['power'], power: { cpuMax: 100 }, results: job ? [{ job: job.id, ok: false, message: 'Windows no me deja cambiar el ritmo.' }] : [] }, await ctx(minute));
+    await tick(await ctx(minute));
+  }
+  assert.equal(told, 2);
+  assert.equal(world.messages.filter(({ text }) => /no me deja cambiar el ritmo/.test(text)).length, 1);
+});
+
 test('what he leaves for later does not count until the morning, and comes back if it asks for something new', async () => {
   const waiting = (id: string, until: string) => ({ id, by: 'Muse', question: `¿${id}?`, confirm: 'Sí', cancel: 'No', at: NOW.toISOString(), until, status: 'pending' as const });
   const asks = session({ state: 'waiting', why: 'question', ask: '¿Uso la rama nueva?' });

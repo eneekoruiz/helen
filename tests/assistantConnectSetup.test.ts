@@ -16,6 +16,8 @@ let home: string;
 let repos: string;
 let asked: string[];
 let scripts: Array<Record<string, string> | undefined>;
+/** His account asks for the code of his app too. */
+let twoSteps: boolean;
 
 const json = (value: unknown) =>
   new Response(JSON.stringify(value), {
@@ -24,7 +26,16 @@ const json = (value: unknown) =>
 const fetcher = (async (url: unknown, init?: RequestInit) => {
   const where = String(url);
   if (where.endsWith("/api/pc/login"))
-    return json({ ok: true, token: "helen-owner.de-prueba" });
+    return twoSteps && JSON.parse(String(init?.body)).code !== "123456"
+      ? new Response(
+          JSON.stringify({
+            ok: false,
+            message: "Tu cuenta pide un código de dos pasos.",
+            needsCode: true,
+          }),
+          { status: 401 },
+        )
+      : json({ ok: true, token: "helen-owner.de-prueba" });
   if (where.endsWith("/api/pc/pair"))
     return JSON.parse(String(init?.body)).code === "ABCD-2345"
       ? json({ ok: true, token: "token-del-codigo" })
@@ -35,6 +46,7 @@ const fetcher = (async (url: unknown, init?: RequestInit) => {
 const answers: Ui = {
   text: async (message, initial) => {
     asked.push(message);
+    if (message === "Código de dos pasos") return "123456";
     return message === "Correo" ? "yo@example.com" : (initial ?? "");
   },
   password: async (message) => {
@@ -81,6 +93,7 @@ beforeEach(() => {
   fs.writeFileSync(path.join(repos, "ai-ecosystem", "orca-queue.ps1"), "#");
   asked = [];
   scripts = [];
+  twoSteps = false;
 });
 afterEach(() => {
   for (const dir of [home, repos])
@@ -129,6 +142,15 @@ it("signs in, connects and leaves it running; repeating asks no password", async
     name: "PC de casa",
     always: true,
   });
+});
+
+it("asks for the code of his app when his account wants it", async () => {
+  twoSteps = true;
+  await setupComputer(undefined, {}, deps());
+  expect(asked).toEqual(
+    expect.arrayContaining(["Correo", "Contraseña", "Código de dos pasos"]),
+  );
+  expect(readConfig(home).cloud?.runAgentTasks).toBe(true);
 });
 
 it("cannot ask for a password without questions", async () => {

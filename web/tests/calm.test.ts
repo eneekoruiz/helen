@@ -3,6 +3,10 @@ import { afterEach, beforeEach, mock, test } from 'node:test';
 import { POST as avisos } from '../src/app/api/avisos/route.ts';
 import type { PcReply, PcReport } from '../src/lib/contract.ts';
 import { createContext } from '../src/server/context.ts';
+import { haTransport } from '../src/server/hogar.ts';
+import { runHome } from '../src/server/homeDevices.ts';
+import { ownerToken } from '../src/server/identity.ts';
+import { ownStore } from '../src/server/ownStore.ts';
 import { pcRoute } from '../src/server/pcRoute.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { startTimer } from '../src/server/settings.ts';
@@ -132,6 +136,73 @@ test('the clock of the platform only wakes the database when something is due', 
   wait(15);
   assert.ok((await go()) > 0);
   assert.match(JSON.stringify(w.doc('nudges').told), /due-t1/, 'and it is still in time');
+});
+
+/** What Muse, Telegram or his own session see in her own database. */
+const hers = async () => {
+  const store = ownStore();
+  await store.load();
+  return createContext(store);
+};
+
+test('with her own database, what heats goes off although Recordatorios is down and no computer is on', async () => {
+  w.ownDb();
+  w.down = true;
+  delete process.env.RECORDATORIOS_PASSWORD;
+  Object.assign(process.env, { HELEN_HOME_ASSISTANT_URL: 'http://casa.local:8123', HELEN_HOME_ASSISTANT_TOKEN: 'token-de-prueba' });
+  const real = haTransport.fetch;
+  let state = 'off';
+  haTransport.fetch = async (url) => {
+    const path = new URL(url).pathname;
+    if (path.includes('/turn_')) state = path.endsWith('on') ? 'on' : 'off';
+    const entity = { entity_id: 'switch.estufa', state, attributes: { friendly_name: 'Estufa' } };
+    return Response.json(path.startsWith('/api/services') ? [entity] : entity);
+  };
+  const clock = async () => {
+    const before = w.calls.length;
+    assert.equal((await avisos(new Request('https://helen.example/api/avisos', { method: 'POST' }), undefined)).status, 200);
+    return w.calls.length - before;
+  };
+  try {
+    assert.ok((await clock()) > 0);
+    wait(15);
+    assert.equal(await clock(), 0, 'with nothing due her database is left alone too');
+    await runHome(await hers(), 'Muse', { entityId: 'switch.estufa', action: 'turn_on', minutes: 20 });
+    wait(15);
+    await clock();
+    assert.equal(state, 'on', 'it is not its time yet');
+    wait(15);
+    await clock();
+    assert.equal(state, 'off');
+  } finally {
+    haTransport.fetch = real;
+  }
+});
+
+test('a computer that came in without Recordatorios: she is left alone when there is nothing new, it shows as on and gets what is asked for', async () => {
+  w.ownDb();
+  w.down = true;
+  const mine = ownerToken(EMAIL);
+  await tells(pc('Torre'), mine);
+  for (let minute = 1; minute < 10; minute += 1) {
+    wait(1);
+    assert.equal((await tells(pc('Torre'), mine)).asked, 0, `minute ${minute}`);
+  }
+  assert.equal((await hers()).pc.state()[0]!.online, true);
+  await (await hers()).pc.enqueue({ kind: 'do', action: 'notify', arg: 'hola' }, { device: 'torre' });
+  wait(1);
+  assert.deepEqual((await tells(pc('Torre'), mine)).reply.jobs.map(({ kind }) => kind), ['do']);
+  wait(4);
+  assert.equal((await hers()).pc.state()[0]!.online, false, 'silent: off');
+});
+
+test('one that came in with Recordatorios works on the same documents as everybody else', async () => {
+  w.ownDb();
+  await tells(pc('Torre'));
+  await (await hers()).pc.enqueue({ kind: 'do', action: 'notify', arg: 'hola' }, { device: 'torre' });
+  wait(1);
+  assert.deepEqual((await tells(pc('Torre'))).reply.jobs.map(({ kind }) => kind), ['do']);
+  assert.equal(w.doc('pc'), undefined, 'nothing of hers is written in his app');
 });
 
 test('in a conversation the database is not read again for each message, unless something has changed', async () => {

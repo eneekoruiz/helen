@@ -62,6 +62,7 @@ const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limp
 
 type Beat = (ctx: Context) => Promise<unknown>;
 
+const mirror: Beat = async (ctx) => (await syncAppleMirror(ctx), false);
 /** What was left half locked, or half opened. */
 const locks: Beat = (ctx) => tidy(ctx.store);
 /** A copy a day, unless he has turned copies off. */
@@ -112,7 +113,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['casa', tickPantry],
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
-  [null, async (ctx) => (await syncAppleMirror(ctx), false)],
+  [null, mirror],
   [null, locks],
   [null, copies],
   [null, learn],
@@ -124,13 +125,16 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
 /** With everything stopped (71): what heats goes off, timers and alarms ring, and his data is still locked and copied. */
 const ALWAYS: ReadonlySet<Beat> = new Set<Beat>([tickHome, timers, tickAlarms, locks, copies]);
 
+/** They go by which tasks there are. While Recordatorios does not answer there seem to be none, so they wait: nothing is taken for deleted, and no copy without them takes the place of a good one. */
+const BY_TASKS: ReadonlySet<Beat> = new Set<Beat>([tickThreads, mirror, copies]);
+
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo || isShut(ctx.store)) return;
   const jobs: Array<Promise<unknown>> = [];
   const well = new Map<Specialist, boolean>();
   const paused = isPaused(ctx);
   for (const [who, beat] of BEATS) {
-    if (paused && !ALWAYS.has(beat)) continue;
+    if ((paused && !ALWAYS.has(beat)) || (ctx.store.degraded && BY_TASKS.has(beat))) continue;
     if (who && away(ctx, who)) continue;
     try {
       const job = beat(ctx);

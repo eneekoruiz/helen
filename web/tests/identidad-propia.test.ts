@@ -1,55 +1,39 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { beforeEach, test } from 'node:test';
 import { StoreDocs } from '../src/server/docs.ts';
 import { ownerClaims, ownerToken, seedIdentity } from '../src/server/identity.ts';
 import { listKeys, seedBootstrapKey } from '../src/server/keys.ts';
-import { OwnDb, SplitStore, type SqlClient } from '../src/server/ownStore.ts';
+import { ownStore } from '../src/server/ownStore.ts';
+import { World } from './fakes.ts';
 
-process.env.HELEN_SECRET = 'secreto-de-prueba';
-process.env.TURSO_DATABASE_URL = 'https://helen-prueba.turso.io';
-process.env.TURSO_AUTH_TOKEN = 'token-de-prueba';
-
-function fakeSql(): SqlClient & { docs: Map<string, any> } {
-  const docs = new Map<string, any>();
-  return {
-    docs,
-    async execute(sql, args = []) {
-      if (sql.startsWith('CREATE')) return [];
-      if (sql.startsWith('SELECT id, version')) return [...docs.values()];
-      if (sql.startsWith('INSERT INTO helen_docs')) {
-        const [, id, version, updated, deleted, body] = args as any[];
-        const old = docs.get(id);
-        if (!old || Number(version) > Number(old.version)) docs.set(id, { id, version, updated_at: updated, deleted_at: deleted, body });
-        return [];
-      }
-      if (sql.startsWith('INSERT INTO helen_journal')) return [];
-      if (sql.startsWith('SELECT * FROM helen_journal')) return [];
-      throw new Error(sql);
-    },
-  };
-}
+let world: World;
+beforeEach(() => {
+  world = new World();
+  world.ownDb();
+  process.env.HELEN_OWNER_EMAIL = 'eneko@ejemplo.es';
+});
 
 const ownOnly = async () => {
-  const sql = fakeSql();
-  const store = new SplitStore(null, new OwnDb(sql, 'eneko'));
+  const store = ownStore();
   await store.load();
-  return { sql, store };
+  return store;
 };
 
 test('Helen alone, no Recordatorios: door data loads degraded, hidden writes land in Turso', async () => {
-  const { sql, store } = await ownOnly();
-  assert.equal(store.degraded, true);
+  const store = await ownOnly();
+  assert.equal((store as { degraded?: boolean }).degraded, true);
   assert.equal(store.accountId, 'eneko');
   const docs = new StoreDocs(store);
   await docs.update('devices', { devices: [] }, () => ({ devices: [{ id: 'k1' }] as any }));
-  assert.equal(sql.docs.get('user_preferences_helen_devices')?.version, 1);
+  assert.deepEqual(world.own('devices'), { devices: [{ id: 'k1' }] });
   await assert.rejects(store.write(() => ({ tasks: [{ id: 't1' } as any] })), /en espera/);
 });
 
-test('bootstrap key seeds once into empty own database, never guest scope, never twice', async () => {
-  const { store } = await ownOnly();
-  const docs = new StoreDocs(store);
+test('bootstrap key seeds once into empty own database, never guest scope, never twice, and only the one the server names', async () => {
+  const docs = new StoreDocs(await ownOnly());
   const now = new Date('2026-12-29T22:00:00Z');
+  assert.equal(await seedBootstrapKey(docs, 'clave-muse-1', now), null);
+  process.env.HELEN_FIRST_KEY = 'clave-muse-1';
   const seeded = await seedBootstrapKey(docs, 'clave-muse-1', now);
   assert.equal(seeded?.id, 'clave-muse-1');
   assert.equal(seeded?.seeded, true);
@@ -59,12 +43,12 @@ test('bootstrap key seeds once into empty own database, never guest scope, never
   assert.deepEqual(listKeys(docs).map((key) => key.id), ['clave-muse-1']);
 });
 
-test('owner identity seeds a hash, never the password, and never overwrites', async () => {
-  const { sql, store } = await ownOnly();
-  assert.equal(await seedIdentity(store, 'Eneko@Ejemplo.es', 'contrasena-larga', 'recordatorios'), true);
-  const body = String(sql.docs.get('user_preferences_helen_identity')?.body ?? '');
-  assert.ok(!body.includes('contrasena-larga'));
-  assert.equal(await seedIdentity(store, 'otro@ejemplo.es', 'otra', 'entorno'), false);
+test('owner identity seeds a hash, never the password, and only his', async () => {
+  const store = await ownOnly();
+  assert.equal(await seedIdentity(store, 'Eneko@Ejemplo.es', 'contrasena-larga'), true);
+  assert.ok(!JSON.stringify(world.own('identity')).includes('contrasena-larga'));
+  assert.equal(await seedIdentity(store, 'otro@ejemplo.es', 'otra'), false);
+  assert.equal(await seedIdentity(store, 'eneko@ejemplo.es', 'contrasena-larga'), false, 'the same one is not written again');
   const doc = new StoreDocs(store).read<any>('identity', {});
   assert.equal(doc.email, 'eneko@ejemplo.es');
   assert.equal(doc.seededFrom, 'recordatorios');
@@ -74,4 +58,6 @@ test('owner token is Helen-issued and purpose-bound', () => {
   const token = ownerToken('eneko@ejemplo.es');
   assert.deepEqual(ownerClaims(token), { email: 'eneko@ejemplo.es', id: 'eneko' });
   assert.equal(ownerClaims('helen-owner.inventado'), null);
+  process.env.HELEN_OWNER_EMAIL = 'otra-persona@ejemplo.es';
+  assert.equal(ownerClaims(token), null, 'when Helen changes hands, the sessions of who had her end');
 });

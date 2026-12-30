@@ -3,10 +3,10 @@
 Helen puede controlar los aparatos Meross de la cuenta de Eneko directamente,
 sin Home Assistant de por medio: es el tercer adaptador de casa
 (`home_assistant`, `meross`, `alexa`) y pasa por la misma política que los
-demás. Una estufa enchufada a un enchufe Meross sigue necesitando su sí,
-tiempo acotado (120 minutos como mucho, 45 por defecto) y apagado automático;
-apagar siempre se puede; y un estado que no se puede leer de vuelta consta
-`unknown`, nunca éxito.
+demás. Una estufa enchufada a un enchufe Meross se enciende cuando la pide, con
+tiempo acotado (120 minutos como mucho, 45 por defecto) y apagado automático; un
+enchufe cualquiera espera su sí; apagar siempre se puede; y un estado que no se
+puede leer de vuelta consta `unknown`, nunca éxito.
 
 ## Conectar Meross (usuario normal, sin Vercel)
 

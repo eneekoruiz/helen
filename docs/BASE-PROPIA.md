@@ -24,54 +24,60 @@ con índices le sobran; lo que no puede tener es medidor de egress ni pausa por
 inactividad. Además SQLite se exporta a un archivo: salir de Turso es copiar un
 fichero, no una migración.
 
-## Qué cambia (rama `feat/helen-base-propia`, sin fusionar)
+## Qué va en cada sitio
 
-- `web/src/server/ownStore.ts`: tercera implementación de `Store`.
-  - `OwnDb`: documentos ocultos + diario en Turso por HTTP (sin dependencia nueva).
-    La versión más alta gana, igual que en Recordatorios.
-  - `SplitStore`: tareas/listas reales en Recordatorios; documentos ocultos y
-    diario en la base de Helen. Si Recordatorios cae, `load()` abre degradado
-    (puerta, claves e interruptores vivos, tareas en espera) en vez de 503.
-  - `migrateHiddenDocs()`: copia idempotente, no borra nada en el origen.
-- Puerta de agente (`agentDoor.ts`) envuelta con `withOwnDb()` solo si están
-  `HELEN_DB_URL` y `HELEN_DB_TOKEN`; sin ellas, comportamiento actual intacto.
-- `agentStore`/`serviceStore` no exigen cargar Recordatorios cuando hay base
-  propia: la carga degradada la hace `SplitStore`.
+- **Recordatorios:** sus tareas y listas, y las herramientas de esa app. Es una
+  integración: puede faltar.
+- **Base de Helen:** todo lo suyo (`user_preferences_helen_*`: identidad, claves,
+  interruptores, «parar todo», memoria, conversación…) y el diario.
+- El código está en `web/src/server/ownStore.ts`: `OwnDb` habla con Turso por HTTP,
+  sin dependencia nueva, y `SplitStore` reparte cada cosa a su sitio. Los
+  documentos van a nombre de `HELEN_OWNER_ID` (`eneko` si no se dice otra cosa),
+  no del id de la cuenta de Recordatorios.
+- La versión más alta gana, como en Recordatorios. Si dos escriben el mismo
+  documento a la vez, el segundo se rehace sobre lo que dejó el primero.
+- Con Recordatorios caído, Helen abre igual (puerta, claves, interruptores,
+  memoria) y las tareas quedan en espera. Como entonces no se ve ninguna, no se da
+  ninguna por borrada: no se quita nada del iPhone y ninguna copia sin tareas ocupa
+  el sitio de una buena.
+- El reloj de Vercel (`/api/avisos`, cada 15 minutos) funciona con la base propia
+  aunque falte la cuenta de Recordatorios: lo que calienta se apaga, y suenan los
+  temporizadores y las alarmas.
 
-## Para fusionar y encender (con el sí de Eneko)
+## Encenderla
 
-1. Crear base Turso `helen` (región EU) y token; poner `HELEN_DB_URL` y
-   `HELEN_DB_TOKEN` en Vercel (proyecto `coach`), nunca en el repo ni en chat.
-2. Fusionar la rama y desplegar.
-3. Ejecutar la migración una vez con su sesión (`migrateHiddenDocs`) y verificar
-   conteos: documentos ocultos y entradas de diario antes/después.
-4. Comprobar la puerta MCP con Recordatorios caído o simulado: `estado` responde
-   degradado, no 503.
-5. Rollback: quitar `HELEN_DB_URL` en Vercel. Nada se borró en Recordatorios.
+| Variable en Vercel | Para qué |
+|---|---|
+| `TURSO_DATABASE_URL` y `TURSO_AUTH_TOKEN` | Las pone la integración de Turso. `HELEN_DB_URL` y `HELEN_DB_TOKEN` valen igual y mandan si están |
+| `HELEN_OWNER_EMAIL` | De quién es esta Helen. Si falta, vale `RECORDATORIOS_EMAIL`. **Sin ninguna de las dos no entra nadie** |
+| `HELEN_OWNER_PASSWORD` | Opcional. Una contraseña solo para Helen, distinta de la de Recordatorios. Mientras esté puesta manda ella: si la cambias en Vercel, cambia aquí |
+| `HELEN_FIRST_KEY` | Opcional. El id de la única clave de agente que puede entrar en una base recién creada |
 
-Queda fuera de esta rama, a propósito: identidad propia (entrar en Helen sin la
-cuenta de Recordatorios) y mover el resto de canales (`session.ts`, Telegram,
-Alexa, cron) a `withOwnDb()`. La puerta de agente es la que se cayó; el resto
-sigue funcionando como hoy hasta que Eneko decida el siguiente paso.
+Para volver atrás basta con quitar las de Turso: en Recordatorios no se borra nada.
 
-## Desacople completo (identidad y claves propias)
+## Quién entra
 
-- Identidad del dueño en Turso (`identity.ts`): hash scrypt en el documento
-  oculto `identity`, sesión sellada por Helen (`helen-owner.…`). Entrar en
-  Helen ya no es entrar en Recordatorios.
-- Siembra sin inventar autenticación: primer login que coincide con el par
-  del entorno del servidor, o primer login correcto en Recordatorios con la
-  contraseña que acaba de probar, escribe el hash en Turso una sola vez.
-- Puerta de agente sin token de servicio: con base propia, la clave firmada
-  por este servidor basta; el token sellado de Recordatorios, si viene, es
-  solo la integración de tareas. Renovación de clave sin sesión de
-  Recordatorios.
-- Claves sembradas: si Turso está vacío porque Neon cayó antes de migrar, la
-  primera clave de agente firmada por Helen siembra su registro una vez
-  (sin `finance:request`, 90 días, versión 1). Cuando Recordatorios responda,
-  la migración sobrescribe con el registro real: permisos y revocaciones.
-- Documentos propios bajo el id propio del dueño (`HELEN_OWNER_ID`, por
-  defecto `eneko`), nunca bajo el id de cuenta de Recordatorios.
-- Canales sin navegador (Telegram, Echo, cron, bóveda) abren degradados con
-  la base propia si Neon cae; las tareas quedan en espera, Helen no se cierra.
-- Recordatorios queda como integración de tareas/listas y su MCP de app.
+Cualquiera puede abrirse una cuenta en Recordatorios, así que tener una no
+demuestra nada. Quién es el dueño solo lo dice el servidor, con esas variables.
+
+- **Con contraseña.** Mientras Recordatorios conteste decide él: trae las tareas,
+  pide el segundo paso y sabe si la contraseña ha cambiado. Si la acepta, Helen
+  guarda su hash (scrypt) en el documento `identity`; así, cuando no contesta,
+  reconoce a su dueño ella sola. Si la cuenta pide segundo paso no se guarda
+  ninguna, porque la contraseña sola ya no basta.
+- **Con la sesión de Recordatorios de otra app.** Vale cuando Recordatorios la da
+  por buena. Si no contesta, no se abre nada.
+- **Con un ordenador.** `helen conectar` entra por la misma puerta que la web, con
+  el código de Control o con tu correo y contraseña (y el segundo paso, si la cuenta
+  lo pide), y guarda una sesión de Helen que sigue valiendo con Recordatorios caído.
+- **Con una clave de agente.** Vale la que esté en la lista de Helen. Una que no
+  está se quitó, y no vuelve sola: ni con «Bloquéalo todo» levantado ni con la
+  lista vacía. La única excepción es una base sin estrenar, donde entra la que
+  nombre `HELEN_FIRST_KEY`, por 90 días y sin `finance:request`.
+- **Los canales sin navegador** (Telegram, Echo, avisos, bóveda) usan la cuenta
+  del servidor y siguen con la base propia si Recordatorios cae.
+
+## Lo que había en Recordatorios
+
+La primera vez que Recordatorios contesta, sus documentos ocultos se copian solos
+a la base de Helen: gana la versión más alta y en el origen no se borra nada.

@@ -27,7 +27,7 @@ Todas cuelgan de `/api/agent/v2`.
 | `POST /failures` | Registrar un fallo propio sin botón, deduplicado | `failures:write` | lo hace |
 | `GET home/devices` | Dispositivos de casa por adaptador (Home Assistant / Alexa) | `home:read` | mira |
 | `POST home/actions` | Encender/apagar luces con verificación de estado | `home:control` | lo hace |
-| `POST home/actions` | Estufa/calefacción: aprobación, límites y apagado automático | `home:control` | espera su sí |
+| `POST home/actions` | Estufa/calefacción: directo, límites y apagado automático | `home:control` | lo hace |
 | `POST home/timers/run` | Ejecutar apagados automáticos vencidos de estufa/calefacción | `home:control` | lo hace |
 | `POST /finance/requests` | Pedir tarjetas o avisar de un pago (clave individual de una persona; queda como propuesta para Eneko) | `finance:request` | propone |
 | `GET /finance/requests` | Ver los pedidos propios (Eneko ve todos; cada persona solo los suyos) | `finance:request` | mira |
@@ -73,11 +73,11 @@ mira en `GET /approvals/{id}`. Aprobar solo se puede en Helen, con su toque.
 ## Capacidades y riesgo
 
 `GET /capabilities` devuelve el registro con nivel de riesgo por capacidad:
-`read`, `propose`, `execute` o `approval`. Borrar recordatorios y encender
-estufa/clima/enchufes son `approval` para un agente externo; apagar y encender
-luces son `execute` con verificación de estado. `GET /health` informa de
-recordatorios, cola, adaptadores y temporizadores sin afirmar control que no
-existe. Los errores llevan `errorCode` estable.
+`read`, `propose`, `execute` o `approval`. Borrar recordatorios y encender un
+enchufe son `approval` para un agente externo; apagar cualquier cosa y encender
+luces, estufa o clima son `execute` con verificación de estado. `GET /health`
+informa de recordatorios, cola, adaptadores y temporizadores sin afirmar control
+que no existe. Los errores llevan `errorCode` estable.
 
 ## Echo/Alexa y Contras: estado con paso exacto
 
@@ -124,11 +124,13 @@ Alexa devuelve siempre `501 adapter_unavailable`: la skill actual es de entrada
 (hablar con Helen desde el Echo), no una Smart Home skill con account linking,
 así que no controla luces ni estufa de la cuenta Amazon.
 
-Estufa/clima: aprobación del propietario para agente externo, máximo 120
-minutos (45 por defecto), temperatura 5-26 °C, temporizador de apagado y
-auditoría. Los apagados vencidos los ejecuta el latido de Helen (cada minuto con un
-ordenador encendido; si no, cada 15 minutos), y también
-`POST home/timers/run`. Si un aparato no obedece, se reintenta y se avisa.
+Estufa/clima: directo cuando Eneko lo pide, máximo 120 minutos (45 por defecto),
+temperatura 5-26 °C, temporizador de apagado y auditoría. Un enchufe espera su
+sí, porque puede alimentar cualquier cosa. Si la idea sale de un correo o de una
+página que Helen acaba de leer, no es que lo pida él: también lo pregunta. Los
+apagados vencidos los ejecuta el latido de Helen (cada minuto con un ordenador
+encendido; si no, cada 15 minutos), y también `POST home/timers/run`. Si un
+aparato no obedece, se reintenta y se avisa.
 
 ## Fallos sin botón
 

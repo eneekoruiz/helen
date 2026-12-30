@@ -86,7 +86,11 @@ export interface Store {
   push(notice: AppNotice): Promise<boolean>;
   readonly journal: Journal;
   /** What each computer said last, often newer than its row. */
-  readonly heard?: Record<string, Heard>;
+  heard?: Record<string, Heard>;
+  /** Which state of his data this copy is. Null when another channel has written since. */
+  readonly mark?: string | null;
+  /** His tasks cannot be seen right now. There being none here does not mean that he has none: nothing is undone or taken away because of it. */
+  readonly degraded?: boolean;
   /** Nothing of his needs a look before `until`. */
   rest?(until: number): Promise<void>;
 }
@@ -170,13 +174,16 @@ const queues = new Map<string, Promise<unknown>>();
 export const resetCopies = (): void => copies.clear();
 
 /** One write at a time per account in this instance. */
-function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {
+export function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {
   const next = (queues.get(id) ?? Promise.resolve()).then(job, job);
   queues.set(id, next.catch(() => undefined));
   return next;
 }
 
 export const emptySnapshot = (): Snapshot => ({ tasks: new Map(), lists: new Map(), sections: new Map(), cycles: new Map(), preferences: {}, serverTime: 0 });
+
+/** What each of his computers said last. */
+export const listeningTo = async (store: Pick<Store, 'data'>, email: string): Promise<Record<string, Heard>> => (readable(store) ? heard(email, Object.keys(contents(store.data, PC)?.devices ?? {})) : {});
 
 export class RemoteStore implements Store {
   readonly demo = false;
@@ -260,7 +267,14 @@ export class RemoteStore implements Store {
   }
 
   private async hear(): Promise<void> {
-    this.heard = readable(this) ? await heard(this.email, Object.keys(contents(this.data, PC)?.devices ?? {})) : {};
+    this.heard = await listeningTo(this, this.email);
+  }
+
+  /** Another channel has to look again: what this copy has is what is there. */
+  async written(): Promise<void> {
+    this.mark = await changed(this.email, this.mark);
+    const copy = copies.get(this.accountId);
+    if (copy?.data === this.data) copy.mark = this.mark;
   }
 
   async write(build: Build): Promise<void> {
@@ -331,9 +345,7 @@ export class RemoteStore implements Store {
       if (!sent.tasks.length && !sent.lists.length) return;
       const { ok, body } = await this.call('/api/sync/push', sent);
       if (!ok || !body?.success) throw down();
-      this.mark = await changed(this.email, this.mark);
-      const copy = copies.get(this.accountId);
-      if (copy?.data === this.data) copy.mark = this.mark;
+      await this.written();
       const lost = new Set<string>();
       for (const kind of KINDS) {
         for (const item of sent[kind]) this.data[kind].set(item.id, item);
@@ -412,9 +424,16 @@ export async function serviceStore(): Promise<Store> {
   const { email, password } = env;
   // Channels live on Helen's own database; Recordatorios is the tasks
   // integration. Without its pair (or with Neon down) they still open degraded.
-  const { hasOwnDb, ownStore, withOwnDb } = await import('./ownStore.ts');
+  const { hasOwnDb, ownStore, SplitStore, withOwnDb } = await import('./ownStore.ts');
+  /** Without his tasks, but what he has closed stays closed. */
+  const alone = async (): Promise<Store> => {
+    const store = ownStore();
+    await store.load();
+    requireOpen(store);
+    return store;
+  };
   if (!email || !password) {
-    if (hasOwnDb()) { const store = ownStore(); await store.load(); return store; }
+    if (hasOwnDb()) return alone();
     throw new ApiError(503, 'recordatorios', 'Faltan RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en el servidor.', { retry: false });
   }
   const key = `${env.recordatoriosUrl} ${email} ${password}`;
@@ -423,19 +442,20 @@ export async function serviceStore(): Promise<Store> {
     const mine = service;
     try {
       const remote = new RemoteStore(await mine.token);
-      const store = withOwnDb(remote);
+      const store = withOwnDb(remote, 'helen');
       await store.load();
       requireOpen(store);
+      // The session kept in memory may be old: once more, fresh from the password.
+      if (store instanceof SplitStore && store.refused && attempt === 0) {
+        if (service === mine) service = null;
+        continue;
+      }
       if (remote.renewed) mine.token = Promise.resolve(remote.token);
       return store;
     } catch (error) {
-      // Neon down must not close Helen: her own database opens degraded.
-      if (hasOwnDb() && error instanceof ApiError && error.code === 'recordatorios') {
-        const store = ownStore();
-        await store.load();
-        return store;
-      }
       if (service === mine) service = null;
+      // Neon down must not close Helen: her own database opens degraded.
+      if (hasOwnDb() && error instanceof ApiError && error.code !== 'locked') return alone();
       if (!(error instanceof ApiError) || error.code !== 'signed_out') throw error;
       if (error.extra.twoFactorRequired)
         throw new ApiError(503, 'recordatorios', 'La cuenta pide un código de dos pasos y los canales sin navegador no pueden darlo.', { retry: false });
@@ -450,9 +470,9 @@ export const resetService = (): void => void (service = null);
 
 /** His data for an agent key carrying its sealed service token: no password in Vercel, and when that session
  * dies the answer says so plainly instead of pretending: self-renewal needs a live session, so then it is a new key made in Ajustes. */
-export async function agentStore(sessionToken: string): Promise<RemoteStore> {
-  const store = new RemoteStore(sessionToken);
-  if (env.ownDb.url) return store;
+export async function agentStore(sessionToken: string): Promise<Store> {
+  const { withOwnDb } = await import('./ownStore.ts');
+  const store = withOwnDb(new RemoteStore(sessionToken), 'cookie');
   try {
     await store.load();
   } catch (error) {

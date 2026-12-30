@@ -6,10 +6,11 @@
  * "no tasks right now" instead of closing Helen's door (keys, switches and
  * «parar todo» are hidden documents, so they must not depend on Neon).
  */
-import { env } from './env.ts';
+import { env, redact } from './env.ts';
+import { ApiError } from './http.ts';
 import { HIDDEN } from './lists.ts';
-import { emptySnapshot, type AppNotice, type AppTool, type Journal, type JournalEntry, type Raw, type RemoteStore, type Snapshot, type Store } from './recordatorios.ts';
-import type { Heard } from './calm.ts';
+import { emptySnapshot, inTurn, listeningTo, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type RemoteStore, type Snapshot, type Store } from './recordatorios.ts';
+import { changed, mark, rest, type Heard } from './calm.ts';
 
 type Value = string | number | null;
 export interface SqlClient {
@@ -66,14 +67,20 @@ export class OwnDb {
     const rows = await this.sql.execute('SELECT id, version, updated_at, deleted_at, body FROM helen_docs WHERE account_id = ?', [this.accountId]);
     return rows.map((r) => ({ ...JSON.parse(String(r.body)), id: String(r.id), version: Number(r.version), updated_at: String(r.updated_at), deleted_at: r.deleted_at ? String(r.deleted_at) : null }));
   }
-  /** Highest version wins, same rule as Recordatorios: a late write never undoes a newer one. */
-  async putDocs(items: Raw[]): Promise<void> {
+  /** Highest version wins, same rule as Recordatorios: a late write never undoes a newer one. Answers what is there instead of the ones that came late. */
+  async putDocs(items: Raw[]): Promise<Raw[]> {
     await this.init();
-    for (const item of items)
-      await this.sql.execute(
-        'INSERT INTO helen_docs (account_id, id, version, updated_at, deleted_at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, body = excluded.body WHERE excluded.version > helen_docs.version',
+    let late = 0;
+    const taken = new Set<string>();
+    for (const item of items) {
+      const [kept] = await this.sql.execute(
+        'INSERT INTO helen_docs (account_id, id, version, updated_at, deleted_at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, body = excluded.body WHERE excluded.version > helen_docs.version RETURNING id',
         [this.accountId, item.id, Number(item.version ?? 1), item.updated_at ?? new Date().toISOString(), item.deleted_at ?? null, JSON.stringify(item)],
       );
+      if (kept) taken.add(item.id);
+      else late += 1;
+    }
+    return late ? (await this.docs()).filter(({ id }) => !taken.has(id) && items.some((item) => item.id === id)) : [];
   }
   readonly journal: Journal = {
     note: async (entries) => {
@@ -101,6 +108,14 @@ export class OwnDb {
 }
 
 /**
+ * Who answers for the one asking, and so what a failure of Recordatorios means.
+ * - `helen`: she knows by herself who it is (one of her keys, her own session, the account of the server).
+ * - `cookie`: he came in with his Recordatorios account. It may be down; when it says that session is over, it is over.
+ * - `nadie`: a Recordatorios session shown from outside. Anybody can write one, so without its yes there is nothing.
+ */
+export type Vouch = 'helen' | 'cookie' | 'nadie';
+
+/**
  * Third Store implementation: Recordatorios for his tasks/lists, her own
  * database for hidden documents and journal. If Recordatorios is down, load
  * still succeeds with her documents (door, keys, switches) and no tasks;
@@ -109,24 +124,28 @@ export class OwnDb {
 export class SplitStore implements Store {
   readonly demo = false;
   degraded = false;
+  /** Recordatorios answers, but does not take the session it was given. */
+  refused = false;
+  heard: Record<string, Heard> = {};
+  mark: string | null = null;
   private merged: Snapshot | null = null;
   /** Recordatorios is only an integration for his tasks now: it may be absent. */
   private readonly remote: RemoteStore | null;
   private readonly own: OwnDb;
-  constructor(remote: RemoteStore | null, own: OwnDb) { this.remote = remote; this.own = own; }
+  private readonly vouch: Vouch;
+  constructor(remote: RemoteStore | null, own: OwnDb, vouch: Vouch = 'nadie') { this.remote = remote; this.own = own; this.vouch = vouch; }
   get accountId(): string { return env.ownerId; }
-  get heard(): Record<string, Heard> { return this.remote?.heard ?? {}; }
+  /** The session of his tasks, for what has to carry it: his computers and the keys of other agents. */
+  get token(): string { return this.remote?.token ?? ''; }
+  private get email(): string { return this.remote?.email ?? env.email ?? env.ownerEmail ?? ''; }
   get data(): Snapshot {
     if (!this.merged) throw new Error('load() has to come first');
     return this.merged;
   }
   async load(maxAge = 0): Promise<Snapshot> {
-    const [ownDocs, remote] = await Promise.all([
-      this.own.docs(),
-      this.remote
-        ? this.remote.load(maxAge).then((data) => ({ data, down: false })).catch(() => ({ data: emptySnapshot(), down: true }))
-        : Promise.resolve({ data: emptySnapshot(), down: true }),
-    ]);
+    // Before reading: what another channel writes meanwhile must show.
+    this.mark = await mark(this.email);
+    const [ownDocs, remote] = await Promise.all([this.own.docs(), this.tasks(maxAge)]);
     this.degraded = remote.down;
     // First load with Recordatorios alive migrates her hidden documents by
     // itself (version wins, nothing deleted at the source): a fresh own
@@ -146,22 +165,62 @@ export class SplitStore implements Store {
     // Her database wins for hidden documents; Recordatorios copies are the pre-migration past.
     for (const doc of ownDocs) data.lists.set(doc.id, doc);
     this.merged = data;
+    this.heard = await listeningTo(this, this.email);
     return data;
   }
+  /** Another channel has to look again. If two have written at once, so does this one. */
+  private async written(): Promise<void> {
+    if (!this.remote || this.degraded) return void (this.mark = await changed(this.email, this.mark));
+    if (this.remote.mark !== this.mark) this.remote.mark = null;
+    await this.remote.written();
+    this.mark = this.remote.mark;
+  }
+  private async tasks(maxAge: number): Promise<{ data: Snapshot; down: boolean }> {
+    this.refused = false;
+    if (!this.remote) return { data: emptySnapshot(), down: true };
+    try {
+      return { data: await this.remote.load(maxAge), down: false };
+    } catch (error) {
+      this.refused = error instanceof ApiError && error.code === 'signed_out';
+      // Nothing of his is given to somebody only Recordatorios can recognise while it has not done it.
+      if (this.vouch === 'nadie' || (this.vouch === 'cookie' && this.refused)) throw error;
+      if (!(error instanceof ApiError)) console.error('[helen] Recordatorios:', redact(error instanceof Error ? error.message : 'unknown'));
+      return { data: emptySnapshot(), down: true };
+    }
+  }
   async write(build: Parameters<Store['write']>[0]): Promise<void> {
-    const change = build(this.data, new Set());
-    const hidden = (change.lists ?? []).filter((item) => isHidden(item.id));
-    const rest = { tasks: change.tasks ?? [], lists: (change.lists ?? []).filter((item) => !isHidden(item.id)) };
-    if (hidden.length) {
-      const stamped = hidden.map((item) => ({ ...item, user_id: this.accountId, updated_at: new Date().toISOString(), version: (Number(this.data.lists.get(item.id)?.version) || 0) + 1 }));
-      await this.own.putDocs(stamped);
-      for (const item of stamped) this.data.lists.set(item.id, item);
-    }
-    if (rest.tasks.length || rest.lists.length) {
-      if (this.degraded) throw new Error('Recordatorios no responde: las tareas quedan en espera, lo de Helen sí se guardó.');
-      await this.remote!.write(() => rest);
-      this.merged = { ...this.remote!.data, lists: new Map([...this.remote!.data.lists, ...[...this.data.lists].filter(([id]) => isHidden(id))]) };
-    }
+    const his = ({ tasks = [], lists = [] }: Change): Required<Change> => ({ tasks, lists: lists.filter((item) => !isHidden(item.id)) });
+    const { tasks, lists } = await inTurn(`hers ${this.accountId}`, async () => {
+      const first = build(this.data, new Set());
+      let change = first;
+      // Another server may have written the same document meanwhile: it is done again over what it left, never on top of it.
+      let lost: ReadonlySet<string> | null = null;
+      for (let attempt = 0; ; attempt += 1) {
+        const updated_at = new Date().toISOString();
+        const hers = (change.lists ?? [])
+          .filter((item) => isHidden(item.id) && (!lost || lost.has(item.id)))
+          .map((item) => ({ ...item, user_id: this.accountId, updated_at, version: (Number(this.data.lists.get(item.id)?.version) || 0) + 1 }));
+        if (!hers.length) return his(first);
+        const winners = await this.own.putDocs(hers);
+        await this.written();
+        for (const item of [...hers, ...winners]) this.data.lists.set(item.id, item);
+        if (!winners.length) return his(first);
+        if (attempt === 3) throw new ApiError(409, 'internal', 'Otro dispositivo estaba cambiando lo mismo. Prueba otra vez.', { retry: true });
+        lost = new Set(winners.map(({ id }) => id));
+        change = build(this.data, lost);
+      }
+    });
+    if (!tasks.length && !lists.length) return;
+    if (this.degraded) throw new ApiError(503, 'recordatorios', 'Recordatorios no responde: las tareas quedan en espera, lo de Helen sí se guardó.');
+    // Built again there, on what Recordatorios has now and on what it says that came first.
+    const alone = this.remote!.mark === this.mark;
+    await this.remote!.write((data, late) => his(build(this.over(data), late)));
+    this.mark = alone ? this.remote!.mark : null;
+    this.merged = this.over(this.remote!.data);
+  }
+  /** What Recordatorios has, with her own documents instead of the ones from before. */
+  private over(data: Snapshot): Snapshot {
+    return { ...data, lists: new Map([...data.lists, ...[...this.data.lists].filter(([id]) => isHidden(id))]) };
   }
   async batch(job: () => Promise<void>): Promise<void> {
     // Writes route one by one; batching across two databases cannot be atomic, so it is not faked.
@@ -173,7 +232,7 @@ export class SplitStore implements Store {
   }
   push(notice: AppNotice): Promise<boolean> { return this.remote ? this.remote.push(notice).catch(() => false) : Promise.resolve(false); }
   get journal(): Journal { return this.own.journal; }
-  rest(until: number): Promise<void> { return this.remote ? this.remote.rest(until) : Promise.resolve(); }
+  rest(until: number): Promise<void> { return rest(this.email, this.mark, until); }
 }
 
 /** Her own database is configured: identity, keys and hidden documents live there. */
@@ -184,15 +243,15 @@ export const hasOwnDb = (): boolean => Boolean(env.ownDb.url && env.ownDb.token)
  * Her documents are keyed by her own owner id, never by the Recordatorios
  * account id: that account is an integration, not her identity.
  */
-export function withOwnDb(remote: RemoteStore | null): Store {
+export function withOwnDb(remote: RemoteStore | null, vouch: Vouch = 'nadie'): Store {
   const { url, token } = env.ownDb;
-  if (url && token) return new SplitStore(remote, new OwnDb(tursoClient(url, token), env.ownerId));
+  if (url && token) return new SplitStore(remote, new OwnDb(tursoClient(url, token), env.ownerId), vouch);
   if (!remote) throw new Error('Falta la base propia de Helen (TURSO_DATABASE_URL/TURSO_AUTH_TOKEN).');
   return remote;
 }
 
 /** Helen alone, no Recordatorios at all: door, identity, keys and her documents. */
-export const ownStore = (): Store => withOwnDb(null);
+export const ownStore = (): Store => withOwnDb(null, 'helen');
 
 /**
  * One-off migration, run by hand with his session: copy hidden documents and

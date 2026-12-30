@@ -89,10 +89,17 @@ it("caps the processor in the three ways he has, and says so when Windows does n
 });
 
 it("reads the pace back from Windows, in hex, whatever the language", async () => {
-  const out = "Minimum Possible Setting: 0x00000000\nMaximum Possible Setting: 0x00000064\nCurrent AC Power Setting Index: 0x00000032\nCurrent DC Power Setting Index: 0x00000032";
-  expect(await readPower(async () => ({ code: 0, stdout: out }), "win32")).toEqual({ cpuMax: 50, mode: "silencioso" });
-  expect(await readPower(async () => ({ code: 1, stdout: "" }), "win32")).toBeUndefined();
-  expect(await readPower(async () => ({ code: 0, stdout: out }), "linux")).toBeUndefined();
+  const out =
+    "Minimum Possible Setting: 0x00000000\nMaximum Possible Setting: 0x00000064\nCurrent AC Power Setting Index: 0x00000032\nCurrent DC Power Setting Index: 0x00000032";
+  expect(
+    await readPower(async () => ({ code: 0, stdout: out }), "win32"),
+  ).toEqual({ cpuMax: 50, mode: "silencioso" });
+  expect(
+    await readPower(async () => ({ code: 1, stdout: "" }), "win32"),
+  ).toBeUndefined();
+  expect(
+    await readPower(async () => ({ code: 0, stdout: out }), "linux"),
+  ).toBeUndefined();
 });
 
 it("picks the Start menu entry he means", () => {
