@@ -223,7 +223,8 @@ export type DocName =
   | 'later'
   | 'identity'
   | 'cuentasverificadas'
-  | 'meross';
+  | 'meross'
+  | 'duolingo';
 
 export interface Docs {
   read<T extends object>(name: DocName, empty: T): T;
