@@ -146,7 +146,7 @@ export class World {
     const active = (rows: Map<string, Raw>) => [...rows.values()].filter((row) => !row.deleted_at).map(({ id }) => id);
     if (url.pathname === '/api/sync/pull')
       return Response.json({
-        tasks: [...this.tasks.values()].map(jsonb), lists: [...this.lists.values()].map(jsonb), listSections: [...this.sections.values()].map(jsonb), cycles: [],
+        tasks: [...this.tasks.values()].map(jsonb), lists: [...this.lists.values()].map((row) => ({ ...jsonb(row), isShared: false })), listSections: [...this.sections.values()].map(jsonb), cycles: [],
         activeTaskIds: active(this.tasks), activeListIds: active(this.lists), activeSectionIds: active(this.sections), preferences: this.preferences, serverTime: Date.now() - 5000,
       });
     if (url.pathname === '/api/sync/push') {
