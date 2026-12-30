@@ -32,6 +32,7 @@ export const LOOKS: Record<string, May> = {
   de_otros: ['ver', 'huecos'],
   despensa: ['ver', 'alertas'],
   dieta: ['ver', 'comparar'],
+  duolingo: ['estado'],
   documentos: ['preguntar', 'ver'],
   drive: ['buscar', 'leer'],
   el_tiempo: ['lugar', 'cuando', 'para'],
@@ -85,6 +86,7 @@ export const WRITES: Record<string, May> = {
   // What needs his yes, a plug or a door, the tool itself asks.
   casa_conectada: ['apagar', 'apagar_en', 'encender', 'abrir', 'cerrar', 'parar', 'nivel', 'color', 'temperatura'],
   comidas: ['apuntar', 'corregir'],
+  duolingo: ['conectar', 'mirar', 'desconectar'],
   comparador: ['comparar'],
   completar_tareas: ['cuales', 'pendiente'],
   compra: ['poner', 'comprado', 'quitar'],

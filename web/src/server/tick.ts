@@ -52,6 +52,7 @@ import { backupBeat } from './backup.ts';
 import { addDays, clock, dayOf, HOUR, instant, MINUTE, weekdayOf } from './time.ts';
 import { ToolError } from './tool.ts';
 import { tickTrips } from './trips.ts';
+import { tickDuolingo } from './duolingo.ts';
 import { readUni } from './uni.ts';
 
 /** A routine or a timer that nobody could run within this long is let go: a good morning at noon is worse than none. */
@@ -107,6 +108,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   [null, tickIdeasB],
   [null, tickIdeasC],
   ['estudio', tickUni],
+  ['estudio', tickDuolingo],
   ['calle', tickTrips],
   ['calle', tickAway],
   ['calle', forgetStays],
