@@ -5,6 +5,7 @@ import { own } from '../context.ts';
 import { NO_PC } from '../docs.ts';
 import { CPU_MAX, perfNow, setPerf } from '../potencia.ts';
 import { presence } from '../spots.ts';
+import { commandProblem, readRuns, runIn } from '../terminal.ts';
 import { ToolError, type HelenTool, type ToolContext } from '../tool.ts';
 
 const DOES: Record<string, { action: PcAction; needs?: string; done: (name: string, value: string) => string }> = {
@@ -20,7 +21,7 @@ const DOES: Record<string, { action: PcAction; needs?: string; done: (name: stri
 };
 
 interface Args {
-  hacer: 'ver' | keyof typeof DOES | 'archivo' | 'ritmo' | 'terminal';
+  hacer: 'ver' | keyof typeof DOES | 'archivo' | 'ritmo' | 'terminal' | 'salida';
   equipo?: string;
   valor?: string;
 }
@@ -36,16 +37,6 @@ const targetOf = (context: ToolContext, { hacer, equipo }: Args): PcState => {
   if (fit.length === 1 || (fit.length && hacer !== 'encender')) return fit[0]!;
   throw new ToolError(fit.length ? `¿Cuál? Están apagados ${fit.map(({ name }) => name).join(' y ')}.` : hacer === 'encender' ? 'Todos sus ordenadores están ya encendidos.' : 'Ahora mismo no hay ningún ordenador encendido.');
 };
-
-/** Why a command cannot go to his terminal, if it cannot. What his phone would not show him whole, and as it is, is not asked. */
-const commandProblem = (target: PcState, command: string): string | null =>
-  !command
-    ? '¿Qué comando ejecuto?'
-    : !target.can.includes('terminal')
-      ? `${target.name} no deja usar su terminal: al conectarlo hay que contestar «Todo» con «helen conectar».`
-      : /[^\P{C}\n\t]/u.test(command)
-        ? 'Ese comando lleva caracteres que no se ven y no lo ejecuto. Escríbelo sin ellos.'
-        : null;
 
 /** Who could wake it: another computer of his, on line now, that is allowed to send the signal on its network. */
 const wakeVia = (states: PcState[], target: PcState): PcState | undefined => states.find((one) => one.online && one.id !== target.id && one.can.includes('wake'));
@@ -112,15 +103,19 @@ export const ordenadorTools: HelenTool[] = [
   {
     name: 'ordenador',
     description:
-      'Sus ordenadores. ver: cuáles hay, si están en línea, cuándo hablaron, qué dejan hacer, el ritmo y si se puede despertar cada uno; si no hay ninguno, lo dice. ritmo con valor pleno, equilibrado, silencioso o auto, y con él el ruido: se guarda y se encarga a los que estén en línea; a los demás, cuando vuelvan. encender: si otro en línea de su red puede mandarle la señal. abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender, apagar. archivo: lo busca por como lo llama y se lo manda a Telegram. terminal: el comando de valor, siempre con su sí al comando exacto; la salida llega como aviso.',
+      'Sus ordenadores. ver: cuáles hay, si están en línea, cuándo hablaron, qué dejan hacer, el ritmo y si se puede despertar cada uno; si no hay ninguno, lo dice. ritmo con valor pleno, equilibrado, silencioso o auto, y con él el ruido: se guarda y se encarga a los que estén en línea; a los demás, cuando vuelvan. encender: si otro en línea de su red puede mandarle la señal. abrir un programa o una página https, volumen (0 a 100, sube, baja, silencio), musica (play, siguiente, anterior), bloquear, captura (a su Telegram), avisar (un texto en la pantalla), suspender, apagar. archivo: lo busca por como lo llama y se lo manda a Telegram. terminal: ejecuta valor, con su sí al comando exacto. salida: qué han contestado los últimos.',
     status: 'Con tu ordenador',
     // An outside agent (and the live voice) always sees it: with no computer connected, «none» is the answer, not a missing tool.
     when: (ctx) => Boolean(ctx.live) || ctx.pc.state().length > 0,
+    // What a command says may have been written by anybody.
+    theirs: ({ hacer }: Args) => hacer === 'salida',
     asks(args: Args, ctx) {
       // A command can do anything there: whoever thought of it, he reads it whole before it goes out. What cannot be is said at once, without asking.
       if (args.hacer === 'terminal') {
         const target = targetOf(ctx, args);
-        return commandProblem(target, args.valor?.trim() ?? '') ? null : `Ejecutar en la terminal de ${target.name}: ${args.valor!.trim()}`;
+        const problem = commandProblem(target, args.valor?.trim() ?? '');
+        if (problem) throw new ToolError(problem);
+        return `Ejecutar en la terminal de ${target.name}: ${args.valor!.trim()}`;
       }
       if (!['abrir', 'captura', 'suspender', 'apagar'].includes(args.hacer)) return null;
       // Said by him, only what turns it off is asked: he may be in the middle of something there.
@@ -131,7 +126,7 @@ export const ordenadorTools: HelenTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        hacer: { type: 'string', enum: ['ver', ...Object.keys(DOES), 'ritmo', 'archivo', 'terminal'] },
+        hacer: { type: 'string', enum: ['ver', ...Object.keys(DOES), 'ritmo', 'archivo', 'terminal', 'salida'] },
         equipo: { type: 'string', maxLength: 80, description: 'Cuál, si lo dice' },
         valor: { type: 'string', maxLength: 700, description: 'El ritmo, qué abrir, el volumen, el texto del aviso, cómo llama al archivo o el comando' },
       },
@@ -141,6 +136,12 @@ export const ordenadorTools: HelenTool[] = [
       const ctx = own(context);
       const value = args.valor?.trim() ?? '';
       if (args.hacer === 'ver') return view(ctx);
+      if (args.hacer === 'salida') {
+        if (ctx.agent) throw new ToolError('Lo que contesta un comando que has pedido tú está en tu petición (mis_peticiones).');
+        const [last, ...before] = readRuns(ctx.docs);
+        if (!last) throw new ToolError('Todavía no he ejecutado nada en ninguna terminal.');
+        return { result: { ultimo: last, anteriores: before.slice(0, 4).map(({ id: _, ...run }) => ({ ...run, output: run.output?.slice(-600) })) }, cards: [{ kind: 'terminal', run: last }] };
+      }
       if (args.hacer === 'ritmo') {
         const manual = (['auto', 'pleno', 'equilibrado', 'silencioso'] as const).find((one) => one === value.toLowerCase());
         if (!manual) throw new ToolError('¿Pleno, equilibrado, silencioso o auto?');
@@ -162,10 +163,8 @@ export const ordenadorTools: HelenTool[] = [
         return { result: { pedido: true }, done: `Lo busco en ${target.name}. Si lo encuentro, te llega por Telegram.` };
       }
       if (args.hacer === 'terminal') {
-        const problem = commandProblem(target, value);
-        if (problem) throw new ToolError(problem);
-        await ctx.pc.enqueue({ kind: 'terminal', command: value }, { device: target.id, tell: true });
-        return { result: { pedido: true, equipo: target.name }, done: `Ejecuto en ${target.name}: ${value}. La salida te llega en cuanto termine.` };
+        const run = await runIn(ctx, target, value, true);
+        return { result: { pedido: true, equipo: target.name }, cards: [{ kind: 'terminal', run }], done: `Se lo paso a ${target.name}. En cuanto termine te enseño lo que diga.`, job: run.id };
       }
       const { action, needs, done } = DOES[args.hacer]!;
       if (needs && !value) throw new ToolError(needs);

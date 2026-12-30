@@ -1,6 +1,7 @@
 /** His computers as the cloud knows them: their last report and the work that waits for one of them. */
 import type { AgentTask, PcAction, PcState } from '../lib/contract.ts';
 import { newId } from './crypto.ts';
+import { runsThere } from './devices.ts';
 import { NO_PC, type PcDoc, type StoredJob } from './docs.ts';
 import type { Store } from './recordatorios.ts';
 import { known } from './sessions.ts';
@@ -47,7 +48,7 @@ export class StorePc implements Pc {
     // What nobody has picked up yet is shown too, on the one it is for or on the first.
     for (const job of jobs) {
       const where = states.find((state) => state.id === job.device) ?? states[0];
-      if (job.kind === 'queue' && where && !where.tasks.some((task) => task.id === job.id)) where.tasks.push(asked(job));
+      if (job.kind === 'queue' && where && !where.tasks.some((task) => task.id === job.id)) where.tasks.push(asked(job, where.online));
     }
     return states;
   }
@@ -70,11 +71,16 @@ export class StorePc implements Pc {
     return best.state;
   }
 
+  one(id: string): PcState {
+    const found = this.state().find((state) => state.id === id);
+    if (!found) throw new ToolError('Ese ordenador no está en la lista.');
+    return found;
+  }
+
   /** One of the things a computer lets her do with it. Another one of the same network turns it on. */
   async control(id: string, action: PcAction, arg?: string): Promise<void> {
     const states = this.state();
-    const target = states.find((state) => state.id === id);
-    if (!target) throw new ToolError('Ese ordenador no está en la lista.');
+    const target = this.one(id);
     const by = action === 'wake' ? states.find((state) => state.online && state.id !== id && state.can.includes('wake')) : target;
     if (action === 'wake' && target.online) throw new ToolError(`${target.name} ya está encendido.`);
     if (!by?.online) throw new ToolError(action === 'wake' ? `Para encender ${target.name} hace falta otro ordenador encendido en la misma red.` : `${target.name} está apagado o sin conexión.`);
@@ -86,8 +92,14 @@ export class StorePc implements Pc {
 
   /** Takes back a job nobody has started, or asks the computer that is doing it to stop. */
   async cancel(id: string): Promise<'gone' | 'asked'> {
-    if (this.docs.read('pc', NO_PC).jobs.some((job) => job.id === id)) {
-      await this.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((job) => job.id !== id) }));
+    const { jobs } = this.docs.read('pc', NO_PC);
+    const job = jobs.find((one) => one.id === id);
+    if (job && runsThere(job)) {
+      if (!jobs.some((one) => one.kind === 'cancel' && one.taskId === id)) await this.enqueue({ kind: 'cancel', taskId: id }, { device: job.device });
+      return 'asked';
+    }
+    if (job) {
+      await this.docs.update('pc', NO_PC, (doc) => ({ ...doc, jobs: doc.jobs.filter((one) => one.id !== id) }));
       return 'gone';
     }
     const where = this.state().find((state) => state.tasks.some((task) => task.id === id));
@@ -107,13 +119,17 @@ export class StorePc implements Pc {
   }
 }
 
-const asked = (job: Extract<StoredJob, { kind: 'queue' }>): AgentTask => ({
-  id: job.id,
-  agent: job.agent,
-  goal: job.goal,
-  project: job.project ?? '',
-  status: 'requested',
-  runAt: job.runAt === 'quota' ? null : job.runAt,
-  reason: job.runAt === 'quota' ? 'Empezará cuando vuelva la cuota' : 'Esperando a que un ordenador lo recoja',
-  ...(job.device ? { device: job.device } : {}),
-});
+const asked = (job: Extract<StoredJob, { kind: 'queue' }>, online: boolean): AgentTask => {
+  const there = runsThere(job);
+  const reason = there ? (online ? undefined : 'Sin conexión con ese ordenador: dirá cómo ha ido cuando vuelva') : job.runAt === 'quota' ? 'Empezará cuando vuelva la cuota' : 'Esperando a que un ordenador lo recoja';
+  return {
+    id: job.id,
+    agent: job.agent,
+    goal: job.goal,
+    project: job.project ?? '',
+    status: there ? 'running' : 'requested',
+    runAt: job.runAt === 'quota' ? null : job.runAt,
+    ...(reason ? { reason } : {}),
+    ...(job.device ? { device: job.device } : {}),
+  };
+};

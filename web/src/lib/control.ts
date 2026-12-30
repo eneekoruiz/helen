@@ -6,7 +6,7 @@ import { forgotten } from './ideas.ts';
 import { listed } from './money.ts';
 import { yours } from './sessions.ts';
 
-export type Section = 'aprobar' | 'lugar' | 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'ia' | 'repos';
+export type Section = 'aprobar' | 'lugar' | 'supervisor' | 'ideas' | 'altavoz' | 'casa' | 'actividad' | 'gestiones' | 'correo' | 'universidad' | 'viajes' | 'cuadernos' | 'comida' | 'equipo' | 'auto' | 'historial' | 'fallos' | 'sugerencias' | 'estado' | 'equipos' | 'terminal' | 'ia' | 'repos';
 export interface Line {
   text: string;
   /** How many wait for him. */
@@ -36,6 +36,8 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
   const working = devices.flatMap((device) => device.tasks).filter(({ status }) => status === 'running').length + sessions.filter(({ state: how }) => how === 'working').length;
   const asks = sessions.filter(yours).length;
   const waiting = needsHim(state, now);
+  const runs = state.terminal ?? [];
+  const busy = runs.filter(({ status }) => status === 'waiting' || status === 'running').length;
   const { laundry, him, changes = [] } = state.reglas ?? {};
   const unheard = changes.filter(({ from, status }) => from === 'muse' && status === 'pendiente').length;
   const repos = new Map(devices.flatMap((device) => device.repos.map((repo) => [repo.url, repo] as const)));
@@ -90,6 +92,7 @@ export function lines(state: HelenState, now: Date): Record<Section, Line> {
     sugerencias: { text: suggestions ? few(suggestions, 'pendiente', 'pendientes') : 'Ideas para mejorarme', n: suggestions },
     estado: { text: status.some(({ how }) => how === 'mal') ? few(status.filter(({ how }) => how === 'mal').length, 'cosa falla', 'cosas fallan') : 'Todo bien', n: status.filter(({ how }) => how === 'mal').length },
     equipos: { text: online.length ? `${listed(online)} en marcha` : devices.length ? 'Ninguno encendido' : 'Conecta el primero' },
+    terminal: { text: runs.length ? all([busy > 0 && few(busy, 'comando en marcha', 'comandos en marcha')], `Lo último, ${ago(runs[0]!.at, now)}`) : 'Ejecuta algo a distancia' },
     ia: { text: all([asks > 0 && few(asks, 'te espera', 'te esperan'), working > 0 && `${working} trabajando`], 'Nadie trabajando'), n: asks },
     repos: { text: red ? few(red, 'falla', 'fallan') : repos.size ? few(repos.size, 'proyecto, todo bien', 'proyectos, todo bien') : 'Hace falta un ordenador' },
   };

@@ -82,7 +82,7 @@ async function keyed(token: string): Promise<{ store: Store; key: Key; sealedSer
   const key = listKeys(docs).find((one) => one.id === id) ?? (born ? undefined : ((await seedBootstrapKey(docs, id, now)) ?? undefined));
   // Its own session lasts a month. With her own database, or his account on
   // the server, the key goes on until its date: no Recordatorios session needed.
-  const problem = agentKeyProblem(key, now, env.channels || hasOwnDb());
+  const problem = agentKeyProblem(key, now, env.unattended);
   if (problem === 'service_revoked' || problem === 'service_expired') throw new ApiError(503, 'recordatorios', PROBLEMS[problem], { retry: false });
   if (problem || !key) throw signedOut(PROBLEMS[problem ?? 'unknown']);
   if (!key.lastUsedAt || now.getTime() - Date.parse(key.lastUsedAt) > 60_000)

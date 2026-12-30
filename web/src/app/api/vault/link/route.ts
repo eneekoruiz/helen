@@ -16,7 +16,7 @@ async function mine(req: Request) {
 /** A code to connect his manager. It is only seen this once. */
 export const POST = route(async (req) => {
   const { ctx, headers } = await mine(req);
-  if (!env.channels) throw new ApiError(503, 'recordatorios', 'Para esto hacen falta RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en Vercel.', { retry: false });
+  if (!env.unattended) throw new ApiError(503, 'recordatorios', 'Para esto hacen falta RECORDATORIOS_EMAIL y RECORDATORIOS_PASSWORD en Vercel.', { retry: false });
   limit(`vault offer ${ctx.store.accountId}`, 10, 600);
   return json({ code: await offer(ctx), minutes: OFFER_MINUTES }, { headers });
 });

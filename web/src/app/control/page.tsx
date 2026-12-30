@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   ShieldQuestion,
   Speaker,
+  SquareTerminal,
   UsersRound,
   Utensils,
   type LucideIcon,
@@ -49,6 +50,7 @@ import Status from '@/components/control/Status';
 import Suggestions from '@/components/control/Suggestions';
 import Supervisor from '@/components/control/Supervisor';
 import Team from '@/components/control/Team';
+import Terminal from '@/components/control/Terminal';
 import Trips from '@/components/control/Trips';
 import University from '@/components/control/University';
 import Notebooks from '@/components/cuadernos/Notebooks';
@@ -113,6 +115,7 @@ const GROUPS: Array<{ title: string; items: Item[] }> = [
     title: 'Tus máquinas',
     items: [
       { id: 'equipos', label: 'Ordenadores', Icon: Monitor, tint: MACHINES, View: Devices },
+      { id: 'terminal', label: 'Terminal', Icon: SquareTerminal, tint: MACHINES, View: Terminal },
       { id: 'ia', label: 'IA', Icon: Bot, tint: MACHINES, View: Agents },
       { id: 'repos', label: 'Repos', Icon: GitBranch, tint: MACHINES, View: Repos },
     ],

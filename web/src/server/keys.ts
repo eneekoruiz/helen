@@ -223,7 +223,7 @@ export async function confirmRenewal(docs: Docs, key: Key, now: Date): Promise<s
 }
 
 /** When it really stops working: without his account on the server, with the session it carries. */
-export const keyEnds = ({ expiresAt, service }: Key): string | undefined => (env.channels || !expiresAt || !service ? expiresAt : [expiresAt, service.expiresAt].sort()[0]);
+export const keyEnds = ({ expiresAt, service }: Key): string | undefined => (env.unattended || !expiresAt || !service ? expiresAt : [expiresAt, service.expiresAt].sort()[0]);
 
 const WARN = 7 * 86_400_000;
 /** Part of the heartbeat: he hears once, a week before, that an agent is going to be left out. */

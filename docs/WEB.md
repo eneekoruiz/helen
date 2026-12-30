@@ -33,6 +33,7 @@ Todo lo que Helen apunta hablando se puede crear, cambiar y borrar también con 
 | Cuadernos | Control → Cuadernos → A mano |
 | Rutinas, temporizadores y «cuando pase algo» (llegar a un sitio, hablar de un tema, acabar una IA, que te escriban) | Control → Rutinas |
 | Ordenadores | Control → Ordenadores |
+| Un comando en la terminal de uno de ellos, y lo que contesta | Control → Terminal |
 | Cuentas, fijos y metas; comidas y dietas | Finanzas y Comida |
 | Lo que sabe de ti | Ajustes |
 
@@ -83,6 +84,9 @@ Quién hace cada cosa:
 - **Ordenador.** El que está encendido, tiene ese proyecto o ese permiso y menos trabajo. Lo largo va antes al que marcas como «siempre encendido». Si uno no puede con un encargo, pasa a otro. Si se apaga a medias, lo que quizá ya hizo (una web, apagar) no se repite: te lo dice.
 - **IA.** Las que tienen más cuota libre que tu reserva (20 % de fábrica). Mantenimiento de repositorios: Codex o Antigravity, y Claude solo si no queda otra. Algo difícil: Claude, luego Codex. Se gasta antes la cuota que está a punto de renovarse. Si nadie llega a la reserva, el encargo espera a que vuelva. En Control puedes elegir tú quién mantiene los repositorios.
 - **Antigravity** no se puede lanzar solo: el encargo queda en el portapapeles de ese ordenador.
+- **OpenCode** trabaja en ese ordenador en cuanto le llega el encargo, sin cola. Lo que contesta vuelve a la conversación. Se para desde Control → «IA».
+
+En Control → Terminal escribes un comando y lees lo que dice, si en ese ordenador contestaste «Todo». El que propone Helen o una IA espera siempre tu sí. Los detalles, en [`PC-CASA.md`](PC-CASA.md).
 
 Encender un ordenador apagado lo hace otro de la misma red, y el apagado tiene que haberse conectado alguna vez.
 

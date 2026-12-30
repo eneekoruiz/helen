@@ -21,11 +21,11 @@ const cardsFor = (secrets: About[], channel: ToolContext['channel'], open?: stri
       : [];
 
 /** A card to write one. Nothing is saved until he does. */
-export function secretCard(about: About, { channel }: Pick<ToolContext, 'channel'>): ToolOutcome {
+export function secretCard(about: About, { channel }: Pick<ToolContext, 'channel'>, id?: string): ToolOutcome {
   const web = channel === 'web';
   return {
     result: { en_pantalla: web ? 'la tarjeta para escribirla' : 'un enlace a la web', guardada: 'todavía no: la guarda él' },
-    cards: cardsFor([about], channel),
+    cards: cardsFor([about], channel, id),
     done: web ? 'Escríbela aquí o deja que la genere: yo no la veo.' : `Las contraseñas no me las des por aquí. ${ELSEWHERE}`,
   };
 }

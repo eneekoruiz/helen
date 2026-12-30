@@ -7,7 +7,6 @@ import { NO_PC } from './docs.ts';
 import { ApiError, clientIp, json, limit, readJson, route } from './http.ts';
 import { env } from './env.ts';
 import { ownerToken } from './identity.ts';
-import { hasOwnDb } from './ownStore.ts';
 import { RemoteStore } from './recordatorios.ts';
 import { MINUTE } from './time.ts';
 import { ToolError } from './tool.ts';
@@ -17,14 +16,14 @@ const LETTERS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const LIFE = 10 * MINUTE;
 
 export async function pairCode({ store, docs }: Context): Promise<string> {
-  const legacy = store instanceof RemoteStore ? store.token : null;
-  if (!legacy && !hasOwnDb()) throw new ToolError('En el modo de prueba no se conectan ordenadores.');
+  // Whoever is only trying her never gets a way in, whatever the server has.
+  if (store.demo) throw new ToolError('En el modo de prueba no se conectan ordenadores.');
   const code = Array.from({ length: 8 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
   // One with an older program does not say that it is back: asking for a code is wanting them all in.
   await docs.update('pc', NO_PC, ({ left: _, ...doc }) => doc);
   // Helen's own session for the computer; Recordatorios only when there is
   // no own database yet. Identity is Helen's, tasks are the integration.
-  const token = hasOwnDb() ? ownerToken(env.ownerEmail ?? (store instanceof RemoteStore ? store.email : '')) : legacy!;
+  const token = store instanceof RemoteStore ? store.token : ownerToken(env.ownerEmail!);
   await leave(`pair ${code}`, { token, until: Date.now() + LIFE });
   return `${code.slice(0, 4)}-${code.slice(4)}`;
 }

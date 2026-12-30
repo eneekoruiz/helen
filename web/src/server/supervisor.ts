@@ -76,8 +76,9 @@ export function kindOf(tool: string, args: Record<string, unknown>, readOnly = f
   // Something new in it that nobody has thought of here counts as a change.
   if (tool === 'permisos') return /^(ver|hoy|pendientes|prueba|coach)$/.test(String(args.hacer)) ? 'leer' : 'permisos';
   if (tool === 'contrasena') return 'leer'; // the card he fills in himself; she never sees the value
+  if (tool === 'ordenador' && args.hacer === 'terminal') return 'ejecutar';
   // Tools that both look and change things say which with `hacer`: looking is reading.
-  if (typeof args.hacer === 'string' && /^(ver|buscar|leer|comparar|que_toca|progreso|hoy|pendientes|coach|prueba)$/.test(args.hacer)) return 'leer';
+  if (typeof args.hacer === 'string' && /^(ver|buscar|leer|comparar|que_toca|progreso|hoy|pendientes|coach|prueba|salida)$/.test(args.hacer)) return 'leer';
   return EXECUTES[tool] ?? 'escribir';
 }
 

@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 import type { AgentName, PcReport, PcState } from '../src/lib/contract.ts';
-import { act } from '../src/server/actions.ts';
+import { act, actionSchema } from '../src/server/actions.ts';
+import { ask as askHim, decide, readApprovals } from '../src/server/approvals.ts';
 import { createContext } from '../src/server/context.ts';
-import { chooseAgent, share } from '../src/server/devices.ts';
+import { chooseAgent, settled, share } from '../src/server/devices.ts';
 import { docId, NO_PC, type StoredJob } from '../src/server/docs.ts';
 import { makeDraft } from '../src/server/google/send.ts';
 import { pcRoute } from '../src/server/pcRoute.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
+import { buildState } from '../src/server/state.ts';
+import { readRuns } from '../src/server/terminal.ts';
 import { runApproved, runTool } from '../src/server/tools/index.ts';
 import { token, World } from './fakes.ts';
 
@@ -19,10 +22,11 @@ const Reply = z.strictObject({
   ok: z.literal(true),
   jobs: z.array(
     z.discriminatedUnion('kind', [
-      z.strictObject({ id, kind: z.literal('queue'), agent: z.enum(['claude', 'codex', 'antigravity']), goal, project: z.string().max(260).optional(), runAt: z.string().max(40), resume: z.string().max(80).optional() }),
+      z.strictObject({ id, kind: z.literal('queue'), agent: z.enum(['claude', 'codex', 'antigravity', 'opencode']), goal, project: z.string().max(260).optional(), runAt: z.string().max(40), resume: z.string().max(80).optional() }),
       z.strictObject({ id, kind: z.literal('permission'), request: z.string().max(80), allow: z.boolean() }),
       z.strictObject({ id, kind: z.literal('cancel'), taskId: z.string().max(120) }),
       z.strictObject({ id, kind: z.literal('do'), action: z.string(), arg: z.string().max(2000).optional() }),
+      z.strictObject({ id, kind: z.literal('terminal'), command: z.string().min(1).max(2000), project: z.string().max(260).optional() }),
       z.strictObject({ id, kind: z.literal('file'), query: z.string().min(2).max(200), to: z.enum(['telegram', 'shared']) }),
       z.looseObject({ id, kind: z.literal('browse') }),
     ]),
@@ -42,10 +46,10 @@ async function tells(report: PcReport) {
   assert.equal(response.status, 200);
   return Reply.parse(await response.json());
 }
-const ctx = async () => {
+const ctx = async (minutes = 0) => {
   const store = new RemoteStore(token());
   await store.load();
-  return createContext(store);
+  return createContext(store, { now: new Date(Date.now() + minutes * 60_000) });
 };
 const queue = { kind: 'queue' as const, agent: 'codex' as const, goal: 'Arregla los tests', project: 'notas', runAt: 'quota' as const };
 /** What he has been told, whether it reached him or, at night, waits for the morning. */
@@ -186,6 +190,107 @@ test('a command for his terminal waits for his yes to the exact words, and only 
   assert.deepEqual(world.doc('pc').jobs, [], 'nothing goes out before he says yes');
   await runApproved(ask.run, await ctx());
   assert.deepEqual(world.doc('pc').jobs.map(({ kind, command, device }: any) => [kind, command, device]), [['terminal', 'git pull; npm ci', 'torre']]);
+});
+
+test('what a command says comes back whole: in the conversation, in Control and to whoever asked for it', async () => {
+  const world = new World();
+  const told = phone(world);
+  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', { can: ['terminal'], ...extra }));
+  await torre();
+  const { ask, cards } = await runApproved({ tool: 'ordenador', args: { hacer: 'terminal', valor: 'git status' } }, await ctx());
+  assert.equal(ask, undefined);
+  const card = cards![0]!;
+  assert.ok(card.kind === 'terminal' && card.run.status === 'waiting');
+  world.list(docId('chat'), '', { helen: { turns: [{ id: 't', at: new Date().toISOString(), channel: 'web', role: 'helen', text: 'Va.', cards }], usage: { day: '', tokens: 0 } } });
+  const seen = async () => {
+    const { turns, terminal } = await buildState(await ctx());
+    const shown = turns[0]!.cards![0]!;
+    assert.deepEqual(shown.kind === 'terminal' && shown.run, terminal![0], 'the same everywhere');
+    return terminal![0]!;
+  };
+  assert.equal((await seen()).status, 'waiting');
+
+  const { jobs, next } = await torre();
+  assert.deepEqual(jobs, [{ id: card.run.id, kind: 'terminal', command: 'git status' }]);
+  assert.ok(next <= 4, 'the next one does not wait a minute');
+  assert.equal((await seen()).status, 'running');
+  const output = `En la rama main\n${'archivo con acentos áéí\n'.repeat(60)}`.trim();
+  await torre({ results: [{ job: card.run.id, ok: true, message: output.slice(0, 400), output }] });
+  const run = await seen();
+  assert.deepEqual([run.status, run.output, run.by, run.where], ['done', output, 'Tú', 'Torre'], 'all of it, and not only its beginning');
+  assert.deepEqual(told(), [`Torre\n$ git status\n${output}`]);
+  // She can read it when he asks about it, and what is in it may have been written by anybody.
+  const reads = await ctx();
+  const { result } = (await runTool('ordenador', { hacer: 'salida' }, reads)) as { result: { ultimo: { output: string } } };
+  assert.equal(result.ultimo.output, output);
+  assert.equal(reads.others.read, true);
+
+  // An agent asks for one: until that computer answers, its request is still under way.
+  const muse = { id: 'k1', name: 'Muse' };
+  const { id } = await askHim(await ctx(), muse, { question: '¿Lo hago?', confirm: 'Sí', cancel: 'No', run: { tool: 'ordenador', args: { hacer: 'terminal', valor: 'npm test' } } });
+  assert.equal((await decide(await ctx(), id, true)).status, 'running');
+  const [job] = (await torre()).jobs;
+  await torre({ results: [{ job: job!.id, ok: false, output: '3 pruebas fallan' }] });
+  assert.deepEqual(readApprovals(await ctx(), 'k1').map(({ status, result: how }) => [status, how]), [['failed', '3 pruebas fallan']]);
+  assert.equal(readRuns((await ctx()).docs)[0]!.by, 'Muse');
+});
+
+test('a command is run once: the computer that went off half way says how it ended when it is back', async () => {
+  const world = new World();
+  const told = phone(world);
+  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', { can: ['terminal'], ...extra }));
+  await torre();
+  await tells(pc('Portatil', { can: ['terminal'] }));
+  const send = async (command: string, minutes = 0) => act(actionSchema.parse({ action: 'terminal', id: 'torre', command }), await ctx(minutes));
+  await send('npm run build');
+  const { id } = (await torre()).jobs[0]!;
+  const runs = async () => readRuns((await ctx()).docs).map(({ status }) => status);
+
+  const stored = world.doc('pc').jobs as StoredJob[];
+  const states = (torreOn: boolean) => (['torre', 'portatil'] as const).map((id) => ({ id, name: id, online: id !== 'torre' || torreOn, can: ['terminal'], tasks: [], sessions: [], quotas: [], projects: ['notas'] })) as unknown as PcState[];
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000);
+  assert.deepEqual(share(stored, states(false), hours(1)), { jobs: stored, unsure: [], late: [] }, 'nobody else does it meanwhile');
+  assert.ok(settled(stored, states(false)) > Date.now() + 3_600_000, 'and nobody has to look at it every minute');
+  assert.deepEqual(share(stored, states(false), hours(13)).unsure.map((job) => job.id), [id]);
+
+  // Given up, and then it answers: what it says is still good.
+  world.doc('pc').jobs = [];
+  assert.deepEqual(await runs(), ['lost']);
+  await torre({ results: [{ job: id, ok: true, output: 'Compilado' }] });
+  assert.deepEqual(await runs(), ['done']);
+  assert.deepEqual(told(), ['Torre\n$ npm run build\nCompilado']);
+
+  // One that nobody has taken yet is taken back; one that is running is stopped by its computer.
+  await send('dir');
+  const waiting = readRuns((await ctx()).docs)[0]!;
+  await act({ action: 'stopRun', id: waiting.id }, await ctx());
+  assert.deepEqual([world.doc('pc').jobs, readRuns((await ctx()).docs)[0]!.output], [[], 'Quitado antes de empezar.']);
+  await send('ping -t localhost');
+  const [ping] = (await torre()).jobs;
+  await act({ action: 'stopRun', id: ping!.id }, await ctx());
+  await act({ action: 'stopRun', id: ping!.id }, await ctx());
+  assert.deepEqual((await torre()).jobs.map((job) => (job.kind === 'cancel' ? job.taskId : job.kind)), ['terminal', ping!.id], 'once, however many times he presses');
+  await assert.rejects(send('dir \u202e; echo'), /caracteres que no se ven/);
+});
+
+test('OpenCode has no queue there: she waits for its hour, and its work can be stopped', async () => {
+  const world = new World();
+  const torre = (extra: Partial<PcReport> = {}) => tells(pc('Torre', extra));
+  await torre();
+  const work = async (cuando: string) => runApproved({ tool: 'encargar_ia_ok', args: { agente: 'opencode', encargo: 'Arregla los tests', proyecto: 'notas', cuando } }, await ctx());
+  const tonight = new Date(Date.now() + 5 * 3_600_000).toISOString();
+  await work(tonight);
+  assert.deepEqual((await torre()).jobs, [], 'that computer would begin at once');
+  const stored = world.doc('pc').jobs as StoredJob[];
+  assert.equal(settled(stored, (await ctx()).pc.state()), Date.parse(tonight));
+  world.doc('pc').jobs = [{ ...stored[0], runAt: new Date(Date.now() - 1000).toISOString() }];
+  const [job] = (await torre()).jobs;
+  assert.equal(job!.kind, 'queue');
+  const [task] = (await ctx()).pc.state()[0]!.tasks;
+  assert.equal(task!.status, 'running');
+  assert.equal(await (await ctx()).pc.cancel(job!.id), 'asked');
+  assert.deepEqual((await torre()).jobs.map(({ kind }) => kind), ['queue', 'cancel']);
+  assert.match(JSON.stringify((await runTool('encargar_ia', { encargo: 'Arregla los tests', agente: 'opencode', cuando: 'cuando vuelva la cuota' }, await ctx())).result), /OpenCode no dice cuánta cuota/);
 });
 
 test('a WhatsApp draft is never queued to a computer: he sends it', async () => {

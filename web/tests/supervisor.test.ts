@@ -25,7 +25,7 @@ const action = (extra: Partial<SupervisedAction>): SupervisedAction => ({ tool: 
 test('supervisor: the fixed rules allow the ordinary and ask before spending, booking, cancelling, publishing or calling', () => {
   assert.equal(byRules(action({})).decision, 'permitir');
   assert.equal(byRules(action({ kind: 'leer', readOnly: true })).decision, 'permitir');
-  for (const kind of ['gastar', 'reservar', 'cancelar', 'publicar', 'llamar'] as const) {
+  for (const kind of ['gastar', 'reservar', 'cancelar', 'publicar', 'llamar', 'ejecutar'] as const) {
     const verdict = byRules(action({ kind }));
     assert.equal(verdict.decision, 'preguntar', kind);
     assert.equal(verdict.code, 'confirmacion_obligatoria', kind);

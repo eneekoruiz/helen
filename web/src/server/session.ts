@@ -13,7 +13,7 @@ import { homeAssistantReady } from './hogar.ts';
 import { merossReady } from './meross.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, login, RemoteStore, type Store } from './recordatorios.ts';
-import { isHisAccount, needTwoSteps, ownerClaims, ownLogin, seedIdentity } from './identity.ts';
+import { isHisAccount, needTwoSteps, ownerClaims, ownLogin, renewedOwner, seedIdentity } from './identity.ts';
 import { hasOwnDb, ownStore, withOwnDb } from './ownStore.ts';
 import { safeTimeZone } from './time.ts';
 
@@ -133,7 +133,8 @@ export async function knock(req: Request, maxAge = 0): Promise<Visitor> {
   const seen = seenIn(req, session);
   const why = barrier(store, seen !== null);
   const headers = new Headers();
-  if (remote?.renewed) headers.append('set-cookie', sessionCookie(req, { ...session, token: remote.token }));
+  const fresh = remote ? remote.renewed && remote.token : renewedOwner(session.token);
+  if (fresh) headers.append('set-cookie', sessionCookie(req, { ...session, token: fresh }));
   // While he uses her she stays open. Not with every request: a quarter of the time is soon enough.
   const { after = AFTER, faces } = access;
   if (!why && faces?.length && seen && Date.now() - seen.at > after * 15_000) headers.append('set-cookie', seenCookie(req, session.id!, after));
@@ -229,7 +230,7 @@ export function sessionInfo(req: Request, signedInWith: string | null = sessionO
     features: {
       model: mainModel(),
       recordatorios: true,
-      channels: env.channels,
+      channels: env.unattended,
       telegram: Boolean(env.telegramToken && env.telegramOwner),
       alexa: env.alexaSkills.length > 0,
       google: env.googleClient ? 'ready' : 'off',

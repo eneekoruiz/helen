@@ -14,9 +14,12 @@ import { agentV2Routes } from './agentV2.ts';
 import { leave, take } from './calm.ts';
 import { createContext } from './context.ts';
 import { newId, same, seal, unseal } from './crypto.ts';
+import { env } from './env.ts';
 import { ApiError, clientIp, json, limit, origin, readBytes, readJson, requireSameOrigin, route } from './http.ts';
+import { ownerClaims, ownerToken } from './identity.ts';
 import { AGENT_SCOPES, createAgentKey, keyEnds, listKeys, readAgentKey, type AgentScope } from './keys.ts';
-import { agentStore, RemoteStore } from './recordatorios.ts';
+import { ownStore } from './ownStore.ts';
+import { agentStore } from './recordatorios.ts';
 import { open, requireOwner } from './session.ts';
 import { DAY, MINUTE } from './time.ts';
 
@@ -110,7 +113,7 @@ export const oauthRoutes = {
     requireSameOrigin(req);
     const body = await readJson(req, z.object({ ask: z.record(z.string().max(40), z.string().max(4000)), may: z.array(z.enum(MAY.map(({ id }) => id) as [string, ...string[]])).max(MAY.length).optional() }), 16_000);
     const { store, headers } = await open(req);
-    if (!(store instanceof RemoteStore)) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para conectarla.', { retry: false });
+    if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para conectarla.', { retry: false });
     const { ask, name, url } = request(body.ask);
     limit(`oauth allow ${store.accountId}`, 20, 600);
     if (ask.state) url.searchParams.set('state', ask.state);
@@ -119,7 +122,7 @@ export const oauthRoutes = {
     else {
       const code = randomBytes(32).toString('base64url');
       const scopes = scopesOf(new Set(body.may)).filter((scope): scope is AgentScope => (AGENT_SCOPES as readonly string[]).includes(scope));
-      await leave(`oauth ${code}`, { client: ask.client_id, back: ask.redirect_uri, challenge: ask.code_challenge, name, scopes, token: store.token, until: Date.now() + CODE_LIFE } satisfies Granted);
+      await leave(`oauth ${code}`, { client: ask.client_id, back: ask.redirect_uri, challenge: ask.code_challenge, name, scopes, token: ('token' in store && String(store.token)) || ownerToken(env.ownerEmail!), until: Date.now() + CODE_LIFE } satisfies Granted);
       url.searchParams.set('code', code);
     }
     return json({ to: url.href }, { headers });
@@ -138,8 +141,11 @@ export const oauthRoutes = {
     const print = createHash('sha256').update(form.get('code_verifier') ?? '').digest('base64url');
     if (!found || found.until < Date.now() || found.client !== form.get('client_id') || (form.has('redirect_uri') && form.get('redirect_uri') !== found.back) || !same(found.challenge, print))
       return no('invalid_grant', 'Ese permiso ya no vale. Hay que pedirlo otra vez.');
-    requireOwner(found.token);
-    const ctx = createContext(await agentStore(found.token));
+    const own = ownerClaims(found.token);
+    if (!own) requireOwner(found.token);
+    const store = own ? ownStore() : await agentStore(found.token);
+    await store.load();
+    const ctx = createContext(store);
     const key = await createAgentKey(ctx, found.name, { scopes: found.scopes, expiresDays: 90, dailyBudget: 50 });
     await auditJob(ctx.docs, 'eneko', 'agent-key:allowed', true, ctx.now, readAgentKey(key) ?? newId());
     return given(key, lasts(keyEnds(listKeys(ctx.docs).find(({ id }) => id === readAgentKey(key))!)));

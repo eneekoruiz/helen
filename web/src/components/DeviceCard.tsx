@@ -37,7 +37,7 @@ export function AgentLine({ task }: { task: AgentTask }) {
         </p>
         {(task.reason || task.answer) && <p className="job__said">{task.reason ?? task.answer}</p>}
       </div>
-      {pending && (
+      {(pending || (task.status === 'running' && task.agent === 'opencode')) && (
         <button type="button" className="icon" aria-label={`Cancelar: ${task.goal}`} onClick={() => void act({ action: 'cancelAgent', id: task.id })}>
           <X aria-hidden="true" />
         </button>

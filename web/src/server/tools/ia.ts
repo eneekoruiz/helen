@@ -137,7 +137,7 @@ export const iaTools: HelenTool[] = [
   },
   {
     name: 'estado_ia',
-    description: 'Cómo van sus IA (Claude, Codex, Antigravity) y sus ordenadores: encargos, sesiones que esperan respuesta, cuota y repositorios.',
+    description: 'Cómo van sus IA (Claude, Codex, Antigravity, OpenCode) y sus ordenadores: encargos, sesiones que esperan respuesta, cuota y repositorios.',
     status: 'Preguntando a tus ordenadores',
     readOnly: true,
     when: hasDevices,
@@ -180,6 +180,7 @@ export const iaTools: HelenTool[] = [
       const choice = session || agente ? null : chooseAgent(tipo, devices, ctx.now, policy, ctx.timeZone);
       const agent = session?.agent ?? agente ?? choice!.agent;
       const quota = cuando ? /cuota|l[ií]mite/i.test(cuando) : choice?.runAt === 'quota';
+      if (quota && agent === 'opencode') throw new ToolError('OpenCode no dice cuánta cuota le queda ni cuándo vuelve. ¿A qué hora, o ya?');
       const when = cuando && !quota ? understandWhen(cuando, ctx) : null;
       if (cuando && !quota && !when) throw new ToolError(`No se entiende cuándo: «${cuando}».`);
       const runAt = quota ? 'quota' : (when && when.at > ctx.now ? when.at : ctx.now).toISOString();

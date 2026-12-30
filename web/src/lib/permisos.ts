@@ -33,7 +33,7 @@ export const FUNCTIONS: FunctionRule[] = [
   { id: 'musica', name: 'Música y altavoz', does: 'Parar, saltar y subir la música del ordenador, y poner radio', starts: 'sola' },
   { id: 'avisos', name: 'Avisos por iniciativa propia', does: 'Escribirte cuando toca sin que lo pidas', starts: 'sola' },
   { id: 'rutinas', name: 'Rutinas', does: 'Lo que hace sola a su hora o con tu frase', starts: 'sola' },
-  { id: 'repos', name: 'Repositorios e IA', does: 'Encargar trabajo a Claude, Codex o Antigravity', starts: 'consultando' },
+  { id: 'repos', name: 'Repositorios e IA', does: 'Encargar trabajo a Claude, Codex, Antigravity u OpenCode', starts: 'consultando' },
   { id: 'memoria', name: 'Memoria', does: 'Guardar y olvidar datos sobre ti', starts: 'sola' },
   { id: 'equipo', name: 'Equipo de especialistas', does: 'Propuestas de la nutricionista, el coach y la profesora', starts: 'sola' },
   { id: 'helen', name: 'Pasar encargos a Muse', does: 'Dejarle en su lista lo que hace ella con tus cuentas', starts: 'consultando' },

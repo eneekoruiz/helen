@@ -12,16 +12,18 @@ import { GMAIL, google, GoogleError } from './google/auth.ts';
 import { DAY, MINUTE } from './time.ts';
 import { NotConnected, ToolError, type Docs, type Notice } from './tool.ts';
 import { NO_VAULT } from './vault.ts';
+import { isVerifiedCard, settleVerified, verifiedAccounts, verifiedItems } from './verifiedAccounts.ts';
 import { join, some } from './words.ts';
 import { fold } from './when.ts';
 
+type MailKind = Exclude<SignupKind, 'verified'>;
 interface Signup {
   key: string;
   site: string;
   domain: string;
   /** The address it came to. */
   user: string;
-  kind: SignupKind;
+  kind: MailKind;
   /** Of the newest mail about it. */
   at: string;
   state: 'open' | 'done' | 'ignored';
@@ -51,7 +53,7 @@ const MAX = 600;
 // ---------------------------------------------------------------- which mail is which
 
 /** What Gmail is asked for. `classify` decides. */
-const SUBJECTS: Record<SignupKind, string[]> = {
+const SUBJECTS: Record<MailKind, string[]> = {
   new: [
     ...['verifica tu', 'verifica su', 'confirma tu', 'confirma su', 'activa tu', 'activa su', 'bienvenido', 'bienvenida', 'te damos la bienvenida', 'gracias por registrarte', 'gracias por crear', 'gracias por tu registro', 'cuenta creada', 'registro completado', 'completa tu registro', 'has creado'],
     ...['verify your', 'confirm your', 'activate your', 'welcome to', 'account created', 'account has been created', 'account is ready', 'thanks for signing up', 'thank you for registering', 'thanks for registering', 'thanks for creating', 'thanks for joining', 'complete your registration', 'complete your sign'],
@@ -60,9 +62,9 @@ const SUBJECTS: Record<SignupKind, string[]> = {
   password: ['contraseña cambiada', 'contraseña actualizada', 'contraseña modificada', 'contraseña se ha', 'contraseña ha sido', 'has cambiado', 'password changed', 'password was', 'password has been', 'password updated', 'password reset', 'pasahitza aldatu'],
   deleted: ['cuenta eliminada', 'cuenta borrada', 'cuenta ha sido', 'cuenta se ha', 'account deleted', 'account has been', 'account was', 'account deletion', 'account closed', 'kontua ezabatu'],
 };
-const query = (kinds: SignupKind[]) => `subject:{${kinds.flatMap((kind) => SUBJECTS[kind]).map((words) => `"${words}"`).join(' ')}} -from:me`;
+const query = (kinds: MailKind[]) => `subject:{${kinds.flatMap((kind) => SUBJECTS[kind]).map((words) => `"${words}"`).join(' ')}} -from:me`;
 
-const PATTERNS: Array<[SignupKind, RegExp]> = [
+const PATTERNS: Array<[MailKind, RegExp]> = [
   [
     'deleted',
     /\bcuenta\b.{0,40}\b(?:ha sido|se ha) (?:eliminad|borrad|cerrad|dado de baja)|\bcuenta (?:eliminada|borrada)\b|\baccount\b.{0,40}\b(?:has been|was|is now) (?:deleted|closed|removed)\b|\baccount (?:deleted|closed)\b|\baccount deletion confirm|\bkontua ezabatu/,
@@ -86,7 +88,7 @@ const NEVER =
 const PASSED = /^(?:re|rv|fw|fwd):/;
 
 /** Which of the three it is, or nothing. `first`: the first words of the mail. */
-export function classify(subject: string, first: string, from: string): SignupKind | null {
+export function classify(subject: string, first: string, from: string): MailKind | null {
   const title = fold(subject).trim();
   // People write from these, services do not.
   if (PASSED.test(title) || /@(?:gmail|googlemail|outlook|hotmail|live|yahoo|icloud|proton|protonmail)\./i.test(from)) return null;
@@ -205,7 +207,7 @@ export async function lookForSignups(ctx: Context): Promise<void> {
   }
 }
 
-const SAID: Record<SignupKind, (names: string[], unsure: boolean) => string> = {
+const SAID: Record<MailKind, (names: string[], unsure: boolean) => string> = {
   new: (names, unsure) =>
     names.length === 1
       ? `Te has creado una cuenta en ${names[0]}${unsure ? '. ¿La tienes guardada?' : ' y no la tienes guardada.'}`
@@ -214,7 +216,7 @@ const SAID: Record<SignupKind, (names: string[], unsure: boolean) => string> = {
   deleted: (names) => `Has borrado tu cuenta de ${join(names)}. Quítala de tu gestor si la tenías.`,
 };
 
-function notice(kind: SignupKind, items: Signup[], unsure: boolean): Notice {
+function notice(kind: MailKind, items: Signup[], unsure: boolean): Notice {
   const keys = items.map(({ key }) => key);
   const [one] = items;
   const web = (path: string) => env.address && `${env.address}${path}`;
@@ -316,7 +318,10 @@ export async function tickSignups(ctx: Context): Promise<boolean> {
 
 /** `have`: it is in his manager. `ignore`: not to be asked about that site again. */
 export async function settle(ctx: Pick<Context, 'docs'>, keys: string[], how: 'have' | 'ignore'): Promise<void> {
-  const which = new Set(keys);
+  const tried = keys.filter(isVerifiedCard);
+  if (tried.length) await settleVerified(ctx.docs, tried, how);
+  const which = new Set(keys.filter((key) => !isVerifiedCard(key)));
+  if (!which.size) return;
   await write(ctx.docs, (doc) => ({ ...doc, items: doc.items.map((item) => (which.has(item.key) ? { ...item, state: how === 'ignore' ? ('ignored' as const) : ('done' as const) } : item)) }));
 }
 
@@ -330,9 +335,12 @@ export async function settleSaved(ctx: Pick<Context, 'docs'>): Promise<void> {
 
 export function readSignups({ docs }: Pick<Context, 'docs'>): SignupsView {
   const { sweep: going, swept } = docs.read('signups', NO_SIGNUPS);
-  const unsure = !has(docs);
+  // One that has been tried is asked for there, with its address and its date: not twice.
+  const tried = new Set(verifiedAccounts(docs).flatMap(({ service, user }) => accountKeys(service).map((name) => `${name} ${user.toLowerCase()}`)));
+  const mail = open(docs).filter(({ kind, site, user }) => kind !== 'new' || !accountKeys(site).some((name) => tried.has(`${name} ${user}`)));
+  const unsure = mail.length > 0 && !has(docs);
   return {
-    items: open(docs).map(({ key, site, user, kind, fresh }) => ({ key, site, user, kind, ...(fresh ? { fresh } : {}) })),
+    items: [...verifiedItems(docs), ...mail.map(({ key, site, user, kind, fresh }) => ({ key, site, user, kind, ...(fresh ? { fresh } : {}) }))],
     ...(unsure ? { unsure: true as const } : {}),
     ...(going ? { sweeping: true as const } : {}),
     ...(swept ? { swept } : {}),

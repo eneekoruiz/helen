@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { AppAddress } from '../../../lib/contract.ts';
 import { env } from '../../../server/env.ts';
 import { ApiError, json, readJson, requireSameOrigin, route } from '../../../server/http.ts';
+import { SplitStore } from '../../../server/ownStore.ts';
 import { RemoteStore } from '../../../server/recordatorios.ts';
 import { open, RECENT } from '../../../server/session.ts';
 
@@ -18,7 +19,7 @@ export const POST = route(async (req) => {
   requireSameOrigin(req);
   const { ir = '' } = await readJson(req, z.object({ ir: z.string().max(250).optional() }), 4096);
   const { store, headers } = await open(req, undefined, undefined, RECENT);
-  if (!(store instanceof RemoteStore)) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
+  if (!(store instanceof RemoteStore || store instanceof SplitStore)) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
   const pass = await store.pass();
   const url = pass ? `${env.recordatoriosUrl}/?en=helen#pase=${encodeURIComponent(pass)}${PLACE.test(ir) ? `&ir=${ir}` : ''}` : env.recordatoriosUrl;
   return json({ url, inside: pass !== null } satisfies AppAddress, { headers });

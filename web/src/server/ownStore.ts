@@ -230,6 +230,11 @@ export class SplitStore implements Store {
     if (!this.remote) return Promise.reject(new Error('Recordatorios no está conectado: esa herramienta es de su app.'));
     return this.remote.mcp(name, args);
   }
+  /** The one that opens his app already signed in. */
+  pass(): Promise<string | null> {
+    if (!this.remote || this.degraded) return Promise.reject(new ApiError(503, 'recordatorios', 'Ahora mismo no puedo entrar por ti en Recordatorios. Ábrelo aparte y entra con tu contraseña.', { retry: false }));
+    return this.remote.pass();
+  }
   push(notice: AppNotice): Promise<boolean> { return this.remote ? this.remote.push(notice).catch(() => false) : Promise.resolve(false); }
   get journal(): Journal { return this.own.journal; }
   rest(until: number): Promise<void> { return rest(this.email, this.mark, until); }

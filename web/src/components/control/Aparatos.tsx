@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import Link from 'next/link';
 
+import { ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { agree, howIs, type DeviceKind, type HomeAction, type HomeOrder, type House } from '@/lib/casa';
@@ -61,7 +62,9 @@ function Controls({ thing, busy, tell }: { thing: Thing; busy: boolean; tell: (o
       )}
       {(['set_level', 'set_color', 'set_temperature'] as const).some((action) => can.includes(action)) && (
         <details className="fold">
-          <summary>Ajustar</summary>
+          <summary>
+            Ajustar <ChevronDown aria-hidden="true" />
+          </summary>
           {can.includes('set_level') && (
             <label className="field">
               {level_}

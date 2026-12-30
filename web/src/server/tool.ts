@@ -46,6 +46,8 @@ export interface ToolOutcome {
   done?: string;
   /** Nothing has happened yet: it happens when he says yes. `run` is kept signed with his data and used once. */
   ask?: Ask;
+  /** It goes on in one of his computers: the job whose answer is still to come. */
+  job?: string;
 }
 
 export interface Ask {
@@ -217,6 +219,7 @@ export type DocName =
   | 'homedevices'
   | 'agent'
   | 'approvals'
+  | 'terminal'
   | 'interventions'
   | 'reglas'
   | 'bunker'

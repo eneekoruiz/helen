@@ -20,23 +20,25 @@ import { ToolError, type DocName, type Docs } from './tool.ts';
  * export, so the file is safe to keep wherever he keeps his papers. `whatsapp` is the retired link's old
  * document: nothing reads or writes it now, but his copy keeps it whole.
  */
-export const EXPORT_DOCS: readonly DocName[] = [
+export const EXPORT_DOCS = [
   'chat', 'memory', 'meals', 'diet', 'pc', 'nudges', 'contacts', 'people', 'errands', 'watches', 'money', 'lives',
   'nudgeprefs', 'logs', 'places', 'spots', 'intents', 'study', 'settings', 'inbox', 'threads', 'cleanup', 'whatsapp',
   'history', 'signups', 'team', 'grades', 'quiz', 'trips', 'details', 'house', 'lessons', 'failures', 'suggestions',
-  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'approvals', 'interventions', 'reglas', 'bunker',
-];
+  'switches', 'equipo', 'cuerpo', 'profesor', 'iniciativa', 'hogar', 'altavoz', 'permisos', 'ideas', 'ideasb', 'ideasc', 'supervisor', 'apple', 'agent', 'agentjobs', 'financerequests', 'galleryreviews', 'homedevices', 'approvals', 'terminal', 'interventions', 'reglas', 'cuentasverificadas', 'bunker', 'later',
+] as const satisfies readonly DocName[];
 
 /** What stays out of the export, and why. It travels inside the file, so whoever opens it knows what is missing. */
-const EXCLUDED: Array<{ name: string; why: string }> = [
+export const EXCLUDED = [
   { name: 'access', why: 'Sesiones abiertas y quién puede entrar: son credenciales, no datos tuyos.' },
   { name: 'devices', why: 'Claves de tus ordenadores y aparatos conectados: son credenciales.' },
+  { name: 'identity', why: 'La huella de tu contraseña de Helen: es una credencial.' },
+  { name: 'meross', why: 'La sesión de tu cuenta de Meross: con ella se encienden tus aparatos.' },
   { name: 'google', why: 'Tokens de Google: con ellos se entra en tu correo y tu Drive.' },
   { name: 'vault', why: 'La llave de tu gestor de contraseñas.' },
   { name: 'backup', why: 'Las copias automáticas: esta exportación ya es una copia, y meterlas dentro la haría crecer sin fin.' },
   { name: 'helen_keys', why: 'La llave con la que se cifran los documentos.' },
   { name: 'user_preferences_*', why: 'Las filas ocultas de Recordatorios: lo que valía de ellas va descifrado en «documents».' },
-];
+] as const satisfies ReadonlyArray<{ name: string; why: string }>;
 
 const JOURNAL_LIMIT = 5000;
 /** A copy bigger than this is not kept: the document would weigh on every sync. He can still download the export. */
@@ -47,7 +49,7 @@ export interface ExportFile {
   format: 'helen-export';
   version: 1;
   exportedAt: string;
-  excluded: Array<{ name: string; why: string }>;
+  excluded: ReadonlyArray<{ name: string; why: string }>;
   /** The hidden documents, decrypted, by name. Only the ones that exist. */
   documents: Partial<Record<DocName, Record<string, unknown>>>;
   recordatorios: {

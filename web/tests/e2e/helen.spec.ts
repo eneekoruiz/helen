@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { House } from '../../src/lib/casa';
 import { RULES, type ReglasView } from '../../src/lib/reglas';
 import type { Failure } from '../../src/lib/failures';
-import type { AccessInfo, AgentSession, Approval, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem } from '../../src/lib/contract';
+import type { AccessInfo, AgentSession, Approval, Card, ChatEvent, Draft, Found, HelenState, Lesson, LockedWhy, LogBook, MailRule, Matter, Meal, Moment, Movement, PcState, Recap, TaskItem, TerminalRun, VaultKey } from '../../src/lib/contract';
 
 /** The whole server, faked in the browser: these tests are about what Eneko sees and touches. */
 
@@ -179,6 +179,21 @@ const outbox = (page: Page): Promise<unknown[]> =>
     db.close();
     return all;
   });
+
+/** The keys of a manager, and what it would read in what is left for it. */
+async function generateKeyPair() {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['encrypt', 'decrypt']);
+  const { n, e } = await crypto.subtle.exportKey('jwk', publicKey);
+  const bytes = (text: string) => Uint8Array.from(atob(text), (one) => one.charCodeAt(0));
+  return {
+    key: { kty: 'RSA', n, e } as VaultKey,
+    async open({ key, iv, data }: Record<string, string>): Promise<Record<string, unknown>> {
+      const once = bytes(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, privateKey, bytes(key!))));
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv!) }, await crypto.subtle.importKey('raw', once, 'AES-GCM', false, ['decrypt']), bytes(data!));
+      return JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown>;
+    },
+  };
+}
 
 const says = (text: string, extra: ChatEvent[] = []): ChatEvent[] => [
   { type: 'text', delta: text },
@@ -1005,6 +1020,40 @@ test('a new account seen in his mail opens its card already filled in', async ({
   expect(server.actions).toContainEqual({ action: 'signup', do: 'ignore', keys: ['figma'] });
 });
 
+test('an account that Muse has tried waits for its password, and takes its address and its date to his manager', async ({ page }) => {
+  const keys = await generateKeyPair();
+  const verifiedAt = day(-1);
+  const signups: NonNullable<HelenState['signups']> = { items: [{ key: 'verificada-netflix-0123456789', site: 'Netflix', user: 'ane@example.com', kind: 'verified', url: 'https://www.netflix.com/login', verifiedAt }] };
+  const left: Array<Record<string, string>> = [];
+  await open(page, { state: { ...base(), signups, vault: { key: keys.key, since: day(-3), waiting: 0 } } }, '/control#correo');
+  await page.route('**/api/vault', (route) => {
+    left.push(route.request().postDataJSON() as Record<string, string>);
+    return route.fulfill({ json: { ok: true } });
+  });
+  const line = page.getByRole('listitem', { name: 'Netflix' });
+  await expect(line).toContainText('Probada en su web, falta su contraseña, ane@example.com');
+  await expect(page.getByRole('button', { name: 'Repasar mi correo' })).toHaveCount(0);
+  await line.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const word = line.getByLabel('Contraseña', { exact: true });
+  await word.fill('la suya ');
+  await expect(line.getByText('Empieza o acaba con un espacio.')).toBeVisible();
+  await line.getByRole('button', { name: 'Quitarlo' }).click();
+  await expect(word).toHaveValue('la suya');
+  await line.getByRole('button', { name: 'Guardar en mi gestor' }).click();
+  await expect(page.getByText('va cifrada camino de tu gestor')).toBeVisible();
+  expect(left[0]!.card).toBe('verificada-netflix-0123456789');
+  expect(await keys.open(left[0]!)).toMatchObject({ service: 'Netflix', password: 'la suya', url: 'https://www.netflix.com/login', verifiedAt });
+
+  // A new one has not been tried anywhere: it goes without that date.
+  await page.reload();
+  await line.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await line.getByRole('button', { name: 'Generar una' }).click();
+  await line.getByRole('button', { name: 'Guardar en mi gestor' }).click();
+  await expect.poll(() => left.length).toBe(2);
+  const made = await keys.open(left[1]!);
+  expect([made.url, made.verifiedAt]).toEqual(['https://www.netflix.com/login', undefined]);
+});
+
 test('what looks done waits under its task and among the loose ends', async ({ page }) => {
   const threads: NonNullable<HelenState['threads']> = { done: [{ id: 'c1', task: 'late', title: 'Llamar a la aseguradora', said: 'Parece hecho: llamada recibida de Seguros del Norte' }], asks: [], decide: [], others: ['Que conteste Ane, desde hoy'], late: [], loans: [], rules: [] };
   await page.setViewportSize({ width: 320, height: 700 });
@@ -1417,7 +1466,50 @@ test('sees how his house is and moves it, and what opens it is asked twice', asy
   await expect(one('Termostato')).toContainText('puesto a 22 °C');
   expect(orders.slice(1).map(({ action, level, color, temperature }) => [action, level ?? color ?? temperature])).toEqual([['open', undefined], ['set_level', 45], ['set_color', 'azul'], ['set_temperature', 22]]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/casa.png`, fullPage: true });
+});
+
+test('the terminal of his computer: he writes a command, reads what it says and stops the one that does not end', async ({ page }) => {
+  const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+  const pc = (id: string, name: string, extra: Partial<PcState> = {}): PcState => ({ id, name, kind: 'sobremesa', at: day(0), online: true, repos: [], tasks: [], sessions: [], quotas: [], projects: [], can: ['terminal'], ...extra });
+  const build: TerminalRun = { id: 'r1', at: ago(3), by: 'Muse', where: 'Torre', command: 'npm run build', status: 'running' };
+  const status: TerminalRun = { id: 'r0', at: ago(50), by: 'Tú', where: 'Torre', command: 'git status', status: 'done', output: `En la rama main\n${'una-ruta-muy-larga/'.repeat(12)}`, endedAt: ago(49) };
+  const server = await open(
+    page,
+    {
+      state: { ...base(), devices: [pc('torre', 'Torre'), pc('portatil', 'Portátil', { online: false }), pc('viejo', 'El viejo', { can: [] })], terminal: [build, status] },
+      answers: [says('Esto dice.', [{ type: 'card', card: { kind: 'terminal', run: status } }])],
+    },
+    '/control#terminal',
+  );
+  await expect(page.getByLabel('En qué ordenador').locator('option')).toHaveText(['Torre', 'Portátil, apagado']);
+  const command = page.getByLabel('Comando para Torre');
+  await command.fill('git pull');
+  await command.press('Enter');
+  await expect(command).toHaveValue('');
+  expect(server.actions.at(-1)).toEqual({ action: 'terminal', id: 'torre', command: 'git pull' });
+  // One that cannot be sent stays written.
+  server.actionFails = true;
+  await command.fill('npm test');
+  await page.getByRole('button', { name: 'Ejecutar' }).click();
+  await expect(page.getByText('Recordatorios no contesta.')).toBeVisible();
+  await expect(command).toHaveValue('npm test');
+  server.actionFails = false;
+
+  const going = page.getByRole('listitem').filter({ hasText: 'npm run build' });
+  await expect(going).toContainText(/En marcha, hace [23] min, Torre\. Lo pidió Muse, con tu sí/);
+  await going.getByRole('button', { name: 'Parar: npm run build' }).click();
+  expect(server.actions.at(-1)).toEqual({ action: 'stopRun', id: 'r1' });
+  // He does not have to touch anything to see how it ends.
+  server.state.terminal = [{ ...build, status: 'failed', output: 'Compilando\nParado, como has pedido.', endedAt: ago(0) }, status];
+  await expect(going.getByLabel('Lo que ha contestado', { exact: true })).toHaveText('Compilando\nParado, como has pedido.', { timeout: 15_000 });
+  await expect(going.getByRole('button', { name: /^Parar/ })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  await page.goto('/');
+  await page.getByLabel('Escribe a Helen').fill('qué ha dicho git');
+  await page.getByRole('button', { name: 'Enviar' }).click();
+  await expect(page.getByText('En la rama main')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test('connects his house by himself: with the code of the second step, and with what is wrong said', async ({ page }) => {
@@ -1442,7 +1534,6 @@ test('connects his house by himself: with the code of the second step, and with 
   await page.getByLabel('Contraseña de Meross').fill('una-clave');
   await page.getByRole('button', { name: 'Conectar Meross' }).click();
   await page.getByLabel('Código de dos pasos').fill('123456');
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/meross-codigo.png` });
   await page.getByRole('button', { name: 'Conectar Meross' }).click();
   await expect(page.getByText('Conectado como yo@example.com. Tus aparatos: Estufa del salón, Garaje.')).toBeVisible();
   expect(sent).toEqual([{ email: 'yo@example.com', password: 'una-clave' }, { email: 'yo@example.com', password: 'una-clave', code: '123456' }]);
@@ -1452,5 +1543,4 @@ test('connects his house by himself: with the code of the second step, and with 
   await page.getByLabel('Token de larga duración').fill('un-token-que-no-es');
   await page.getByRole('button', { name: 'Conectar Home Assistant' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'rechaza el token' })).toBeVisible();
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/home-assistant.png` });
 });

@@ -8,7 +8,7 @@ import { capError } from './capabilities.ts';
 import type { Context } from './context.ts';
 import { canonical, newId, same, sign } from './crypto.ts';
 import { failed, plain } from './think.ts';
-import { MINUTE } from './time.ts';
+import { HOUR, MINUTE } from './time.ts';
 import { ToolError, type Ask } from './tool.ts';
 import { runApproved } from './tools/index.ts';
 
@@ -24,6 +24,8 @@ interface Stored extends Omit<Approval, 'by'> {
   run: Run;
   /** What has to be put away when he says no. */
   no?: Run;
+  /** It goes on in one of his computers: the job that brings how it ends. */
+  job?: string;
   sign: string;
 }
 export interface ApprovalsDoc {
@@ -36,15 +38,19 @@ const KEEP = 100;
 const MAX_WAITING = 20;
 /** Began and never told how it ended: the server went off half way. */
 const STUCK = 5 * MINUTE;
+/** A computer has until then to turn on, do it and say so. */
+const STUCK_JOB = 36 * HOUR;
+/** How much of what a command says is kept for whoever asked for it. */
+const LONG = 3000;
 
 const signature = ({ id, by, until, run, no }: Pick<Stored, 'id' | 'by' | 'until' | 'run' | 'no'>, account: string): string => sign('approval', canonical([account, id, by.id, until, run, no ?? null]));
 
-const statusOf = ({ status, until, decidedAt }: Stored, now: Date): Approval['status'] =>
-  status === 'pending' && until <= now.toISOString() ? 'expired' : status === 'running' && now.getTime() - Date.parse(decidedAt!) > STUCK ? 'failed' : status;
+const statusOf = ({ status, until, decidedAt, job }: Stored, now: Date): Approval['status'] =>
+  status === 'pending' && until <= now.toISOString() ? 'expired' : status === 'running' && now.getTime() - Date.parse(decidedAt!) > (job ? STUCK_JOB : STUCK) ? 'failed' : status;
 
 /** What he and whoever asked may see. What would be run stays here. */
 export function view(one: Stored, now: Date): Approval {
-  const { run: _, no: _1, sign: _2, by, ...rest } = one;
+  const { run: _, no: _1, sign: _2, job: _3, by, ...rest } = one;
   const status = statusOf(one, now);
   return { ...rest, by: by.name, status, ...(status === 'failed' && !rest.result ? { result: 'Se cortó a medias: no sé si llegó a hacerse.' } : {}) };
 }
@@ -108,10 +114,22 @@ export async function decide(ctx: Context, id: string, ok: boolean): Promise<App
   // It needs something else from him: that is another question, and this one has already been answered.
   if (outcome.ask) await ask(ctx, by, outcome.ask);
   const result = (bad ? (outcome.result as { error: string }).error : outcome.done || plain(outcome.cards ?? [], ctx) || (outcome.ask ? 'Falta otro paso: te lo he preguntado aparte.' : 'Hecho.')).slice(0, 500);
-  const done: Stored = { ...mine, status: bad ? 'failed' : 'done', result };
+  const done: Stored = outcome.job && !bad ? { ...mine, job: outcome.job, result } : { ...mine, status: bad ? 'failed' : 'done', result };
   await ctx.docs.update('approvals', NO_APPROVALS, (doc) => ({ list: doc.list.map((one) => (one.id === id ? done : one)) }));
   if (bad) throw new ToolError(result);
   return view(done, ctx.now);
+}
+
+/** What went on in one of his computers has ended: whoever asked for it reads how in its request. */
+export async function finishApproval(ctx: Pick<Context, 'docs'>, over: Array<{ id: string; ok: boolean; output: string }>): Promise<void> {
+  const endOf = ({ job }: Stored) => (job ? over.find(({ id }) => id === job) : undefined);
+  if (!ctx.docs.read('approvals', NO_APPROVALS).list.some(endOf)) return;
+  await ctx.docs.update('approvals', NO_APPROVALS, (doc) => ({
+    list: doc.list.map((one) => {
+      const end = endOf(one);
+      return end ? { ...one, status: end.ok ? ('done' as const) : ('failed' as const), result: end.output.slice(0, LONG) } : one;
+    }),
+  }));
 }
 
 /** Whoever asked no longer wants it. */

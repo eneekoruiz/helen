@@ -34,7 +34,8 @@ export interface IdentityDoc {
   twoStep?: true;
 }
 const NO_IDENTITY: IdentityDoc = {};
-const MONTH = 30 * 86_400;
+const DAY = 86_400;
+const MONTH = 30 * DAY;
 
 /** What OWASP asks of scrypt. */
 const COST = 2 ** 17;
@@ -93,12 +94,24 @@ export async function ownLogin(email: string, password: string): Promise<string 
   return his ? ownerToken(wanted) : null;
 }
 
+interface Claims {
+  id: string;
+  email: string;
+  /** When it was issued. The first ones did not say. */
+  at?: number;
+}
 /** A session token Helen herself issued: sealed, purpose-bound, a month long. */
-export const ownerToken = (email: string): string => `helen-owner.${seal('owner-session', { email: email.toLowerCase(), id: env.ownerId }, MONTH)}`;
+export const ownerToken = (email: string): string => `helen-owner.${seal('owner-session', { email: email.toLowerCase(), id: env.ownerId, at: Date.now() } satisfies Claims, MONTH)}`;
 
 /** Who an own token says it is for, or null when Helen did not issue it or she is no longer theirs. */
-export function ownerClaims(token: string): { id: string; email: string } | null {
+export function ownerClaims(token: string): Claims | null {
   if (typeof token !== 'string' || !token.startsWith('helen-owner.')) return null;
-  const opened = unseal<{ email: string; id: string }>('owner-session', token.slice('helen-owner.'.length));
+  const opened = unseal<Claims>('owner-session', token.slice('helen-owner.'.length));
   return opened && opened.id === env.ownerId && isOwner(opened.email) ? opened : null;
+}
+
+/** Another one for the one that has been used for a day, or null: the month counts from the last time he was here, not from the first. */
+export function renewedOwner(token: string): string | null {
+  const mine = ownerClaims(token);
+  return mine && Date.now() - (mine.at ?? 0) > DAY * 1000 ? ownerToken(mine.email) : null;
 }

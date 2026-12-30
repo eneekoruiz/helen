@@ -19,8 +19,9 @@ import {
   type SessionSources,
 } from "./agentSessions.js";
 import { handleMessage, type BrainOptions } from "./brain.js";
-import { clearCloudAuth, cloudToken } from "./cloudAuth.js";
-import { runTerminal } from "./pcTerminal.js";
+import { clearCloudAuth, cloudToken, renewCloudAuth } from "./cloudAuth.js";
+import { CLIP, runTerminal } from "./pcTerminal.js";
+import { findProgram } from "./program.js";
 import {
   PC_ACTIONS,
   readConfig,
@@ -88,6 +89,8 @@ interface JobResult {
   ok: boolean;
   taskId?: string;
   message?: string;
+  /** What a command or an AI has said, with its lines. `message` is the short one. */
+  output?: string;
 }
 interface JobDeps {
   home: string;
@@ -95,6 +98,8 @@ interface JobDeps {
   now: Date;
   log: (message: string) => void;
   signal?: AbortSignal;
+  /** The jobs that run here themselves, and how each one is stopped. */
+  stops: Map<string, AbortController>;
 }
 
 interface AgentTask {
@@ -195,6 +200,7 @@ const LedgerSchema = z.object({
             ok: z.boolean(),
             taskId: z.string().optional(),
             message: z.string().optional(),
+            output: z.string().optional(),
             basket: z.unknown().optional(),
           })
           .optional(),
@@ -330,6 +336,17 @@ export function buildReport(
 // ---------------------------------------------------------------------------------------------- the jobs
 
 const refuse = (message: string): JobResult => ({ ok: false, message });
+/** What a program has said, or `empty` when it has said nothing. */
+const said = (
+  { ok, output }: { ok: boolean; output: string },
+  empty: string,
+): JobResult => ({
+  ok,
+  message: output || empty,
+  ...(output ? { output } : {}),
+});
+/** An AI takes its time. Past this it is not going anywhere. */
+const AGENT_LIMIT = 45 * 60_000;
 
 const REASON: Record<string, string> = {
   engine: "No encuentro orca-queue.ps1 en este PC.",
@@ -393,15 +410,24 @@ async function runQueueJob(
     // OpenCode has no orca queue: it runs here, in the project, and the
     // answer comes back as the job result. No tunnel, no open port: this
     // computer called out and took the work.
+    if (!findProgram("opencode", options.env))
+      return refuse(
+        "OpenCode no está instalado en este ordenador: npm i -g opencode-ai.",
+      );
     const out = await runTerminal(
       "opencode run",
       project.path,
-      options,
+      {
+        env: options.env,
+        limitMs: AGENT_LIMIT,
+        signal: stopOf(job.id, deps, options),
+      },
       job.goal,
     );
-    return out.ok
-      ? { ok: true, message: out.output || "OpenCode ha terminado." }
-      : refuse(out.output || "OpenCode no ha podido hacerlo. ¿Está instalado?");
+    return said(
+      out,
+      out.ok ? "OpenCode ha terminado." : "OpenCode no ha podido hacerlo.",
+    );
   }
   if (job.agent === "antigravity")
     return refuse(
@@ -465,6 +491,11 @@ async function runJob(
   }
   if (job.kind === "cancel") {
     const settings = automationSettings(deps.config, "web");
+    const running = deps.stops.get(job.taskId);
+    if (running) {
+      running.abort();
+      return { ok: true, taskId: job.taskId };
+    }
     if (!deps.config.cloud?.runAgentTasks || !settings?.canQueue)
       return refuse("Este PC no deja tocar la cola desde la nube.");
     const outcome = await cancelOrcaTask(
@@ -490,10 +521,11 @@ async function runJob(
       return refuse(
         `No conozco el proyecto «${clip(job.project, 60)}» en este PC.`,
       );
-    const out = await runTerminal(job.command, project?.path, options);
-    return out.ok
-      ? { ok: true, message: out.output || "Hecho, sin salida." }
-      : refuse(out.output || "El comando ha fallado.");
+    const out = await runTerminal(job.command, project?.path, {
+      env: options.env,
+      signal: stopOf(job.id, deps, options),
+    });
+    return said(out, out.ok ? "Hecho, sin salida." : "El comando ha fallado.");
   }
   if (job.kind === "do")
     return runPcAction(job.action, job.arg, {
@@ -503,6 +535,16 @@ async function runJob(
       fetcher: options.fetcher,
     });
   return runFileJob(job, deps, options);
+}
+
+/** He can stop what runs here, and so can closing the program. */
+function stopOf(
+  id: string,
+  { stops }: JobDeps,
+  { signal }: CloudOptions,
+): AbortSignal | undefined {
+  const mine = stops.get(id)?.signal;
+  return mine && signal ? AbortSignal.any([mine, signal]) : (mine ?? signal);
 }
 
 async function runFileJob(
@@ -557,7 +599,9 @@ export function createCloudLink(options: CloudOptions): {
   const clock = options.now ?? (() => new Date());
   const ledger = readLedger(home);
   const running = new Map<string, Promise<void>>();
-  let engine: Promise<unknown> = Promise.resolve();
+  const stops = new Map<string, AbortController>();
+  /** One thing at a time in each of them. */
+  const lines: Record<string, Promise<unknown>> = {};
   const cpu = cpuMeter();
   const repos = repoWatch(home, options.system?.gh);
   let battery: { at: number; value?: Battery } | undefined;
@@ -635,6 +679,7 @@ export function createCloudLink(options: CloudOptions): {
       result: {
         ...result,
         ...(result.message ? { message: clip(result.message, 400) } : {}),
+        ...(result.output ? { output: result.output.slice(-CLIP - 200) } : {}),
       },
     };
     save();
@@ -646,13 +691,14 @@ export function createCloudLink(options: CloudOptions): {
     now: clock(),
     log,
     signal: options.signal,
+    stops,
   });
 
   function accept(raw: unknown, config: AssistantConfig): void {
     const head = z.looseObject({ id: JobId, kind: z.string().max(40) });
     const known = head.safeParse(raw);
     if (!known.success) return;
-    const { id, kind } = known.data;
+    const { id } = known.data;
     if (running.has(id)) return;
     const before = ledger.jobs[id];
     if (before?.result) {
@@ -677,13 +723,18 @@ export function createCloudLink(options: CloudOptions): {
     // Written down before starting: what ran is never run again after a restart.
     ledger.jobs[id] = { at: clock().toISOString(), reported: false };
     save();
+    const job = parsed.data;
     const perform = (): Promise<JobResult> =>
-      runJob(parsed.data, deps(config), options);
-    // The queue engine takes one change at a time.
-    const work =
-      kind === "queue" || kind === "cancel"
-        ? ((engine = engine.then(perform, perform)) as Promise<JobResult>)
-        : Promise.resolve().then(perform);
+      runJob(job, deps(config), options);
+    const line = lineOf(job, stops);
+    if (line === "opencode" || job.kind === "terminal")
+      stops.set(id, new AbortController());
+    const work = line
+      ? ((lines[line] = (lines[line] ?? Promise.resolve()).then(
+          perform,
+          perform,
+        )) as Promise<JobResult>)
+      : Promise.resolve().then(perform);
     running.set(
       id,
       Promise.resolve(work)
@@ -692,7 +743,10 @@ export function createCloudLink(options: CloudOptions): {
           return refuse("Falló al hacerlo en el PC.");
         })
         .then((result) => finish(id, result))
-        .finally(() => running.delete(id)),
+        .finally(() => {
+          running.delete(id);
+          stops.delete(id);
+        }),
     );
   }
 
@@ -717,7 +771,7 @@ export function createCloudLink(options: CloudOptions): {
         ...about,
         ...(results.length ? { results } : {}),
       };
-      const { result } = await recordatoriosRawRequest(
+      const { result, refreshed } = await recordatoriosRawRequest(
         config.cloud.url,
         token,
         "/api/pc",
@@ -725,6 +779,8 @@ export function createCloudLink(options: CloudOptions): {
         { fetcher: options.fetcher, signal: options.signal },
       );
       const reply = ReplySchema.parse(result);
+      if (!reply.leave)
+        renewCloudAuth(home, config.cloud.url, token, refreshed);
       if (reply.leave) {
         disconnectCloud(home);
         ledger.problem = "Lo has quitado desde la web.";
@@ -748,6 +804,16 @@ export function createCloudLink(options: CloudOptions): {
     },
   };
   return link;
+}
+
+/** What has to wait its turn: the queue engine takes one change at a time, and two AIs in one project would step on each other. */
+function lineOf(
+  job: Job,
+  stops: ReadonlyMap<string, unknown>,
+): "queue" | "opencode" | null {
+  if (job.kind === "queue")
+    return job.agent === "opencode" ? "opencode" : "queue";
+  return job.kind === "cancel" && !stops.has(job.taskId) ? "queue" : null;
 }
 
 /** What went wrong, for the log and `cloud status`. */
@@ -1019,7 +1085,7 @@ export async function askHelen(
       via: "local",
     };
   };
-  if (!config.cloud || !config.recordatorios) return here();
+  if (!config.cloud) return here();
   const file = path.join(options.home, "cloud-ask.json");
   const key = `${options.channel}:${options.conversation ?? "default"}`;
   let pending: z.infer<typeof PendingSchema> = {};
@@ -1045,9 +1111,10 @@ export async function askHelen(
     );
   };
   try {
-    const { result } = await recordatoriosRawRequest(
+    const token = tokenFor(options.home, config, cloud.env);
+    const { result, refreshed } = await recordatoriosRawRequest(
       config.cloud.url,
-      recordatoriosToken(options.home, config.recordatorios, cloud.env),
+      token,
       "/api/ask",
       {
         text: text.slice(0, 4000),
@@ -1059,6 +1126,7 @@ export async function askHelen(
       },
       { fetcher: cloud.fetcher, signal: options.signal, timeoutMs: 75_000 },
     );
+    renewCloudAuth(options.home, config.cloud.url, token, refreshed);
     const answer = AnswerSchema.parse(result);
     if (question || answer.ask) remember(answer.ask?.id);
     const links = (answer.cards ?? []).flatMap((card) => {

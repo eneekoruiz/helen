@@ -6,6 +6,7 @@ import { serviceStore } from '../../../server/recordatorios.ts';
 import { open } from '../../../server/session.ts';
 import { settle, settleSaved } from '../../../server/signups.ts';
 import { drop, isCode, know, leave, pair, unlink, waiting } from '../../../server/vault.ts';
+import { isVerifiedCard, verifiedLeft } from '../../../server/verifiedAccounts.ts';
 
 export const runtime = 'nodejs';
 
@@ -77,7 +78,8 @@ export const POST = route(async (req) => {
   if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para seguir.', { retry: false });
   const ctx = createContext(store);
   await leave(ctx, card, since, packet);
-  // The card of an account seen in his mail: saving it closes it.
+  // The card of an account seen in his mail, or of one already tried: saving it closes it.
   if (card.startsWith('signup-')) await settle(ctx, [card.slice(7)], 'have');
+  if (isVerifiedCard(card)) await verifiedLeft(ctx, card);
   return json({ ok: true }, { headers });
 });

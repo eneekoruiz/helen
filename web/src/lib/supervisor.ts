@@ -20,6 +20,7 @@ export type ActionKind =
   | 'publicar'
   | 'llamar'
   | 'enviar'
+  | 'ejecutar'
   | 'borrar'
   | 'borrar_datos'
   | 'borrar_repo'
@@ -87,8 +88,8 @@ export interface Verdict {
 
 const verdict = (decision: Decision, code: string, why: string): Verdict => ({ decision, code, why });
 
-/** Spending, booking, cancelling, publishing and calling always ask him first, at any level. */
-export const ALWAYS_ASKS: readonly ActionKind[] = ['gastar', 'reservar', 'cancelar', 'publicar', 'llamar'];
+/** Spending, booking, cancelling, publishing, calling and running a command always ask him first, at any level. */
+export const ALWAYS_ASKS: readonly ActionKind[] = ['gastar', 'reservar', 'cancelar', 'publicar', 'llamar', 'ejecutar'];
 
 /** What she never does on her own, whatever a model says. */
 export const FORBIDDEN_ALONE: readonly ActionKind[] = ['pagar', 'borrar_datos', 'borrar_repo', 'aprobar', 'supervisor'];
@@ -179,7 +180,7 @@ export function byRules(action: SupervisedAction): Verdict {
   if (action.tokens !== undefined && action.tokenBudget !== undefined && action.tokens > action.tokenBudget)
     return verdict('denegar', 'limite_cuota', 'Eso cuesta más cuota de la que queda en tu tope.');
   if (!action.approvedByEneko && ALWAYS_ASKS.includes(action.kind))
-    return verdict('preguntar', 'confirmacion_obligatoria', 'Gastar, reservar, cancelar, publicar o llamar te lo pregunto siempre antes.');
+    return verdict('preguntar', 'confirmacion_obligatoria', 'Gastar, reservar, cancelar, publicar, llamar o ejecutar un comando te lo pregunto siempre antes.');
   if (!action.approvedByEneko && !action.readOnly && action.paused)
     return verdict('preguntar', 'pausa_amable', 'Estoy en pausa amable (parar todo): te pregunto antes de hacerlo.');
   if (!action.approvedByEneko && !action.readOnly && action.level === 'consultando')

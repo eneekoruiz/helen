@@ -87,6 +87,7 @@ function NewJob({ projects, onSent }: { projects: string[]; onSent?(): void }) {
           <option>Claude</option>
           <option>Codex</option>
           <option>Antigravity</option>
+          <option>OpenCode</option>
         </select>
       </label>
       <label className="field">
@@ -161,6 +162,7 @@ export function Policy({ policy }: { policy: AgentPolicy }) {
           <option value="antigravity">Antigravity</option>
           <option value="codex">Codex</option>
           <option value="claude">Claude</option>
+          <option value="opencode">OpenCode</option>
         </select>
       </label>
       <label>

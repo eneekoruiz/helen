@@ -17,7 +17,7 @@ export interface AlexaCustomInput {
   address?: string;
 }
 
-export function alexaCustomEstado(input: AlexaCustomInput = { skillIds: env.alexaSkills, channels: env.channels, address: env.address }) {
+export function alexaCustomEstado(input: AlexaCustomInput = { skillIds: env.alexaSkills, channels: env.unattended, address: env.address }) {
   const endpoint = `${input.address ?? 'https://<tu web>'}/api/alexa`;
   const pasos = [
     'En https://developer.amazon.com/alexa/console/ask, con la cuenta de Amazon de tu Echo, crea una skill: español (ES), «Custom» y «Provision your own».',

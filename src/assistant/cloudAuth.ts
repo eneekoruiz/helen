@@ -36,6 +36,20 @@ export function saveCloudAuth(home: string, auth: CloudAuth): void {
   );
 }
 
+/** The session that comes back with an answer takes the place of the one it was asked with, unless he has connected again meanwhile. */
+export function renewCloudAuth(
+  home: string,
+  url: string,
+  used: string,
+  fresh: string | null,
+): void {
+  if (!fresh || !AuthSchema.shape.token.safeParse(fresh).success) return;
+  const now = readCloudAuth(home);
+  // Without one of its own it came in with Recordatorios: only Helen's is worth keeping here.
+  if (now ? now.token === used : fresh.startsWith("helen-owner."))
+    saveCloudAuth(home, { url, token: fresh });
+}
+
 export function clearCloudAuth(home: string): void {
   try {
     fs.unlinkSync(authFile(home));

@@ -408,6 +408,21 @@ export interface Intervention {
   text?: string;
 }
 
+/** A command in the terminal of one of his computers. */
+export interface TerminalRun {
+  id: string;
+  at: string;
+  /** «Tú», or the agent that asked for it and he said yes to. */
+  by: string;
+  /** The name of the computer. */
+  where: string;
+  command: string;
+  /** waiting: that computer has not taken it yet. lost: it went off half way, and nobody knows. gone: so long ago that what it said is no longer kept. */
+  status: 'waiting' | 'running' | 'done' | 'failed' | 'lost' | 'gone';
+  output?: string;
+  endedAt?: string;
+}
+
 /** The pace a computer read back from itself: the receipt that it really applied it. */
 export interface PcPower {
   /** Most of the processor Windows may use, as the computer itself reports it. */
@@ -456,7 +471,8 @@ export interface PcReport {
   asks?: boolean;
   /** The pace read back from the machine itself, so «told» is never taken for «applied». */
   power?: PcPower;
-  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string }>;
+  /** `output`: all that a command or an AI has said, with its lines. `message` is the short one. */
+  results?: Array<{ job: string; ok: boolean; taskId?: string; message?: string; output?: string }>;
 }
 
 export type PcJob =
@@ -980,6 +996,8 @@ export type Card =
   /** One day of his diet next to what he ate, or only one moment of it, or how a stretch of days went. It is drawn from the state, so it is always up to date. */
   | { kind: 'diet'; title: string; from: string; to: string; moment?: Moment }
   | { kind: 'agents'; devices: PcState[] }
+  /** What it says comes by itself when it ends. */
+  | { kind: 'terminal'; run: TerminalRun }
   | { kind: 'emergency'; plan: EmergencyPlan }
   | { kind: 'errand'; errand: Errand }
   | { kind: 'draft'; draft: Draft }
@@ -1386,10 +1404,11 @@ export interface CleanupView {
   rules: Array<{ id: string; title: string; do: CleanupDo; account: string }>;
 }
 
-export type SignupKind = 'new' | 'password' | 'deleted';
+/** `verified`: an assistant of his has tried it in its official site, and only its password is missing. */
+export type SignupKind = 'new' | 'password' | 'deleted' | 'verified';
 export interface SignupsView {
   /** `fresh`: it has just arrived. */
-  items: Array<{ key: string; site: string; user: string; kind: SignupKind; fresh?: true }>;
+  items: Array<{ key: string; site: string; user: string; kind: SignupKind; fresh?: true; url?: string; verifiedAt?: string }>;
   /** His manager has not said what it has, so nothing is claimed to be missing. */
   unsure?: true;
   sweeping?: true;
@@ -1507,6 +1526,8 @@ export interface HelenState {
   approvals?: Approval[];
   /** What has been said to his AI conversations from outside their computer, the newest first. */
   interventions?: Intervention[];
+  /** The last commands in the terminals of his computers, the newest first. */
+  terminal?: TerminalRun[];
   mode: { mode: import('./equipo.ts').LifeModeKind; until?: string };
   /** The personas, quarterly goals, life mode, meeting, debates and proposals (phase 3). */
   equipo?: import('./equipo.ts').EquipoView;
@@ -1652,6 +1673,9 @@ export type ActionRequest =
   | { action: 'setDevice'; id: string; name?: string; always?: boolean }
   /** One of the things that device lets her do. The button is the permission; the interface asks twice for sleep and shutdown. */
   | { action: 'device'; id: string; do: PcAction; arg?: string }
+  /** A command that he has written himself, for the computer that he has chosen. */
+  | { action: 'terminal'; id: string; command: string }
+  | { action: 'stopRun'; id: string }
   | { action: 'saveAutomation'; automation: Pick<Automation, 'kind' | 'name' | 'what' | 'on' | 'at' | 'wake' | 'days' | 'monthDay'> & { id?: string } }
   | { action: 'deleteAutomation' | 'runAutomation'; id: string }
   | { action: 'startTimer'; minutes: number; label: string }

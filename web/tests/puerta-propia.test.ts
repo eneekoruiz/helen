@@ -1,15 +1,19 @@
 /** Who comes in once she has a database of her own: nobody else, and he also while Recordatorios is down. */
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { mock, test } from 'node:test';
 import { POST as pcLogin } from '../src/app/api/pc/login/route.ts';
+import { POST as openApp } from '../src/app/api/recordatorios/route.ts';
 import { POST } from '../src/app/api/session/route.ts';
 import { reopen, shut } from '../src/server/access.ts';
+import { bearer } from '../src/server/askRoute.ts';
 import { caller } from '../src/server/agentDoor.ts';
 import { createContext } from '../src/server/context.ts';
 import { redact } from '../src/server/env.ts';
 import { resetLimits } from '../src/server/http.ts';
-import { ownLogin, ownerClaims, ownerToken } from '../src/server/identity.ts';
+import { ownLogin, ownerClaims, ownerToken, renewedOwner } from '../src/server/identity.ts';
 import { createAgentKey, readAgentKey } from '../src/server/keys.ts';
+import { oauthRoutes } from '../src/server/oauth.ts';
 import { ownStore } from '../src/server/ownStore.ts';
 import { resetCopies, serviceStore } from '../src/server/recordatorios.ts';
 import { NO_NUDGES } from '../src/server/notices.ts';
@@ -78,6 +82,81 @@ test('a computer signs in through the same door: only he gets a session for it',
   const asked = await connect({ email: EMAIL, password: PASSWORD });
   assert.deepEqual([asked.status, ((await asked.json()) as { needsCode?: boolean }).needsCode], [401, true]);
   assert.equal((await connect({ email: EMAIL, password: PASSWORD, code: '123 456' })).status, 200);
+});
+
+test('a session of hers does not end while he uses it: in the browser, on a computer and in the terminal', async () => {
+  const world = new World();
+  world.ownDb();
+  await enter({ email: EMAIL, password: PASSWORD });
+  world.down = true;
+  const cookie = cookieOf(await enter({ email: EMAIL, password: PASSWORD }));
+  const renewed = async (one: string) => cookieOf(new Response(null, { headers: (await open(withCookie(one))).headers }));
+  assert.equal(await renewed(cookie), '');
+  const session = ownerToken(EMAIL);
+  const pcOf = async (bearer: string) => {
+    const response = await pcRoute(() => {})(new Request(`${HERE}/api/pc`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body: JSON.stringify({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1' }) }), undefined);
+    return { status: response.status, fresh: response.headers.get('x-refreshed-token') };
+  };
+  assert.deepEqual(await pcOf(session), { status: 200, fresh: null }, 'one of today is good as it is');
+  assert.equal(renewedOwner(session), null);
+  const clock = mock.timers;
+  clock.enable({ apis: ['Date'], now: Date.now() + 20 * 86_400_000 });
+  try {
+    const [{ fresh }, next] = [await pcOf(session), await renewed(cookie)];
+    assert.ok(fresh && ownerClaims(fresh) && next);
+    // The terminal of a computer talks to her with the same one.
+    const asked = new Request(`${HERE}/api/ask`, { headers: { authorization: `Bearer ${session}` } });
+    assert.equal((await bearer(asked)).data.tasks.size, 0);
+    clock.setTime(Date.now() + 20 * 86_400_000);
+    assert.equal(ownerClaims(session), null, 'the first one lasted a month');
+    await assert.rejects(bearer(asked), { status: 403 });
+    assert.equal((await pcOf(fresh)).status, 200, 'and he never had to sign in again');
+    assert.deepEqual(await Promise.all([cookie, next].map(async (one) => (await open(withCookie(one))).store.demo)), [true, false]);
+  } finally {
+    clock.reset();
+  }
+});
+
+test('a computer that came in with Recordatorios moves to a session of hers, and goes on when that one is down', async () => {
+  const world = new World();
+  world.ownDb();
+  const report = (bearer: string) =>
+    pcRoute(() => {})(new Request(`${HERE}/api/pc`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${bearer}` }, body: JSON.stringify({ device: { id: 'torre', name: 'Torre', kind: 'sobremesa' }, version: '1' }) }), undefined);
+  const hers = (await report(token())).headers.get('x-refreshed-token');
+  assert.ok(hers && ownerClaims(hers)?.email === EMAIL);
+  world.down = true;
+  resetCopies();
+  assert.equal((await report(hers)).status, 200);
+  // Only for whom Recordatorios has said that it is: nothing is given to somebody it has not answered about.
+  const refused = await report(invented(EMAIL));
+  assert.deepEqual([refused.status === 200, refused.headers.get('x-refreshed-token')], [false, null]);
+});
+
+test('with a session of hers he connects another assistant, and his app opens apart when she cannot sign him in', async () => {
+  const world = new World();
+  world.ownDb();
+  world.pass = 'un-pase';
+  const theirs = cookieOf(await enter({ email: EMAIL, password: PASSWORD }));
+  const app = async (cookie: string) => {
+    const response = await openApp(new Request(`${HERE}/api/recordatorios`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HERE, host: 'helen.test', cookie }, body: '{}' }), undefined);
+    return { status: response.status, body: (await response.json()) as { inside?: boolean; error?: string; message?: string } };
+  };
+  assert.deepEqual([(await app(theirs)).status, (await app(theirs)).body.inside], [200, true]);
+  world.down = true;
+  resetCopies();
+  const cookie = cookieOf(await enter({ email: EMAIL, password: PASSWORD }));
+  assert.equal((await app(cookie)).status, 503);
+
+  const post = (path: string, body: BodyInit, headers: Record<string, string> = {}) => new Request(HERE + path, { method: 'POST', headers: { host: 'helen.test', ...headers }, body });
+  const asJson = { 'content-type': 'application/json' };
+  const back = 'https://muse.example/vuelta';
+  const { client_id } = (await (await oauthRoutes.register(post('/api/oauth/register', JSON.stringify({ client_name: 'Muse', redirect_uris: [back] }), asJson), undefined)).json()) as { client_id: string };
+  const verifier = 'v'.repeat(50);
+  const ask = { response_type: 'code', client_id, redirect_uri: back, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256' };
+  const { to } = (await (await oauthRoutes.allow(post('/api/oauth/authorize', JSON.stringify({ ask, may: ['hacer'] }), { ...asJson, origin: HERE, cookie }), undefined)).json()) as { to: string };
+  const trade = new URLSearchParams({ grant_type: 'authorization_code', code: new URL(to).searchParams.get('code')!, client_id, redirect_uri: back, code_verifier: verifier });
+  const given = (await (await oauthRoutes.token(post('/api/oauth/token', trade), undefined)).json()) as { access_token: string };
+  assert.equal((await caller(shown(given.access_token))).key?.name, 'Muse');
 });
 
 test('without knowing whose it is, nobody comes in', async () => {

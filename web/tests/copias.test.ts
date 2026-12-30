@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { backupBeat, exportAll, makeBackup, readBackups, restoreBackup } from '../src/server/backup.ts';
+import { backupBeat, EXCLUDED, EXPORT_DOCS, exportAll, makeBackup, readBackups, restoreBackup } from '../src/server/backup.ts';
 import { forgetKeys, sealAll } from '../src/server/cipher.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { docId, NO_CONTACTS, NO_MEMORY } from '../src/server/docs.ts';
 import { RemoteStore, resetCopies } from '../src/server/recordatorios.ts';
 import { buildStatus } from '../src/server/status.ts';
+import type { DocName } from '../src/server/tool.ts';
 import { NOW, token, World } from './fakes.ts';
+
+/** A new document does not compile until it is in one of the two lists. */
+type Forgotten = Exclude<DocName, (typeof EXPORT_DOCS)[number] | (typeof EXCLUDED)[number]['name']>;
 
 async function open(now = NOW): Promise<Context> {
   resetCopies();
@@ -42,7 +46,9 @@ test('the export brings his documents decrypted and no credential of any kind', 
   const file = await exportAll(await open());
   assert.equal(file.format, 'helen-export');
   assert.equal((file.documents.memory as any).facts[0].text, 'Es alérgico a las nueces', 'decrypted in the export');
-  for (const name of ['access', 'google', 'vault', 'devices', 'backup'] as const) assert.equal(file.documents[name], undefined, name);
+  for (const name of ['access', 'google', 'vault', 'devices', 'backup', 'identity', 'meross'] as const) assert.equal(file.documents[name], undefined, name);
+  const forgotten: [Forgotten] extends [never] ? true : Forgotten = true;
+  assert.ok(forgotten, 'each one is exported or said to be out');
   assert.deepEqual(file.recordatorios.lists.map(({ id }) => id), ['casa'], 'no hidden rows');
   assert.deepEqual(file.recordatorios.tasks.map(({ title }) => title), ['Regar las plantas']);
   assert.deepEqual(file.recordatorios.sections.map(({ id }) => id), ['s1']);

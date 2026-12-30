@@ -18,11 +18,21 @@ valiendo aunque Recordatorios no conteste. Sin preguntas, con código:
 No hay `runner/`, ni túnel HTTPS, ni variables `HELEN_RUNNER_*` en Vercel: el PC
 llama fuera (`POST /api/pc`), recoge encargos y reporta. Con «Todo»:
 
-- **Terminal**: herramienta `ordenador` con `hacer: terminal` y el comando en
-  `valor`. **Siempre espera tu sí**, lo pida quien lo pida, y te enseña el comando
-  entero, tal cual se va a ejecutar. Por eso no admite más de 700 letras ni
-  caracteres que no se ven. Se ejecuta en el PC (PowerShell en Windows), 120 s
-  máximo, salida recortada y sin secretos en el entorno. La salida llega como aviso.
+- **Terminal**: en Control → Terminal escribes tú el comando y se ejecuta sin
+  más preguntas. Si lo propone Helen, Muse u otra IA (herramienta `ordenador` con
+  `hacer: terminal` y el comando en `valor`), **siempre espera tu sí** y te enseña
+  el comando entero, tal cual se va a ejecutar: por eso ahí no admite más de 700
+  letras, y en ningún sitio caracteres que no se ven.
+  - Se ejecuta en el PC (PowerShell en Windows), sin secretos en el entorno. A los
+    dos minutos lo para, con todo lo que haya puesto en marcha. Antes lo paras tú
+    con la X.
+  - Lo que contesta sale en la tarjeta de la conversación y en Control → Terminal,
+    donde quedan los 30 últimos con quién lo pidió. Se guarda el final, 3.000
+    letras, que es donde dice cómo ha ido. Quien lo pidió lo lee en su petición, y
+    Helen con `hacer: salida`. Además te llega como aviso, menos lo que escribes en
+    Control → Terminal, que ya lo estás viendo.
+  - Un comando no se repite nunca. Si el PC se apaga a medias, Helen lo dice y
+    espera a que vuelva para saber cómo acabó.
 - **Navegador**: `ordenador` con `hacer: abrir` y una URL https abre el
   navegador del PC. Captura con `hacer: captura` (a Telegram).
 
@@ -46,8 +56,12 @@ vez al día. Sin acuse (programa antiguo) se dice tal cual.
 ## IA locales
 
 Claude Code, Codex, Antigravity y **OpenCode** (`opencode run` en el proyecto,
-sin cola Orca). `helen conectar` avisa de cuál falta y cómo instalarla; las
-sesiones las sigue Helen en cada informe del PC.
+sin cola Orca). `helen conectar` avisa de cuál falta y cómo instalarla.
+
+Las conversaciones de las tres primeras las sigue Helen en cada informe del PC.
+De OpenCode solo sabe lo que ella le encarga y lo que contesta: no lee sus
+conversaciones ni cuánta cuota le queda. Sus encargos van de uno en uno, 45
+minutos como mucho, y se paran con la X.
 
 ## Opcionales
 

@@ -831,7 +831,7 @@ export const agentV2Routes = {
     const mine = await agentOnly(req, 'sessions:respond');
     const input = await readJson(
       req,
-      z.object({ ai: z.enum(['claude', 'codex']).default('claude'), text: z.string().trim().min(3).max(1900), project: z.string().trim().min(1).max(260).optional(), device: z.string().trim().min(1).max(80).optional(), at: z.iso.datetime({ offset: true }).optional() }).strict(),
+      z.object({ ai: z.enum(['claude', 'codex', 'opencode']).default('claude'), text: z.string().trim().min(3).max(1900), project: z.string().trim().min(1).max(260).optional(), device: z.string().trim().min(1).max(80).optional(), at: z.iso.datetime({ offset: true }).optional() }).strict(),
       8192,
     );
     await supervised(mine, 'api_v2_sessions_start', 'sessions:respond', input);

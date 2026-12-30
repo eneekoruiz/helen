@@ -64,6 +64,7 @@ import { ToolError } from './tool.ts';
 import { answerExam } from './exams.ts';
 import { onThread } from './threads.ts';
 import { deleteTrip, newTrip, pack } from './trips.ts';
+import { runIn, stopRun } from './terminal.ts';
 import { deleteSubject, saveSubject, setUni } from './uni.ts';
 import { addGuest, addPantry, hogarView, markHeard, newsQueue, revokeGuest, saveProduct, setNewsTopic, setPantryState, tapPantry } from './hogar.ts';
 import { addNeverAsk, answerHelenQueue, decideFactProposal, revokeNeverAsk, setRecurring, stopActivity } from './iniciativa.ts';
@@ -171,10 +172,10 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.enum(['complete', 'reopen', 'delete', 'restore', 'undo']), id }),
   z.object({ action: z.literal('move'), id, due: z.iso.datetime({ offset: true }).nullable() }),
   z.object({ action: z.literal('emergency'), listId: id, active: z.boolean() }),
-  z.object({ action: z.enum(['cancelAgent', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
+  z.object({ action: z.enum(['cancelAgent', 'stopRun', 'cancelErrand', 'unwatch', 'forgetDevice', 'forgetContact', 'deleteAutomation', 'runAutomation', 'stopTimer', 'forgetMailRule', 'deleteEvent', 'deleteFact', 'deleteWhen', 'forgetLesson']), id }),
   z.object({ action: z.literal('matter'), id, do: z.enum(['recordar', 'gasto', 'archivar', 'hecho', 'reabrir']) }),
   z.object({ action: z.literal('thread'), id: z.string().min(1).max(200), do: z.enum(['tachar', 'no', 'siempre', 'preguntar', 'dos', 'gasto', 'avisar', 'poner', 'nada']) }),
-  z.object({ action: z.literal('signup'), do: z.enum(['review', 'more', 'have', 'ignore']), keys: z.array(z.string().max(30)).max(600).optional() }),
+  z.object({ action: z.literal('signup'), do: z.enum(['review', 'more', 'have', 'ignore']), keys: z.array(z.string().max(40)).max(600).optional() }),
   z.object({
     action: z.literal('cleanup'),
     do: z.enum(['scan', 'more', 'all', 'pile', 'rescue', 'undo', 'always', 'forget', 'leave']),
@@ -210,6 +211,7 @@ export const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('placeHours'), do: z.enum(['quitar', 'mirar']), id }),
   z.object({ action: z.literal('setDevice'), id, name: name.optional(), always: z.boolean().optional() }),
   z.object({ action: z.literal('device'), id, do: device, arg: z.string().max(300).optional() }),
+  z.object({ action: z.literal('terminal'), id, command: z.string().trim().min(1).max(2000) }),
   z.object({
     action: z.literal('saveAutomation'),
     automation: z.object({
@@ -750,6 +752,10 @@ export async function act(request: Action, ctx: Context): Promise<Done | void> {
       return pc.set(request.id, null);
     case 'device':
       return pc.control(request.id, request.do, request.arg);
+    case 'terminal':
+      return void (await runIn(ctx, pc.one(request.id), request.command));
+    case 'stopRun':
+      return stopRun(ctx, request.id);
     case 'saveAutomation':
       return void (await saveAutomation(docs, request.automation, now, timeZone));
     case 'deleteAutomation':

@@ -182,7 +182,7 @@ export const iniciativaTools: HelenTool[] = [
         cual: { type: 'string' },
         nombre: { type: 'string', maxLength: 120 },
         que: { type: 'string', maxLength: 1900 },
-        agente: { type: 'string', enum: ['claude', 'codex', 'antigravity', 'helen'] },
+        agente: { type: 'string', enum: ['claude', 'codex', 'antigravity', 'opencode', 'helen'] },
         equipo: { type: 'string', description: 'Ordenador fijo, solo si lo nombra' },
         proyecto: { type: 'string' },
         hora: { type: 'string', description: 'HH:MM local' },
@@ -259,7 +259,7 @@ export const iniciativaTools: HelenTool[] = [
       properties: {
         name: { type: 'string' },
         what: { type: 'string' },
-        agent: { type: 'string', enum: ['claude', 'codex', 'antigravity', 'helen'] },
+        agent: { type: 'string', enum: ['claude', 'codex', 'antigravity', 'opencode', 'helen'] },
         device: { type: 'string' },
         project: { type: 'string' },
         at: { type: 'string' },

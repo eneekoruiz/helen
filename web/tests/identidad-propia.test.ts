@@ -56,7 +56,9 @@ test('owner identity seeds a hash, never the password, and only his', async () =
 
 test('owner token is Helen-issued and purpose-bound', () => {
   const token = ownerToken('eneko@ejemplo.es');
-  assert.deepEqual(ownerClaims(token), { email: 'eneko@ejemplo.es', id: 'eneko' });
+  const { at, ...who } = ownerClaims(token)!;
+  assert.deepEqual(who, { email: 'eneko@ejemplo.es', id: 'eneko' });
+  assert.ok(Math.abs(Date.now() - at!) < 60_000, 'it knows when it was given, to be renewed in time');
   assert.equal(ownerClaims('helen-owner.inventado'), null);
   process.env.HELEN_OWNER_EMAIL = 'otra-persona@ejemplo.es';
   assert.equal(ownerClaims(token), null, 'when Helen changes hands, the sessions of who had her end');

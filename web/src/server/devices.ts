@@ -96,17 +96,26 @@ export function chooseDevice(job: StoredJob, devices: PcState[]): PcState | null
   return devices.filter((device) => device.online && canDo(job, device)).sort((a, b) => cost(a) - cost(b))[0] ?? null;
 }
 
+/** OpenCode has no queue of its own there: that computer runs it as it comes, like a command. */
+const isOpenCode = (job: StoredJob): job is Extract<StoredJob, { kind: 'queue' }> => job.kind === 'queue' && job.agent === 'opencode';
+/** It runs in that computer with nothing in between, and only that one can stop it. */
+export const runsThere = (job: StoredJob): boolean => Boolean(job.sentAt) && (job.kind === 'terminal' || isOpenCode(job));
+/** When it can go out. OpenCode begins as soon as it arrives, so its hour is waited for here. */
+export const startsAt = (job: StoredJob): number => (isOpenCode(job) && !job.sentAt && job.runAt !== 'quota' ? Date.parse(job.runAt) : 0);
+
 /** Something that reaches other people or the outside is never done twice by mistake. */
 const ONCE = new Set<StoredJob['kind']>(['do', 'permission']);
-/** "Sube el volumen" makes no sense ten minutes later. */
-const lasts = (job: StoredJob): number => (job.kind === 'do' || job.kind === 'permission' ? 5 * MINUTE : Infinity);
+/** "Sube el volumen" makes no sense ten minutes later, and a command, the next day. */
+const lasts = (job: StoredJob): number => (job.kind === 'do' || job.kind === 'permission' ? 5 * MINUTE : job.kind === 'terminal' ? 12 * HOUR : runsThere(job) ? 24 * HOUR : Infinity);
+const expires = (job: StoredJob): number => Date.parse(job.sentAt ?? job.createdAt) + lasts(job);
 
 /** Until when the jobs can be left alone. 0: one is under way, or a computer that is on is about to take it. */
 export const settled = (jobs: StoredJob[], devices: PcState[]): number =>
   Math.min(
     ...jobs.map((job) => {
-      const taken = devices.some(({ id, online }) => id === job.device && online) || (!job.fixed && chooseDevice(job, devices));
-      return job.sentAt || taken ? 0 : Date.parse(job.createdAt) + lasts(job);
+      if (devices.some(({ id, online }) => id === job.device && online)) return startsAt(job);
+      if (runsThere(job)) return expires(job);
+      return job.sentAt ? 0 : !job.fixed && chooseDevice(job, devices) ? startsAt(job) : expires(job);
     }),
   );
 
@@ -118,14 +127,18 @@ export interface Shared {
   late: StoredJob[];
 }
 
-/** Gives every job to a computer, and takes back those of the ones that have gone off. */
+/**
+ * Gives every job to a computer, and takes back those of the ones that have gone off. What a computer runs itself is not
+ * taken back: it wrote it down before beginning, so when it is on again it says how it went and does not repeat it.
+ */
 export function share(jobs: StoredJob[], devices: PcState[], now: Date): Shared {
   const out: Shared = { jobs: [], unsure: [], late: [] };
   for (const job of jobs) {
     const { sentAt: _, device: before, ...fresh } = job;
-    if (devices.some(({ id, online }) => id === before && online)) out.jobs.push(job);
-    else if (job.sentAt && ONCE.has(job.kind)) out.unsure.push(job);
-    else if (now.getTime() - Date.parse(job.createdAt) > lasts(job)) out.late.push(job);
+    const old = now.getTime() > expires(job);
+    if (devices.some(({ id, online }) => id === before && online) || (runsThere(job) && !old)) out.jobs.push(job);
+    else if (job.sentAt && (ONCE.has(job.kind) || runsThere(job))) out.unsure.push(job);
+    else if (old) out.late.push(job);
     else {
       const device = job.fixed ? before : chooseDevice(job, devices)?.id;
       out.jobs.push({ ...fresh, ...(device ? { device } : {}) } as StoredJob);

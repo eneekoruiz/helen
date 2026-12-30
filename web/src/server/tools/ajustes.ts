@@ -61,15 +61,15 @@ const UNREADY = 'sin preparar en el servidor';
 /** How each connection is. */
 function connections(ctx: ToolContext): Record<ConnectionId, string> {
   const online = ctx.pc.state().filter((one) => one.online);
-  const server = (there: boolean) => (there && env.channels ? 'conectado' : UNREADY);
+  const server = (there: boolean) => (there && env.unattended ? 'conectado' : UNREADY);
   return {
     google: ctx.google === 'connected' ? `conectado: ${listed(accounts(ctx.docs).map(({ email }) => email))}` : ctx.google === 'off' ? UNREADY : 'sin conectar',
     muse: museLink(ctx).on ? 'conectada' : 'sin conectar',
     ordenadores: online.length ? `en línea: ${listed(online.map(({ name }) => name))}` : ctx.pc.state().length ? 'apagados' : 'ninguno',
-    siri: !env.channels ? UNREADY : listKeys(ctx.docs).some(({ kind }) => kind !== 'agent') ? 'conectado' : 'sin conectar',
+    siri: !env.unattended ? UNREADY : listKeys(ctx.docs).some(({ kind }) => kind !== 'agent') ? 'conectado' : 'sin conectar',
     telegram: server(Boolean(env.telegramToken && env.telegramOwner)),
     echo: server(env.alexaSkills.length > 0),
-    gestor: vaultState(ctx.docs) ? 'conectado' : env.channels ? 'sin conectar' : UNREADY,
+    gestor: vaultState(ctx.docs) ? 'conectado' : env.unattended ? 'sin conectar' : UNREADY,
     meross: (() => { const meross = merossAccountState(ctx.docs); return meross.connected ? `conectado: ${meross.email}` : meross.fromServer ? 'conectado en el servidor' : 'sin conectar'; })(),
     home_assistant: homeAssistantReady(ctx).ready ? `conectado: ${homeAssistantReady(ctx).url}` : 'sin conectar',
   };

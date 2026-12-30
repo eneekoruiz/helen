@@ -283,7 +283,7 @@ export function ownerCallReady(): { ready: boolean; missing?: string } {
   const read = (name: string) => process.env[name]?.trim() || undefined;
   if (!read('HELEN_OWNER_PHONE')) return { ready: false, missing: 'falta tu número (HELEN_OWNER_PHONE en el servidor; nunca en el repo)' };
   if (!callable(read('HELEN_OWNER_PHONE'))) return { ready: false, missing: 'tu número no es un fijo o móvil español válido' };
-  if (!(read('TWILIO_ACCOUNT_SID') && read('TWILIO_AUTH_TOKEN') && read('TWILIO_FROM') && env.address && env.channels))
+  if (!(read('TWILIO_ACCOUNT_SID') && read('TWILIO_AUTH_TOKEN') && read('TWILIO_FROM') && env.address && env.unattended))
     return { ready: false, missing: 'falta el proveedor de llamadas (Twilio) configurado, como el de las gestiones' };
   return { ready: true };
 }

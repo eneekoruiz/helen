@@ -8,7 +8,7 @@ Qué hace cada una de las dos asistentes de verdad. Estados:
 - **Muse**: lo hace ella; en Helen sale en «Próximamente».
 - **en parte**: lo que hay y lo que falta, dichos en la fila.
 
-Reparto (`web/src/lib/routing.ts`): Muse, lo conectado a internet; Helen, tu vida, tus datos y tus ordenadores.
+Reparto (`web/src/lib/proximamente.ts`): Muse, lo conectado a internet; Helen, tu vida, tus datos y tus ordenadores.
 
 | Función | Estado | Quién lo hace | Requisito o lo que falta |
 |---|---|---|---|
@@ -18,6 +18,7 @@ Reparto (`web/src/lib/routing.ts`): Muse, lo conectado a internet; Helen, tu vid
 | Recordatorios, compra, comida, entreno, cuentas, cuadernos, estudio | de verdad | Helen | Muse los usa por su conector |
 | Conversaciones de tus IA en todos los ordenadores | con requisito | Helen | El programa en cada ordenador. Las de la app o la web de Claude y ChatGPT no se pueden leer |
 | Contestar, empezar o pasar una conversación | con requisito | Helen, con tu toque | Haber contestado «Todo» en `helen conectar` |
+| Un comando en la terminal de tus ordenadores, y leer lo que contesta | con requisito | Helen; si no lo escribes tú, con tu sí | Haber contestado «Todo» en `helen conectar`: [`PC-CASA.md`](PC-CASA.md) |
 | Que una IA sin cupo siga sola al volver | con requisito | Helen | Encenderlo en Control → «IA». Dos intentos y te avisa |
 | Que Muse mire y proponga todo lo anterior | con requisito | Muse por MCP | Conectarla una vez: [`MUSE.md`](MUSE.md) |
 | Lavadora: aviso según dónde estás | con requisito | Helen o Muse, una de las dos | Que alguien diga dónde estás: la app del iPhone o Muse |

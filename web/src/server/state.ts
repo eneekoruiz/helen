@@ -29,6 +29,7 @@ import { openOnes, readFailures } from './failures.ts';
 import { readHistory } from './history.ts';
 import { readInbox } from './inbox.ts';
 import { readInterventions } from './interventions.ts';
+import { readRuns } from './terminal.ts';
 import { readCleanup } from './cleanup.ts';
 import { readLogs } from './logs.ts';
 import { readMoney } from './money.ts';
@@ -52,6 +53,7 @@ import { reglasView } from './reglas.ts';
 import { readSignups } from './signups.ts';
 import { readThreads } from './threads.ts';
 import { vaultState } from './vault.ts';
+import { verifiedItems } from './verifiedAccounts.ts';
 import { pendingCount, readSuggestions } from './suggestions.ts';
 import { readFeatures } from './switches.ts';
 import { quietSent } from './notices.ts';
@@ -104,6 +106,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
       return { ...card, book, entries: card.entries.map((entry) => there.get(entry.id) ?? entry), gone: card.entries.filter(({ id }) => !there.has(id)).map(({ id }) => id) };
     }
     if (card.kind === 'agents') return { ...card, devices };
+    if (card.kind === 'terminal') return { ...card, run: runs.find(({ id }) => id === card.run.id) ?? { ...card.run, status: card.run.endedAt ? card.run.status : 'gone' } };
     if (card.kind === 'emergency') return emergency?.listId === card.plan.listId ? { ...card, plan: emergency } : card;
     // A card that has its position does not ask for it again.
     if (card.kind === 'here') return spots.car && card.as === 'coche' && spots.car.lat !== undefined && spots.car.at >= card.at ? { ...card, saved: true } : card.as === 'sitio' && spots.spots.some(({ name, last }) => name === card.name && last && last >= card.at) ? { ...card, saved: true } : card;
@@ -111,6 +114,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     return card;
   };
 
+  const runs = readRuns(docs);
   const chat = docs.read('chat', NO_CHAT);
   const ask = alive(chat, ctx).find((item) => item.turn === chat.turns.at(-1)?.id);
 
@@ -153,6 +157,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     reglas: reglasView(ctx),
     approvals: readApprovals(ctx).slice(0, 30),
     interventions: readInterventions(docs).slice(0, 30),
+    ...(runs.length ? { terminal: runs } : {}),
     automations,
     timers,
     policy,
@@ -202,7 +207,7 @@ export async function buildState(ctx: Context): Promise<HelenState> {
     status: await buildStatus(ctx),
     backups: readBackups(docs),
     relevo: relevoState(ctx),
-    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : {}),
+    ...(ctx.google === 'connected' || ctx.demo ? { inbox: readInbox(ctx), cleanup: readCleanup(ctx), signups: readSignups(ctx) } : verifiedItems(docs).length ? { signups: readSignups(ctx) } : {}),
     ...((found) => (found ? { threads: found } : {}))(readThreads(ctx)),
     people: { count: people.length, ...(broughtAt ? { at: broughtAt } : {}) },
   };

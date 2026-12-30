@@ -2316,6 +2316,15 @@ a.plain__open {
   white-space: pre-wrap;
 }
 
+.job__command {
+  display: block;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  white-space: pre-wrap;
+}
+
 .job__moves {
   margin-top: 10px;
 }
@@ -2477,6 +2486,25 @@ a.plain__open {
   background: none;
 }
 
+.quick--code {
+  align-items: flex-end;
+}
+
+.quick--code textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 0;
+  border: 0;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 16px;
+  line-height: 22px;
+  resize: none;
+}
+
 .fold summary {
   display: flex;
   align-items: center;
@@ -2590,7 +2618,9 @@ a.plain__open {
 }
 
 .newjob > :first-child,
-.newjob > .button {
+.newjob > .button,
+.newjob > .quick,
+.newjob > .empty {
   grid-column: 1 / -1;
 }
 

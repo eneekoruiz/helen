@@ -11,12 +11,13 @@ import SecretCard from '../SecretCard';
 
 type Item = SignupsView['items'][number];
 
-const ABOUT: Record<Item['kind'], string> = { new: 'Cuenta nueva', password: 'Has cambiado la contraseña', deleted: 'La has borrado, quítala de tu gestor' };
+const ABOUT: Record<Item['kind'], string> = { new: 'Cuenta nueva', password: 'Has cambiado la contraseña', deleted: 'La has borrado, quítala de tu gestor', verified: 'Probada en su web, falta su contraseña' };
 
 /** Accounts his mail says he has and his manager may not. `home`: only what has just arrived, over the conversation. */
 export default function Signups({ home }: { home?: boolean }) {
-  const { state, act } = useData();
+  const { state, act, session } = useData();
   const signups = state?.signups;
+  const mail = session?.features.google === 'connected' || session?.demo;
   // Kept apart: saving it takes it off the list, and what the card says then has to stay.
   const [opened, setOpened] = useState<Item[]>([]);
   const [asked, setAsked] = useState('');
@@ -68,15 +69,18 @@ export default function Signups({ home }: { home?: boolean }) {
       {!home && (
         <div className="headed">
           <h2>Cuentas sin guardar</h2>
-          <button type="button" className="chip" disabled={busy || signups.sweeping} onClick={review}>
-            <Search aria-hidden="true" /> {signups.sweeping ? 'Mirando…' : 'Repasar mi correo'}
-          </button>
+          {mail && (
+            <button type="button" className="chip" disabled={busy || signups.sweeping} onClick={review}>
+              <Search aria-hidden="true" /> {signups.sweeping ? 'Mirando…' : 'Repasar mi correo'}
+            </button>
+          )}
         </div>
       )}
       {!home && !items.length && <p className="pile__note">{signups.swept ? 'No veo ninguna sin guardar.' : 'Busco en todo tu correo dónde te has registrado.'}</p>}
       {!home && items.length > 0 && signups.unsure && <p className="pile__note">No sé cuáles tienes ya. Conecta tu gestor en Ajustes y dile que sí a contarme en qué sitios tienes cuenta.</p>}
       <ul>
-        {items.map(({ key, site, user, kind }) => {
+        {items.map((item) => {
+          const { key, site, user, kind, url, verifiedAt } = item;
           const open = opened.some((one) => one.key === key);
           return (
             <li key={key} className="signups__one" aria-label={site}>
@@ -84,7 +88,8 @@ export default function Signups({ home }: { home?: boolean }) {
               <p>
                 <strong>{site}</strong>
                 <small>
-                  {ABOUT[kind]}, {user}
+                  {ABOUT[kind]}
+                  {user && `, ${user}`}
                 </small>
               </p>
               <div className="chips chips--wrap">
@@ -94,7 +99,7 @@ export default function Signups({ home }: { home?: boolean }) {
                   </a>
                 ) : (
                   !open && (
-                    <button type="button" className="button button--main" onClick={() => setOpened((all) => [...all, { key, site, user, kind }])}>
+                    <button type="button" className="button button--main" onClick={() => setOpened((all) => [...all, item])}>
                       Guardar
                     </button>
                   )
@@ -108,7 +113,7 @@ export default function Signups({ home }: { home?: boolean }) {
                   </button>
                 )}
               </div>
-              {open && <SecretCard card={{ kind: 'secret', id: `signup-${key}`, what: 'contraseña', service: site, user }} />}
+              {open && <SecretCard card={{ kind: 'secret', id: kind === 'verified' ? key : `signup-${key}`, what: 'contraseña', service: site, user, url, verifiedAt }} />}
             </li>
           );
         })}

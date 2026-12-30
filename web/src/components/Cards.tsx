@@ -24,6 +24,7 @@ import { useData, useTalk } from './HelenProvider';
 import MatterCard from './MatterCard';
 import { CarCard, HereCard } from './PlaceCards';
 import { useRecordatorios } from './Recordatorios';
+import RunLine from './RunLine';
 import SecretCard from './SecretCard';
 import TaskSheet from './TaskSheet';
 
@@ -231,6 +232,12 @@ export default function CardView({ card }: { card: Card }) {
       );
     case 'agents':
       return card.devices.map((device) => <DeviceCard key={device.id} device={device} brief />);
+    case 'terminal':
+      return (
+        <ul className="jobs">
+          <RunLine run={card.run} />
+        </ul>
+      );
     case 'emergency':
       return <EmergencyCard plan={card.plan} />;
     case 'errand':

@@ -6,6 +6,8 @@ import { talk, type Talk } from './chat.ts';
 import { StoreDocs } from './docs.ts';
 import { ApiError, errorResponse, json, limit, readBytes, readJson, toApiError } from './http.ts';
 import { listKeys, readKey } from './keys.ts';
+import { ownerClaims, renewedOwner } from './identity.ts';
+import { ownStore, withOwnDb } from './ownStore.ts';
 import { RemoteStore, serviceStore, type Store } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
 
@@ -36,9 +38,11 @@ async function shared(req: Request): Promise<Pick<ChatRequest, 'text' | 'files'>
   };
 }
 
-/** His data, for a request without a browser: his own session token, or a key made in Settings. */
+const tokenOf = (req: Request): string | undefined => /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
+
+/** His data, for a request without a browser: a session of his, Helen's or of Recordatorios, or a key made in Settings. */
 export async function bearer(req: Request): Promise<Store> {
-  const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
+  const token = tokenOf(req);
   if (!token) throw new ApiError(401, 'signed_out', 'Falta la clave de este dispositivo.', { retry: false });
   if (token.startsWith('hln_')) {
     const id = readKey(token);
@@ -46,8 +50,9 @@ export async function bearer(req: Request): Promise<Store> {
     if (!store || !listKeys(new StoreDocs(store)).some((key) => key.id === id)) throw new ApiError(401, 'signed_out', 'Esa clave ya no vale. Crea otra en los ajustes de Helen.', { retry: false });
     return store;
   }
-  requireOwner(token);
-  const store = new RemoteStore(token);
+  const own = ownerClaims(token);
+  if (!own) requireOwner(token);
+  const store = own ? ownStore() : withOwnDb(new RemoteStore(token));
   await store.load();
   requireOpen(store);
   return store;
@@ -91,7 +96,9 @@ export const askRoute =
       const store = await bearer(req);
       limit(`ask ${store.accountId}`, 30, 60);
       // Read only once it is known who sends it: nobody else gets to upload anything.
-      return json(await hear({ request: form ? await shared(req) : request, store, channel, timeZone, signal: req.signal, later }));
+      const heard = await hear({ request: form ? await shared(req) : request, store, channel, timeZone, signal: req.signal, later });
+      const fresh = renewedOwner(tokenOf(req)!);
+      return json(heard, fresh ? { headers: { 'x-refreshed-token': fresh } } : {});
     } catch (error) {
       // Siri reads whatever comes: an error has to be a sentence too.
       const { message } = toApiError(error);

@@ -32,7 +32,7 @@ function config() {
 }
 
 /** She can phone someone: Twilio is set up and the webhooks can read his data without a browser. */
-export const callsEnabled = (): boolean => config() !== null && env.channels;
+export const callsEnabled = (): boolean => config() !== null && env.unattended;
 
 export const webhookId = (errand: string): string => `${errand}.${sign('call', errand)}`;
 const errandOf = (id: string): string | null => {
@@ -49,7 +49,7 @@ export const introduction = (errand: Pick<Gestion, 'reason' | 'slots'> & Partial
 /** Dials the contact of the errand. The call is counted before it is made. */
 export async function placeCall(ctx: ToolContext, id: string): Promise<void> {
   const twilio = config();
-  if (!twilio || !env.channels) throw new ToolError('Las llamadas no están configuradas.');
+  if (!twilio || !env.unattended) throw new ToolError('Las llamadas no están configuradas.');
   const phone = readErrands(ctx.docs).find((e) => e.id === id)?.contact?.phone;
   if (!callable(phone)) throw new ToolError('Solo llamo a fijos y móviles españoles.');
   const today = dayOf(ctx.now, ctx.timeZone);

@@ -2,20 +2,23 @@
 import { z } from 'zod';
 import type { AgentTask, PcJob, PcReply, PcReport } from '../lib/contract.ts';
 import { isShut } from './access.ts';
+import { finishApproval } from './approvals.ts';
 import { howAll, keepCheckpoint } from './bunker.ts';
 import { listen, shortcut } from './calm.ts';
 import { createContext, type Context } from './context.ts';
 import { canonical } from './crypto.ts';
-import { AGENTS, chooseDevice, share } from './devices.ts';
+import { AGENTS, chooseDevice, share, startsAt } from './devices.ts';
 import { NO_CHAT, NO_PC, type PcDoc, type StoredJob } from './docs.ts';
 import { noticeIntents } from './extras/index.ts';
 import { ApiError, json, limit, readJson, route } from './http.ts';
 import { SILENCE } from './pc.ts';
-import { ownerClaims } from './identity.ts';
-import { ownStore, withOwnDb } from './ownStore.ts';
+import { env } from './env.ts';
+import { ownerClaims, ownerToken, renewedOwner } from './identity.ts';
+import { hasOwnDb, ownStore, withOwnDb } from './ownStore.ts';
 import { RemoteStore } from './recordatorios.ts';
 import { requireOwner } from './session.ts';
 import { followed, ofTask } from './sessions.ts';
+import { endRuns, readRuns, type Kept } from './terminal.ts';
 import { nextTimer, TALKING, tick } from './tick.ts';
 import { dayOf, MINUTE } from './time.ts';
 
@@ -48,7 +51,7 @@ const reportSchema = z.object({
   can: list(z.enum(['open', 'volume', 'media', 'lock', 'screenshot', 'notify', 'sleep', 'shutdown', 'wake', 'power', 'terminal']), 12),
   asks: z.boolean().optional().catch(undefined),
   power: z.object({ cpuMax: z.number().min(1).max(100), mode: z.enum(['pleno', 'equilibrado', 'silencioso']).optional() }).optional().catch(undefined),
-  results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional() }), 50),
+  results: list(z.object({ job: z.string().max(120), ok: z.boolean(), taskId: z.string().max(120).optional(), message: text(400).optional(), output: text(4000).optional() }), 50),
 });
 
 /** `later` runs the clock once the computer has its answer: it only waits fifteen seconds. */
@@ -64,8 +67,9 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
   const store = own ? ownStore() : withOwnDb(remote);
   const email = own?.email ?? remote!.email;
   limit(`pc ${store.accountId} ${report.device.id}`, 60, 60);
+  const answer = (reply: PcReply, fresh = renewedOwner(token)) => json(reply, fresh ? { headers: { 'x-refreshed-token': fresh } } : {});
   const nothing = await shortcut(email, token, report, alike);
-  if (nothing) return json(nothing);
+  if (nothing) return answer(nothing);
   await store.load();
   // Everything is closed: it is neither listened to nor given anything to do.
   if (isShut(store)) return json({ ok: true, jobs: [], next: 300 } satisfies PcReply);
@@ -80,7 +84,8 @@ export const pcRoute = (later: (job: () => Promise<void>) => void) => route(asyn
     await tick(ctx);
     await listen(email, token, store.mark ?? null, report, { next, peers });
   });
-  return json(reply, remote?.renewed ? { headers: { 'x-refreshed-token': remote.token } } : {});
+  // Recordatorios has just said that it is him: from now on this computer has a session of Helen's, and goes on when that one is down.
+  return answer(reply, remote ? (hasOwnDb() ? ownerToken(env.ownerEmail ?? email) : remote.renewed ? remote.token : null) : undefined);
 });
 
 const FINAL = new Set<AgentTask['status']>(['done', 'failed']);
@@ -96,7 +101,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
   const removed = ctx.docs.read('pc', NO_PC).left?.includes(id);
   if (removed && !hello) return { ok: true, jobs: [], next: 3600, leave: true };
   const at = ctx.now.toISOString();
-  const closed: Array<{ job: StoredJob; ok: boolean; message?: string }> = [];
+  const closed: Closed[] = [];
   let unsure: StoredJob[] = [];
   let late: StoredJob[] = [];
   let finished: AgentTask[] = [];
@@ -120,7 +125,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
       const { device: _, sentAt: __, ...rest } = { ...job, tried: [...(job.tried ?? []), id] };
       const again = rest as StoredJob;
       if (!result.ok && job.kind === 'queue' && job.agent !== 'antigravity' && job.agent !== 'opencode' && !job.fixed && chooseDevice(again, ctx.pc.state(doc))) return [again];
-      closed.push({ job, ok: result.ok, message: result.message });
+      closed.push({ job, ok: result.ok, message: result.output || result.message });
       return [];
     });
     finished = (report.tasks ?? []).filter((task) => asked.has(task.id) && (FINAL.has(task.status) || task.status === 'blocked'));
@@ -138,8 +143,9 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     // Seen through the same eyes as the screens, with this report already in.
     const states = ctx.pc.state({ ...doc, devices });
     ({ jobs, unsure, late } = share(jobs, states, ctx.now));
-    jobs = jobs.map((job) => (job.device === id && !job.sentAt ? { ...job, sentAt: at } : job));
-    send = jobs.filter((job) => job.device === id);
+    const goes = (job: StoredJob) => job.device === id && startsAt(job) <= ctx.now.getTime();
+    jobs = jobs.map((job) => (goes(job) && !job.sentAt ? { ...job, sentAt: at } : job));
+    send = jobs.filter(goes);
     const sessions = followed(doc.sessions, before?.report.sessions, report.sessions, ctx.now);
     const next: PcDoc = { ...doc, devices, jobs, power, asked: [...asked].slice(-50), ...(sessions ? { sessions } : {}), ...(removed ? { left: doc.left!.filter((one) => one !== id) } : {}) };
     // Saying the same again every few seconds is not worth a write: only that it is still there, now and then.
@@ -148,6 +154,8 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
   });
 
   if (moved) await keepCheckpoint(ctx);
+  const { over: ended, back } = await endRuns(ctx, results, { late, unsure });
+  if (ended.length) await finishApproval(ctx, ended);
   for (const job of legacy)
     await ctx.notify({
       id: `job-${job.id}`,
@@ -157,7 +165,7 @@ export async function receive({ results = [], hello, ...report }: PcReport, ctx:
     });
   for (const { agent, project, goal } of over) await noticeIntents({ type: 'agent_done', agent: AGENTS[agent], project, goal }, ctx);
   // One that ends asking is told as a question, with what he can answer.
-  await tell(ctx, { closed, unsure, late, finished: finished.filter((task) => task.status !== 'done' || !report.sessions?.some((session) => session.why && session.why !== 'done' && ofTask(session, task))) });
+  await tell(ctx, { closed, unsure, late, back: back.filter(({ id: run }) => !closed.some(({ job }) => job.id === run)), finished: finished.filter((task) => task.status !== 'done' || !report.sessions?.some((session) => session.why && session.why !== 'done' && ofTask(session, task))) });
   return { ok: true, jobs: send.slice(0, 50).map(bare), next: pace(ctx), peers: peers(ctx, id) };
 }
 
@@ -182,22 +190,40 @@ function pace(ctx: Context): number {
   const last = ctx.docs.read('chat', NO_CHAT).turns.at(-1);
   const talking = last && ctx.now.getTime() - Date.parse(last.at) < TALKING;
   const timer = nextTimer(ctx);
-  const calm = asks.length ? (asks.some(({ updatedAt }) => ctx.now.getTime() - Date.parse(updatedAt) < 5 * MINUTE) ? 6 : 20) : talking ? 10 : 60;
+  // He is at a terminal: what he writes next should not take a minute to get there.
+  const typing = readRuns(ctx.docs).some(({ at, endedAt }) => ctx.now.getTime() - Date.parse(endedAt ?? at) < 5 * MINUTE);
+  const calm = typing ? 4 : asks.length ? (asks.some(({ updatedAt }) => ctx.now.getTime() - Date.parse(updatedAt) < 5 * MINUTE) ? 6 : 20) : talking ? 10 : 60;
   return timer === null ? calm : Math.min(calm, Math.max(3, Math.ceil((timer - ctx.now.getTime()) / 1000)));
 }
 
+interface Closed {
+  job: StoredJob;
+  ok: boolean;
+  message?: string;
+}
+const said = (command: string, output: string): string => `$ ${command.slice(0, 300)}\n${output}`;
+
 /** He hears about what he was waiting for, and about nothing else. */
-async function tell(ctx: Context, news: { closed: Array<{ job: StoredJob; ok: boolean; message?: string }>; unsure: StoredJob[]; late: StoredJob[]; finished: AgentTask[] }): Promise<void> {
+async function tell(ctx: Context, news: { closed: Closed[]; unsure: StoredJob[]; late: StoredJob[]; back: Kept[]; finished: AgentTask[] }): Promise<void> {
   const name = (id?: string) => ctx.pc.state().find((state) => state.id === id)?.name ?? 'El ordenador';
   for (const { job, ok, message } of news.closed) {
-    if (ok && !(job.tell && message)) continue;
+    // What he runs from the panel he is watching there.
+    if (!job.tell && (ok || job.kind === 'terminal')) continue;
+    if (ok && !message) continue;
     const title = job.kind === 'queue' ? `Encargo a ${AGENTS[job.agent]}` : name(job.device);
     // The pace is tried again by itself: that it cannot be done is news once a day.
     const id = job.kind === 'do' && job.action === 'power' ? `power-${job.device}-${job.arg}-${dayOf(ctx.now, ctx.timeZone)}` : `job-${job.id}`;
-    await ctx.notify({ id, title, text: message ?? 'No ha podido hacerlo.', sensitive: true });
+    const text = message || 'No ha podido hacerlo.';
+    // He has just asked for it and is waiting: it does not keep until the morning.
+    const loud = job.kind === 'terminal' && ctx.now.getTime() - Date.parse(job.createdAt) < 10 * MINUTE;
+    await ctx.notify({ id, title, text: job.kind === 'terminal' ? said(job.command, text) : text, sensitive: true, ...(loud ? { loud } : {}) });
   }
-  for (const job of news.unsure)
+  for (const run of news.back) await ctx.notify({ id: `job-${run.id}-fin`, title: run.where, text: said(run.command, run.output || 'Hecho.'), sensitive: true });
+  for (const job of news.unsure) {
+    const what = job.kind === 'terminal' ? `«${job.command.slice(0, 200)}»` : job.kind === 'queue' ? `lo que hacía ${AGENTS[job.agent]}` : null;
     if (job.kind === 'do') await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'Se ha apagado justo cuando le pedía algo y no sé si llegó a hacerlo.' });
+    else if (what) await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: `Se fue a medias con ${what} y no ha vuelto: no sé cómo acabó.`, sensitive: true });
+  }
   for (const job of news.late)
     if (job.tell) await ctx.notify({ id: `job-${job.id}`, title: name(job.device), text: 'No se ha encendido a tiempo, así que lo he dejado.' });
   for (const task of news.finished) {

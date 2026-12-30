@@ -161,6 +161,8 @@ const UNSEEN = 'Sin conexión: ves lo de la última vez. Lo que digas o marques 
 const CAN_WAIT: ReadonlySet<ActionRequest['action']> = new Set<ActionRequest['action']>(['complete', 'reopen', 'delete', 'restore', 'move', 'water', 'guided', 'mealState', 'saveMeal', 'bodyProposal', 'allergen', 'bodyPrefs']);
 /** While something waits, or what he sees is old, it is tried again this often. */
 const AGAIN_MS = 20_000;
+/** While a command of his is running, what it says is on screen as soon as it is known. */
+const RUNNING_MS = 4_000;
 const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function stored<T>(key: string): T | null {
@@ -389,11 +391,13 @@ export function HelenProvider({ children }: { children: ReactNode }) {
     };
   }, [minutes, refresh, shut]);
   const behind = signedIn && !locked && (queue.length > 0 || offline !== null);
+  const going = signedIn && !locked && Boolean(state?.terminal?.some(({ status, where }) => (status === 'waiting' || status === 'running') && state.devices.some(({ name, online }) => online && name === where)));
+  const every = behind ? AGAIN_MS : going ? RUNNING_MS : 0;
   useEffect(() => {
-    if (!behind) return;
-    const again = setInterval(() => document.visibilityState === 'visible' && void catchUp(), AGAIN_MS);
+    if (!every) return;
+    const again = setInterval(() => document.visibilityState === 'visible' && void catchUp(), every);
     return () => clearInterval(again);
-  }, [behind, catchUp]);
+  }, [every, catchUp]);
 
   const setVoice = useCallback((change: Partial<Talk['voice']>) => {
     if (change.on === false) speaker.current?.stop();

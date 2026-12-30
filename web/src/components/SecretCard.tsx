@@ -19,7 +19,7 @@ const NEW = { contraseña: 'Contraseña nueva', PIN: 'PIN nuevo', código: 'Cód
 export default function SecretCard({ card }: { card: Extract<Card, { kind: 'secret' }> }) {
   const { state, secrets, refresh } = useData();
   const { id, what, service = '', user = '', url, verifiedAt } = card;
-  const [entry, setEntry] = useState<Entry>(() => ({ what, service, user, password: '', note: '', ...secrets.current.get(id) }));
+  const [entry, setEntry] = useState<Entry>(() => ({ what, service, user, password: '', note: '', url, verifiedAt, ...secrets.current.get(id) }));
   const [seen, setSeen] = useState(false);
   const [step, setStep] = useState<'writing' | 'saving' | 'saved'>(card.saved ? 'saved' : 'writing');
   const field = useId();
@@ -31,13 +31,15 @@ export default function SecretCard({ card }: { card: Extract<Card, { kind: 'secr
     secrets.current.set(id, next);
     setEntry(next);
   };
-  const copy = () => navigator.clipboard.writeText(entry.password.trim()).then(() => toast('Copiada'), () => toast.error('El navegador no deja copiar aquí. Dale al ojo y cópiala a mano.'));
+  const copy = () => navigator.clipboard.writeText(entry.password).then(() => toast('Copiada'), () => toast.error('El navegador no deja copiar aquí. Dale al ojo y cópiala a mano.'));
   const save = async () => {
     if (!vault) return;
     setStep('saving');
     try {
-      const { note, password } = entry;
-      const sealed = await lock({ what, service: entry.service.trim(), user: entry.user.trim(), password, note: note.trim(), ...(url ? { url } : {}), ...(verifiedAt ? { verifiedAt } : {}) }, vault.key);
+      const [site, who] = [entry.service.trim(), entry.user.trim()];
+      // Its address and its date are of the account that was tried, not of another one written over it.
+      const tried = site === service && (!user || who === user);
+      const sealed = await lock({ what, service: site, user: who, password: entry.password, note: entry.note.trim(), ...(tried && { url: entry.url, verifiedAt: entry.verifiedAt }) }, vault.key);
       await api('/api/vault', { card: id, since: vault.since, ...sealed });
       secrets.current.delete(id);
       setEntry({ ...entry, password: '', note: '' });
@@ -89,7 +91,7 @@ export default function SecretCard({ card }: { card: Extract<Card, { kind: 'secr
           <div className="headed">
             <label htmlFor={field}>{what === 'contraseña' ? 'Contraseña' : what === 'PIN' ? 'PIN' : 'Código'}</label>
             {what === 'contraseña' && (
-              <button type="button" className="link" onClick={() => [write({ password: makePassword() }), setSeen(true)]}>
+              <button type="button" className="link" onClick={() => [write({ password: makePassword(), verifiedAt: undefined }), setSeen(true)]}>
                 Generar una
               </button>
             )}
@@ -115,6 +117,14 @@ export default function SecretCard({ card }: { card: Extract<Card, { kind: 'secr
               <Copy aria-hidden="true" />
             </button>
           </div>
+          {entry.password.trim() !== '' && entry.password !== entry.password.trim() && (
+            <small role="status">
+              Empieza o acaba con un espacio.{' '}
+              <button type="button" className="link" onClick={() => write({ password: entry.password.trim() })}>
+                Quitarlo
+              </button>
+            </small>
+          )}
         </div>
         {vault && (
           <label className="field secret__wide">

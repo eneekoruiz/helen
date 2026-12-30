@@ -65,6 +65,10 @@ export const env = {
   get channels() {
     return Boolean(this.email && this.password);
   },
+  /** Without him there she can still open what is hers: with his account of Recordatorios or in her own database. */
+  get unattended() {
+    return this.channels || Boolean(this.ownDb.url && this.ownDb.token);
+  },
   get telegramToken() {
     return read('TELEGRAM_BOT_TOKEN');
   },

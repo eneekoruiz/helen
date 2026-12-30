@@ -169,7 +169,15 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   const looks = onlyLooks(tool, parsed.data);
   const gate = approved || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
   if (gate && 'block' in gate) return failed(gate.block);
-  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate && !looks ? gate.ask : null));
+  let detail: string | null = null;
+  try {
+    if (!approved && !ctx.demo) detail = tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate && !looks ? gate.ask : null);
+  } catch (error) {
+    // It cannot be done at all: that is said at once, and there is nothing to ask him.
+    if (error instanceof NotConnected) return missing(error.what, error.message, ctx);
+    if (error instanceof ToolError) return failed(error.message);
+    throw error;
+  }
   // The security supervisor (lote 10) reviews every action before it runs, approved ones too:
   // fixed rules first, the AI only for the doubtful. Demo has no data of his, so it is not reviewed.
   if (!ctx.demo) {

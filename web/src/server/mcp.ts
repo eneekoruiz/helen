@@ -87,9 +87,9 @@ const TOOLS: Record<string, Tool> = {
   },
   empezar_ia: {
     title: 'Empezar una conversación con una IA en su ordenador',
-    description: 'Propone un encargo nuevo para Claude o Codex en uno de sus ordenadores, aunque él esté fuera. Escríbelo completo, para alguien que no ha oído nada. Empieza cuando él lo apruebe en Helen.',
+    description: 'Propone un encargo nuevo para Claude, Codex u OpenCode en uno de sus ordenadores, aunque él esté fuera. Escríbelo completo, para alguien que no ha oído nada. Empieza cuando él lo apruebe en Helen.',
     scope: 'sessions:respond',
-    input: object({ encargo: text('Lo que hay que hacer', 1900), ia: one('Claude si no dice otra', ['claude', 'codex']), proyecto: text('El proyecto, como lo llama'), ordenador: text('Cuál, si lo dice', 80), cuando: text('Fecha y hora ISO con zona. Sin ella, ya', 40) }, 'encargo'),
+    input: object({ encargo: text('Lo que hay que hacer', 1900), ia: one('Claude si no dice otra', ['claude', 'codex', 'opencode']), proyecto: text('El proyecto, como lo llama'), ordenador: text('Cuál, si lo dice', 80), cuando: text('Fecha y hora ISO con zona. Sin ella, ya', 40) }, 'encargo'),
     run: ({ encargo, ia, proyecto, ordenador, cuando }, req) => v2.startSession(to(req, '/x', given({ text: encargo, ai: ia, project: proyecto, device: ordenador, at: cuando })), undefined),
   },
   mis_peticiones: {
