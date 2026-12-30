@@ -82,7 +82,7 @@ describe("git hooks", () => {
       fs.writeFileSync(
         path.join(main, "package.json"),
         JSON.stringify({
-          scripts: { test: "git init -q --bare other.git" },
+          scripts: { test: "mkdir other && cd other && git init -q --bare" },
         }),
       );
       git(main, "add", "-A");
@@ -102,7 +102,7 @@ describe("git hooks", () => {
       expect(push.stdout + push.stderr).toContain("run test");
       expect(push.status).toBe(0);
       expect(git(main, "config", "core.bare").stdout.trim()).toBe("false");
-      expect(fs.existsSync(path.join(beside, "other.git", "HEAD"))).toBe(true);
+      expect(fs.existsSync(path.join(beside, "other", "HEAD"))).toBe(true);
     },
     30_000,
   );
