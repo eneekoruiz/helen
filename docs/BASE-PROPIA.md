@@ -40,6 +40,15 @@ fichero, no una migración.
   memoria) y las tareas quedan en espera. Como entonces no se ve ninguna, no se da
   ninguna por borrada: no se quita nada del iPhone y ninguna copia sin tareas ocupa
   el sitio de una buena.
+- **Cuando Recordatorios vuelve**, lo que había allí y lo que se escribió aquí
+  mientras no contestaba se junta (`web/src/server/join.ts`): las listas se suman
+  sin repetir y, si los dos dicen algo de lo mismo, vale lo último, salvo que solo
+  sea el valor de fábrica de un documento recién nacido. No se pierde nada de
+  ninguno, da igual cuál tenga la versión más alta. Una clave sembrada pasa a
+  poder lo que podía la de verdad, y si esa clave ya la habías quitado, deja de
+  valer. Pasa una vez por documento (`had` guarda hasta qué versión se ha leído),
+  así que lo que quites después no vuelve. Lo que esté cifrado con una llave que
+  este servidor no tiene espera a que escribas tu código.
 - El reloj de Vercel (`/api/avisos`, cada 15 minutos) funciona con la base propia
   aunque falte la cuenta de Recordatorios: lo que calienta se apaga, y suenan los
   temporizadores y las alarmas.
@@ -54,6 +63,7 @@ fichero, no una migración.
 | `HELEN_FIRST_KEY` | Opcional. El id de la única clave de agente que puede entrar en una base recién creada |
 
 Para volver atrás basta con quitar las de Turso: en Recordatorios no se borra nada.
+Lo escrito desde entonces se queda en la base propia y se junta el día que las pongas otra vez.
 
 ## Quién entra
 

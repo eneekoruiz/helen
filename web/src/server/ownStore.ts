@@ -2,15 +2,17 @@
  * Helen's own database (Turso/libSQL over HTTP, no new dependency): her hidden
  * documents and journal live here, Recordatorios stays an integration for his
  * tasks. Without HELEN_DB_URL/HELEN_DB_TOKEN nothing changes: RemoteStore alone.
- * With them, SplitStore merges both and a Recordatorios outage degrades to
+ * With them, SplitStore puts both together and a Recordatorios outage degrades to
  * "no tasks right now" instead of closing Helen's door (keys, switches and
  * «parar todo» are hidden documents, so they must not depend on Neon).
  */
+import { contents, kept, KEYS } from './cipher.ts';
 import { env, redact } from './env.ts';
 import { ApiError } from './http.ts';
 import { HIDDEN } from './lists.ts';
 import { emptySnapshot, inTurn, listeningTo, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type RemoteStore, type Snapshot, type Store } from './recordatorios.ts';
 import { changed, mark, rest, type Heard } from './calm.ts';
+import type { DocName } from './tool.ts';
 
 type Value = string | number | null;
 export interface SqlClient {
@@ -51,6 +53,10 @@ const SCHEMA = [
 ];
 
 export const isHidden = (id: string): boolean => id.startsWith(`${HIDDEN}helen_`);
+
+const version = (doc?: Raw): number => Number(doc?.version) || 0;
+/** Up to which version of the one in Recordatorios this one already has. The rows copied before this was written down carry `isShared`, that only Recordatorios puts. */
+const had = (doc?: Raw): number => (doc ? Number(doc.had ?? ('isShared' in doc ? doc.version : -1)) : -1);
 
 /** Her hidden documents + journal in her own database. Tasks never come here. */
 export class OwnDb {
@@ -147,26 +153,66 @@ export class SplitStore implements Store {
     this.mark = await mark(this.email);
     const [ownDocs, remote] = await Promise.all([this.own.docs(), this.tasks(maxAge)]);
     this.degraded = remote.down;
-    // First load with Recordatorios alive migrates her hidden documents by
-    // itself (version wins, nothing deleted at the source): a fresh own
-    // database must never mean «key unknown» at the door. Later loads only
-    // copy what is missing or newer, so this is not a write every time.
-    if (!remote.down) {
-      const ownVersion = new Map(ownDocs.map((doc) => [doc.id, Number(doc.version) || 0]));
-      const pending = [...remote.data.lists.values()].filter(
-        (item) => isHidden(item.id) && (Number(item.version) || 0) > (ownVersion.get(item.id) ?? -1),
-      );
-      if (pending.length) {
-        await this.own.putDocs(pending).catch(() => undefined);
-        for (const doc of pending) if ((Number(doc.version) || 0) > (ownVersion.get(doc.id) ?? -1)) ownDocs.push(doc);
-      }
-    }
-    const data: Snapshot = { ...remote.data, lists: new Map(remote.data.lists) };
-    // Her database wins for hidden documents; Recordatorios copies are the pre-migration past.
-    for (const doc of ownDocs) data.lists.set(doc.id, doc);
+    const hers = new Map(ownDocs.map((doc) => [doc.id, doc]));
+    if (!remote.down) await this.adopt(hers, remote.data);
+    // Her database wins for hidden documents; what Recordatorios has of them is already in it.
+    const data: Snapshot = { ...remote.data, lists: new Map([...remote.data.lists, ...hers]) };
     this.merged = data;
     this.heard = await listeningTo(this, this.email);
     return data;
+  }
+  /**
+   * Her documents that Recordatorios has and she has not read yet. The ones she does not have are copied as they are, so a
+   * fresh own database never means «key unknown» at the door. The ones she has too were born here while Recordatorios
+   * could not be read: both are put together, whichever has the higher version, because each one knows things that the
+   * other does not. Once for each version of it, and nothing is deleted there.
+   */
+  private async adopt(hers: Map<string, Raw>, remote: Snapshot): Promise<void> {
+    const late = [...remote.lists.values()].filter((item) => isHidden(item.id) && version(item) > had(hers.get(item.id)));
+    if (!late.length) return;
+    const { joinDocs } = await import('./join.ts');
+    const mine = { lists: new Map(hers) };
+    // Theirs opens with the key it has there or, once he has written his code here, with the same one as it is kept here.
+    const theirs = (id: string): Record<string, any> => {
+      try {
+        return contents(remote, id)!;
+      } catch {
+        return contents({ lists: new Map(remote.lists).set(KEYS, mine.lists.get(KEYS)!) }, id)!;
+      }
+    };
+    const alive = (doc?: Raw): boolean => Boolean(doc && !doc.deleted_at);
+    // What locks the others goes first: with it they are locked again.
+    late.sort((a, b) => Number(b.id === KEYS) - Number(a.id === KEYS));
+    const sameLock = !alive(hers.get(KEYS)) || hers.get(KEYS)!.helen?.server === remote.lists.get(KEYS)?.helen?.server;
+    const updated_at = new Date().toISOString();
+    const out: Raw[] = [];
+    for (const item of late) {
+      const own = hers.get(item.id);
+      const next = { ...item, ...own, user_id: this.accountId, updated_at, version: Math.max(version(item), version(own)) + 1, had: version(item) };
+      let doc: Raw;
+      if (item.id === KEYS) doc = alive(own) ? next : { ...next, deleted_at: item.deleted_at ?? null, helen: item.helen };
+      else if (!alive(item) || typeof item.helen !== 'object' || !item.helen) doc = own ? next : { ...item, had: version(item) };
+      else if (!own && sameLock) doc = { ...item, had: version(item) };
+      else {
+        try {
+          const was = theirs(item.id);
+          const now = contents({ lists: hers }, item.id);
+          doc = { ...next, deleted_at: null, helen: kept(mine, item.id, now ? joinDocs(item.id.slice(`${HIDDEN}helen_`.length) as DocName, was, now) : was) };
+        } catch (error) {
+          // Locked with a key that this server does not have: it waits until he writes his code.
+          console.error('[helen] documento sin juntar:', item.id, redact(error instanceof Error ? error.message : 'unknown'));
+          continue;
+        }
+      }
+      mine.lists.set(doc.id, doc);
+      out.push(doc);
+    }
+    // Another server may have done it at the same moment: then what it left is what there is.
+    const winners = await this.own.putDocs(out).catch((error: unknown) => {
+      console.error('[helen] base propia:', redact(error instanceof Error ? error.message : 'unknown'));
+      return [];
+    });
+    for (const doc of [...out, ...winners]) hers.set(doc.id, doc);
   }
   /** Another channel has to look again. If two have written at once, so does this one. */
   private async written(): Promise<void> {

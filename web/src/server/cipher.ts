@@ -14,7 +14,7 @@ import type { Raw, Snapshot, Store } from './recordatorios.ts';
 import { ToolError } from './tool.ts';
 
 /** Never locked: these say how to open the rest, and who can come in. */
-const KEYS = `${HIDDEN}helen_keys`;
+export const KEYS = `${HIDDEN}helen_keys`;
 const PLAIN: ReadonlySet<string> = new Set([KEYS, `${HIDDEN}helen_access`]);
 const CENTURY = 100 * 365 * 86_400;
 
