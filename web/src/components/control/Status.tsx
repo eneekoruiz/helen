@@ -106,6 +106,7 @@ export default function Status({ state }: { state: HelenState }) {
               <li key={copy.id}>
                 <p>
                   {copy.why === 'manual' ? 'La que pediste' : 'La del día'}
+                  {copy.partial ? ', sin tus tareas' : ''}
                   <small>
                     {ago(copy.at, now)}, {size(copy.bytes)}
                   </small>

@@ -59,6 +59,7 @@ import { readFeatures } from './switches.ts';
 import { quietSent } from './notices.ts';
 import { buildStatus } from './status.ts';
 import { readBackups } from './backup.ts';
+import { awayNotice } from './meantime.ts';
 import { relevoState } from './relevo.ts';
 
 const URGENCY = { high: 0, normal: 1, low: 2 };
@@ -122,9 +123,11 @@ export async function buildState(ctx: Context): Promise<HelenState> {
   const vault = vaultState(docs);
   const news = newRecap(ctx);
   const { people, at: broughtAt } = docs.read('people', NO_PEOPLE);
+  const out = awayNotice(ctx);
 
   return {
     ...(ask ? { ask: view(ask) } : {}),
+    ...(out ? { away: out } : {}),
     ...(ctx.google === 'connected' && !ctx.demo ? { drive: { ...(folder ? { folder: `https://drive.google.com/drive/folders/${folder}` } : {}), books: bookStates(ctx) } } : {}),
     ...(vault ? { vault } : {}),
     // Cards of the retired WhatsApp view are not shown again; the words of the turn stay.

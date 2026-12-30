@@ -64,6 +64,8 @@ export class World {
   pass: string | null = 'pase.de.un-minuto';
   /** Without it, the version from before it had one. */
   journal: JournalEntry[] | null = [];
+  /** When each entry was saved there. */
+  private readonly saved = new Map<JournalEntry, number>();
   /** Her own database, with the same SQL as the real one. Null until `ownDb`. */
   turso: DatabaseSync | null = null;
 
@@ -162,8 +164,15 @@ export class World {
     }
     if (url.pathname === '/api/auth/handoff' && this.pass) return Response.json({ code: this.pass });
     if (url.pathname === '/api/journal' && this.journal) {
-      const { from, to, limit, ...query } = Object.fromEntries(url.searchParams);
+      const { from, to, limit, since, ...query } = Object.fromEntries(url.searchParams);
+      if (since !== undefined) {
+        for (const entry of this.journal) if (!this.saved.has(entry)) this.saved.set(entry, Math.max(Date.now(), ...[...this.saved.values()].slice(-1).map((last) => last + 1)));
+        const at = (entry: JournalEntry) => this.saved.get(entry)!;
+        const rows = this.journal.filter((entry) => at(entry) > Number(since)).sort((a, b) => at(a) - at(b)).slice(0, Number(limit));
+        return Response.json({ entries: rows, serverTime: rows.length === Number(limit) ? at(rows.at(-1)!) - 1 : Date.now() - 5000 });
+      }
       if (!body) return Response.json({ entries: searchEntries(this.journal, { ...query, limit: Number(limit), ...(from ? { from: new Date(from) } : {}), ...(to ? { to: new Date(Date.parse(to) + 1) } : {}) }), serverTime: 0 });
+      if (body.entries.some(({ data }: JournalEntry) => JSON.stringify(data).length > 8192)) return Response.json({ error: 'Entradas del diario no válidas (entries).' }, { status: 400 });
       const fresh = newer(this.journal, body.entries);
       this.journal = [...this.journal.filter(({ id }) => !fresh.some((entry) => entry.id === id)), ...fresh.map(jsonb)];
       return Response.json({ saved: fresh.length, stale: [] });
@@ -181,24 +190,34 @@ export class World {
     return Response.json({ error: 'no existe' }, { status: 404 });
   };
 
-  /** The pipeline of Turso over a real SQLite: https://docs.turso.tech/sdk/http/reference */
+  /** The pipeline of Turso over a real SQLite, with its batches: https://github.com/tursodatabase/libsql/blob/main/docs/HRANA_3_SPEC.md */
   private sql(bearer: string | null, body: any): Response {
     if (!this.turso || bearer !== 'Bearer token-de-turso') return Response.json({ error: 'no autorizado' }, { status: 401 });
     const typed = (value: unknown) => (value === null ? { type: 'null' } : typeof value === 'number' ? { type: 'integer', value: String(value) } : { type: 'text', value: String(value) });
     return Response.json({
       baton: null,
-      results: body.requests.map(({ type, stmt }: any) => {
+      results: body.requests.map(({ type, batch }: any) => {
         if (type === 'close') return { type: 'ok', response: { type } };
-        try {
-          const query = this.turso!.prepare(stmt.sql);
-          const args = (stmt.args ?? []).map((arg: any) => (arg.type === 'null' ? null : arg.type === 'integer' ? Number(arg.value) : arg.value));
-          const cols = query.columns().map(({ name }) => ({ name }));
-          const rows = cols.length ? (query.all(...args) as Array<Record<string, unknown>>) : [];
-          const changes = cols.length ? 0 : Number(query.run(...args).changes);
-          return { type: 'ok', response: { type, result: { cols, rows: rows.map((row) => cols.map(({ name }) => typed(row[name]))), affected_row_count: changes, last_insert_rowid: null } } };
-        } catch (error) {
-          return { type: 'error', error: { message: (error as Error).message, code: 'SQLITE_ERROR' } };
+        const [done, errors]: [any[], any[]] = [[], []];
+        const holds = (when: any): boolean => !when || (when.type === 'not' ? !holds(when.cond) : Boolean(when.type === 'ok' ? done[when.step] : errors[when.step]));
+        for (const { condition, stmt } of batch.steps) {
+          let [result, failed]: [any, any] = [null, null];
+          try {
+            if (holds(condition)) {
+              const query = this.turso!.prepare(stmt.sql);
+              const args = (stmt.args ?? []).map((arg: any) => (arg.type === 'null' ? null : arg.type === 'integer' ? Number(arg.value) : arg.value));
+              const cols = query.columns().map(({ name }) => ({ name }));
+              const rows = cols.length ? (query.all(...args) as Array<Record<string, unknown>>) : [];
+              const changes = cols.length ? 0 : Number(query.run(...args).changes);
+              result = { cols, rows: rows.map((row) => cols.map(({ name }) => typed(row[name]))), affected_row_count: changes, last_insert_rowid: null };
+            }
+          } catch (error) {
+            failed = { message: (error as Error).message, code: 'SQLITE_ERROR' };
+          }
+          done.push(result);
+          errors.push(failed);
         }
+        return { type: 'ok', response: { type, result: { step_results: done, step_errors: errors } } };
       }),
     });
   }

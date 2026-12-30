@@ -26,7 +26,8 @@ test('Helen alone, no Recordatorios: door data loads degraded, hidden writes lan
   const docs = new StoreDocs(store);
   await docs.update('devices', { devices: [] }, () => ({ devices: [{ id: 'k1' }] as any }));
   assert.deepEqual(world.own('devices'), { devices: [{ id: 'k1' }] });
-  await assert.rejects(store.write(() => ({ tasks: [{ id: 't1' } as any] })), /en espera/);
+  await store.write(() => ({ tasks: [{ id: 't1' } as any] }));
+  assert.deepEqual(store.away, { waiting: 1 }, 'what he notes waits for his app');
 });
 
 test('bootstrap key seeds once into empty own database, never guest scope, never twice, and only the one the server names', async () => {

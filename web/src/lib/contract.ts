@@ -1439,6 +1439,8 @@ export interface BackupMeta {
   at: string;
   bytes: number;
   why: 'auto' | 'manual';
+  /** Made while his tasks could not be seen: only what is hers. */
+  partial?: true;
 }
 
 /** El relevo entre ordenadores por su carpeta privada de Drive. Apagado hasta configurarla. */
@@ -1576,6 +1578,8 @@ export interface HelenState {
   relevo?: RelevoState;
   /** What she has just asked and he has not answered, to show it again after a reload. */
   ask?: Proposal;
+  /** Recordatorios does not answer: of when his tasks are, in words. */
+  away?: string;
 }
 
 /**

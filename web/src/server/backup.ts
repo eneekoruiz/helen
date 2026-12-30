@@ -1,9 +1,8 @@
 /**
  * His data out of here, whole and readable (the export he can download), and the copies she keeps by herself.
  *
- * The copies live in the `backup` document, in the same Recordatorios account: they save him from a deletion or a
- * document gone wrong, not from losing the account. The downloaded export is the copy that lives outside. See
- * docs/COPIAS.md.
+ * The copies live in the `backup` document, next to what they copy: they save him from a deletion or a document gone
+ * wrong, not from losing the database. The downloaded export is the copy that lives outside. See docs/COPIAS.md.
  */
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { contents } from './cipher.ts';
@@ -11,6 +10,7 @@ import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
 import { docId } from './docs.ts';
 import { HIDDEN } from './lists.ts';
+import { blind, MOST } from './meantime.ts';
 import type { JournalEntry, Raw } from './recordatorios.ts';
 import { DAY } from './time.ts';
 import { ToolError, type DocName, type Docs } from './tool.ts';
@@ -31,7 +31,8 @@ export const EXPORT_DOCS = [
 export const EXCLUDED = [
   { name: 'access', why: 'Sesiones abiertas y quién puede entrar: son credenciales, no datos tuyos.' },
   { name: 'devices', why: 'Claves de tus ordenadores y aparatos conectados: son credenciales.' },
-  { name: 'identity', why: 'La huella de tu contraseña de Helen: es una credencial.' },
+  { name: 'identity', why: 'La huella de tu contraseña de Helen y tu sesión de Recordatorios: son credenciales.' },
+  { name: 'meantime', why: 'Los cambios que esperan a que Recordatorios conteste: ya están puestos en «tasks».' },
   { name: 'meross', why: 'La sesión de tu cuenta de Meross: con ella se encienden tus aparatos.' },
   { name: 'google', why: 'Tokens de Google: con ellos se entra en tu correo y tu Drive.' },
   { name: 'vault', why: 'La llave de tu gestor de contraseñas.' },
@@ -110,13 +111,15 @@ export interface BackupMeta {
   /** Compressed size, in bytes. */
   bytes: number;
   why: 'auto' | 'manual';
+  /** Made while his tasks could not be seen: only what is hers. */
+  partial?: true;
 }
 interface Stored extends BackupMeta {
   /** The whole export, deflated and in base64, as the cipher keeps documents. */
   data: string;
 }
 export interface BackupDoc {
-  /** The newest first, at most three. */
+  /** The newest first, at most three. Before them, the one made while his tasks could not be seen: it takes the place of none. */
   list: Stored[];
 }
 export const NO_BACKUP: BackupDoc = { list: [] };
@@ -125,17 +128,25 @@ const stored = (docs: Docs): Stored[] =>
   (docs.read('backup', NO_BACKUP).list ?? []).filter((one) => one && typeof one.id === 'string' && typeof one.at === 'string' && typeof one.data === 'string');
 
 /** The copies there are, without what they hold. */
-export const readBackups = (docs: Docs): BackupMeta[] => stored(docs).map(({ id, at, bytes, why }) => ({ id, at, bytes: bytes ?? 0, why: why === 'manual' ? 'manual' : 'auto' }));
+export const readBackups = (docs: Docs): BackupMeta[] => stored(docs).map(({ id, at, bytes, why, partial }) => ({ id, at, bytes: bytes ?? 0, why: why === 'manual' ? 'manual' : 'auto', ...(partial ? { partial } : {}) }));
 
 /** A copy of now. The oldest goes when there are already three. */
 export async function makeBackup(ctx: Context, why: 'auto' | 'manual'): Promise<BackupMeta> {
   const packed = deflateRawSync(JSON.stringify(await exportAll(ctx)));
   if (packed.length > MAX_BYTES)
     throw new ToolError(
-      `Tus datos ya pesan demasiado para guardar la copia dentro de Recordatorios (${Math.round(packed.length / 1024 / 1024)} MB comprimidos). Descarga la exportación completa y guárdala fuera.`,
+      `Tus datos ya pesan demasiado para guardar la copia aquí (${Math.round(packed.length / 1024 / 1024)} MB comprimidos). Descarga la exportación completa y guárdala fuera.`,
     );
-  const copy: Stored = { id: newId(), at: ctx.now.toISOString(), bytes: packed.length, why, data: packed.toString('base64') };
-  await ctx.docs.update('backup', NO_BACKUP, (doc) => ({ list: [copy, ...(doc.list ?? [])].slice(0, KEEP) }), true);
+  const copy: Stored = { id: newId(), at: ctx.now.toISOString(), bytes: packed.length, why, ...(blind(ctx) ? { partial: true } : {}), data: packed.toString('base64') };
+  await ctx.docs.update(
+    'backup',
+    NO_BACKUP,
+    (doc) => {
+      const whole = (doc.list ?? []).filter(({ partial }) => !partial);
+      return { list: copy.partial ? [copy, ...whole] : [copy, ...whole].slice(0, KEEP) };
+    },
+    true,
+  );
   const { data: _data, ...meta } = copy;
   return meta;
 }
@@ -162,6 +173,13 @@ export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ d
   // The ones from before she was called Helen say «ellen».
   if (!/^(?:helen|ellen)-export$/.test(String(file?.format)) || !file.documents || !file.recordatorios) throw new ToolError('Esa copia no es una exportación de Helen y no la he tocado.');
 
+  // Rows that were already deleted when the copy was made are not written: they would delete what came after.
+  const alive = (list: Raw[] | undefined): Raw[] => (list ?? []).filter((row) => row && typeof row.id === 'string' && !row.deleted_at);
+  const tasks = alive(file.recordatorios.tasks);
+  const lists = alive(file.recordatorios.lists).filter(({ id: rowId }) => !rowId.startsWith(HIDDEN));
+  // Everything or nothing: they do not fit in what waits for his app.
+  if (ctx.store.away && ctx.store.away.waiting + tasks.length + lists.length > MOST) throw new ToolError('Recordatorios no contesta, y esa copia lleva también tus tareas. No he tocado nada: restáurala cuando vuelva.');
+
   let documents = 0;
   for (const name of EXPORT_DOCS) {
     const doc = file.documents[name];
@@ -169,10 +187,6 @@ export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ d
     await ctx.docs.update(name, {}, () => structuredClone(doc), true);
     documents += 1;
   }
-  // Rows that were already deleted when the copy was made are not written: they would delete what came after.
-  const alive = (list: Raw[] | undefined): Raw[] => (list ?? []).filter((row) => row && typeof row.id === 'string' && !row.deleted_at);
-  const tasks = alive(file.recordatorios.tasks);
-  const lists = alive(file.recordatorios.lists).filter(({ id: rowId }) => !rowId.startsWith(HIDDEN));
   // In pieces, so one push does not carry his whole account. `write` stamps version and date, so what comes back wins.
   const put = async (kind: 'tasks' | 'lists', list: Raw[]): Promise<void> => {
     for (let from = 0; from < list.length; from += 200) {
@@ -187,7 +201,8 @@ export async function restoreExport(ctx: Context, file: ExportFile): Promise<{ d
 
 /** The daily copy, when the last one is a day old or there is none. False when it was not due. */
 export async function backupBeat(ctx: Context): Promise<boolean> {
-  const [last] = readBackups(ctx.docs);
+  // One without his tasks is only good while they cannot be seen.
+  const last = readBackups(ctx.docs).find(({ partial }) => blind(ctx) || !partial);
   if (last && ctx.now.getTime() - Date.parse(last.at) < DAY) return false;
   await makeBackup(ctx, 'auto');
   return true;

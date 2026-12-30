@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto';
 import { capError } from './capabilities.ts';
 import type { Context } from './context.ts';
+import { ApiError } from './http.ts';
 import { cleanTitle, customCycle, listOf, repeatsOf } from './lists.ts';
 import type { Raw, Snapshot } from './recordatorios.ts';
 import type { Docs } from './tool.ts';
@@ -179,11 +180,17 @@ export async function auditJob(docs: Docs, actor: string, action: string, ok: bo
     .catch(() => undefined);
 }
 
+/** It is not there or, while his app does not answer, nobody knows: then it is asked again later, never taken for deleted. */
+export const noReminder = ({ store }: Pick<Context, 'store'>): ApiError =>
+  store.away
+    ? new ApiError(503, 'recordatorios', 'Recordatorios no contesta y no veo ese recordatorio. Prueba cuando vuelva: no significa que no exista.', { retry: true })
+    : capError(404, 'reminder_not_found', 'Ese recordatorio no existe.');
+
 /** Fields of the app that `tasks.change` does not know about, like the tags. It can be taken back like any other change. */
 export async function patchReminder(ctx: Context, id: string, patch: Partial<Raw>): Promise<Raw> {
   await ctx.tasks.write((data) => {
     const raw = data.tasks.get(id);
-    if (!raw || raw.deleted_at) throw capError(404, 'reminder_not_found', 'Ese recordatorio no existe.');
+    if (!raw || raw.deleted_at) throw noReminder(ctx);
     return [{ ...raw, ...patch }];
   });
   return ctx.tasks.raw(id)!;

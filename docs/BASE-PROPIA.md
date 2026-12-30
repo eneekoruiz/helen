@@ -36,10 +36,19 @@ fichero, no una migración.
   no del id de la cuenta de Recordatorios.
 - La versión más alta gana, como en Recordatorios. Si dos escriben el mismo
   documento a la vez, el segundo se rehace sobre lo que dejó el primero.
-- Con Recordatorios caído, Helen abre igual (puerta, claves, interruptores,
-  memoria) y las tareas quedan en espera. Como entonces no se ve ninguna, no se da
-  ninguna por borrada: no se quita nada del iPhone y ninguna copia sin tareas ocupa
-  el sitio de una buena.
+- El diario (peso, ánimo, lo hablado) está entero en su base y se busca ahí. Lo que
+  apunta la app de Recordatorios llega aquí, y al revés: cada uno recibe lo que solo
+  tiene el otro, al buscar algo o cada seis horas.
+- **Con Recordatorios caído**, Helen abre igual (puerta, claves, interruptores,
+  memoria) y sigue con sus tareas (`web/src/server/meantime.ts`):
+  - Enseña las últimas que vio. Guarda una copia mientras Recordatorios contesta,
+    como mucho cada 15 minutos y solo si algo ha cambiado, cifrada si lo demás lo está.
+  - Lo que apuntes, marques o quites se guarda aquí y llega a la app cuando vuelve:
+    solo lo que tocaste, sin pisar lo que hayas cambiado allí mientras tanto. Lo que
+    hayas borrado allí no vuelve. Caben 500 cambios esperando.
+  - Lo dice en todas partes (web, voz, Telegram, agentes): de cuándo son las tareas
+    que enseña o que no tiene ninguna copia. Nunca dice «no tienes nada» porque no lo vea.
+  - No da ninguna tarea por borrada: el espejo del iPhone y los cabos del correo esperan.
 - **Cuando Recordatorios vuelve**, lo que había allí y lo que se escribió aquí
   mientras no contestaba se junta (`web/src/server/join.ts`): las listas se suman
   sin repetir y, si los dos dicen algo de lo mismo, vale lo último, salvo que solo
@@ -77,6 +86,9 @@ demuestra nada. Quién es el dueño solo lo dice el servidor, con esas variables
   ninguna, porque la contraseña sola ya no basta.
 - **Con la sesión de Recordatorios de otra app.** Vale cuando Recordatorios la da
   por buena. Si no contesta, no se abre nada.
+- **Para ver tus tareas cuando no estás** (Telegram, Alexa, una clave de agente, la
+  sesión propia de Helen) usa la última sesión de Recordatorios con la que entraste,
+  sellada en `identity`. Si la cierras allí, deja de usarla hasta que vuelvas a entrar.
 - **Con un ordenador.** `helen conectar` entra por la misma puerta que la web, con
   el código de Control o con tu correo y contraseña (y el segundo paso, si la cuenta
   lo pide), y guarda una sesión de Helen que sigue valiendo con Recordatorios caído.

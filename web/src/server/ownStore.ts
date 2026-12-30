@@ -7,41 +7,58 @@
  * «parar todo» are hidden documents, so they must not depend on Neon).
  */
 import { contents, kept, KEYS } from './cipher.ts';
+import { seal, unseal } from './crypto.ts';
 import { env, redact } from './env.ts';
 import { ApiError } from './http.ts';
 import { HIDDEN } from './lists.ts';
-import { emptySnapshot, inTurn, listeningTo, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type RemoteStore, type Snapshot, type Store } from './recordatorios.ts';
+import { deliver, over, pack, pending, printOf, unpack, wait, type MeantimeDoc } from './meantime.ts';
+import { claims, emptySnapshot, inTurn, issuedAt, listeningTo, RemoteStore, silence, type AppNotice, type AppTool, type Change, type Journal, type JournalEntry, type Raw, type Snapshot, type Store } from './recordatorios.ts';
 import { changed, mark, rest, type Heard } from './calm.ts';
+import { HOUR, MINUTE } from './time.ts';
 import type { DocName } from './tool.ts';
+import { fold } from './when.ts';
 
 type Value = string | number | null;
+type Row = Record<string, Value>;
+type Statement = [sql: string, args?: Value[]];
 export interface SqlClient {
-  execute(sql: string, args?: Value[]): Promise<Array<Record<string, Value>>>;
+  /** In one trip, and when they write, all of them or none. The rows of each. */
+  run(statements: Statement[]): Promise<Row[][]>;
 }
 
-/** Turso HTTP pipeline API. `libsql://x.turso.io` and `https://x.turso.io` both work. */
+const typed = (value: Value) => (value === null ? { type: 'null' } : typeof value === 'number' ? { type: 'integer', value: String(Math.trunc(value)) } : { type: 'text', value });
+const ok = (step: number) => ({ type: 'ok', step });
+
+/** Turso HTTP pipeline API. `libsql://x.turso.io` and `https://x.turso.io` both work. A batch: https://github.com/tursodatabase/libsql/blob/main/docs/HRANA_3_SPEC.md */
 export function tursoClient(url: string, token: string, fetchFn: typeof fetch = fetch): SqlClient {
-  const base = url.replace(/^libsql:\/\//, 'https://').replace(/\/+$/, '');
+  const base = url.replace(/^(?:libsql|wss):\/\//, 'https://').replace(/\/+$/, '');
   return {
-    async execute(sql, args = []) {
+    async run(statements) {
+      // His whole life goes with the key: never in the clear, except to this very computer.
+      if (!/^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1)(?:[:/]|$))/.test(base)) throw new Error('TURSO_DATABASE_URL has to begin with libsql:// or https://');
+      const stmts = statements.map(([sql, args = []]) => ({ sql, args: args.map(typed) }));
+      const writes = statements.some(([sql]) => !sql.startsWith('SELECT'));
+      const steps = writes
+        ? [
+            { stmt: { sql: 'BEGIN IMMEDIATE' } },
+            ...stmts.map((stmt, i) => ({ condition: ok(i), stmt })),
+            { condition: ok(stmts.length), stmt: { sql: 'COMMIT' } },
+            { condition: { type: 'not', cond: ok(stmts.length + 1) }, stmt: { sql: 'ROLLBACK' } },
+          ]
+        : stmts.map((stmt) => ({ stmt }));
       const response = await fetchFn(`${base}/v2/pipeline`, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        body: JSON.stringify({
-          requests: [
-            { type: 'execute', stmt: { sql, args: args.map((v) => (v === null ? { type: 'null' } : typeof v === 'number' ? { type: 'integer', value: String(Math.trunc(v)) } : { type: 'text', value: v })) } },
-            { type: 'close' },
-          ],
-        }),
+        body: JSON.stringify({ requests: [{ type: 'batch', batch: { steps } }, { type: 'close' }] }),
         signal: AbortSignal.timeout(12_000),
+        redirect: 'error',
       });
-      if (!response.ok) throw new Error(`Base de datos de Helen: HTTP ${response.status}`);
-      const body: any = await response.json();
-      const result = body?.results?.[0];
-      if (result?.type === 'error') throw new Error(`Base de datos de Helen: ${result.error?.message ?? 'error'}`);
-      const rows = result?.response?.result?.rows ?? [];
-      const cols: string[] = (result?.response?.result?.cols ?? []).map((c: any) => c.name);
-      return rows.map((row: any[]) => Object.fromEntries(cols.map((name, i) => [name, row[i]?.value ?? null])));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const answer: any = (await response.json())?.results?.[0];
+      const { step_results: results = [], step_errors: errors = [] } = answer?.response?.result ?? {};
+      const failed = answer?.type === 'error' ? answer.error : errors.find(Boolean);
+      if (failed || results.length !== steps.length) throw new Error(failed?.message ?? 'no answer');
+      return results.slice(Number(writes), Number(writes) + stmts.length).map(({ cols, rows }: any): Row[] => rows.map((row: any[]) => Object.fromEntries(cols.map(({ name }: any, i: number) => [name, row[i]?.value ?? null]))));
     },
   };
 }
@@ -50,7 +67,29 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS helen_docs (account_id TEXT NOT NULL, id TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, body TEXT NOT NULL, PRIMARY KEY (account_id, id))',
   'CREATE TABLE IF NOT EXISTS helen_journal (account_id TEXT NOT NULL, id TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, text TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT NOT NULL, deleted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (account_id, id))',
   'CREATE INDEX IF NOT EXISTS helen_journal_at ON helen_journal (account_id, at)',
-];
+  // What Recordatorios has of the journal: which change of each entry and, without a name, up to when it has been read.
+  'CREATE TABLE IF NOT EXISTS helen_journal_shared (account_id TEXT NOT NULL, id TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (account_id, id))',
+].map((sql): Statement => [sql]);
+
+/** The latest change of an entry stays. Between two of the same instant, the one that has just been written here. */
+const noteSql = (wins: '>' | '>=') =>
+  `INSERT INTO helen_journal (account_id, id, kind, at, text, data, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET kind = excluded.kind, at = excluded.at, text = excluded.text, data = excluded.data, updated_at = excluded.updated_at, deleted = excluded.deleted WHERE excluded.updated_at ${wins} helen_journal.updated_at RETURNING id`;
+const SHARED = 'INSERT INTO helen_journal_shared (account_id, id, updated_at) VALUES (?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET updated_at = excluded.updated_at WHERE excluded.updated_at > helen_journal_shared.updated_at';
+/** What his app shows. The conversation is only hers. */
+const SHOWN = "('body', 'mood')";
+/** What Recordatorios takes at once. */
+const MAX_SHARED = 200;
+/** How many are read at a time when there are words to look for. */
+const PAGE = 500;
+/** Without anybody looking for something, his app is read again after this. */
+const SHARE = 6 * HOUR;
+/** The copy of his tasks is not made again before this. */
+const FRESH = 15 * MINUTE;
+
+const iso = (at: string): string => new Date(at).toISOString();
+const entryOf = (row: Row): JournalEntry => ({
+  id: String(row.id), kind: String(row.kind), at: String(row.at), text: String(row.text), data: JSON.parse(String(row.data)), updatedAt: String(row.updated_at), ...(Number(row.deleted) ? { deleted: true } : {}),
+});
 
 export const isHidden = (id: string): boolean => id.startsWith(`${HIDDEN}helen_`);
 
@@ -60,57 +99,88 @@ const had = (doc?: Raw): number => (doc ? Number(doc.had ?? ('isShared' in doc ?
 
 /** Her hidden documents + journal in her own database. Tasks never come here. */
 export class OwnDb {
-  private ready: Promise<void> | null = null;
   private readonly sql: SqlClient;
   private readonly accountId: string;
   constructor(sql: SqlClient, accountId: string) { this.sql = sql; this.accountId = accountId; }
-  private init(): Promise<void> {
-    this.ready ??= (async () => { for (const stmt of SCHEMA) await this.sql.execute(stmt); })();
-    return this.ready;
+  /** Another shelf of the same database: what is in it does not come with her documents. */
+  apart(name: string): OwnDb {
+    return new OwnDb(this.sql, `${this.accountId} ${name}`);
+  }
+  private async run(...statements: Statement[]): Promise<Row[][]> {
+    if (!statements.length) return [];
+    try {
+      return await this.sql.run(statements).catch(async (error: unknown) => {
+        // A database that has just been made, or one from before this version.
+        if (!(error instanceof Error && /no such table/i.test(error.message))) throw error;
+        return (await this.sql.run([...SCHEMA, ...statements])).slice(SCHEMA.length);
+      });
+    } catch (error) {
+      console.error('[helen] base propia:', redact(error instanceof Error ? error.message : 'unknown'));
+      throw new ApiError(503, 'internal', 'La base de datos de Helen no contesta ahora mismo. Prueba en un momento.');
+    }
   }
   async docs(): Promise<Raw[]> {
-    await this.init();
-    const rows = await this.sql.execute('SELECT id, version, updated_at, deleted_at, body FROM helen_docs WHERE account_id = ?', [this.accountId]);
-    return rows.map((r) => ({ ...JSON.parse(String(r.body)), id: String(r.id), version: Number(r.version), updated_at: String(r.updated_at), deleted_at: r.deleted_at ? String(r.deleted_at) : null }));
+    const [rows] = await this.run(['SELECT id, version, updated_at, deleted_at, body FROM helen_docs WHERE account_id = ?', [this.accountId]]);
+    return rows!.map((r) => ({ ...JSON.parse(String(r.body)), id: String(r.id), version: Number(r.version), updated_at: String(r.updated_at), deleted_at: r.deleted_at ? String(r.deleted_at) : null }));
   }
   /** Highest version wins, same rule as Recordatorios: a late write never undoes a newer one. Answers what is there instead of the ones that came late. */
   async putDocs(items: Raw[]): Promise<Raw[]> {
-    await this.init();
-    let late = 0;
-    const taken = new Set<string>();
-    for (const item of items) {
-      const [kept] = await this.sql.execute(
+    const taken = await this.run(
+      ...items.map((item): Statement => [
         'INSERT INTO helen_docs (account_id, id, version, updated_at, deleted_at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, body = excluded.body WHERE excluded.version > helen_docs.version RETURNING id',
         [this.accountId, item.id, Number(item.version ?? 1), item.updated_at ?? new Date().toISOString(), item.deleted_at ?? null, JSON.stringify(item)],
-      );
-      if (kept) taken.add(item.id);
-      else late += 1;
-    }
-    return late ? (await this.docs()).filter(({ id }) => !taken.has(id) && items.some((item) => item.id === id)) : [];
+      ]),
+    );
+    const late = new Set(items.filter((_, i) => !taken[i]!.length).map(({ id }) => id));
+    return late.size ? (await this.docs()).filter(({ id }) => late.has(id)) : [];
+  }
+
+  private noted(wins: '>' | '>=', { id, kind, at, text, data, updatedAt, deleted }: JournalEntry): Statement {
+    return [noteSql(wins), [this.accountId, id, kind, iso(at), text, JSON.stringify(data ?? {}), iso(updatedAt), deleted ? 1 : 0]];
   }
   readonly journal: Journal = {
-    note: async (entries) => {
-      await this.init();
-      let saved = 0;
-      for (const e of entries) {
-        await this.sql.execute(
-          'INSERT INTO helen_journal (account_id, id, kind, at, text, data, updated_at, deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET kind = excluded.kind, at = excluded.at, text = excluded.text, data = excluded.data, updated_at = excluded.updated_at, deleted = excluded.deleted WHERE excluded.updated_at > helen_journal.updated_at',
-          [this.accountId, e.id, e.kind, e.at, e.text, JSON.stringify(e.data ?? {}), e.updatedAt, e.deleted ? 1 : 0],
-        );
-        saved += 1;
-      }
-      return saved;
-    },
+    note: async (entries) => (await this.run(...entries.map((entry) => this.noted('>=', entry)))).filter((rows) => rows.length).length,
     search: async ({ kind, q = '', from, to, limit = 100 }) => {
-      await this.init();
-      const rows = await this.sql.execute('SELECT * FROM helen_journal WHERE account_id = ? AND deleted = 0 ORDER BY at DESC LIMIT ?', [this.accountId, Math.min(limit * 4, 2000)]);
-      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-      return rows
-        .map((r): JournalEntry => ({ id: String(r.id), kind: String(r.kind), at: String(r.at), text: String(r.text), data: JSON.parse(String(r.data)), updatedAt: String(r.updated_at) }))
-        .filter((e) => (!kind || kind.split(',').includes(e.kind)) && (!from || new Date(e.at) >= from) && (!to || new Date(e.at) < to) && words.every((w) => e.text.toLowerCase().includes(w)))
-        .slice(0, limit);
+      const words = fold(q).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      const wanted: Statement[] = [
+        ['account_id = ? AND deleted = 0', [this.accountId]],
+        ...(kind ? [[`kind IN (${kind.split(',').map(() => '?').join(', ')})`, kind.split(',')] as Statement] : []),
+        ...(from ? [['at >= ?', [from.toISOString()]] as Statement] : []),
+        ...(to ? [['at < ?', [to.toISOString()]] as Statement] : []),
+        // Any of these may be written with an accent: the database leaves room for it, and here it is looked at well.
+        ...words.map((word): Statement => ['text LIKE ?', [`%${word.replace(/[aceinosuyz]/g, '_')}%`]]),
+      ];
+      const page = words.length ? PAGE : limit;
+      const found: JournalEntry[] = [];
+      for (let offset = 0; ; offset += page) {
+        const [rows] = await this.run([`SELECT * FROM helen_journal WHERE ${wanted.map(([sql]) => sql).join(' AND ')} ORDER BY at DESC LIMIT ${page} OFFSET ${offset}`, wanted.flatMap(([, args = []]) => args)]);
+        found.push(...rows!.map(entryOf).filter(({ text }) => words.every((word) => fold(text).includes(word))));
+        if (rows!.length < page || found.length >= limit) return found.slice(0, limit);
+      }
     },
   };
+
+  /** What Recordatorios has not seen of what his app shows, also what is no longer there. */
+  async waiting(): Promise<JournalEntry[]> {
+    const [rows] = await this.run([
+      `SELECT j.* FROM helen_journal j LEFT JOIN helen_journal_shared s ON s.account_id = j.account_id AND s.id = j.id WHERE j.account_id = ? AND j.kind IN ${SHOWN} AND (s.id IS NULL OR s.updated_at < j.updated_at) ORDER BY j.updated_at LIMIT ${MAX_SHARED}`,
+      [this.accountId],
+    ]);
+    return rows!.map(entryOf);
+  }
+  async shared(entries: JournalEntry[]): Promise<void> {
+    await this.run(...entries.map(({ id, updatedAt }): Statement => [SHARED, [this.accountId, id, iso(updatedAt)]]));
+  }
+  /** Up to when his journal there has been read. */
+  async readUpTo(): Promise<number> {
+    const [rows] = await this.run(["SELECT updated_at FROM helen_journal_shared WHERE account_id = ? AND id = ''", [this.accountId]]);
+    return Date.parse(String(rows![0]?.updated_at ?? '')) || 0;
+  }
+  /** What has come from there, up to then. True when something of it was new here. */
+  async learn(entries: JournalEntry[], upTo: number): Promise<boolean> {
+    const rows = await this.run(...entries.map((entry) => this.noted('>', entry)), ...[...entries, { id: '', updatedAt: new Date(upTo).toISOString() }].map(({ id, updatedAt }): Statement => [SHARED, [this.accountId, id, iso(updatedAt)]]));
+    return rows.slice(0, entries.length).some((row) => row.length);
+  }
 }
 
 /**
@@ -121,11 +191,24 @@ export class OwnDb {
  */
 export type Vouch = 'helen' | 'cookie' | 'nadie';
 
+const [IDENTITY, MEANTIME, COPY] = ['identity', 'meantime', 'tasks'].map((name) => `${HIDDEN}helen_${name}`) as [string, string, string];
+/** A document of hers, or nothing when it cannot be opened: what depends on these goes on without them. */
+function peek<T extends object>(lists: Map<string, Raw>, id: string): Partial<T> {
+  try {
+    return (contents({ lists }, id) as Partial<T> | undefined) ?? {};
+  } catch {
+    return {};
+  }
+}
+/** Its next version, to be kept. */
+const next = (lists: Map<string, Raw>, id: string, value: object): Raw => ({ ...lists.get(id), id, deleted_at: null, version: version(lists.get(id)) + 1, updated_at: new Date().toISOString(), helen: kept({ lists }, id, value) });
+
 /**
  * Third Store implementation: Recordatorios for his tasks/lists, her own
  * database for hidden documents and journal. If Recordatorios is down, load
- * still succeeds with her documents (door, keys, switches) and no tasks;
- * `degraded` says so instead of pretending the tasks are empty for real.
+ * still succeeds with her documents (door, keys, switches) and the last tasks
+ * she saw; what he changes meanwhile waits for it (`meantime.ts`). `degraded`
+ * says so instead of pretending that they are the ones of now.
  */
 export class SplitStore implements Store {
   readonly demo = false;
@@ -135,8 +218,10 @@ export class SplitStore implements Store {
   heard: Record<string, Heard> = {};
   mark: string | null = null;
   private merged: Snapshot | null = null;
+  /** His journal there, looked at once in each request. */
+  private read: Promise<boolean | undefined> | null = null;
   /** Recordatorios is only an integration for his tasks now: it may be absent. */
-  private readonly remote: RemoteStore | null;
+  private remote: RemoteStore | null;
   private readonly own: OwnDb;
   private readonly vouch: Vouch;
   constructor(remote: RemoteStore | null, own: OwnDb, vouch: Vouch = 'nadie') { this.remote = remote; this.own = own; this.vouch = vouch; }
@@ -151,12 +236,18 @@ export class SplitStore implements Store {
   async load(maxAge = 0): Promise<Snapshot> {
     // Before reading: what another channel writes meanwhile must show.
     this.mark = await mark(this.email);
-    const [ownDocs, remote] = await Promise.all([this.own.docs(), this.tasks(maxAge)]);
-    this.degraded = remote.down;
+    const [ownDocs, first] = await Promise.all([this.own.docs(), this.tasks(maxAge)]);
     const hers = new Map(ownDocs.map((doc) => [doc.id, doc]));
-    if (!remote.down) await this.adopt(hers, remote.data);
+    const remote = !this.remote || this.refused ? ((await this.again(hers, maxAge)) ?? first) : first;
+    this.degraded = remote.down;
+    if (!remote.down) {
+      await this.adopt(hers, remote.data);
+      await this.trust(hers);
+      await this.deliver(hers);
+    }
+    const his = remote.down ? await this.meanwhile(hers) : this.remote!.data;
     // Her database wins for hidden documents; what Recordatorios has of them is already in it.
-    const data: Snapshot = { ...remote.data, lists: new Map([...remote.data.lists, ...hers]) };
+    const data: Snapshot = { ...his, lists: new Map([...his.lists, ...hers]) };
     this.merged = data;
     this.heard = await listeningTo(this, this.email);
     return data;
@@ -214,6 +305,87 @@ export class SplitStore implements Store {
     });
     for (const doc of [...out, ...winners]) hers.set(doc.id, doc);
   }
+  /** With no session of his app, or with one that is over: the last one he came in with. The one he has just been told is over is not looked for. */
+  private async again(hers: Map<string, Raw>, maxAge: number): Promise<{ data: Snapshot; down: boolean } | null> {
+    const identity = peek<{ session: string }>(hers, IDENTITY);
+    const token = unseal<string>('his-tasks', identity.session);
+    if (!token || token === this.remote?.token || !claims(token)) return null;
+    this.remote = new RemoteStore(token);
+    const answer = await this.tasks(maxAge);
+    if (this.refused) await this.put(hers, IDENTITY, { ...identity, session: undefined });
+    return answer;
+  }
+  /** The session he came in with is the one she looks at his tasks with when he is not there. */
+  private async trust(hers: Map<string, Raw>): Promise<void> {
+    const { token, email } = this.remote!;
+    const owner = env.email ?? env.ownerEmail;
+    const identity = peek<{ session: string }>(hers, IDENTITY);
+    const kept = unseal<string>('his-tasks', identity.session);
+    if (!owner || email !== owner || (kept && (kept === token || (issuedAt(kept) >= issuedAt(token) && claims(kept)?.id === this.remote!.accountId)))) return;
+    await this.put(hers, IDENTITY, { ...identity, session: seal('his-tasks', token, 365 * 86_400) });
+  }
+  /** Of what she keeps for herself. Without it everything goes on, so it breaks nothing. False when another server has written it first: that one is what there is. */
+  private async put(hers: Map<string, Raw>, id: string, value: object): Promise<boolean> {
+    try {
+      const doc = next(hers, id, value);
+      const [winner] = await this.own.putDocs([doc]);
+      hers.set(id, winner ?? doc);
+      return !winner;
+    } catch (error) {
+      console.error('[helen] base propia:', id, redact(error instanceof Error ? error.message : 'unknown'));
+      return true;
+    }
+  }
+  /** What he changed while Recordatorios did not answer goes there. If it cannot be, it goes on waiting. */
+  private async deliver(hers: Map<string, Raw>): Promise<void> {
+    const { waiting = [] } = peek<MeantimeDoc>(hers, MEANTIME);
+    if (!waiting.length) return;
+    try {
+      await this.remote!.write((data) => deliver(waiting, data));
+    } catch (error) {
+      return void console.error('[helen] tareas en espera:', redact(error instanceof Error ? error.message : 'unknown'));
+    }
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const doc = peek<MeantimeDoc>(hers, MEANTIME);
+      if (await this.put(hers, MEANTIME, { ...doc, waiting: pending(doc.waiting, waiting) })) return;
+    }
+  }
+  /** The last tasks she saw, with what he has changed since. */
+  private async meanwhile(hers: Map<string, Raw>): Promise<Snapshot> {
+    const { seen, waiting } = peek<MeantimeDoc>(hers, MEANTIME);
+    let data = emptySnapshot();
+    if (seen)
+      try {
+        const lists = new Map([...hers, ...(await this.own.apart(COPY).docs()).map((doc) => [doc.id, doc] as const)]);
+        data = unpack(contents({ lists }, COPY)!.text);
+      } catch (error) {
+        console.error('[helen] copia de sus tareas:', redact(error instanceof Error ? error.message : 'unknown'));
+      }
+    return over(data, waiting);
+  }
+  /** What he sees of his tasks is not of now: of when it is, if there is any, and how many changes of his are waiting. */
+  get away(): { seen?: string; waiting: number } | null {
+    if (!this.degraded) return null;
+    const { seen, waiting = [] } = peek<MeantimeDoc>(this.data.lists, MEANTIME);
+    return { ...(seen ? { seen: seen.at } : {}), waiting: waiting.length };
+  }
+  /** A copy of his tasks, for the day they cannot be seen. */
+  private async remember(): Promise<void> {
+    if (!this.remote || this.degraded) return;
+    // Locked or open, and with which key, it has to be like the rest, and that does not wait.
+    const lock = version(this.data.lists.get(KEYS));
+    const print = printOf(this.data);
+    const { seen } = peek<MeantimeDoc>(this.data.lists, MEANTIME);
+    if (seen && seen.lock === lock && (seen.print === print || Date.now() - Date.parse(seen.at) < FRESH)) return;
+    const at = new Date().toISOString();
+    await this.own.apart(COPY).putDocs([{ id: COPY, version: Date.now(), updated_at: at, helen: kept(this.data, COPY, { text: pack(this.data) }) }]);
+    await this.write((data) => ({ lists: [{ ...data.lists.get(MEANTIME), id: MEANTIME, deleted_at: null, helen: kept(data, MEANTIME, { ...peek<MeantimeDoc>(data.lists, MEANTIME), seen: { at, print, lock } }) }] }));
+  }
+  /** What goes from one place to the other when nobody is waiting for it. */
+  async settle(): Promise<void> {
+    await this.quietly(this.remember());
+    await this.quietly(this.own.readUpTo().then((upTo) => (Date.now() - upTo > SHARE ? this.bring(upTo) : false)).then(() => this.send()));
+  }
   /** Another channel has to look again. If two have written at once, so does this one. */
   private async written(): Promise<void> {
     if (!this.remote || this.degraded) return void (this.mark = await changed(this.email, this.mark));
@@ -223,7 +395,8 @@ export class SplitStore implements Store {
   }
   private async tasks(maxAge: number): Promise<{ data: Snapshot; down: boolean }> {
     this.refused = false;
-    if (!this.remote) return { data: emptySnapshot(), down: true };
+    // It has just failed: he does not wait for it again to be told the same.
+    if (!this.remote || (this.vouch !== 'nadie' && silence.until > Date.now())) return { data: emptySnapshot(), down: true };
     try {
       return { data: await this.remote.load(maxAge), down: false };
     } catch (error) {
@@ -231,6 +404,7 @@ export class SplitStore implements Store {
       // Nothing of his is given to somebody only Recordatorios can recognise while it has not done it.
       if (this.vouch === 'nadie' || (this.vouch === 'cookie' && this.refused)) throw error;
       if (!(error instanceof ApiError)) console.error('[helen] Recordatorios:', redact(error instanceof Error ? error.message : 'unknown'));
+      if (!this.refused) silence.until = Date.now() + MINUTE;
       return { data: emptySnapshot(), down: true };
     }
   }
@@ -243,26 +417,43 @@ export class SplitStore implements Store {
       let lost: ReadonlySet<string> | null = null;
       for (let attempt = 0; ; attempt += 1) {
         const updated_at = new Date().toISOString();
-        const hers = (change.lists ?? [])
-          .filter((item) => isHidden(item.id) && (!lost || lost.has(item.id)))
-          .map((item) => ({ ...item, user_id: this.accountId, updated_at, version: (Number(this.data.lists.get(item.id)?.version) || 0) + 1 }));
+        const stamp = (kind: 'tasks' | 'lists') => (item: Raw): Raw => ({ ...item, user_id: this.accountId, updated_at, version: version(this.data[kind].get(item.id)) + 1 });
+        const hers = (change.lists ?? []).filter((item) => isHidden(item.id) && (!lost || lost.has(item.id))).map(stamp('lists'));
+        // His app does not answer: what he changes in his tasks waits here for it, and he already sees it.
+        const aside = this.degraded && (!lost || lost.has(MEANTIME)) ? his(change) : { tasks: [], lists: [] };
+        if (aside.tasks.length || aside.lists.length) {
+          const doc = peek<MeantimeDoc>(this.data.lists, MEANTIME);
+          hers.push({ ...next(this.data.lists, MEANTIME, { ...doc, waiting: wait(doc.waiting, { tasks: aside.tasks.map(stamp('tasks')), lists: aside.lists.map(stamp('lists')) }, this.data) }), user_id: this.accountId });
+        }
         if (!hers.length) return his(first);
         const winners = await this.own.putDocs(hers);
         await this.written();
         for (const item of [...hers, ...winners]) this.data.lists.set(item.id, item);
+        if (this.degraded) this.merged = over(this.data, peek<MeantimeDoc>(this.data.lists, MEANTIME).waiting);
         if (!winners.length) return his(first);
         if (attempt === 3) throw new ApiError(409, 'internal', 'Otro dispositivo estaba cambiando lo mismo. Prueba otra vez.', { retry: true });
         lost = new Set(winners.map(({ id }) => id));
         change = build(this.data, lost);
       }
     });
-    if (!tasks.length && !lists.length) return;
-    if (this.degraded) throw new ApiError(503, 'recordatorios', 'Recordatorios no responde: las tareas quedan en espera, lo de Helen sí se guardó.');
+    if (this.degraded || (!tasks.length && !lists.length)) return;
     // Built again there, on what Recordatorios has now and on what it says that came first.
     const alone = this.remote!.mark === this.mark;
-    await this.remote!.write((data, late) => his(build(this.over(data), late)));
+    try {
+      await this.remote!.write((data, late) => his(build(this.over(data), late)));
+    } catch (error) {
+      if (!this.gone(error)) throw error;
+      return this.write((data, lost) => his(build(data, lost)));
+    }
     this.mark = alone ? this.remote!.mark : null;
     this.merged = this.over(this.remote!.data);
+  }
+  /** It has stopped answering since she looked: from here on, what he changes waits like the rest. If it did get there, told again it changes nothing. */
+  private gone(error: unknown): boolean {
+    if (!(error instanceof ApiError && error.code === 'recordatorios' && error.status === 503)) return false;
+    silence.until = Date.now() + MINUTE;
+    this.degraded = true;
+    return true;
   }
   /** What Recordatorios has, with her own documents instead of the ones from before. */
   private over(data: Snapshot): Snapshot {
@@ -272,9 +463,28 @@ export class SplitStore implements Store {
     // Writes route one by one; batching across two databases cannot be atomic, so it is not faked.
     await job();
   }
-  mcp(name: AppTool, args: Record<string, unknown>): Promise<any> {
-    if (!this.remote) return Promise.reject(new Error('Recordatorios no está conectado: esa herramienta es de su app.'));
-    return this.remote.mcp(name, args);
+  async mcp(name: AppTool, args: Record<string, unknown>): Promise<any> {
+    if (this.degraded && name === 'log_workout') {
+      // What he does at the gym are changes in his tasks: they wait like the rest.
+      const { logWorkout } = await import('./demo.ts');
+      let done: unknown;
+      await this.write((data) => {
+        const tasks = new Map(data.tasks);
+        done = logWorkout(tasks, args as Parameters<typeof logWorkout>[1]);
+        return { tasks: [...tasks.values()].filter((row) => row !== data.tasks.get(row.id)) };
+      });
+      return done;
+    }
+    if (!this.remote || this.degraded) throw new ApiError(503, 'recordatorios', 'Recordatorios no responde ahora mismo, y eso solo lo puede hacer su app. Prueba más tarde.');
+    let done: unknown;
+    try {
+      done = await this.remote.mcp(name, args);
+    } catch (error) {
+      if (!this.gone(error)) throw error;
+      return this.mcp(name, args);
+    }
+    this.merged = this.over(this.remote.data);
+    return done;
   }
   /** The one that opens his app already signed in. */
   pass(): Promise<string | null> {
@@ -282,7 +492,44 @@ export class SplitStore implements Store {
     return this.remote.pass();
   }
   push(notice: AppNotice): Promise<boolean> { return this.remote ? this.remote.push(notice).catch(() => false) : Promise.resolve(false); }
-  get journal(): Journal { return this.own.journal; }
+  /** Hers, with what he writes in his app. It is all here, so it is the same with Recordatorios down. */
+  readonly journal: Journal = {
+    note: async (entries) => {
+      const kept = await this.own.journal.note(entries);
+      await this.quietly(this.send());
+      return kept;
+    },
+    search: async (query) => {
+      this.read ??= this.quietly(this.bring());
+      const [found, news] = await Promise.all([this.own.journal.search(query), this.read]);
+      return news ? this.own.journal.search(query) : found;
+    },
+  };
+  /** His app is only another copy: when it fails, what is here is enough. */
+  private quietly<T>(job: Promise<T>): Promise<T | undefined> {
+    return job.catch((error: unknown) => void console.error('[helen] diario:', redact(error instanceof Error ? error.message : 'unknown')));
+  }
+  /** What he has written there since the last time comes here. Everything, the first one. True when there was something new. */
+  private async bring(upTo?: number): Promise<boolean> {
+    if (!this.remote || this.degraded) return false;
+    let news = false;
+    for (let since = upTo ?? (await this.own.readUpTo()); ; ) {
+      const page = await this.remote.diary(since);
+      if (!page) return news;
+      since = Math.max(page.upTo, since + 1);
+      news = (await this.own.learn(page.entries, since)) || news;
+      if (!page.more) return news;
+    }
+  }
+  /** What his app shows and does not have yet goes there. */
+  private async send(): Promise<void> {
+    while (this.remote && !this.degraded) {
+      const waiting = await this.own.waiting();
+      if (!waiting.length || (await this.remote.noted(waiting)) === null) return;
+      await this.own.shared(waiting);
+      if (waiting.length < MAX_SHARED) return;
+    }
+  }
   rest(until: number): Promise<void> { return rest(this.email, this.mark, until); }
 }
 
@@ -303,18 +550,3 @@ export function withOwnDb(remote: RemoteStore | null, vouch: Vouch = 'nadie'): S
 
 /** Helen alone, no Recordatorios at all: door, identity, keys and her documents. */
 export const ownStore = (): Store => withOwnDb(null, 'helen');
-
-/**
- * One-off migration, run by hand with his session: copy hidden documents and
- * journal from Recordatorios into her database. Idempotent (version/updatedAt
- * wins), deletes nothing at the source, safe to re-run and to roll back by
- * simply unsetting HELEN_DB_URL.
- */
-export async function migrateHiddenDocs(remote: RemoteStore, own: OwnDb): Promise<{ docs: number; journal: number }> {
-  const data = await remote.load();
-  const docs = [...data.lists.values()].filter((item) => isHidden(item.id));
-  await own.putDocs(docs);
-  const entries = await remote.journal.search({ limit: 2000 }).catch(() => [] as JournalEntry[]);
-  const journal = entries.length ? await own.journal.note(entries) : 0;
-  return { docs: docs.length, journal };
-}

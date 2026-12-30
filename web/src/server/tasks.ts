@@ -48,6 +48,8 @@ export class StoreTasks implements Tasks {
   private readonly saidAt: Date;
   private readonly touched = new Map<string, Raw | null>();
   private view: TaskItem[] | null = null;
+  /** Somebody has asked for them since this was last put to false. */
+  looked = false;
 
   constructor(store: Store, now: Date, timeZone: string, saidAt = now) {
     this.store = store;
@@ -57,6 +59,7 @@ export class StoreTasks implements Tasks {
   }
 
   all(): TaskItem[] {
+    this.looked = true;
     return (this.view ??= [...this.store.data.tasks.values()].filter((raw) => this.visible(raw)).map((raw) => this.item(raw)));
   }
 
@@ -295,7 +298,7 @@ export class StoreTasks implements Tasks {
 
   private need(id: string): Raw {
     const raw = this.raw(id);
-    if (!raw || raw.deleted_at) throw new ToolError('Esa tarea ya no existe.');
+    if (!raw || raw.deleted_at) throw new ToolError(this.store.away ? 'Recordatorios no contesta y no veo esa tarea. Prueba cuando vuelva.' : 'Esa tarea ya no existe.');
     return raw;
   }
 

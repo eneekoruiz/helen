@@ -15,6 +15,7 @@ import { byPrecedence, factLine } from './facts.ts';
 import { readIniciativa } from './iniciativa.ts';
 import { readLessons } from './lessons.ts';
 import { readLogs } from './logs.ts';
+import { awayLine } from './meantime.ts';
 import { readMoney } from './money.ts';
 import { away, TEAM } from './team.ts';
 import { addDays, clock, dayOf, longDay, MINUTE, sayWhen } from './time.ts';
@@ -111,6 +112,8 @@ export function situation(context: ToolContext, lessons = readLessons(context.do
   lines.push(`Ahora: ${longDay(today, '')}, ${clock(now, timeZone)}. Siguientes días: ${week.join(', ')}`);
   if (ctx.saidAt && now.getTime() - ctx.saidAt.getTime() > 5 * MINUTE)
     lines.push(`Esto lo dijo sin conexión ${sayWhen(ctx.saidAt, false, now, timeZone)} y te llega ahora. Su «hoy», «mañana» o «luego» son de entonces, y las herramientas ya lo saben: pásales sus palabras tal cual. Tú cuéntalo desde ahora y, si algo ya ha pasado, díselo`);
+  const out = awayLine(ctx);
+  if (out) lines.push(`${out} Si te pregunta por ellas, díselo: lo que no ves no es que no lo tenga. Lo que te pida apuntar, cambiar o quitar hazlo igual: se guarda y llega a su app cuando vuelva`);
   const open = tasks.all().filter((task) => !task.done && task.due && tasks.kind(task.listId) !== 'shopping' && tasks.kind(task.listId) !== 'gym');
   const day = (task: TaskItem) => dayOf(task.due!, timeZone);
   const byDate = (a: TaskItem, b: TaskItem) => a.due!.localeCompare(b.due!);

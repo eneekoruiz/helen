@@ -32,6 +32,8 @@ export interface IdentityDoc {
   seededFrom?: 'entorno' | 'recordatorios';
   /** His account asks for a second step: no password kept here is enough. */
   twoStep?: true;
+  /** The last session of Recordatorios he came in with, sealed: how she sees his tasks when he is not there (`SplitStore.again`). */
+  session?: string;
 }
 const NO_IDENTITY: IdentityDoc = {};
 const DAY = 86_400;
@@ -71,14 +73,14 @@ export async function seedIdentity(store: Store, email: string, password: string
   await docs.update('identity', NO_IDENTITY, (doc): IdentityDoc => {
     // Somebody else has kept one meanwhile: the next time it is looked at again.
     seeded = doc.hash === old.hash;
-    return seeded ? { email: email.toLowerCase(), salt, hash, cost: COST, seededAt: new Date().toISOString(), seededFrom: 'recordatorios' } : doc;
+    return seeded ? { session: doc.session, email: email.toLowerCase(), salt, hash, cost: COST, seededAt: new Date().toISOString(), seededFrom: 'recordatorios' } : doc;
   });
   return seeded;
 }
 
 /** His account has asked for a second step: from now on his password alone does not open this door either. */
 export async function needTwoSteps(store: Store, email: string): Promise<void> {
-  if (isHisAccount(email)) await new StoreDocs(store).update('identity', NO_IDENTITY, (): IdentityDoc => ({ twoStep: true }));
+  if (isHisAccount(email)) await new StoreDocs(store).update('identity', NO_IDENTITY, ({ session }): IdentityDoc => ({ session, twoStep: true }));
 }
 
 /** His own session of Helen, without Recordatorios. Null when it is not him, or when there is nothing here to know it with. */

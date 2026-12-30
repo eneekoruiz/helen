@@ -13,7 +13,7 @@
  * Apple) y apunta el movimiento en la Sheet «Dinero» (MOVIMIENTOS). Si lo
  * deniega, el recordatorio se cierra y no queda nada en la cola.
  */
-import { patchReminder } from './agentJobs.ts';
+import { noReminder, patchReminder } from './agentJobs.ts';
 import { capError } from './capabilities.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
@@ -142,6 +142,8 @@ export async function decideRequest(ctx: Context, id: string, ok: boolean): Prom
   const request = readRequests(ctx.docs).find((one) => one.id === id);
   if (!request) throw capError(404, 'request_not_found', 'Ese pedido no existe.');
   if (request.status !== 'pending') throw capError(409, 'job_conflict', `Ese pedido ya está ${request.status === 'approved' ? 'aprobado' : 'denegado'}.`, { status: request.status });
+  // Its reminder is what puts it in the queue: without it his yes would get nowhere.
+  if (request.reminderId && !ctx.tasks.raw(request.reminderId) && ctx.store.away) throw noReminder(ctx);
   const decided = await patchRequest(ctx.docs, id, { status: ok ? 'approved' : 'denied', decidedAt: ctx.now.toISOString() });
   const raw = request.reminderId ? ctx.tasks.raw(request.reminderId) : undefined;
   if (raw && !raw.deleted_at) {

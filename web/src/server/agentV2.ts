@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { asker, caller, supervised, written, type Caller } from './agentDoor.ts';
 import { alexaCustomEstado } from './alexaEstado.ts';
 import { auditJob, claimJob, dueJobs, failJob, finishJob, mineToClose, patchReminder, readJob, reminderView, structureView, syncJobs, NO_AGENT_JOBS } from './agentJobs.ts';
+import { noReminder } from './agentJobs.ts';
 import { ask, readApprovals, withdraw } from './approvals.ts';
 import { SEEN_MAX } from '../lib/appleMirror.ts';
 import { HOME_ACTIONS } from '../lib/casa.ts';
@@ -54,6 +55,7 @@ import { answerHelenQueue, NO_INICIATIVA } from './iniciativa.ts';
 import { AGENT_SCOPES, type AgentScope, RENEW_GRACE_DAYS, RENEW_MAX_CHAIN, RENEW_MIN_AGE_DAYS, renewAgentKey } from './keys.ts';
 import { INBOX } from './lists.ts';
 import { askToAnswer, askToStart, devicesView, sessionsView } from './monitor.ts';
+import { awayLine } from './meantime.ts';
 import type { Raw } from './recordatorios.ts';
 import { perfNow } from './potencia.ts';
 import { answerChange, reglasView, setRule, tellChange } from './reglas.ts';
@@ -68,7 +70,7 @@ type WithId = { params: Promise<{ id: string }> };
 const viewOf = (mine: Caller, raw: Raw) => reminderView(raw, mine.ctx.store.data, mine.ctx.tasks.item(raw));
 const needRaw = (mine: Caller, id: string): Raw => {
   const raw = mine.ctx.tasks.raw(id);
-  if (!raw || raw.deleted_at) throw capError(404, 'reminder_not_found', 'Ese recordatorio no existe.');
+  if (!raw || raw.deleted_at) throw noReminder(mine.ctx);
   return raw;
 };
 const patchRaw = ({ ctx }: Caller, id: string, patch: Partial<Raw>): Promise<Raw> => patchReminder(ctx, id, patch);
@@ -123,6 +125,12 @@ const jobView = (mine: Caller, job: ReturnType<typeof readJob>) => {
   if (!job) return job;
   const raw = mine.ctx.tasks.raw(job.taskId);
   return { ...job, reminder: raw && !raw.deleted_at ? viewOf(mine, raw) : null };
+};
+
+/** His app does not answer: what he reads is not of now, or what he writes has not got there yet. */
+const outOfSight = ({ ctx }: Caller, changed = false): { aviso?: string } => {
+  const aviso = awayLine(ctx, changed);
+  return aviso ? { aviso } : {};
 };
 
 export const agentV2Routes = {
@@ -273,7 +281,7 @@ export const agentV2Routes = {
       ok: true,
       version: 'v2',
       at: mine.ctx.now.toISOString(),
-      recordatorios: { reachable: true, serverTime: mine.ctx.store.data.serverTime || null, tasks: mine.ctx.tasks.all().length },
+      recordatorios: { reachable: !mine.ctx.store.degraded, ...mine.ctx.store.away, serverTime: mine.ctx.store.data.serverTime || null, tasks: mine.ctx.tasks.all().length },
       jobs: { dueNow: due.length, claimed: jobs.filter((job) => job.status === 'claimed').length, failed: jobs.filter((job) => job.status === 'failed').length },
       home: {
         home_assistant: homeAdapters.home_assistant.available(mine.ctx),
@@ -300,7 +308,7 @@ export const agentV2Routes = {
       .filter((item) => !dueBefore || (item.due && item.due <= dueBefore))
       .map((item) => viewOf(mine, needRaw(mine, item.id)))
       .filter((view) => !tag || view.tags.includes(tag));
-    return json({ ok: true, reminders, structure: structureView(mine.ctx.store.data) });
+    return json({ ok: true, reminders, structure: structureView(mine.ctx.store.data), ...outOfSight(mine) });
   }),
 
   createReminder: route(async (req: Request) => {
@@ -332,7 +340,7 @@ export const agentV2Routes = {
     });
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:create', true, mine.ctx.now);
     await written(mine);
-    return json({ ok: true, reminder: viewOf(mine, raw) }, { status: 201 });
+    return json({ ok: true, reminder: viewOf(mine, raw), ...outOfSight(mine, true) }, { status: 201 });
   }),
 
   updateReminder: route(async (req: Request, context: WithId) => {
@@ -361,7 +369,7 @@ export const agentV2Routes = {
     });
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:update', true, mine.ctx.now);
     await written(mine);
-    return json({ ok: true, reminder: viewOf(mine, raw) });
+    return json({ ok: true, reminder: viewOf(mine, raw), ...outOfSight(mine, true) });
   }),
 
   completeReminder: route(async (req: Request, context: WithId) => {
@@ -374,7 +382,7 @@ export const agentV2Routes = {
     const [item] = await mine.ctx.tasks.setDone([id], done);
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:complete', true, mine.ctx.now);
     await written(mine);
-    return json({ ok: true, reminder: viewOf(mine, needRaw(mine, id)), done: item?.done ?? done });
+    return json({ ok: true, reminder: viewOf(mine, needRaw(mine, id)), done: item?.done ?? done, ...outOfSight(mine, true) });
   }),
 
   deleteReminder: route(async (req: Request, context: WithId) => {

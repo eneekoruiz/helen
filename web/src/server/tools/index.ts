@@ -38,6 +38,7 @@ import { ideasTools } from './ideas.ts';
 import { ideasBTools } from './ideasB.ts';
 import { ideasCTools } from './ideasC.ts';
 import { altavozTools } from './altavoz.ts';
+import { awayLine } from '../meantime.ts';
 import { levelGate, readPermisos, TOOL_FUNCTION } from '../permisos.ts';
 import { kindOf, spendOf, supervise } from '../supervisor.ts';
 import { iniciativaTools } from './iniciativa.ts';
@@ -208,11 +209,19 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   if (detail) return { result: { falta_su_si: detail }, ask: { question: '¿Lo hago?', detail, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } } };
   try {
     const before = touched(ctx);
+    const { tasks } = own(ctx);
+    const his = tasks.undo().length;
+    tasks.looked = false;
     const outcome = await inTime(tool.run(parsed.data, ctx.saidAt && DIARIES.has(tool.name) ? { ...ctx, now: ctx.saidAt } : ctx));
     if (who && touched(ctx) > before) ctx.crew.add(who);
     await stood(ctx, who);
     await worked(ctx, tool.name);
-    return outcome;
+    const changed = tasks.undo().length > his;
+    // What only looks at them, or changes them. What notes something else besides looking has nothing to say of this.
+    const note = changed || (tasks.looked && touched(ctx) === before) ? awayLine(own(ctx), changed) : null;
+    if (!note) return outcome;
+    const result = outcome.result && typeof outcome.result === 'object' && !Array.isArray(outcome.result) ? outcome.result : { resultado: outcome.result };
+    return { ...outcome, result: { ...result, recordatorios: note }, ...(outcome.done ? { done: `${outcome.done} ${note}` } : {}) };
   } catch (error) {
     if (error instanceof NotConnected) return missing(error.what, error.message, ctx);
     if (error instanceof ToolError) return failed(error.message);

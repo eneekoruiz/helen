@@ -6,11 +6,15 @@ Dos cosas distintas:
   `helen-export-AAAA-MM-DD.json` con todo lo tuyo, legible. Es la copia que vive **fuera** de Recordatorios: guárdala
   donde guardas tus papeles importantes.
 - **Las copias automáticas**: Helen guarda una al día (y las que hagas a mano con «Hacer copia ahora»), las tres
-  últimas, en el documento oculto `backup` de tu cuenta de Recordatorios, comprimidas. Si tienes el cifrado activado,
-  ese documento va cifrado como los demás.
+  últimas, en el documento oculto `backup`, comprimidas. Va donde los demás documentos de Helen: en su base propia si
+  la tiene o, si no, en tu cuenta de Recordatorios. Si tienes el cifrado activado, va cifrado como los demás.
 
-Las copias automáticas protegen de un borrado o de un documento que se estropea. **No** protegen de perder la cuenta
-de Recordatorios, porque viven dentro de ella. Para eso está la exportación descargable.
+Las copias automáticas protegen de un borrado o de un documento que se estropea. **No** protegen de perder esa base,
+porque viven dentro de ella. Para eso está la exportación descargable.
+
+Si Recordatorios no contesta, la copia lleva las últimas tareas que vio Helen y lo que hayas cambiado desde entonces.
+Si no tiene ninguna, sale marcada «sin tus tareas»: va aparte, no le quita el sitio a ninguna de las tres y desaparece
+con la siguiente entera, que se hace en cuanto Recordatorios vuelve.
 
 ## Qué lleva la exportación
 
@@ -27,8 +31,9 @@ dice; la exportación descargable sigue funcionando igual.
 
 El propio archivo lo lista en `excluded`. En resumen, nunca sale ninguna credencial:
 
-- `access` (sesiones abiertas), `devices` (claves de tus aparatos), `google` (tokens de Google), `vault` (la llave
+- `identity` (la huella de tu contraseña y tu sesión de Recordatorios), `access` (sesiones abiertas), `devices` (claves de tus aparatos), `google` (tokens de Google), `vault` (la llave
   del gestor de contraseñas) y la fila `helen_keys` (la llave del cifrado).
+- Los cambios que esperan a que Recordatorios conteste (`meantime`): ya están puestos en las tareas del archivo.
 - Las copias automáticas (`backup`): la exportación ya es una copia.
 - Las filas ocultas `user_preferences_*` tal cual: lo que valía de ellas va descifrado en `documents`.
 - De las preferencias se quita cualquier clave que huela a credencial (`token`, `secret`, `password`…).
@@ -42,6 +47,8 @@ Desde el panel, «Restaurar» en la copia que quieras (pide tocar dos veces). Re
 
 - los documentos de la copia,
 - sus tareas y sus listas (una tarea borrada después de la copia vuelve).
+
+Con Recordatorios caído, una copia con muchas tareas no se restaura a medias: Helen lo dice y no toca nada.
 
 Lo que sea más nuevo que la copia y no esté en ella **no se borra**: restaurar nunca destruye datos nuevos. Si algo
 cambió después de la copia y también estaba en ella, gana la copia: para eso se restaura.

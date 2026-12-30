@@ -5,7 +5,7 @@
 import { requireOpen } from './access.ts';
 import { changed, heard, mark, rest, type Heard } from './calm.ts';
 import { contents, readable } from './cipher.ts';
-import { env } from './env.ts';
+import { env, redact } from './env.ts';
 import { ApiError } from './http.ts';
 import { HIDDEN } from './lists.ts';
 import { ToolError } from './tool.ts';
@@ -91,6 +91,10 @@ export interface Store {
   readonly mark?: string | null;
   /** His tasks cannot be seen right now. There being none here does not mean that he has none: nothing is undone or taken away because of it. */
   readonly degraded?: boolean;
+  /** While they cannot: of when are the ones that are seen, if she had a copy, and how many changes of his wait to go there. */
+  readonly away?: { seen?: string; waiting: number } | null;
+  /** What goes from one database to the other when nobody is waiting for it. */
+  settle?(): Promise<void>;
   /** Nothing of his needs a look before `until`. */
   rest?(until: number): Promise<void>;
 }
@@ -103,6 +107,8 @@ const signedOut = () => new ApiError(401, 'signed_out', 'Tu sesión ha caducado.
 const down = () => new ApiError(503, 'recordatorios', 'Recordatorios no responde ahora mismo. Prueba en un momento.');
 /** An older Recordatorios, or one that has not made the table yet. */
 const NO_JOURNAL = new Set([404, 503]);
+/** The most that it gives at once. */
+const DIARY_PAGE = 500;
 
 async function call(path: string, options: { token?: string; body?: unknown; onToken?: (token: string) => void } = {}) {
   let response: Response;
@@ -143,6 +149,15 @@ export function claims(token: string): Claims | null {
   }
 }
 
+/** When a session was given. The app gives another one as it is used. */
+export function issuedAt(token: string): number {
+  try {
+    return Number(JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8')).iat) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function login(email: string, password: string, code?: string): Promise<string> {
   const { status, ok, body } = await call('/api/auth/login', { body: { email, password, ...(code ? { code } : {}) } });
   if (ok && typeof body?.token === 'string') return body.token;
@@ -170,8 +185,14 @@ interface Copy {
 const copies = new Map<string, Copy>();
 const queues = new Map<string, Promise<unknown>>();
 
+/** Recordatorios has just failed to answer: until when this server does not ask it again. */
+export const silence = { until: 0 };
+
 /** Forgets every copy. Only for tests. */
-export const resetCopies = (): void => copies.clear();
+export const resetCopies = (): void => {
+  copies.clear();
+  silence.until = 0;
+};
 
 /** One write at a time per account in this instance. */
 export function inTurn<T>(id: string, job: () => Promise<T>): Promise<T> {
@@ -388,13 +409,28 @@ export class RemoteStore implements Store {
     return ok && Number(body?.delivered) > 0;
   }
 
+  /** How many it has kept, or null when it has no journal yet. One that it does not take does not leave the others out. */
+  async noted(entries: JournalEntry[]): Promise<number | null> {
+    const { status, ok, body } = await this.call('/api/journal', { entries });
+    if (NO_JOURNAL.has(status)) return null;
+    if (status === 400) {
+      const half = entries.length >> 1;
+      if (half) return ((await this.noted(entries.slice(0, half))) ?? 0) + ((await this.noted(entries.slice(half))) ?? 0);
+      console.error('[helen] diario: Recordatorios no admite', entries[0]?.id, redact(String(body?.error ?? '')));
+      return 0;
+    }
+    if (!ok) throw status === 413 ? new ApiError(413, 'recordatorios', String(body?.error), { retry: false }) : down();
+    return Number(body?.saved) || 0;
+  }
+  /** What has changed in his journal since then, also what is no longer there, and up to when that is. Null when it has none yet. */
+  async diary(since: number): Promise<{ entries: JournalEntry[]; upTo: number; more: boolean } | null> {
+    const { status, ok, body } = await this.call(`/api/journal?${new URLSearchParams({ since: String(since), limit: String(DIARY_PAGE) })}`);
+    if (NO_JOURNAL.has(status) || (ok && body?.serverTime === 0)) return null;
+    if (!ok || !Array.isArray(body?.entries)) throw down();
+    return { entries: body.entries, upTo: Number(body.serverTime) || 0, more: body.entries.length >= DIARY_PAGE };
+  }
   readonly journal: Journal = {
-    note: async (entries) => {
-      const { status, ok, body } = await this.call('/api/journal', { entries });
-      if (NO_JOURNAL.has(status)) return 0;
-      if (!ok) throw status === 413 ? new ApiError(413, 'recordatorios', String(body?.error), { retry: false }) : down();
-      return Number(body?.saved) || 0;
-    },
+    note: async (entries) => (await this.noted(entries)) ?? 0,
     search: async ({ kind, q, from, to, limit = 100 }) => {
       const query = new URLSearchParams({ limit: String(limit), ...(kind ? { kind } : {}), ...(q ? { q } : {}), ...(from ? { from: from.toISOString() } : {}), ...(to ? { to: new Date(to.getTime() - 1).toISOString() } : {}) });
       const { status, ok, body } = await this.call(`/api/journal?${query}`);

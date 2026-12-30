@@ -261,7 +261,7 @@ test('espejo con el iPhone: con Recordatorios caído no se quita nada, y al volv
     assert.deepEqual([await phone.round(), phone.titles()], [[], ['Dentista']]);
   }
   await assert.rejects(applyAppleReport(phone.ctx, { seen: [] }), /No borres ni cambies nada/);
-  assert.deepEqual(readBackups(phone.ctx.docs), [good], 'a copy without his tasks does not push out the good one');
+  assert.ok(readBackups(phone.ctx.docs).every(({ partial }) => !partial), 'the copies of those days have his tasks, the last ones she saw');
 
   // A version from before had already left it in the list of things to take off.
   const { appleId } = phone.all[0]!;

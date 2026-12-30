@@ -207,7 +207,9 @@ test('with a second step, his password alone is never enough', async () => {
   world.needsCode = true;
   assert.deepEqual(await (await enter({ email: EMAIL, password: PASSWORD })).json(), { needsCode: true });
   assert.equal((await enter({ email: EMAIL, password: PASSWORD, code: '123456' })).status, 200);
-  assert.deepEqual(world.own('identity'), { twoStep: true });
+  const { session, ...identity } = world.own('identity');
+  assert.deepEqual(identity, { twoStep: true });
+  assert.ok(session && !session.includes(token()), 'the session he has come in with is kept, but not in the clear');
   // Also when he turns it on later: what was kept before is forgotten as soon as it is known.
   world.needsCode = false;
   assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200);

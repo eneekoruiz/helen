@@ -143,7 +143,10 @@ export async function shortcut(said: string, ctx: Context): Promise<Quick | null
     const cards = outcome.cards ?? [];
     // Something went wrong: the model knows what to do with it.
     if (outcome.result && typeof outcome.result === 'object' && 'error' in outcome.result) return null;
-    const text = tool === 'ver_tareas' ? sayDay(String(args.cuando), cards, ctx) : tool === 'compra' && !args.comprado ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
+    const told = tool === 'ver_tareas' ? sayDay(String(args.cuando), cards, ctx) : tool === 'compra' && !args.comprado ? sayShopping(cards.flatMap((card) => (card.kind === 'tasks' ? card.items : [])), ctx) : (outcome.done ?? null);
+    const note = ctx.store.away && (outcome.result as { recordatorios?: string } | null)?.recordatorios;
+    // What she cannot see is not nothing.
+    const text = !told || !note || told.includes(note) ? told : ctx.store.away?.seen || cards.length ? `${told} ${note}` : note;
     return text ? { text, cards, step: stepOf(tool, args, outcome.result) } : null;
   }
   return null;

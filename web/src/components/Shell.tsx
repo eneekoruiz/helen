@@ -77,6 +77,11 @@ function Frame({ children }: { children: ReactNode }) {
             </button>
           </p>
         )}
+        {state?.away && !offline && !out && (
+          <p className="notice" role="status">
+            {state.away}
+          </p>
+        )}
         {out ? <Login /> : locked ? <Locked key={locked} why={locked} /> : children}
       </main>
       {!out && !locked && path !== '/tablet' && path !== '/permiso' && <Nav />}

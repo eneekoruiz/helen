@@ -63,6 +63,8 @@ const TITLES: Partial<Record<Automation['kind'], string>> = { insistir: 'La limp
 type Beat = (ctx: Context) => Promise<unknown>;
 
 const mirror: Beat = async (ctx) => (await syncAppleMirror(ctx), false);
+/** With two databases, each one gets what only the other has, and hers a copy of his tasks. */
+const settle: Beat = async (ctx) => ctx.store.settle?.();
 /** What was left half locked, or half opened. */
 const locks: Beat = (ctx) => tidy(ctx.store);
 /** A copy a day, unless he has turned copies off. */
@@ -114,6 +116,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
   [null, mirror],
+  [null, settle],
   [null, locks],
   [null, copies],
   [null, learn],
@@ -123,10 +126,10 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
 ];
 
 /** With everything stopped (71): what heats goes off, timers and alarms ring, and his data is still locked and copied. */
-const ALWAYS: ReadonlySet<Beat> = new Set<Beat>([tickHome, timers, tickAlarms, locks, copies]);
+const ALWAYS: ReadonlySet<Beat> = new Set<Beat>([tickHome, timers, tickAlarms, settle, locks, copies]);
 
-/** They go by which tasks there are. While Recordatorios does not answer there seem to be none, so they wait: nothing is taken for deleted, and no copy without them takes the place of a good one. */
-const BY_TASKS: ReadonlySet<Beat> = new Set<Beat>([tickThreads, mirror, copies]);
+/** They go by which tasks there are. While Recordatorios does not answer the ones that are seen may not be all of them, so they wait: nothing is taken for deleted. */
+const BY_TASKS: ReadonlySet<Beat> = new Set<Beat>([tickThreads, mirror]);
 
 export async function tick(ctx: Context): Promise<void> {
   if (ctx.demo || isShut(ctx.store)) return;

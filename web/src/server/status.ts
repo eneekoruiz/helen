@@ -9,6 +9,7 @@ import { env } from './env.ts';
 import { hasOwnDb } from './ownStore.ts';
 import { openOnes, readFailures } from './failures.ts';
 import { HIDDEN } from './lists.ts';
+import { awayNotice } from './meantime.ts';
 import { readTeam } from './team.ts';
 import { DAY, dayOf, wall } from './time.ts';
 
@@ -100,11 +101,14 @@ export async function buildStatus(ctx: Context): Promise<StatusLine[]> {
   const apple = appleMirrorView(ctx);
   const [copy] = readBackups(ctx.docs);
   const copyAge = copy ? ctx.now.getTime() - Date.parse(copy.at) : 0;
+  const out = awayNotice(ctx);
 
   return [
     ctx.demo
       ? { id: 'recordatorios', label: 'Recordatorios', how: 'sin_datos', detail: 'Estás en la demo: no es tu cuenta.' }
-      : { id: 'recordatorios', label: 'Recordatorios', how: 'bien', detail: `Datos cargados: ${few(tasks, 'tarea', 'tareas')} y ${few(lists, 'lista', 'listas')}.` },
+      : out
+        ? { id: 'recordatorios', label: 'Recordatorios', how: 'mal', detail: out }
+        : { id: 'recordatorios', label: 'Recordatorios', how: 'bien', detail: `Datos cargados: ${few(tasks, 'tarea', 'tareas')} y ${few(lists, 'lista', 'listas')}.` },
     {
       id: 'google',
       label: 'Google',
