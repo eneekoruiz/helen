@@ -230,3 +230,32 @@ test('a non-JSON Gigya reply is a block, never a wrong code; getIDs seeds cookie
     await assert.rejects(() => connectPhilips(ctx.docs, 'eneko@example.com', '123456'), /no consta como rechazado/);
   });
 });
+
+test('a second envío after connecting answers from what is stored, spending no code and fetching nothing', async () => {
+  await withPhilips(async (ctx, cloud) => {
+    await connected(ctx);
+    const calls = cloud.calls.length;
+    const again = await connectPhilips(ctx.docs, 'eneko@example.com', '123456');
+    assert.deepEqual(again, { email: 'eneko@example.com', devices: ['Purificador salón'] });
+    assert.equal(cloud.calls.length, calls, 'no second trip to Philips');
+    assert.equal(philipsAccountState(ctx.docs).connected, true);
+  });
+});
+
+test('one dropped connection to Philips is retried, not handed to him as fetch failed', async () => {
+  await withPhilips(async (ctx, cloud) => {
+    let dropped = false;
+    const real = cloud.fetch;
+    philipsTransport.fetch = async (url, init) => {
+      if (!dropped && String(url).endsWith('/accounts.auth.otp.email.login')) {
+        dropped = true;
+        throw new TypeError('fetch failed');
+      }
+      return real(url, init);
+    };
+    await requestPhilipsOtp(ctx.docs, 'eneko@example.com');
+    const done = await connectPhilips(ctx.docs, 'eneko@example.com', '123456');
+    assert.deepEqual(done.devices, ['Purificador salón']);
+    assert.equal(philipsAccountState(ctx.docs).connected, true);
+  });
+});

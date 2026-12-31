@@ -185,3 +185,15 @@ test('dos servidores que lo juntan a la vez dejan lo mismo', async () => {
   for (const docs of two) assert.deepEqual(docs.read<any>('memory', {}).facts.map(({ id }: any) => id), ['f1', 'f2']);
   assert.deepEqual((await hers().docs()).map(({ version }) => version), [41]);
 });
+
+test('una adopción construida antes no pisa lo guardado entretanto, aunque su versión cuente más alto', async () => {
+  const own = hers();
+  // Lo recién guardado (conectar Philips) mientras otro servidor juntaba lo viejo.
+  await own.putDocs([{ id: docId('philips'), version: 6, helen: { sealed: 'cuenta', email: 'eneko@example.com', devices: ['Dormitorio'] } } as Raw]);
+  const winners = await own.putDocs(
+    [{ id: docId('philips'), version: 401, helen: { pendingSealed: 'viejo' } } as Raw],
+    new Map([[docId('philips'), 5]]),
+  );
+  assert.equal(winners.length, 1, 'vuelve lo que hay, no se pisa');
+  assert.deepEqual(world.own('philips'), { sealed: 'cuenta', email: 'eneko@example.com', devices: ['Dormitorio'] });
+});

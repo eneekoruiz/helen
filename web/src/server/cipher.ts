@@ -55,12 +55,21 @@ const lost = () => new ApiError(423, 'locked', 'Tus datos están cifrados y la l
 /** Each version of a document is only opened once. */
 const opened = new WeakMap<object, Record<string, any>>();
 
+/**
+ * A locked document is exactly `{ sealed }` and nothing else. A plain document
+ * may carry its own `sealed` field beside others (Philips and Meross keep their
+ * account sealed that way): taking that for this lock made a just-connected
+ * purifier unreadable («llave cambiada») and the connection look unpersisted.
+ */
+export const isLockedDoc = (helen: unknown): helen is { sealed: string } =>
+  Boolean(helen) && typeof helen === 'object' && typeof (helen as { sealed?: unknown }).sealed === 'string' && Object.keys(helen as object).length === 1;
+
 /** What a document says, locked or not. Undefined when there is none. */
 export function contents(data: Data, id: string): Record<string, any> | undefined {
   const row = data.lists.get(id);
   const helen = row?.helen;
   if (!row || row.deleted_at || !helen || typeof helen !== 'object') return undefined;
-  if (typeof helen.sealed !== 'string') return helen;
+  if (!isLockedDoc(helen)) return helen;
   const before = opened.get(helen);
   if (before) return before;
   const keys = keysOf(data);
@@ -159,7 +168,7 @@ export async function recover(store: Store, code: string): Promise<boolean> {
  */
 export async function tidy(store: Store): Promise<void> {
   const off = keysOf(store.data)?.off;
-  const wrong = (data: Data, id: string): boolean => (typeof data.lists.get(id)?.helen?.sealed === 'string') === Boolean(off);
+  const wrong = (data: Data, id: string): boolean => isLockedDoc(data.lists.get(id)?.helen) === Boolean(off);
   const left = () => [...store.data.lists.keys()].filter((id) => id.startsWith(`${HIDDEN}helen_`) && !PLAIN.has(id) && contents(store.data, id) && wrong(store.data, id));
   if (!keysOf(store.data) || (!off && !left().length)) return;
   for (const id of left())

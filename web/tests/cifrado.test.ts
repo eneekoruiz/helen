@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeCode, forgetKeys, readable, recover, sealAll, sealing, tidy, unsealAll } from '../src/server/cipher.ts';
+import { changeCode, contents, forgetKeys, isLockedDoc, readable, recover, sealAll, sealing, tidy, unsealAll } from '../src/server/cipher.ts';
 import { createContext, type Context } from '../src/server/context.ts';
 import { docId, NO_CONTACTS, NO_MEMORY } from '../src/server/docs.ts';
 import { ApiError } from '../src/server/http.ts';
@@ -112,4 +112,15 @@ test('cut in the middle, everything still reads and the heartbeat finishes it', 
   const { sealed } = world.doc('memory');
   await tidy((await open()).store);
   assert.equal(world.doc('memory').sealed, sealed, 'with nothing left to do, nothing is written');
+});
+
+test('a plain document with its own sealed field is not this lock (Philips, Meross)', () => {
+  // Philips keeps { sealed, email, devices } when document sealing is off.
+  // Reading that as a cipher wrapper locked everything («llave cambiada») the
+  // moment the purifier connected, so the connection looked unpersisted.
+  const helen = { sealed: 'cuenta-sellada', email: 'eneko@example.com', devices: ['Dormitorio'] };
+  assert.equal(isLockedDoc(helen), false);
+  assert.equal(isLockedDoc({ sealed: 'envoltorio' }), true);
+  const data = { lists: new Map([[docId('philips' as never), { id: docId('philips' as never), helen }]]) } as never;
+  assert.deepEqual(contents(data, docId('philips' as never)), helen);
 });

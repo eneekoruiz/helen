@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { usePathname } from 'next/navigation';
 
@@ -375,13 +375,20 @@ function PhilipsSetup() {
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState('');
   const [sentTo, setSentTo] = useState('');
-  const load = () =>
-    api<PhilipsState>('/api/philips').then(setState, () => setState({ connected: false, devices: [] }));
+  const sending = useRef(false);
+  // A failed reload never un-connects what the server just confirmed: only
+  // the first look, with nothing known yet, may fall back to «not connected».
+  const load = (keep = false) =>
+    api<PhilipsState>('/api/philips').then(setState, () => {
+      if (!keep) setState({ connected: false, devices: [] });
+    });
   useEffect(() => {
     void load();
   }, []);
   const askCode = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
     const form = new FormData(event.currentTarget);
     const email = String(form.get('email') ?? '').trim();
     setBusy(true);
@@ -393,11 +400,14 @@ function PhilipsSetup() {
     } catch (error) {
       setWrong(error instanceof Error ? error.message : 'Philips no ha mandado el código.');
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
   const connect = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
     const form = new FormData(event.currentTarget);
     setBusy(true);
     setWrong('');
@@ -408,11 +418,15 @@ function PhilipsSetup() {
         code: String(form.get('code') ?? '').trim(),
       });
       toast.success(done.devices.length ? `Philips conectado: ${done.devices.join(', ')}.` : 'Philips conectado.');
+      // The server read it back as connected before answering: that is the
+      // state, whatever a reload right after manages to fetch.
+      setState({ connected: true, email: done.email, devices: done.devices });
       setSentTo('');
-      await load();
+      await load(true);
     } catch (error) {
       setWrong(error instanceof Error ? error.message : 'No se ha podido conectar Philips.');
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -421,7 +435,8 @@ function PhilipsSetup() {
     try {
       await api('/api/philips', undefined, 'DELETE');
       toast.success('Philips desconectado.');
-      await load();
+      setState({ connected: false, devices: [] });
+      await load(true);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'No se ha podido desconectar.');
     } finally {

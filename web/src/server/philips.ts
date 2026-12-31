@@ -204,12 +204,22 @@ const refused = (what: string, status: number): never => {
 };
 
 async function philipsFetch(url: string, init: RequestInit, what: string): Promise<Response> {
-  try {
-    return await philipsTransport.fetch(url, { ...init, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
-  } catch (error) {
-    throw capError(502, 'device_state_unknown', `No llego a la nube de Philips para ${what} (${redact(error instanceof Error ? error.message : 'sin respuesta')}). No he tocado nada.`, {
-      adapter: 'philips',
-    });
+  // One retry on a network failure («fetch failed»): a dropped connection to
+  // Gigya/Versuni is transient far more often than it is a verdict, and making
+  // him ask for a fresh code over it is how a second envío happens.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await philipsTransport.fetch(url, { ...init, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
+    } catch (error) {
+      if (attempt === 0) {
+        console.error(`[philips] ${what}: ${redact(error instanceof Error ? error.message : 'sin respuesta').slice(0, 120)}, reintento`);
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        continue;
+      }
+      throw capError(502, 'device_state_unknown', `No llego a la nube de Philips para ${what} (${redact(error instanceof Error ? error.message : 'sin respuesta')}). No he tocado nada.`, {
+        adapter: 'philips',
+      });
+    }
   }
 }
 
@@ -487,6 +497,11 @@ export async function philipsGeofence(docs: Docs, where: 'casa' | 'fuera' | 'des
  */
 export async function connectPhilips(docs: Docs, email: string, code: string): Promise<{ email: string; devices: string[] }> {
   const clean = email.trim().toLowerCase();
+  // A second envío of the same form (the success toast was seen, the card had
+  // not caught up) must not spend the code again nor fail on a fresh fetch:
+  // already connected with this email is the answer, from what is stored.
+  const already = philipsAccountState(docs);
+  if (already.connected && already.email === clean) return { email: clean, devices: already.devices };
   const pending = unseal<{ email: string; vToken: string; cookie?: string }>('philips', docs.read('philips', NO_PHILIPS).pendingSealed);
   if (!pending || pending.email !== clean)
     throw capError(400, 'validation_failed', 'Primero pide el código: escribe tu correo de Air+ y pulsa «Mandarme el código». Luego escribe aquí el código que te llegue.');
@@ -504,15 +519,30 @@ export async function connectPhilips(docs: Docs, email: string, code: string): P
         continue;
       }
       const account: PhilipsAccount = { email: clean, client, tokens };
-      await docs.update('philips', NO_PHILIPS, () => ({
-        sealed: seal('philips', account, YEARS),
-        email: clean,
-        connectedAt: new Date().toISOString(),
-        devices: devices.map((device) => device.name),
-      }));
+      const names = devices.map((device) => device.name);
+      try {
+        await docs.update('philips', NO_PHILIPS, (doc) => ({
+          sealed: seal('philips', account, YEARS),
+          email: clean,
+          connectedAt: new Date().toISOString(),
+          devices: names,
+          ...(doc.geofence ? { geofence: doc.geofence } : {}),
+        }));
+        // Success is only said after reading it back as connected: a toast
+        // «Philips conectado: Dormitorio» over a document that did not stick
+        // is exactly the failure this guards.
+        const keptState = philipsAccountState(docs);
+        if (!keptState.connected || keptState.email !== clean || !keptState.devices.length)
+          throw new Error('la conexión no consta guardada al releerla');
+      } catch (error) {
+        console.error('[philips] guardar la conexión:', redact(error instanceof Error ? error.message : 'unknown').slice(0, 160));
+        throw capError(502, 'adapter_unavailable', `Philips ha aceptado el código y veo tu purificador (${names.join(', ')}), pero la conexión no se ha guardado en Helen. No la doy por conectada: pide un código nuevo y prueba otra vez.`, { adapter: 'philips' });
+      }
       cache = { email: clean, devices, at: Date.now() };
-      return { email: clean, devices: devices.map((device) => device.name) };
+      return { email: clean, devices: names };
     } catch (error) {
+      // A persistence failure is not «no purifier in the other client»: say it.
+      if (error instanceof Error && /no se ha guardado/.test(error.message)) throw error;
       lastError = error;
     }
   }

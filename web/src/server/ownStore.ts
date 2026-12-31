@@ -73,15 +73,22 @@ export class OwnDb {
     const rows = await this.sql.execute('SELECT id, version, updated_at, deleted_at, body FROM helen_docs WHERE account_id = ?', [this.accountId]);
     return rows.map((r) => ({ ...JSON.parse(String(r.body)), id: String(r.id), version: Number(r.version), updated_at: String(r.updated_at), deleted_at: r.deleted_at ? String(r.deleted_at) : null }));
   }
-  /** Highest version wins, same rule as Recordatorios: a late write never undoes a newer one. Answers what is there instead of the ones that came late. */
-  async putDocs(items: Raw[]): Promise<Raw[]> {
+  /**
+   * Highest version wins, same rule as Recordatorios: a late write never undoes a newer one. Answers what is there instead of the ones that came late.
+   * `expected`: the version each document had when the caller read it. With it,
+   * a document changed since (a Philips connection saved meanwhile) is not
+   * overwritten by a join built from the stale copy, however high the joined
+   * version counts: it comes back as a winner and the next load joins afresh.
+   */
+  async putDocs(items: Raw[], expected?: ReadonlyMap<string, number>): Promise<Raw[]> {
     await this.init();
     let late = 0;
     const taken = new Set<string>();
     for (const item of items) {
+      const cas = expected?.has(item.id);
       const [kept] = await this.sql.execute(
-        'INSERT INTO helen_docs (account_id, id, version, updated_at, deleted_at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, body = excluded.body WHERE excluded.version > helen_docs.version RETURNING id',
-        [this.accountId, item.id, Number(item.version ?? 1), item.updated_at ?? new Date().toISOString(), item.deleted_at ?? null, JSON.stringify(item)],
+        `INSERT INTO helen_docs (account_id, id, version, updated_at, deleted_at, body) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (account_id, id) DO UPDATE SET version = excluded.version, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at, body = excluded.body WHERE excluded.version > helen_docs.version${cas ? ' AND helen_docs.version = ?' : ''} RETURNING id`,
+        [this.accountId, item.id, Number(item.version ?? 1), item.updated_at ?? new Date().toISOString(), item.deleted_at ?? null, JSON.stringify(item), ...(cas ? [expected!.get(item.id)!] : [])],
       );
       if (kept) taken.add(item.id);
       else late += 1;
@@ -208,7 +215,10 @@ export class SplitStore implements Store {
       out.push(doc);
     }
     // Another server may have done it at the same moment: then what it left is what there is.
-    const winners = await this.own.putDocs(out).catch((error: unknown) => {
+    // And one that saved something new meanwhile (connecting Philips) is not
+    // overwritten by this join, built from before: it joins again next load.
+    const expected = new Map(out.map((doc) => [doc.id, version(hers.get(doc.id))]));
+    const winners = await this.own.putDocs(out, expected).catch((error: unknown) => {
       console.error('[helen] base propia:', redact(error instanceof Error ? error.message : 'unknown'));
       return [];
     });
