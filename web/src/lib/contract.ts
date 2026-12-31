@@ -1094,6 +1094,8 @@ export interface SessionInfo {
     google: 'off' | 'ready' | 'connected';
     /** Meross connected, from his account in Helen or the installer's environment. */
     meross: boolean;
+    /** Philips Air+ connected, from his account in Helen. */
+    philips: boolean;
     /** She can phone someone. */
     calls: boolean;
     /** Real-time conversation with her natural voice. */

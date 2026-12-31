@@ -63,7 +63,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'jobs.fail', title: 'Marcar un trabajo fallido sin fingir éxito', risk: 'execute', scope: 'jobs:write', method: 'POST', path: '/api/agent/v2/jobs/{id}/fail', available: true },
   { id: 'failures.list', title: 'Consultar el registro de fallos propios', risk: 'read', scope: 'failures:read', method: 'GET', path: '/api/agent/v2/failures', available: true },
   { id: 'failures.create', title: 'Registrar un fallo propio sin botón, deduplicado', risk: 'execute', scope: 'failures:write', method: 'POST', path: '/api/agent/v2/failures', available: true },
-  { id: 'home.devices', title: 'Dispositivos de casa por adaptador (Home Assistant / Meross / Alexa)', risk: 'read', scope: 'home:read', method: 'GET', path: '/api/agent/v2/home/devices', available: true },
+  { id: 'home.devices', title: 'Dispositivos de casa por adaptador (Home Assistant / Meross / Philips / Alexa)', risk: 'read', scope: 'home:read', method: 'GET', path: '/api/agent/v2/home/devices', available: true },
   { id: 'home.action.light', title: 'Encender/apagar luces con verificación de estado', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/actions', available: true },
   { id: 'home.action.heater', title: 'Estufa/calefacción: directo, límites y apagado automático', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/actions', available: true },
   { id: 'home.timers.run', title: 'Ejecutar apagados automáticos vencidos de estufa/calefacción', risk: 'execute', scope: 'home:control', method: 'POST', path: '/api/agent/v2/home/timers/run', available: true },

@@ -110,7 +110,7 @@ fecha; si no verifica, el trabajo vuelve a la cola y la respuesta es error.
 
 ## Casa: adaptadores y política de estufa
 
-Frontera de adaptador Home Assistant / Meross / Alexa. Home Assistant reutiliza
+Frontera de adaptador Home Assistant / Meross / Philips / Alexa. Home Assistant reutiliza
 el adaptador existente (token solo en `HELEN_HOME_ASSISTANT_TOKEN`); Meross es
 directo contra su nube con el protocolo no oficial de su app (credenciales solo
 en `HELEN_MEROSS_EMAIL`/`HELEN_MEROSS_PASSWORD`, ver `docs/MEROSS.md`), con
@@ -120,6 +120,12 @@ Con un termostato de Home Assistant, `set_temperature` pone los grados y los lee
 después; un aparato Meross solo se enciende y se apaga. Listar Meross no
 interroga a los aparatos: su estado en la lista es `unknown` (o `unavailable`
 si consta desconectado) y el estado real se lee al pedir un aparato concreto.
+Philips Air+ es directo contra su nube con el protocolo no oficial de su app
+(OTP por correo + OAuth PKCE desde Ajustes → Conexiones, tokens sellados con
+propósito `philips`, ver `docs/PHILIPS.md`), con `entityId` de la forma
+`philips:<thing>`, `kind: purifier` y acción `set_mode`
+(`gentle`/`sleep`/`turbo`, D0310C 1/17/18 en el AC0650) leída de vuelta por
+MQTT WSS/NCP. La geovalla pone sueño al llegar a casa y turbo al salir.
 Alexa devuelve siempre `501 adapter_unavailable`: la skill actual es de entrada
 (hablar con Helen desde el Echo), no una Smart Home skill con account linking,
 así que no controla luces ni estufa de la cuenta Amazon.

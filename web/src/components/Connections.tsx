@@ -359,6 +359,131 @@ function MerossSetup() {
   );
 }
 
+interface PhilipsState {
+  connected: boolean;
+  email?: string;
+  devices: string[];
+}
+
+/**
+ * «Conectar Philips Air+»: his Air+ email, Philips mails him a code, he
+ * writes the code here and Helen keeps the tokens sealed. No password, and
+ * nobody touches Vercel.
+ */
+function PhilipsSetup() {
+  const [state, setState] = useState<PhilipsState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const load = () =>
+    api<PhilipsState>('/api/philips').then(setState, () => setState({ connected: false, devices: [] }));
+  useEffect(() => {
+    void load();
+  }, []);
+  const askCode = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = String(form.get('email') ?? '').trim();
+    setBusy(true);
+    setWrong('');
+    try {
+      await api('/api/philips', { action: 'otp', email });
+      setSentTo(email);
+      toast.success(`Philips te ha mandado un código a ${email}.`);
+    } catch (error) {
+      setWrong(error instanceof Error ? error.message : 'Philips no ha mandado el código.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const connect = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setWrong('');
+    try {
+      const done = await api<{ email: string; devices: string[] }>('/api/philips', {
+        action: 'connect',
+        email: sentTo,
+        code: String(form.get('code') ?? '').trim(),
+      });
+      toast.success(done.devices.length ? `Philips conectado: ${done.devices.join(', ')}.` : 'Philips conectado.');
+      setSentTo('');
+      await load();
+    } catch (error) {
+      setWrong(error instanceof Error ? error.message : 'No se ha podido conectar Philips.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const disconnect = async () => {
+    setBusy(true);
+    try {
+      await api('/api/philips', undefined, 'DELETE');
+      toast.success('Philips desconectado.');
+      await load();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'No se ha podido desconectar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!state) return <p>Mirando tu cuenta Philips…</p>;
+  if (state.connected)
+    return (
+      <>
+        <p>
+          Conectado como {state.email}. {state.devices.length ? `Tu purificador: ${state.devices.join(', ')}.` : ''} Pídeme ponerlo en modo sueño, suave o turbo, o
+          encenderlo y apagarlo. Al llegar a casa lo dejo en sueño y al salir, en turbo.
+        </p>
+        <button type="button" className="button" disabled={busy} onClick={() => void disconnect()}>
+          Desconectar Philips
+        </button>
+      </>
+    );
+  if (sentTo)
+    return (
+      <form className="gkeys" onSubmit={(event) => void connect(event)}>
+        <p>Philips te ha mandado un código a {sentTo}. Escríbelo aquí tal cual te llegue; Helen lo cambia por la conexión y guarda los tokens cifrados. No hace falta tu contraseña.</p>
+        <label className="field">
+          Código de Philips
+          <input name="code" type="text" inputMode="numeric" autoComplete="one-time-code" required autoCapitalize="none" spellCheck={false} placeholder="123456" />
+        </label>
+        {wrong && (
+          <p role="alert" className="gkeys__wrong">
+            {wrong}
+          </p>
+        )}
+        <button type="submit" className="button button--main" disabled={busy}>
+          {busy ? 'Conectando…' : 'Conectar Philips Air+'}
+        </button>
+        <button type="button" className="button" disabled={busy} onClick={() => setSentTo('')}>
+          Pedir otro código
+        </button>
+      </form>
+    );
+  return (
+    <form className="gkeys" onSubmit={(event) => void askCode(event)}>
+      <p>
+        Escribe el correo de tu cuenta Philips Air+, el de la app donde está el purificador. Philips te mandará un código a ese correo y lo escribes aquí: sin
+        contraseña y sin tocar ningún servidor.
+      </p>
+      <label className="field">
+        Correo de Philips Air+
+        <input name="email" type="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="tu@correo.com" />
+      </label>
+      {wrong && (
+        <p role="alert" className="gkeys__wrong">
+          {wrong}
+        </p>
+      )}
+      <button type="submit" className="button button--main" disabled={busy}>
+        {busy ? 'Mandando…' : 'Mandarme el código'}
+      </button>
+    </form>
+  );
+}
+
 export interface Row {
   id: ConnectionId | 'pedidos' | 'llamadas' | 'modelo';
   name: string;
@@ -438,6 +563,7 @@ export function useConnections(): Row[] {
       vault?.waiting ? `${vault.waiting} sin recoger` : undefined,
     ),
     row('meross', features.meross, <MerossSetup />, features.meross ? 'Conectado' : undefined),
+    row('philips', features.philips, <PhilipsSetup />, features.philips ? 'Conectado' : undefined),
     row(
       'ordenadores',
       online.length > 0,
@@ -534,7 +660,7 @@ export function useConnections(): Row[] {
 
 const GROUPS: ReadonlyArray<{ title: string; ids: ReadonlyArray<Row['id']> }> = [
   { title: 'Quién más puede pedirme cosas', ids: ['muse', 'pedidos'] },
-  { title: 'Tus cuentas', ids: ['google', 'gestor', 'meross'] },
+  { title: 'Tus cuentas', ids: ['google', 'gestor', 'meross', 'philips'] },
   { title: 'Dónde te escucha', ids: ['ordenadores', 'siri', 'telegram', 'echo', 'llamadas', 'modelo'] },
 ];
 

@@ -12,6 +12,7 @@ import { accounts } from '../google/accounts.ts';
 import { disconnect } from '../google/auth.ts';
 import { listKeys, removeKey } from '../keys.ts';
 import { disconnectMeross, merossAccountState } from '../meross.ts';
+import { disconnectPhilips, philipsAccountState } from '../philips.ts';
 import { museLink } from '../muse.ts';
 import { nudgesOff, setNudge } from '../nudges.ts';
 import { FACTORY, readQuiet, setLook, setQuiet } from '../settings.ts';
@@ -23,7 +24,7 @@ import { unlink, vaultState } from '../vault.ts';
 import { understandWhen } from '../when.ts';
 
 const WORDS =
-  /ajust|configur|\bconect|desconect|vincul|enlaza|\bactiv|desactiv|encien|encend|apag|silencio|no me (?:moles|avis)|(?:menos|mas|muchos|tantos) avisos|\bavisos\b|notificacion|horas? tranquil|\bcara\b|\banimal|\bvoz\b|en voz alta|\bcalla|no (?:me )?hables|habla(?:me)? (?:mas|alto|en alto)|google|gmail|meross|\bmuse\b|telegram|alexa|\becho\b|\bsiri\b|gestor/;
+  /ajust|configur|\bconect|desconect|vincul|enlaza|\bactiv|desactiv|encien|encend|apag|silencio|no me (?:moles|avis)|(?:menos|mas|muchos|tantos) avisos|\bavisos\b|notificacion|horas? tranquil|\bcara\b|\banimal|\bvoz\b|en voz alta|\bcalla|no (?:me )?hables|habla(?:me)? (?:mas|alto|en alto)|google|gmail|meross|philips|purificador|\bmuse\b|telegram|alexa|\becho\b|\bsiri\b|gestor/;
 /** What looks after him: it takes his tap to turn it off. */
 const GUARDS = new Set(['copias', 'supervisor_ia']);
 
@@ -70,6 +71,7 @@ function connections(ctx: ToolContext): Record<ConnectionId, string> {
     echo: server(env.alexaSkills.length > 0),
     gestor: vaultState(ctx.docs) ? 'conectado' : env.channels ? 'sin conectar' : UNREADY,
     meross: (() => { const meross = merossAccountState(ctx.docs); return meross.connected ? `conectado: ${meross.email}` : meross.fromServer ? 'conectado en el servidor' : 'sin conectar'; })(),
+    philips: (() => { const philips = philipsAccountState(ctx.docs); return philips.connected ? `conectado: ${philips.email}` : 'sin conectar'; })(),
   };
 }
 
@@ -87,6 +89,11 @@ async function cut(ctx: ToolContext, what: ConnectionId, which?: string): Promis
     if (!merossAccountState(ctx.docs).connected) throw new ToolError('Meross no está conectado desde Helen.');
     await disconnectMeross(ctx.docs);
     return 'Meross ya no está conectado: he olvidado tu cuenta.';
+  }
+  if (what === 'philips') {
+    if (!philipsAccountState(ctx.docs).connected) throw new ToolError('Philips Air+ no está conectado desde Helen.');
+    await disconnectPhilips(ctx.docs);
+    return 'Philips Air+ ya no está conectado: he olvidado tu cuenta.';
   }
   if (what === 'gestor') {
     await unlink(ctx.docs);

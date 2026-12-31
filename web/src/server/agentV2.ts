@@ -243,7 +243,8 @@ export const agentV2Routes = {
     const mine = await caller(req, 'capabilities:read');
     const ha = homeAdapters.home_assistant.available(mine.ctx);
     const meross = homeAdapters.meross.available(mine.ctx);
-    const homeReady = ha.ready || meross.ready;
+    const philips = homeAdapters.philips.available(mine.ctx);
+    const homeReady = ha.ready || meross.ready || philips.ready;
     return json({
       ok: true,
       version: 'v2',
@@ -251,12 +252,13 @@ export const agentV2Routes = {
       scopes: [...new Set(mine.scopes)],
       capabilities: CAPABILITIES.map((one) =>
         one.id.startsWith('home.') && one.id !== 'home.alexa.control' && !homeReady
-          ? { ...one, available: false, unavailableReason: [ha.reason, meross.reason].filter(Boolean).join(' ') }
+          ? { ...one, available: false, unavailableReason: [ha.reason, meross.reason, philips.reason].filter(Boolean).join(' ') }
           : one,
       ),
       adapters: {
         home_assistant: ha,
         meross,
+        philips,
         alexa: homeAdapters.alexa.available(mine.ctx),
       },
       conexiones: { alexa_custom: alexaCustomEstado(), contras: vaultConnection(mine.ctx.docs, mine.ctx.now) },
@@ -277,6 +279,7 @@ export const agentV2Routes = {
       home: {
         home_assistant: homeAdapters.home_assistant.available(mine.ctx),
         meross: homeAdapters.meross.available(mine.ctx),
+        philips: homeAdapters.philips.available(mine.ctx),
         alexa: homeAdapters.alexa.available(mine.ctx),
         pendingAutoOffTimers: timers.length,
         nextAutoOffAt: timers.map((timer) => timer.offAt).sort()[0] ?? null,
@@ -707,10 +710,10 @@ export const agentV2Routes = {
       if (!available.ready) return json({ ok: true, adapter: adapter.id, available, devices: [] });
       return json({ ok: true, adapter: adapter.id, available, devices: await adapter.list(mine.ctx) });
     }
-    // Sin adaptador dicho: todo lo conectado, para que «ver la casa» no esconda Meross tras Home Assistant.
+    // Sin adaptador dicho: todo lo conectado, para que «ver la casa» no esconda Meross ni Philips tras Home Assistant.
     const devices = [];
     const available: Record<string, { ready: boolean; reason?: string }> = {};
-    for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross]) {
+    for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross, homeAdapters.philips]) {
       available[adapter.id] = adapter.available(mine.ctx);
       if (available[adapter.id]!.ready) devices.push(...(await adapter.list(mine.ctx)));
     }
@@ -732,9 +735,10 @@ export const agentV2Routes = {
     const { approvalId, ...order } = await readJson(
       req,
       z.object({
-        adapter: z.enum(['home_assistant', 'meross', 'alexa']).optional(),
+        adapter: z.enum(['home_assistant', 'meross', 'philips', 'alexa']).optional(),
         entityId: z.string().trim().min(3).max(120),
-        action: z.enum(['turn_on', 'turn_off', 'set_temperature', 'schedule_off']),
+        action: z.enum(['turn_on', 'turn_off', 'set_temperature', 'set_mode', 'schedule_off']),
+        mode: z.enum(['gentle', 'sleep', 'turbo']).optional(),
         minutes: z.number().min(1).max(600).optional(),
         temperature: z.number().min(0).max(40).optional(),
         /** Asking again with it only says how it is: once he says yes, it is done here and with what he saw. */
@@ -761,7 +765,7 @@ export const agentV2Routes = {
     await supervised(mine, 'api_v2_home_action', 'home:control', order);
     if (policy.risk === 'approval' && !mine.owner) {
       await auditHome(mine.ctx.docs, mine.actor, 'home:approval:requested', true, mine.ctx.now, order.entityId, policy.why);
-      const what = order.action === 'set_temperature' ? `¿Pongo ${device.name} a ${policy.temperature} °C?` : `¿Enciendo ${device.name}?`;
+      const what = order.action === 'set_temperature' ? `¿Pongo ${device.name} a ${policy.temperature} °C?` : order.action === 'set_mode' ? `¿Pongo ${device.name} en modo ${order.mode}?` : `¿Enciendo ${device.name}?`;
       const approval = await ask(mine.ctx, asker(mine), { question: what, detail: policy.minutes ? `Se apagará sola a los ${policy.minutes} minutos.` : 'No se apaga sola.', confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
       return waits(approval, policy.why, { device });
     }
