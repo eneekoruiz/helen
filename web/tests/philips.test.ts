@@ -1,0 +1,223 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { test } from 'node:test';
+import { adapterForEntity, findDevice, homeAdapters, policyFor, runHome } from '../src/server/homeDevices.ts';
+import {
+  connectPhilips,
+  disconnectPhilips,
+  expandPhilipsDevices,
+  ncpCommand,
+  philipsAccountState,
+  philipsGeofence,
+  philipsModeOf,
+  philipsReady,
+  philipsTransport,
+  requestPhilipsOtp,
+  resetPhilipsCache,
+  wsFrame,
+  wsFrames,
+  type PhilipsMqttSession,
+} from '../src/server/philips.ts';
+import type { ToolContext } from '../src/server/tool.ts';
+
+process.env.HELEN_SECRET = 'secreto-de-prueba-para-philips';
+
+const THING = 'da-1234567890abcdef';
+const DEVICES = [{ thingName: THING, friendlyName: 'Purificador salón', ctn: 'AC0650/10', macAddress: 'e4:bc:96:19:9a:3f' }];
+
+/** A fake Philips cloud: OTP, OIDC PKCE, device list, get-id and signature, checked the way the real one would. */
+function fakeCloud() {
+  const calls: string[] = [];
+  let challenge = '';
+  const fetch = async (url: string, init: RequestInit): Promise<Response> => {
+    const parsed = new URL(url);
+    calls.push(parsed.pathname);
+    const form = new URLSearchParams(String(init.body ?? ''));
+    if (parsed.pathname.endsWith('/accounts.auth.otp.email.sendCode')) {
+      assert.equal(form.get('email'), 'eneko@example.com');
+      assert.ok(form.get('apiKey'), 'the app api key rides the OTP request');
+      return Response.json({ errorCode: 0, vToken: 'vtoken-de-prueba' });
+    }
+    if (parsed.pathname.endsWith('/accounts.auth.otp.email.login')) {
+      assert.equal(form.get('vToken'), 'vtoken-de-prueba');
+      if (form.get('code') !== '123456') return Response.json({ errorCode: 403042, errorMessage: 'Invalid code' });
+      return Response.json({ errorCode: 0, sessionInfo: { sessionToken: 'sesion-gigya' } });
+    }
+    if (parsed.pathname.endsWith('/authorize')) {
+      assert.equal(parsed.searchParams.get('prompt'), 'none');
+      assert.equal(parsed.searchParams.get('code_challenge_method'), 'S256');
+      assert.equal(parsed.searchParams.get('redirect_uri'), 'com.philips.air://loginredirect', 'the Air+ client is tried first');
+      challenge = parsed.searchParams.get('code_challenge') ?? '';
+      return new Response(null, { status: 302, headers: { location: 'https://cdc.accounts.home.id/oidc/continue?context=ctx-de-prueba' } });
+    }
+    if (parsed.pathname.endsWith('/socialize.getIDs')) return Response.json({ errorCode: 0, gmidTicket: 'gmid-de-prueba' });
+    if (parsed.pathname.endsWith('/authorize/continue')) {
+      assert.equal(parsed.searchParams.get('context'), 'ctx-de-prueba');
+      assert.equal(parsed.searchParams.get('login_token'), 'sesion-gigya');
+      assert.equal(parsed.searchParams.get('gmidTicket'), 'gmid-de-prueba');
+      return new Response(null, { status: 302, headers: { location: 'com.philips.air://loginredirect?code=codigo-oidc' } });
+    }
+    if (parsed.pathname.endsWith('/token')) {
+      if (form.get('grant_type') === 'authorization_code') {
+        assert.equal(form.get('code'), 'codigo-oidc');
+        const verifier = form.get('code_verifier') ?? '';
+        assert.equal(createHash('sha256').update(verifier).digest('base64url'), challenge, 'PKCE verifier matches the challenge');
+      } else {
+        assert.equal(form.get('grant_type'), 'refresh_token');
+        assert.equal(form.get('refresh_token'), 'refresh-de-prueba');
+      }
+      return Response.json({ access_token: 'access-de-prueba', refresh_token: 'refresh-de-prueba', id_token: 'id-de-prueba', expires_in: 3600 });
+    }
+    const auth = (init.headers as Record<string, string>).authorization;
+    assert.equal(auth, 'Bearer access-de-prueba');
+    if (parsed.pathname.endsWith('/user/self/device')) return Response.json(DEVICES);
+    if (parsed.pathname.endsWith('/user/self/get-id')) {
+      assert.equal(JSON.parse(String(init.body)).idToken, 'id-de-prueba');
+      return Response.json({ userId: 'usuario-philips' });
+    }
+    if (parsed.pathname.endsWith('/user/self/signature')) return Response.json({ signature: 'firma-de-prueba' });
+    return Response.json({}, { status: 404 });
+  };
+  return { calls, fetch };
+}
+
+/** A fake purifier behind the MQTT transport: power and D0310C mode, read back after every write. */
+function fakePurifier() {
+  const state = { power: false, mode: 'gentle' as string };
+  const sessions: PhilipsMqttSession[] = [];
+  const mqtt = async (session: PhilipsMqttSession) => {
+    sessions.push(session);
+    assert.equal(session.thingName, THING);
+    assert.equal(session.userId, 'usuario-philips');
+    assert.equal(session.signature, 'firma-de-prueba');
+    if (session.want && 'power' in session.want) state.power = session.want.power;
+    if (session.want && 'mode' in session.want) {
+      state.power = true;
+      state.mode = session.want.mode;
+    }
+    return {
+      power: state.power,
+      mode: state.mode as 'gentle' | 'sleep' | 'turbo',
+      fanSpeed: state.power ? 3 : 0,
+      properties: { D0310C: { gentle: 1, sleep: 17, turbo: 18 }[state.mode], D0310D: state.power ? 3 : 0 },
+    };
+  };
+  return { state, sessions, mqtt };
+}
+
+const stubCtx = (): ToolContext => {
+  const store = new Map<string, object>();
+  return {
+    now: new Date('2026-12-31T15:00:00Z'),
+    timeZone: 'Europe/Madrid',
+    channel: 'web',
+    said: '',
+    docs: {
+      read: (name: string, empty: object) => store.get(name) ?? empty,
+      update: async (name: string, empty: object, change: (doc: any) => any) => {
+        const next = change(store.get(name) ?? empty);
+        store.set(name, next);
+        return next;
+      },
+    },
+    notify: async () => undefined,
+  } as unknown as ToolContext;
+};
+
+async function withPhilips<T>(run: (ctx: ToolContext, cloud: ReturnType<typeof fakeCloud>, purifier: ReturnType<typeof fakePurifier>) => Promise<T>): Promise<T> {
+  const cloud = fakeCloud();
+  const purifier = fakePurifier();
+  const realFetch = philipsTransport.fetch;
+  const realMqtt = philipsTransport.mqtt;
+  philipsTransport.fetch = cloud.fetch;
+  philipsTransport.mqtt = purifier.mqtt;
+  resetPhilipsCache();
+  try {
+    return await run(stubCtx(), cloud, purifier);
+  } finally {
+    philipsTransport.fetch = realFetch;
+    philipsTransport.mqtt = realMqtt;
+    resetPhilipsCache();
+  }
+}
+
+async function connected(ctx: ToolContext): Promise<void> {
+  await requestPhilipsOtp(ctx.docs, 'eneko@example.com');
+  const done = await connectPhilips(ctx.docs, 'eneko@example.com', '123456');
+  assert.deepEqual(done.devices, ['Purificador salón']);
+}
+
+test('without a connection Philips is honestly unavailable and nothing is called', async () => {
+  await withPhilips(async (ctx, cloud) => {
+    assert.equal(philipsReady(ctx.docs).ready, false);
+    assert.match(philipsReady(ctx.docs).reason!, /conéctalo en Ajustes/);
+    assert.equal(homeAdapters.philips.available(ctx).ready, false);
+    await assert.rejects(() => homeAdapters.philips.list(ctx), /no está conectado/);
+    assert.deepEqual(cloud.calls, []);
+  });
+});
+
+test('OTP + PKCE connects, seals the tokens and lists the purifier as kind purifier', async () => {
+  await withPhilips(async (ctx) => {
+    await requestPhilipsOtp(ctx.docs, 'eneko@example.com');
+    await assert.rejects(() => connectPhilips(ctx.docs, 'eneko@example.com', '000000'), /no vale o ha caducado/);
+    assert.equal(philipsAccountState(ctx.docs).connected, false, 'a wrong code stores nothing');
+    await connectPhilips(ctx.docs, 'eneko@example.com', '123456');
+    const state = philipsAccountState(ctx.docs);
+    assert.equal(state.connected, true);
+    assert.equal(state.email, 'eneko@example.com');
+    assert.ok(!JSON.stringify(state).includes('refresh-de-prueba'), 'no token is ever shown');
+    const devices = await homeAdapters.philips.list(ctx);
+    assert.deepEqual(
+      devices.map(({ entityId, name, kind, state: shown }) => ({ entityId, name, kind, state: shown })),
+      [{ entityId: `philips:${THING}`, name: 'Purificador salón', kind: 'purifier', state: 'unknown' }],
+    );
+    assert.equal(adapterForEntity(`philips:${THING}`).id, 'philips');
+    await disconnectPhilips(ctx.docs);
+    assert.equal(philipsAccountState(ctx.docs).connected, false);
+  });
+});
+
+test('set_mode powers on, writes D0310C and reads the mode back; geofence sleep/turbo, unknown nothing', async () => {
+  await withPhilips(async (ctx, _cloud, purifier) => {
+    await connected(ctx);
+    assert.equal(policyFor('purifier', 'set_mode', { mode: 'sleep' }).risk, 'execute');
+    const done = await runHome(ctx, 'eneko', { adapter: 'philips', entityId: `philips:${THING}`, action: 'set_mode', mode: 'sleep' });
+    assert.equal(done.device.kind, 'purifier');
+    assert.equal(done.device.mode, 'sleep');
+    assert.equal(done.device.state, 'sleep');
+    assert.equal(purifier.state.power, true);
+    const found = await findDevice(ctx, 'el purificador');
+    assert.equal(found.entityId, `philips:${THING}`);
+    assert.equal((await philipsGeofence(ctx.docs, 'fuera')).mode, 'turbo');
+    assert.equal(purifier.state.mode, 'turbo');
+    assert.equal((await philipsGeofence(ctx.docs, 'casa')).mode, 'sleep');
+    assert.equal(purifier.state.mode, 'sleep');
+    const before = purifier.sessions.length;
+    assert.equal((await philipsGeofence(ctx.docs, 'desconocida')).acted, false);
+    assert.equal(purifier.sessions.length, before, 'unknown presence touches nothing');
+    const off = await runHome(ctx, 'eneko', { adapter: 'philips', entityId: `philips:${THING}`, action: 'turn_off' });
+    assert.equal(off.device.state, 'off');
+  });
+});
+
+test('AC0650 mode codes, NCP command shape and WebSocket framing', () => {
+  assert.equal(philipsModeOf(1), 'gentle');
+  assert.equal(philipsModeOf(17), 'sleep');
+  assert.equal(philipsModeOf(18), 'turbo');
+  assert.equal(philipsModeOf(0), undefined);
+  const { message } = ncpCommand('setPort', 'Control', { D0310C: 17 });
+  const parsed = JSON.parse(message);
+  assert.equal(parsed.cn, 'setPort');
+  assert.equal(parsed.ct, 'mobile');
+  assert.deepEqual(parsed.data, { portName: 'Control', properties: { D0310C: 17 } });
+  assert.match(parsed.time, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  const payload = Buffer.from('mqtt-packet');
+  const framed = wsFrame(payload);
+  assert.equal(framed[1]! & 0x80, 0x80, 'client frames are masked');
+  const { frames, rest } = wsFrames(Buffer.concat([framed, Buffer.from([0x82, 0x02, 0x68, 0x69])]));
+  assert.equal(rest.length, 0);
+  assert.deepEqual(frames[0]!.payload, payload);
+  assert.equal(frames[1]!.payload.toString(), 'hi');
+  assert.deepEqual(expandPhilipsDevices([{ friendlyName: 'Sin thing' }, ...DEVICES]).map((one) => one.thingName), [THING]);
+});

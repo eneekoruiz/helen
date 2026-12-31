@@ -2,7 +2,9 @@
  * Home devices behind one adapter boundary: Home Assistant (his own
  * instance, token only in the environment), Meross direct (his cloud account,
  * connected from Helen and kept sealed, unofficial protocol: meross.ts) and
- * Alexa tomorrow (Smart Home skill with account linking, not connected yet).
+ * Philips Air+ direct (his purifier account, connected from Helen and kept
+ * sealed, unofficial protocol: philips.ts) and Alexa tomorrow (Smart Home
+ * skill with account linking, not connected yet).
  * The policy lives here, not in the
  * adapters: lights are low risk, a heater/stove is not.
  *
@@ -16,13 +18,15 @@ import { capError } from './capabilities.ts';
 import { newId } from './crypto.ts';
 import { haService, haState, haStates, homeAssistantReady, type HaEntity } from './hogar.ts';
 import { merossDevices, merossReady, merossState, merossSwitch, type MerossChannel } from './meross.ts';
+import { philipsDevices, philipsPower, philipsReady, philipsSetMode, philipsState, type PhilipsDevice, type PhilipsDeviceState, type PhilipsMode } from './philips.ts';
 import { likeness } from './tasks.ts';
 import { clock, DAY, MINUTE } from './time.ts';
 import { ToolError, type Docs, type ToolContext } from './tool.ts';
 
-export type AdapterId = 'home_assistant' | 'meross' | 'alexa';
-export type DeviceKind = 'light' | 'heater' | 'switch' | 'climate' | 'other';
-export type HomeAction = 'turn_on' | 'turn_off' | 'set_temperature';
+export type AdapterId = 'home_assistant' | 'meross' | 'philips' | 'alexa';
+export type DeviceKind = 'light' | 'heater' | 'switch' | 'climate' | 'purifier' | 'other';
+export type HomeAction = 'turn_on' | 'turn_off' | 'set_temperature' | 'set_mode';
+export type { PhilipsMode };
 
 export interface HomeDevice {
   adapter: AdapterId;
@@ -34,6 +38,8 @@ export interface HomeDevice {
   temperature?: number;
   /** The one it has been told to reach. */
   target?: number;
+  /** A purifier's mode as read back: gentle, sleep or turbo. */
+  mode?: PhilipsMode;
 }
 
 /** What has to be done with one of them. */
@@ -43,6 +49,7 @@ export interface HomeOrder {
   action: HomeAction;
   minutes?: number;
   temperature?: number;
+  mode?: PhilipsMode;
 }
 
 export interface HomeTimer {
@@ -70,11 +77,13 @@ export const HEATER_MAX_TEMPERATURE = 26;
 export const HEATER_MIN_TEMPERATURE = 5;
 
 const HEATER_WORDS = /estufa|calefac|heater|radiador|brasero|chimenea|pellet/;
+const PURIFIER_WORDS = /purificador|philips|air\+/;
 
 export function kindOf(entityId: string, name = ''): DeviceKind {
   const domain = entityId.split('.')[0] ?? '';
   const words = `${entityId} ${name}`.toLowerCase();
   if (HEATER_WORDS.test(words)) return 'heater';
+  if (PURIFIER_WORDS.test(words)) return 'purifier';
   if (domain === 'light') return 'light';
   if (domain === 'climate') return 'climate';
   if (domain === 'switch') return 'switch';
@@ -89,8 +98,13 @@ export interface PolicyDecision {
 }
 
 /** The fixed rules. A heater that is on without a timer is the failure this exists to prevent. */
-export function policyFor(kind: DeviceKind, action: HomeAction, input: { minutes?: number; temperature?: number }): PolicyDecision {
+export function policyFor(kind: DeviceKind, action: HomeAction, input: { minutes?: number; temperature?: number; mode?: PhilipsMode }): PolicyDecision {
   if (action === 'turn_off') return { risk: 'execute', minutes: 0, why: 'Apagar siempre se puede, sin aprobación.' };
+  if (kind === 'purifier' && (action === 'turn_on' || action === 'set_mode')) {
+    if (action === 'set_mode' && !input.mode) throw capError(400, 'validation_failed', '¿Qué modo: gentle (suave), sleep (sueño) o turbo?');
+    return { risk: 'execute', minutes: 0, why: 'Un purificador es bajo riesgo y reversible: se pone el modo y se lee de vuelta.' };
+  }
+  if (action === 'set_mode') throw capError(400, 'validation_failed', 'Solo el purificador acepta modos (gentle, sleep, turbo).');
   if (kind === 'light' && action === 'turn_on') return { risk: 'execute', minutes: 0, why: 'Una luz es bajo riesgo y reversible.' };
   if (kind === 'heater' || kind === 'climate') {
     const minutes = input.minutes ?? HEATER_DEFAULT_MINUTES;
@@ -132,7 +146,7 @@ export interface HomeAdapter {
   available(ctx: ToolContext): { ready: boolean; reason?: string };
   list(ctx: ToolContext): Promise<HomeDevice[]>;
   state(ctx: ToolContext, entityId: string): Promise<HomeDevice>;
-  apply(ctx: ToolContext, entityId: string, action: HomeAction, temperature?: number): Promise<HomeDevice>;
+  apply(ctx: ToolContext, entityId: string, action: HomeAction, temperature?: number, mode?: PhilipsMode): Promise<HomeDevice>;
 }
 
 /** A Meross channel as a home device. The name decides heater-ness, exactly as with Home Assistant: an «Estufa» on a plug is a heater. */
@@ -142,6 +156,16 @@ const merossView = (device: MerossChannel, state: string): HomeDevice => ({
   name: device.name,
   kind: kindOf(device.deviceType.startsWith('msl') ? 'light.meross' : 'switch.meross', device.name),
   state,
+});
+
+/** A Philips purifier as a home device. Its state is the mode read back, or off, or honestly unknown. */
+const philipsView = (device: PhilipsDevice, state?: PhilipsDeviceState): HomeDevice => ({
+  adapter: 'philips',
+  entityId: device.entityId,
+  name: device.name,
+  kind: 'purifier',
+  state: !state ? 'unknown' : state.power === false ? 'off' : state.mode ?? (state.power ? 'on' : 'unknown'),
+  ...(state?.mode ? { mode: state.mode } : {}),
 });
 
 const alexaUnavailable = (): never => {
@@ -193,6 +217,22 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
       return merossView(device, state);
     },
   },
+  philips: {
+    id: 'philips',
+    available: (ctx) => {
+      const ready = philipsReady(ctx.docs);
+      return ready.ready ? { ready: true } : { ready: false, reason: ready.reason };
+    },
+    // Listing does not interrogate anything: reading one purifier reads it for real.
+    list: async (ctx) => (await philipsDevices(ctx.docs)).map((device) => philipsView(device)),
+    state: async (ctx, entityId) => { const state = await philipsState(ctx.docs, entityId); return philipsView(state.device, state); },
+    apply: async (ctx, entityId, action, _temperature, mode) => {
+      if (action === 'set_temperature') throw capError(400, 'validation_failed', 'El purificador no acepta temperatura: acepta encender, apagar y los modos gentle, sleep y turbo.');
+      const state =
+        action === 'set_mode' ? await philipsSetMode(ctx.docs, entityId, mode!) : await philipsPower(ctx.docs, entityId, action === 'turn_on');
+      return philipsView(state.device, state);
+    },
+  },
   alexa: {
     id: 'alexa',
     available: () => ({ ready: false, reason: 'Sin Smart Home skill con account linking; la skill actual solo recibe voz.' }),
@@ -204,13 +244,13 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
 
 export const adapterOf = (id: string): HomeAdapter => {
   const adapter = homeAdapters[id as AdapterId];
-  if (!adapter) throw capError(400, 'validation_failed', `Adaptador desconocido: ${id}. Hay home_assistant, meross y alexa.`);
+  if (!adapter) throw capError(400, 'validation_failed', `Adaptador desconocido: ${id}. Hay home_assistant, meross, philips y alexa.`);
   return adapter;
 };
 
 /** The adapter an entityId belongs to, so «apagar meross:…» needs no adapter said out loud. */
 export const adapterForEntity = (entityId: string, explicit?: AdapterId): HomeAdapter =>
-  adapterOf(explicit ?? (entityId.startsWith('meross:') ? 'meross' : 'home_assistant'));
+  adapterOf(explicit ?? (entityId.startsWith('meross:') ? 'meross' : entityId.startsWith('philips:') ? 'philips' : 'home_assistant'));
 
 /** Programar el apagado de algo ya encendido (encendido por Alexa, a mano o por Helen): mismo temporizador que al encender. */
 export async function scheduleAutoOff(ctx: ToolContext, actor: string, order: { adapter?: AdapterId; entityId: string; minutes?: number }): Promise<{ device: HomeDevice; timer: HomeTimer }> {
@@ -228,7 +268,8 @@ export async function scheduleAutoOff(ctx: ToolContext, actor: string, order: { 
 }
 
 /** Did the device end where the action wanted? Unknown state is never a yes. */
-export function verified(device: HomeDevice, action: HomeAction, temperature?: number): 'verified' | 'unknown' | 'mismatch' {
+export function verified(device: HomeDevice, action: HomeAction, temperature?: number, mode?: PhilipsMode): 'verified' | 'unknown' | 'mismatch' {
+  if (action === 'set_mode') return device.mode === undefined ? 'unknown' : device.mode === mode ? 'verified' : 'mismatch';
   const state = device.state.toLowerCase();
   if (!state || state === 'unknown' || state === 'unavailable') return 'unknown';
   if (action === 'turn_off') return state === 'off' ? 'verified' : 'mismatch';
@@ -252,9 +293,10 @@ export const waitingToGoOff = (docs: Docs): HomeTimer[] => (docs.read('homedevic
 export async function findDevice(ctx: ToolContext, words: string): Promise<HomeDevice> {
   if (/^[a-z_]+\.[a-z0-9_]+$/.test(words)) return homeAdapters.home_assistant.state(ctx, words);
   if (words.startsWith('meross:')) return homeAdapters.meross.state(ctx, words);
+  if (words.startsWith('philips:')) return homeAdapters.philips.state(ctx, words);
   const devices: HomeDevice[] = [];
   const failures: string[] = [];
-  for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross])
+  for (const adapter of [homeAdapters.home_assistant, homeAdapters.meross, homeAdapters.philips])
     if (adapter.available(ctx).ready)
       try {
         devices.push(...(await adapter.list(ctx)));
@@ -267,7 +309,7 @@ export async function findDevice(ctx: ToolContext, words: string): Promise<HomeD
   throw new ToolError(
     devices.length
       ? `¿Cuál? En tu casa hay: ${devices.slice(0, 10).map(({ name }) => name).join(', ')}.`
-      : 'Ni Home Assistant ni Meross me enseñan ninguna luz, enchufe ni termostato: o no están configurados o la cuenta no tiene aparatos.',
+      : 'Ni Home Assistant, ni Meross, ni Philips me enseñan ningún aparato: o no están configurados o la cuenta no tiene aparatos.',
   );
 }
 
@@ -288,8 +330,8 @@ export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder)
     timer = { id: newId(), adapter: adapter.id, entityId, name: before.name, offAt: new Date(ctx.now.getTime() + minutes * MINUTE).toISOString(), createdAt: ctx.now.toISOString(), status: 'pending' };
     await editHome(ctx, (doc) => ({ ...doc, timers: [...(doc.timers ?? []).filter((one) => !(one.entityId === entityId && one.status === 'pending')), timer!].slice(-100) }));
   }
-  const device = await adapter.apply(ctx, entityId, action, temperature);
-  const ok = verified(device, action, temperature) === 'verified';
+  const device = await adapter.apply(ctx, entityId, action, temperature, order.mode);
+  const ok = verified(device, action, temperature, order.mode) === 'verified';
   await auditHome(ctx.docs, actor, `home:${action}`, ok, ctx.now, entityId, ok ? timer && `apagado automático ${timer.offAt}` : `estado ${device.state}`);
   if (!ok) throw capError(502, 'device_state_unknown', `No he podido comprobar que ${device.name} haya cambiado: consta «${device.state}». No lo des por hecho.`, { device });
   if (action === 'turn_off') await editHome(ctx, (doc) => ({ ...doc, timers: (doc.timers ?? []).map((one) => (one.entityId === entityId && one.status === 'pending' ? { ...one, status: 'done' as const } : one)) }));
@@ -297,8 +339,8 @@ export async function runHome(ctx: ToolContext, actor: string, order: HomeOrder)
 }
 
 /** «Encendida, y se apaga sola a las 21:40». */
-export const homeDone = ({ device, timer }: Awaited<ReturnType<typeof runHome>>, { action, temperature }: Pick<HomeOrder, 'action' | 'temperature'>, timeZone: string): string =>
-  `${device.name}: ${action === 'turn_off' ? 'apagado' : action === 'turn_on' ? 'encendido' : `a ${temperature} °C`}${timer ? `, y se apaga solo a las ${clock(new Date(timer.offAt), timeZone)}` : ''}.`;
+export const homeDone = ({ device, timer }: Awaited<ReturnType<typeof runHome>>, { action, temperature, mode }: Pick<HomeOrder, 'action' | 'temperature' | 'mode'>, timeZone: string): string =>
+  `${device.name}: ${action === 'turn_off' ? 'apagado' : action === 'turn_on' ? 'encendido' : action === 'set_mode' ? `en modo ${mode}` : `a ${temperature} °C`}${timer ? `, y se apaga solo a las ${clock(new Date(timer.offAt), timeZone)}` : ''}.`;
 
 /** When he hears that something that heats does not go off, counted from its hour. */
 const INSIST = [0, 15 * MINUTE, 60 * MINUTE, 180 * MINUTE, 480 * MINUTE];

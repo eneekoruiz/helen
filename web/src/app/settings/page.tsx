@@ -155,7 +155,7 @@ export default function SettingsPage() {
   const { quiet, details, people, places, balance } = state ?? {};
   const look = state?.look ?? LOOK;
   const spots = places?.spots.length ?? 0;
-  const on = [features.google === 'connected' && 'Google', features.channels && 'Siri', features.telegram && 'Telegram', features.alexa && 'Echo', features.meross && 'Meross', state?.muse?.on && 'Muse'].filter((name): name is string => Boolean(name));
+  const on = [features.google === 'connected' && 'Google', features.channels && 'Siri', features.telegram && 'Telegram', features.alexa && 'Echo', features.meross && 'Meross', features.philips && 'Philips Air+', state?.muse?.on && 'Muse'].filter((name): name is string => Boolean(name));
   const groups: Array<{ title: string; parts: Part[] }> = [
     {
       title: 'Cómo te habla',

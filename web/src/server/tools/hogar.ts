@@ -390,22 +390,23 @@ export const especialistaCompraTool: HelenTool = {
 
 // ---------------------------------------------------------------- 31: casa conectada (Home Assistant y Meross)
 
-const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature' } as const;
+const ORDERS = { encender: 'turn_on', apagar: 'turn_off', temperatura: 'set_temperature', modo: 'set_mode' } as const;
 
-const HOME = /home assistant|meross|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/;
-const TURN_ON = /\b(?:enciend|encend|prend|pon|sub|calient|calent|activ)/;
+const HOME = /home assistant|meross|philips|purificador|domotica|\bluz\b|\bluces\b|lampara|enchufe|persiana|termostato|estufa|calefac|radiador|casa conectada/;
+const TURN_ON = /\b(?:enciend|encend|prend|pon|sub|calient|calent|activ|modo|sueno|turbo|suave|gentle|sleep)/;
 
 export const casaConectadaTool: HelenTool = {
   name: 'casa_conectada',
   description:
-    'Las luces, los enchufes, la estufa y el termostato de su casa, por Home Assistant o por Meross directo, lo que esté configurado. encender, apagar o temperatura: el aparato como él lo llama («la estufa»); apagar es al momento y sin aprobación; lo que calienta se apaga solo, a los minutos que diga o a los 45. apagar_en: programa el apagado de algo ya encendido. entidad: cómo está uno. entidades: lo que hay en los dos. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross se conecta en Ajustes, en Conexiones, con su tarjeta: la contraseña de Meross nunca se pide por chat.',
+    'Las luces, los enchufes, la estufa, el termostato y el purificador Philips de su casa, por Home Assistant, Meross directo o Philips Air+ directo, lo que esté configurado. encender, apagar, temperatura o modo (purificador: gentle/suave, sleep/sueño, turbo): el aparato como él lo llama («la estufa», «el purificador»); apagar es al momento y sin aprobación; lo que calienta se apaga solo, a los minutos que diga o a los 45. apagar_en: programa el apagado de algo ya encendido. entidad: cómo está uno. entidades: lo que hay. estado: qué está configurado y qué falta. direccion: guarda la dirección de su Home Assistant. Meross y Philips se conectan en Ajustes, en Conexiones, con su tarjeta: ni la contraseña de Meross ni el código de Philips se piden por chat.',
   status: 'Con la casa',
   when: (ctx) => mentions(ctx, HOME),
   asks: (args: Record<string, any>) => (args.hacer === 'direccion' ? `Guardar ${args.direccion ?? 'esa dirección'} como tu Home Assistant` : null),
   parameters: {
     type: 'object',
     properties: {
-      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'apagar_en', 'temperatura', 'direccion'] },
+      hacer: { type: 'string', enum: ['estado', 'entidades', 'entidad', 'encender', 'apagar', 'apagar_en', 'temperatura', 'modo', 'direccion'] },
+      modo: { type: 'string', enum: ['gentle', 'sleep', 'turbo'], description: 'Modo del purificador: gentle (suave), sleep (sueño) o turbo' },
       dominio: text(40),
       entidad: text(120),
       minutos: { type: 'integer', minimum: 1, maximum: HEATER_MAX_MINUTES, description: 'En cuánto se apaga, si lo dice' },
@@ -420,9 +421,10 @@ export const casaConectadaTool: HelenTool = {
     if (hacer === 'estado') {
       const ready = homeAssistantReady(ctx);
       const meross = homeAdapters.meross.available(ctx);
+      const philips = homeAdapters.philips.available(ctx);
       return {
-        result: { home_assistant: { configurado: ready.ready, direccion: ready.url, falta: ready.missing }, meross: { configurado: meross.ready, falta: meross.reason } },
-        done: [ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross conectado: puedo listar sus aparatos y leer su estado.' : meross.reason].join(' '),
+        result: { home_assistant: { configurado: ready.ready, direccion: ready.url, falta: ready.missing }, meross: { configurado: meross.ready, falta: meross.reason }, philips: { configurado: philips.ready, falta: philips.reason } },
+        done: [ready.ready ? `Home Assistant configurado en ${ready.url}.` : ready.missing, meross.ready ? 'Meross conectado: puedo listar sus aparatos y leer su estado.' : meross.reason, philips.ready ? 'Philips Air+ conectado: puedo leer el purificador y ponerlo en modo suave, sueño o turbo.' : philips.reason].join(' '),
       };
     }
     if (hacer === 'direccion') {
@@ -433,15 +435,17 @@ export const casaConectadaTool: HelenTool = {
     if (hacer === 'entidades') {
       const entities = homeAssistantReady(ctx).ready ? await haStates(ctx, args.dominio) : [];
       const meross = homeAdapters.meross.available(ctx).ready && !args.dominio ? await homeAdapters.meross.list(ctx) : [];
+      const philips = homeAdapters.philips.available(ctx).ready && !args.dominio ? await homeAdapters.philips.list(ctx) : [];
       const all = [
         ...entities.map((entity) => ({ id: entity.entity_id, nombre: entity.attributes?.friendly_name, estado: entity.state, adaptador: 'home_assistant' })),
         ...meross.map((device) => ({ id: device.entityId, nombre: device.name, estado: device.state, adaptador: 'meross' })),
+        ...philips.map((device) => ({ id: device.entityId, nombre: device.name, estado: device.state, adaptador: 'philips' })),
       ];
       return {
         result: { entidades: all },
         done: all.length
           ? `En tu casa hay ${all.length} cosas${args.dominio ? ` de ${args.dominio}` : ''}: ${all.slice(0, 8).map((one) => `${one.nombre ?? one.id} (${one.estado})`).join(', ')}.`
-          : 'Ni Home Assistant ni Meross me enseñan ningún aparato: revisa con «estado» qué falta configurar.',
+          : 'Ni Home Assistant, ni Meross, ni Philips me enseñan ningún aparato: revisa con «estado» qué falta configurar.',
       };
     }
     if (!args.entidad) throw new ToolError('¿Qué aparato?');
@@ -449,8 +453,8 @@ export const casaConectadaTool: HelenTool = {
       const entity = await haState(ctx, args.entidad);
       return { result: { entidad: entity }, done: `${entity.attributes?.friendly_name ?? entity.entity_id} está ${entity.state}.` };
     }
-    if (!homeAssistantReady(ctx).ready && !homeAdapters.meross.available(ctx).ready)
-      throw new ToolError('No hay casa conectada: ni Home Assistant ni Meross están conectados. Meross se conecta en Ajustes, en Conexiones.');
+    if (!homeAssistantReady(ctx).ready && !homeAdapters.meross.available(ctx).ready && !homeAdapters.philips.available(ctx).ready)
+      throw new ToolError('No hay casa conectada: ni Home Assistant, ni Meross, ni Philips están conectados. Meross y Philips se conectan en Ajustes, en Conexiones.');
     const device = await findDevice(ctx, String(args.entidad));
     if (hacer === 'entidad') return { result: { entidad: device }, done: `${device.name} está ${device.state}.` };
     if (hacer === 'apagar_en') {
@@ -459,15 +463,15 @@ export const casaConectadaTool: HelenTool = {
     }
     const action = ORDERS[hacer as keyof typeof ORDERS];
     if (action === 'set_temperature' && args.grados === undefined) throw new ToolError('¿A cuántos grados?');
-    const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados });
-    const order = { adapter: device.adapter, entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }) };
+    const { risk, minutes, temperature } = policyFor(device.kind, action, { minutes: args.minutos, temperature: args.grados, mode: args.modo });
+    const order = { adapter: device.adapter, entityId: device.entityId, action, ...(minutes ? { minutes } : {}), ...(temperature === undefined ? {} : { temperature }), ...(args.modo ? { mode: args.modo } : {}) };
     // Directly is when he asks for it: read in a mail or on a page, it is a question.
     const notHisIdea = !ctx.agent && action !== 'turn_off' && (notHis(ctx, HOME) || notHis(ctx, TURN_ON));
     if ((risk === 'approval' || notHisIdea) && !ctx.behalf)
       return {
         result: { pendiente: 'Se lo he preguntado.' },
         ask: {
-          question: action === 'set_temperature' ? `¿Pongo ${device.name} a ${temperature} °C?` : `¿Enciendo ${device.name}?`,
+          question: action === 'set_temperature' ? `¿Pongo ${device.name} a ${temperature} °C?` : action === 'set_mode' ? `¿Pongo ${device.name} en modo ${args.modo}?` : `¿Enciendo ${device.name}?`,
           detail: minutes ? `Se apaga a los ${minutes} minutos.` : 'No se apaga por su cuenta.',
           confirm: 'Sí',
           cancel: 'No',

@@ -224,6 +224,7 @@ export type DocName =
   | 'identity'
   | 'cuentasverificadas'
   | 'meross'
+  | 'philips'
   | 'duolingo';
 
 export interface Docs {

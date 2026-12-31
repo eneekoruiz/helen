@@ -8,7 +8,8 @@ import { ApiError, json, limit, readJson, requireSameOrigin, route } from './htt
 import { open } from './session.ts';
 import { writeWeight } from './cuerpo.ts';
 import { alive, moved, readReglas, tickReglas } from './reglas.ts';
-import { report, tickAway } from './spots.ts';
+import { philipsGeofence } from './philips.ts';
+import { presence, report, tickAway } from './spots.ts';
 import { routines } from './tick.ts';
 import { DAY, MINUTE, saidAt } from './time.ts';
 
@@ -80,6 +81,22 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
     if (due) {
       di = due;
       await ctx.notify({ id: `arrive-${spot.id}-${at.toISOString()}`, title: 'Has llegado', text: due, sensitive: true, loud: true });
+    }
+  }
+  // Geofence for the purifier: home confirmed → sleep, away confirmed →
+  // turbo, unknown → nothing. Only a fresh arrival/departure fires it, and
+  // a failure is told, never swallowed as done.
+  if ((que === 'llego' || que === 'salgo') && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
+    try {
+      const done = await philipsGeofence(ctx.docs, presence(ctx).where);
+      if (done.acted) di = [di, `${done.name} en modo ${done.mode === 'sleep' ? 'sueño' : 'turbo'}, comprobado.`].filter(Boolean).join(' ');
+    } catch (error) {
+      await ctx.notify({
+        id: `philips-geofence-${at.toISOString()}`,
+        title: 'No he podido poner el purificador',
+        text: error instanceof Error ? error.message : 'Philips no ha contestado: el purificador consta como estaba.',
+        loud: true,
+      });
     }
   }
   await tickAway(ctx);
