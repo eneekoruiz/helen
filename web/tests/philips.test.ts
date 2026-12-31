@@ -221,3 +221,12 @@ test('AC0650 mode codes, NCP command shape and WebSocket framing', () => {
   assert.equal(frames[1]!.payload.toString(), 'hi');
   assert.deepEqual(expandPhilipsDevices([{ friendlyName: 'Sin thing' }, ...DEVICES]).map((one) => one.thingName), [THING]);
 });
+
+test('a non-JSON Gigya reply is a block, never a wrong code; getIDs seeds cookies first', async () => {
+  await withPhilips(async (ctx, cloud) => {
+    await requestPhilipsOtp(ctx.docs, 'eneko@example.com');
+    assert.equal(cloud.calls[0], '/socialize.getIDs', 'SDK-style cookie seed before sendCode');
+    philipsTransport.fetch = async () => new Response('<html>blocked</html>', { status: 403, headers: { 'content-type': 'text/html' } });
+    await assert.rejects(() => connectPhilips(ctx.docs, 'eneko@example.com', '123456'), /no consta como rechazado/);
+  });
+});

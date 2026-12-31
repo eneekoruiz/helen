@@ -215,7 +215,7 @@ async function philipsFetch(url: string, init: RequestInit, what: string): Promi
 
 const form = (fields: Record<string, string>, cookie?: string): RequestInit => ({
   method: 'POST',
-  headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': USER_AGENT, ...(cookie ? { cookie } : {}) },
+  headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json', 'accept-language': 'es-ES,es;q=0.9', 'user-agent': USER_AGENT, ...(cookie ? { cookie } : {}) },
   body: new URLSearchParams(fields).toString(),
 });
 
@@ -233,17 +233,47 @@ async function jsonOf(response: Response): Promise<Record<string, any>> {
   return body && typeof body === 'object' ? body : {};
 }
 
+/** Gigya answer with its real shape kept: a non-JSON reply (WAF/block) is not a wrong code. */
+async function gigyaJson(response: Response, what: string): Promise<Record<string, any>> {
+  const text = await response.text().catch(() => '');
+  let body: Record<string, any> | null = null;
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    if (parsed && typeof parsed === 'object') body = parsed as Record<string, any>;
+  } catch { /* not JSON: handled below with status and content type */ }
+  if (!body) {
+    const type = response.headers.get('content-type') ?? 'sin tipo';
+    console.error(`[philips] ${what}: HTTP ${response.status} ${type} no-JSON (${text.length} bytes)`);
+    throw capError(502, 'adapter_unavailable', `Philips ha contestado algo que no es su respuesta normal al ${what} (HTTP ${response.status}, ${type}): puede estar bloqueando la petición desde el servidor. El código no consta como rechazado; pide uno nuevo y prueba otra vez.`, { adapter: 'philips', status: response.status });
+  }
+  if (body.errorCode !== 0 || what === 'comprobar el código')
+    console.error(`[philips] ${what}: HTTP ${response.status} errorCode=${String(body.errorCode)} ${redact(String(body.errorMessage ?? '')).slice(0, 120)} keys=${Object.keys(body).join(',')}`);
+  return body;
+}
+
+/** Gigya SDKs initialise with getIDs (gmid/ucid cookies) before any login; do the same. */
+async function gigyaSeedCookie(): Promise<string> {
+  try {
+    const response = await philipsFetch(`${GIGYA_BASE}/socialize.getIDs`, form({ APIKey: GIGYA_API_KEY, includeTicket: 'true', format: 'json' }), 'preparar la conexión');
+    await response.text().catch(() => '');
+    return cookiesOf(response);
+  } catch {
+    return '';
+  }
+}
+
 /** Step one of connecting: Philips mails him a code. The vToken stays sealed in Helen, never in the browser. */
 export async function requestPhilipsOtp(docs: Docs, email: string): Promise<{ email: string }> {
   const clean = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) throw capError(400, 'validation_failed', 'Escribe el correo de tu cuenta Philips Air+, el de la app.');
-  const response = await philipsFetch(`${GIGYA_BASE}/accounts.auth.otp.email.sendCode`, form({ email: clean, apiKey: GIGYA_API_KEY, format: 'json' }), 'pedir el código');
-  const body = await jsonOf(response);
+  const seed = await gigyaSeedCookie();
+  const response = await philipsFetch(`${GIGYA_BASE}/accounts.auth.otp.email.sendCode`, form({ email: clean, apiKey: GIGYA_API_KEY, format: 'json' }, seed), 'pedir el código');
+  const body = await gigyaJson(response, 'pedir el código');
   if (body.errorCode !== 0 || !body.vToken)
-    throw capError(502, 'adapter_unavailable', `Philips no ha mandado el código${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 120)}` : ''}. Revisa que el correo sea el de tu cuenta Air+.`, {
+    throw capError(502, 'adapter_unavailable', `Philips no ha mandado el código (HTTP ${response.status}, Philips ${String(body.errorCode)}${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 120)}` : ''}). Revisa que el correo sea el de tu cuenta Air+.`, {
       adapter: 'philips',
     });
-  await docs.update('philips', NO_PHILIPS, (doc) => ({ ...doc, pendingSealed: seal('philips', { email: clean, vToken: String(body.vToken), cookie: cookiesOf(response) }, 15 * 60) }));
+  await docs.update('philips', NO_PHILIPS, (doc) => ({ ...doc, pendingSealed: seal('philips', { email: clean, vToken: String(body.vToken), cookie: mergeCookies(seed, cookiesOf(response)) }, 15 * 60) }));
   return { email: clean };
 }
 
@@ -254,14 +284,16 @@ async function otpSession(email: string, code: string, vToken: string, cookie = 
     form({ email, code, vToken, apiKey: GIGYA_API_KEY, format: 'json' }, cookie),
     'comprobar el código',
   );
-  const body = await jsonOf(response);
-  if (body.errorCode === 206001)
+  const body = await gigyaJson(response, 'comprobar el código');
+  if (body.errorCode === 206001 || body.errorCode === 206002)
     throw capError(502, 'adapter_unavailable', 'Ese correo no es una cuenta Philips terminada de registrar: entra una vez en la app Air+ con él, acepta lo que pida, y vuelve a conectar aquí.', {
       adapter: 'philips',
     });
-  const sessionToken = body.sessionInfo?.sessionToken;
+  const sessionToken = body.sessionInfo?.sessionToken ?? body.sessionToken;
+  if (body.errorCode === 0 && !sessionToken)
+    throw capError(502, 'adapter_unavailable', `Philips ha aceptado la respuesta sin dar sesión (HTTP ${response.status}, campos: ${Object.keys(body).join(', ') || 'ninguno'}): la cuenta puede estar pendiente de completar en la app Air+. Entra una vez en Air+ con ese correo, acepta lo que pida, y vuelve a conectar aquí.`, { adapter: 'philips', status: response.status });
   if (body.errorCode !== 0 || !sessionToken)
-    throw capError(400, 'validation_failed', `Ese código no vale o ha caducado${body.errorCode ? ` (Philips ${body.errorCode}${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 100)}` : ''})` : ''}. Pide uno nuevo y escríbelo tal cual te llegue al correo.`, { adapter: 'philips' });
+    throw capError(400, 'validation_failed', `Ese código no vale o ha caducado (HTTP ${response.status}, Philips ${String(body.errorCode)}${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 100)}` : ''}). Pide uno nuevo y escríbelo tal cual te llegue al correo.`, { adapter: 'philips' });
   return { sessionToken: String(sessionToken), cookie: mergeCookies(cookie, cookiesOf(response)) };
 }
 
