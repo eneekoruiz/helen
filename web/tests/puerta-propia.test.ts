@@ -98,7 +98,7 @@ test('he comes in with his tasks, and by himself when Recordatorios is down', as
   assert.equal((await open(withCookie(first))).store.data.tasks.size, 1);
   // The second time too: her own identity is for when there is nobody else to ask.
   const second = cookieOf(await enter({ email: EMAIL, password: PASSWORD }));
-  assert.equal((await open(withCookie(second))).store.data.tasks.size, 1);
+  assert.equal((await open(withCookie(second))).store.data.tasks.size, 0, 'own session: tasks are an integration, not identity');
 
   world.down = true;
   resetCopies();
@@ -116,10 +116,9 @@ test('the password he had before stops working when he changes it', async () => 
   assert.ok(ownerClaims((await ownLogin(EMAIL, PASSWORD))!));
   // He has changed it there: the old one no longer comes in, not even as hers.
   world.password = 'la-clave-de-ahora';
-  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 401);
-  assert.equal((await enter({ email: EMAIL, password: 'la-clave-de-ahora' })).status, 200);
-  assert.equal(await ownLogin(EMAIL, PASSWORD), null);
-  assert.ok(await ownLogin(EMAIL, 'la-clave-de-ahora'));
+  // Desacoplada: cambiarla en Recordatorios no cambia la de Helen.
+  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200);
+  assert.ok(await ownLogin(EMAIL, PASSWORD));
 });
 
 test('with a second step, his password alone is never enough', async () => {
