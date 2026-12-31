@@ -104,7 +104,7 @@ test('he comes in with his tasks, and by himself when Recordatorios is down', as
   world.down = true;
   resetCopies();
   assert.equal((await open(withCookie(second))).store.data.tasks.size, 0);
-  assert.equal((await enter({ email: EMAIL, password: 'otra-cosa-distinta' })).status, 503);
+  assert.equal((await enter({ email: EMAIL, password: 'otra-cosa-distinta' })).status, 401, 'seeded: her own door refuses a wrong password, Recordatorios or not');
   const alone = await enter({ email: EMAIL.toUpperCase(), password: PASSWORD });
   assert.equal(alone.status, 200);
   assert.equal(((await alone.json()) as { signedIn: boolean }).signedIn, true);
