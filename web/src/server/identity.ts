@@ -89,7 +89,8 @@ export async function ownLogin(email: string, password: string): Promise<string 
   await store.load();
   const doc = new StoreDocs(store).read('identity', NO_IDENTITY);
   if (doc.twoStep) return null;
-  const his = doc.hash && isOwner(doc.email) ? await matches(password, doc) : same(password, env.password);
+  // No fallback to the Recordatorios password: that would bypass a second step.
+  const his = doc.hash && isOwner(doc.email) ? await matches(password, doc) : false;
   return his ? ownerToken(wanted) : null;
 }
 

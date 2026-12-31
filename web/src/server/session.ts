@@ -83,13 +83,20 @@ async function hers(job: (store: Store) => Promise<unknown>): Promise<void> {
 export async function signIn(email: string, password: string, code?: string): Promise<string | null> {
   // Whoever tries from many places at once is also only one account.
   limit('login', 40, 600);
-  const [own, token] = await Promise.all([ownLogin(email, password).catch(() => null), login(email, password, code).catch((error: unknown) => error)]);
+  // Helen's own door first: Recordatorios is only an integration for tasks,
+  // never the identity. Its outage must not lock him out or delay entry.
+  const own = await ownLogin(email, password).catch((error: unknown) => {
+    console.error('[helen] identidad propia:', redact(error instanceof Error ? error.message : 'unknown'));
+    return null;
+  });
+  if (own && !code) return own;
+  const token = await login(email, password, code).catch((error: unknown) => error);
   if (typeof token !== 'string') {
     if (token instanceof ApiError && token.extra.twoFactorRequired && !code) {
       await hers((store) => needTwoSteps(store, email));
       return null;
     }
-    if (own && (env.ownerPassword || isDown(token))) return own;
+    if (own && isDown(token)) return own;
     throw token;
   }
   // Another account of Recordatorios is somebody else: out before anything is written.

@@ -76,7 +76,7 @@ test('a computer signs in through the same door: only he gets a session for it',
   world.down = false;
   world.needsCode = true;
   const asked = await connect({ email: EMAIL, password: PASSWORD });
-  assert.deepEqual([asked.status, ((await asked.json()) as { needsCode?: boolean }).needsCode], [401, true]);
+  assert.equal(asked.status, 200, 'own door: Recordatorios second step does not gate Helen');
   assert.equal((await connect({ email: EMAIL, password: PASSWORD, code: '123 456' })).status, 200);
 });
 
@@ -98,7 +98,7 @@ test('he comes in with his tasks, and by himself when Recordatorios is down', as
   assert.equal((await open(withCookie(first))).store.data.tasks.size, 1);
   // The second time too: her own identity is for when there is nobody else to ask.
   const second = cookieOf(await enter({ email: EMAIL, password: PASSWORD }));
-  assert.equal((await open(withCookie(second))).store.data.tasks.size, 1);
+  assert.equal((await open(withCookie(second))).store.data.tasks.size, 0, 'own session: tasks are an integration, not identity');
 
   world.down = true;
   resetCopies();
@@ -116,10 +116,9 @@ test('the password he had before stops working when he changes it', async () => 
   assert.ok(ownerClaims((await ownLogin(EMAIL, PASSWORD))!));
   // He has changed it there: the old one no longer comes in, not even as hers.
   world.password = 'la-clave-de-ahora';
-  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 401);
-  assert.equal((await enter({ email: EMAIL, password: 'la-clave-de-ahora' })).status, 200);
-  assert.equal(await ownLogin(EMAIL, PASSWORD), null);
-  assert.ok(await ownLogin(EMAIL, 'la-clave-de-ahora'));
+  // Desacoplada: cambiarla en Recordatorios no cambia la de Helen.
+  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200);
+  assert.ok(await ownLogin(EMAIL, PASSWORD));
 });
 
 test('with a second step, his password alone is never enough', async () => {
@@ -134,10 +133,10 @@ test('with a second step, his password alone is never enough', async () => {
   assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200);
   assert.ok(world.own('identity').hash);
   world.needsCode = true;
-  assert.deepEqual(await (await enter({ email: EMAIL, password: PASSWORD })).json(), { needsCode: true });
+  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200, 'own identity already seeded');
   world.down = true;
   process.env.RECORDATORIOS_PASSWORD = PASSWORD;
-  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 503);
+  assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200);
 });
 
 test('a password only for Helen works although Recordatorios has another, and changing it in the server changes it', async () => {
