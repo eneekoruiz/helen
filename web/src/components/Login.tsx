@@ -34,7 +34,7 @@ export default function Login() {
       <div className="paper">
         <form className="login" onSubmit={(event) => void submit(event)}>
           <h1>Despierta a Helen</h1>
-          <p>Entra con tu cuenta de Recordatorios. Es la misma en todos tus dispositivos, así que sigues donde lo dejaste.</p>
+          <p>Entra con tu cuenta de Helen. Recordatorios es solo una integración para tus tareas: aunque no responda, esta puerta es suya.</p>
           <label className="field">
             Correo
             <input name="email" type="email" autoComplete="username" inputMode="email" required />

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { POST as pcLogin } from '../src/app/api/pc/login/route.ts';
+import { GET as passwordState, POST as keepPassword } from '../src/app/api/session/password/route.ts';
 import { POST } from '../src/app/api/session/route.ts';
 import { reopen, shut } from '../src/server/access.ts';
 import { caller } from '../src/server/agentDoor.ts';
@@ -14,7 +15,7 @@ import { ownStore } from '../src/server/ownStore.ts';
 import { resetCopies, serviceStore } from '../src/server/recordatorios.ts';
 import { NO_NUDGES } from '../src/server/notices.ts';
 import { pcRoute } from '../src/server/pcRoute.ts';
-import { open, requireOwner, sessionInfo } from '../src/server/session.ts';
+import { open, requireOwner, sessionCookie, sessionInfo } from '../src/server/session.ts';
 import { EMAIL, PASSWORD, token, World } from './fakes.ts';
 
 const HERE = 'https://helen.test';
@@ -127,7 +128,9 @@ test('with a second step, his password alone is never enough', async () => {
   world.needsCode = true;
   assert.deepEqual(await (await enter({ email: EMAIL, password: PASSWORD })).json(), { needsCode: true });
   assert.equal((await enter({ email: EMAIL, password: PASSWORD, code: '123456' })).status, 200);
-  assert.deepEqual(world.own('identity'), { twoStep: true });
+  // Proven with the code, so her own door is seeded: Recordatorios' second step does not gate Helen.
+  assert.ok(world.own('identity').hash);
+  assert.equal(world.own('identity').seededFrom, 'recordatorios');
   // Also when he turns it on later: what was kept before is forgotten as soon as it is known.
   world.needsCode = false;
   assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 200);
@@ -240,4 +243,43 @@ test('whoever keeps trying has to wait', async () => {
   for (let i = 0; i < 10; i += 1) assert.equal((await enter({ email: EMAIL, password: `intento-${i}` })).status, 401);
   assert.equal((await enter({ email: EMAIL, password: PASSWORD })).status, 429);
   resetLimits();
+});
+
+test('her door is seeded from a session already his, without Recordatorios, and the door says so until then', async () => {
+  const world = new World();
+  world.ownDb();
+  world.down = true;
+  // Unseeded and Recordatorios down: the error names the real cause, not a wrong password.
+  const refused = await enter({ email: EMAIL, password: PASSWORD });
+  assert.equal(refused.status, 503);
+  assert.match(((await refused.json()) as { message?: string }).message ?? '', /aún no está sembrada/);
+  assert.equal(world.own('identity'), undefined, 'the door itself never seeds from an unverified password');
+
+  // A session already his is the proof: seeding asks Recordatorios nothing.
+  const req = new Request(`${HERE}/api/session/password`, { headers: { origin: HERE, host: 'helen.test' } });
+  const cookie = sessionCookie(req, { token: ownerToken(EMAIL), id: 'sesion-1', at: Date.now() }).split(';')[0];
+  const asHis = (body: object) =>
+    keepPassword(
+      new Request(`${HERE}/api/session/password`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HERE, host: 'helen.test', cookie }, body: JSON.stringify(body) }),
+      undefined,
+    );
+  assert.deepEqual(await (await passwordState(new Request(`${HERE}/api/session/password`, { headers: { cookie } }), undefined)).json(), { seeded: false, fromServer: false });
+  assert.equal((await asHis({ password: 'corta' })).status, 400);
+  assert.equal((await asHis({ password: 'la-clave-de-helen' })).status, 200);
+  assert.equal(world.own('identity').seededFrom, 'sesion');
+  assert.ok(!JSON.stringify(world.own('identity')).includes('la-clave-de-helen'));
+
+  // From then on she recognises him alone, and a wrong password is hers to refuse.
+  assert.equal((await enter({ email: EMAIL, password: 'la-clave-de-helen' })).status, 200);
+  const wrong = await enter({ email: EMAIL, password: 'otra-cosa-distinta' });
+  assert.equal(wrong.status, 401);
+  assert.match(((await wrong.json()) as { message?: string }).message ?? '', /contraseña de Helen incorrectos/);
+
+  // Without a session nobody seeds anything.
+  const anonymous = await keepPassword(
+    new Request(`${HERE}/api/session/password`, { method: 'POST', headers: { 'content-type': 'application/json', origin: HERE, host: 'helen.test' }, body: JSON.stringify({ password: 'la-de-un-extrano' }) }),
+    undefined,
+  );
+  assert.equal(anonymous.status, 401);
+  assert.equal((await enter({ email: EMAIL, password: 'la-de-un-extrano' })).status, 401);
 });

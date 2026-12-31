@@ -70,11 +70,15 @@ Lo escrito desde entonces se queda en la base propia y se junta el día que las 
 Cualquiera puede abrirse una cuenta en Recordatorios, así que tener una no
 demuestra nada. Quién es el dueño solo lo dice el servidor, con esas variables.
 
-- **Con contraseña.** Mientras Recordatorios conteste decide él: trae las tareas,
-  pide el segundo paso y sabe si la contraseña ha cambiado. Si la acepta, Helen
-  guarda su hash (scrypt) en el documento `identity`; así, cuando no contesta,
-  reconoce a su dueño ella sola. Si la cuenta pide segundo paso no se guarda
-  ninguna, porque la contraseña sola ya no basta.
+- **Con contraseña.** La puerta es de Helen: primero mira su propia identidad
+  y Recordatorios solo es integración de tareas. El hash (scrypt) del documento
+  `identity` se siembra solo desde una prueba que ya es suya: una contraseña que
+  Recordatorios acaba de aceptar (con código si lo pide), o una sesión de Helen
+  ya abierta, en Ajustes → Cuenta → «Guardar mi contraseña de Helen». La puerta
+  nunca siembra desde una contraseña sin verificar: con Recordatorios caído,
+  eso dejaría que cualquiera la reclamara. Si aún no está sembrada y
+  Recordatorios no responde, la puerta lo dice tal cual y manda a Ajustes,
+  en vez de culpar a la contraseña.
 - **Con la sesión de Recordatorios de otra app.** Vale cuando Recordatorios la da
   por buena. Si no contesta, no se abre nada.
 - **Con un ordenador.** `helen conectar` entra por la misma puerta que la web, con
