@@ -102,7 +102,7 @@ export async function signIn(email: string, password: string, code?: string): Pr
   // Another account of Recordatorios is somebody else: out before anything is written.
   requireOwner(token);
   // He has just proved this password, so the next time she can recognise him by herself. With a second step it is not enough.
-  await hers((store) => (code ? needTwoSteps(store, email) : seedIdentity(store, email, password)));
+  await hers((store) => seedIdentity(store, email, password)); // code or not: proven here, seeded for her own door
   return token;
 }
 

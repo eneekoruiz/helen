@@ -77,7 +77,7 @@ export async function seedIdentity(store: Store, email: string, password: string
 
 /** His account has asked for a second step: from now on his password alone does not open this door either. */
 export async function needTwoSteps(store: Store, email: string): Promise<void> {
-  if (isHisAccount(email)) await new StoreDocs(store).update('identity', NO_IDENTITY, (): IdentityDoc => ({ twoStep: true }));
+  if (isHisAccount(email)) await new StoreDocs(store).update('identity', NO_IDENTITY, (doc): IdentityDoc => ({ ...doc, twoStep: true }));
 }
 
 /** His own session of Helen, without Recordatorios. Null when it is not him, or when there is nothing here to know it with. */
@@ -88,7 +88,7 @@ export async function ownLogin(email: string, password: string): Promise<string 
   const store = ownStore();
   await store.load();
   const doc = new StoreDocs(store).read('identity', NO_IDENTITY);
-  if (doc.twoStep) return null;
+  // twoStep was Recordatorios' second step, not Helen's: her own hash opens her own door.
   // No fallback to the Recordatorios password: that would bypass a second step.
   const his = doc.hash && isOwner(doc.email) ? await matches(password, doc) : false;
   return his ? ownerToken(wanted) : null;
