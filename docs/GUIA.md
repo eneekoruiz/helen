@@ -270,7 +270,7 @@ Detalle completo en [ORCHESTRATION.md](ORCHESTRATION.md) (en inglés).
 HELEN también puede ser **tu** asistente y tu memoria. Todo vive en `~/.helen` (o `HELEN_HOME`), con permisos solo para ti, nunca dentro de un proyecto. Guía completa en [ASSISTANT.md](ASSISTANT.md) y, para el Echo, en [ALEXA.md](ALEXA.md) (en inglés).
 
 ```bash
-helen assistant config init --owner Eneko        # detecta tu zona horaria
+helen assistant config init --owner TuNombre        # detecta tu zona horaria
 helen remember "El wifi de casa se llama Casa_5G"
 helen remind llamar a mamá mañana a las 9
 helen todo --list compra leche, huevos y pan

@@ -109,7 +109,7 @@ it("signs in, connects and leaves it running; repeating asks no password", async
   const summary = await setupComputer(undefined, {}, deps());
   const config = readConfig(home);
   expect(config.cloud).toMatchObject({
-    url: "https://mi-coach-nutricional.vercel.app",
+    url: "https://tu-helen.example.com",
     runAgentTasks: true,
     files: true,
   });

@@ -33,6 +33,7 @@ import {
 } from '../lib/altavoz.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
+import { env } from './env.ts';
 import { cityOf, forecast } from './extras/weather.ts';
 import { nextRun } from './settings.ts';
 import { isOff } from './switches.ts';
@@ -350,7 +351,7 @@ export async function intercom(ctx: Context, input: { to: string; text: string; 
   if (!found) throw new ToolError(`No tengo registrado ningún aparato en «${input.to}». Sin un aparato en la habitación no hay altavoz que suene: regístralo en Control, en Altavoz.`);
   if ('unclear' in found) throw new ToolError(`¿A cuál? Hay: ${found.unclear.join(', ')}.`);
   const message = await pushInbox(ctx, {
-    from: clean(input.from) || 'Eneko',
+    from: clean(input.from) || env.name,
     toDeviceId: found.device.id,
     toRoom: found.device.room,
     kind: input.kind ?? 'texto',

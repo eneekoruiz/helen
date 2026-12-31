@@ -26,7 +26,7 @@ export const env = {
   },
   /** What she calls him. */
   get name() {
-    return read('HELEN_USER_NAME') ?? 'Eneko';
+    return read('HELEN_USER_NAME') ?? 'la persona usuaria';
   },
   /** Input-equivalent tokens a day before she moves to the cheap model. */
   get dailyTokens() {
@@ -34,7 +34,7 @@ export const env = {
     return value > 0 ? value : 1_500_000;
   },
   get recordatoriosUrl() {
-    return (read('RECORDATORIOS_URL') ?? 'https://recordatorios-delta.vercel.app').replace(/\/+$/, '');
+    return (read('RECORDATORIOS_URL') ?? 'https://recordatorios.example.com').replace(/\/+$/, '');
   },
   /** Helen's own database (Turso/libSQL). Without both, she lives in Recordatorios as before. */
   get ownDb() {
@@ -45,7 +45,7 @@ export const env = {
   },
   /** Helen's own owner identity, independent of Recordatorios. */
   get ownerId() {
-    return read('HELEN_OWNER_ID') ?? 'eneko';
+    return read('HELEN_OWNER_ID') ?? 'owner';
   },
   get ownerEmail() {
     return (read('HELEN_OWNER_EMAIL') ?? read('RECORDATORIOS_EMAIL'))?.toLowerCase();

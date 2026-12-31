@@ -15,7 +15,7 @@ test('his app opens inside her at the place he asked for, and his session never 
   const world = new World();
   const mine = await signedIn();
   const ask = async (body: object, headers = mine) => (await openApp(post('/api/recordatorios', body, headers), undefined)).json() as Promise<any>;
-  const APP = 'https://recordatorios-delta.vercel.app';
+  const APP = 'https://recordatorios.example.com';
 
   assert.deepEqual(await ask({ ir: 'gimnasio' }), { url: `${APP}/?en=helen#pase=pase.de.un-minuto&ir=gimnasio`, inside: true });
   assert.equal((await ask({ ir: 'lista:biblioteca_vida' })).url, `${APP}/?en=helen#pase=pase.de.un-minuto&ir=lista:biblioteca_vida`);

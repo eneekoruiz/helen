@@ -209,7 +209,7 @@ export function FactForm({ fact, onClose, onSaved }: Sheet & { fact?: Fact; onSa
       title={fact ? 'Lo que sé de ti' : 'Que sepa algo'}
       fields={[
         { name: 'text', label: 'En una frase', kind: 'area', value: fact?.text, max: 200, required: true, placeholder: 'Soy alérgico a los frutos secos' },
-        { name: 'by', label: '¿Quién lo dijo?', value: fact?.by, max: 60, placeholder: 'Eneko, mi madre, el entrenador…' },
+        { name: 'by', label: '¿Quién lo dijo?', value: fact?.by, max: 60, placeholder: 'Yo, mi madre, el entrenador…' },
       ]}
       onClose={onClose}
       save={({ text, by }, tell) => after(act({ action: 'saveFact', fact: { ...(fact ? { id: fact.id } : {}), text: text!, by: by ?? '' } }, undefined, tell))}

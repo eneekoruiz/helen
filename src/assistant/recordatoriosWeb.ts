@@ -13,7 +13,7 @@ import {
 } from "./recordatorios.js";
 import type { ServerOptions } from "./server.js";
 
-export const DEFAULT_RECORDATORIOS_URL = "https://eneko-ruiz.com";
+export const DEFAULT_RECORDATORIOS_URL = process.env.HELEN_RECORDATORIOS_URL ?? "https://recordatorios.example.com";
 const generations = new WeakMap<ServerOptions, number>();
 const ConnectSchema = z
   .object({

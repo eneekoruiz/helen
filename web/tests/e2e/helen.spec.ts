@@ -779,7 +779,7 @@ for (const path of ['/', '/finanzas', '/recipes', '/control', '/settings'])
 test('his Recordatorios opens over her, and closing it brings what has changed in there', async ({ page }) => {
   const server = await open(page, {}, '/control');
   const asked: unknown[] = [];
-  const APP = 'https://recordatorios-delta.vercel.app/';
+  const APP = 'https://recordatorios.example.com/';
   await page.route('**/api/recordatorios', (route) => {
     asked.push(route.request().postDataJSON());
     return route.fulfill({ json: { url: `${APP}?en=helen#pase=x&ir=hoy`, inside: true } });
@@ -801,8 +801,8 @@ test('his Recordatorios opens over her, and closing it brings what has changed i
 
 test('when it cannot open inside it goes in a tab, and in the demo it is not offered', async ({ page }) => {
   await open(page);
-  await page.context().route('https://recordatorios-delta.vercel.app/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sus listas</h1>' }));
-  await page.route('**/api/recordatorios', (route) => route.fulfill({ json: { url: 'https://recordatorios-delta.vercel.app', inside: false } }));
+  await page.context().route('https://recordatorios.example.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Sus listas</h1>' }));
+  await page.route('**/api/recordatorios', (route) => route.fulfill({ json: { url: 'https://recordatorios.example.com', inside: false } }));
   const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('button', { name: 'Verlo en Recordatorios' }).first().click()]);
   await expect(tab.getByText('Sus listas')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);

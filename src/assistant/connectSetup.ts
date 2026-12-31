@@ -25,7 +25,7 @@ import { recordatoriosStatus } from "./recordatorios.js";
 
 /** `helen conectar`: everything one computer needs, in one go. Running it again changes the answers. */
 
-export const DEFAULT_WEB = "https://mi-coach-nutricional.vercel.app";
+export const DEFAULT_WEB = process.env.HELEN_URL ?? "https://tu-helen.example.com";
 
 /** The questions, so that the terminal prompts can be replaced in tests. `undefined` means he cancelled. */
 export interface Ui {

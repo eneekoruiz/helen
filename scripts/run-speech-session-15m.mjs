@@ -15,11 +15,11 @@ process.env.HELEN_MAIL_TOKEN = "mock-valid-access-token";
 
 const config = writeConfig(
   {
-    owner: "Eneko",
+    owner: "Alex",
     timezone: "Europe/Madrid",
     locale: "es-ES",
     gmail: {
-      account: "eneko@example.com",
+      account: "alex@example.com",
       accessTokenEnv: "HELEN_MAIL_TOKEN",
       contacts: { Ana: "ana@example.com" },
     },
@@ -34,7 +34,7 @@ let elapsedSeconds = 0;
 const mockFetch = async (url) => {
   const href = String(url);
   if (href.endsWith("/profile")) {
-    return new Response(JSON.stringify({ emailAddress: "eneko@example.com" }), {
+    return new Response(JSON.stringify({ emailAddress: "alex@example.com" }), {
       headers: { "Content-Type": "application/json" },
     });
   }

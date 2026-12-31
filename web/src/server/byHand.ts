@@ -3,6 +3,7 @@ import type { ByHand, When } from '../lib/contract.ts';
 import { secretIn } from '../lib/secret.ts';
 import type { Context } from './context.ts';
 import { newId } from './crypto.ts';
+import { env } from './env.ts';
 import { MAX_FACTS, NO_MEMORY } from './docs.ts';
 import { NO_PLACES, placeOf } from './extras/arrive.ts';
 import { addIntent, liveIntents, NO_INTENTS } from './extras/intents.ts';
@@ -34,8 +35,8 @@ export async function saveFact(ctx: Context, { id, text, by }: ByHand['fact']): 
         }),
       };
     if (facts.length >= MAX_FACTS) throw new ToolError(`Ya hay ${MAX_FACTS} cosas. Borra alguna que ya no valga.`);
-    // By hand and without a name, he said it himself.
-    return { facts: [...facts, { id: newId(), text, at: ctx.now.toISOString(), by: who || 'Eneko' }] };
+    // By hand and without a name, the owner said it.
+    return { facts: [...facts, { id: newId(), text, at: ctx.now.toISOString(), by: who || env.name }] };
   });
 }
 export const deleteFact = async (ctx: Context, id: string): Promise<void> => void (await ctx.docs.update('memory', NO_MEMORY, ({ facts }) => ({ facts: facts.filter((fact) => fact.id !== id) })));

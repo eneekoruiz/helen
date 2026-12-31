@@ -3,8 +3,8 @@
 import { useState } from 'react';
 
 /**
- * Family guests (73): with the code Eneko gave them, the menu and the shopping
- * list, and adding to it. Nothing else of his is on this page or behind it.
+ * Family guests: with the code the owner gave them, the menu and the shopping
+ * list, and adding to it. Nothing else of the owner's is on this page or behind it.
  */
 interface GuestData {
   guest: string;
@@ -43,7 +43,7 @@ export default function FamiliaPage() {
   return (
     <main className="page" style={{ maxWidth: 640, margin: '0 auto', padding: '1.5rem 1rem' }}>
       <h1>Menú y compra</h1>
-      <p>Con el código que te dio Eneko ves el menú y apuntas en la compra. Nada más.</p>
+      <p>Con el código que te dieron ves el menú y apuntas en la compra. Nada más.</p>
       <p>
         <input aria-label="Tu código" placeholder="Tu código" value={code} onChange={(event) => setCode(event.target.value)} autoComplete="off" />{' '}
         <button type="button" className="chip" disabled={busy || !code.trim()} onClick={() => void call('ver')}>

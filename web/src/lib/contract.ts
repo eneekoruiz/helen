@@ -1,11 +1,11 @@
 /**
- * What the browser, the channels (Telegram, Alexa, terminal) and Eneko's PC exchange with Helen.
+ * What the browser, the channels (Telegram, Alexa, terminal) and the owner's PC exchange with Helen.
  * Types only: safe to import from client and server code.
  */
 
 export const ASSISTANT_NAME = 'Helen';
-/** His own app for tasks. Helen works on that data; she does not try to be that app. */
-export const RECORDATORIOS_APP = 'https://recordatorios-delta.vercel.app';
+/** The owner's task app, configured per deployment. Helen works on that data; she does not try to be that app. */
+export const RECORDATORIOS_APP = process.env.NEXT_PUBLIC_RECORDATORIOS_URL ?? 'https://recordatorios.example.com';
 
 export type Channel = 'web' | 'telegram' | 'alexa' | 'siri' | 'cli' | 'cron' | 'agent';
 
@@ -16,7 +16,7 @@ export type Repeats = 'day' | 'week' | 'month' | 'year';
 export interface TaskItem {
   id: string;
   title: string;
-  /** Name of the list as Eneko sees it, e.g. "Compra". */
+  /** Name of the list as the owner sees it, e.g. "Compra". */
   list: string;
   listId: string;
   /** ISO instant, or null when it has no date. */
