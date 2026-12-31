@@ -213,11 +213,20 @@ async function philipsFetch(url: string, init: RequestInit, what: string): Promi
   }
 }
 
-const form = (fields: Record<string, string>): RequestInit => ({
+const form = (fields: Record<string, string>, cookie?: string): RequestInit => ({
   method: 'POST',
-  headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': USER_AGENT },
+  headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': USER_AGENT, ...(cookie ? { cookie } : {}) },
   body: new URLSearchParams(fields).toString(),
 });
+
+/** Gigya binds the OTP to cookies set when the code is sent; keep them (sealed) and replay them on login/OIDC. */
+export const cookiesOf = (response: Response): string =>
+  (response.headers.getSetCookie?.() ?? []).map((one) => one.split(';')[0]).filter(Boolean).join('; ');
+const mergeCookies = (a: string, b: string): string => {
+  const jar = new Map<string, string>();
+  for (const part of `${a}; ${b}`.split(';')) { const [k, ...v] = part.trim().split('='); if (k) jar.set(k, v.join('=')); }
+  return [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+};
 
 async function jsonOf(response: Response): Promise<Record<string, any>> {
   const body = (await response.json().catch(() => null)) as Record<string, any> | null;
@@ -234,15 +243,15 @@ export async function requestPhilipsOtp(docs: Docs, email: string): Promise<{ em
     throw capError(502, 'adapter_unavailable', `Philips no ha mandado el código${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 120)}` : ''}. Revisa que el correo sea el de tu cuenta Air+.`, {
       adapter: 'philips',
     });
-  await docs.update('philips', NO_PHILIPS, (doc) => ({ ...doc, pendingSealed: seal('philips', { email: clean, vToken: String(body.vToken) }, 15 * 60) }));
+  await docs.update('philips', NO_PHILIPS, (doc) => ({ ...doc, pendingSealed: seal('philips', { email: clean, vToken: String(body.vToken), cookie: cookiesOf(response) }, 15 * 60) }));
   return { email: clean };
 }
 
 /** OTP login → Gigya session token. The code is his, typed in Helen; it goes to Philips and nowhere else. */
-async function otpSession(email: string, code: string, vToken: string): Promise<string> {
+async function otpSession(email: string, code: string, vToken: string, cookie = ''): Promise<{ sessionToken: string; cookie: string }> {
   const response = await philipsFetch(
     `${GIGYA_BASE}/accounts.auth.otp.email.login`,
-    form({ email, code, vToken, apiKey: GIGYA_API_KEY, format: 'json' }),
+    form({ email, code, vToken, apiKey: GIGYA_API_KEY, format: 'json' }, cookie),
     'comprobar el código',
   );
   const body = await jsonOf(response);
@@ -252,12 +261,12 @@ async function otpSession(email: string, code: string, vToken: string): Promise<
     });
   const sessionToken = body.sessionInfo?.sessionToken;
   if (body.errorCode !== 0 || !sessionToken)
-    throw capError(400, 'validation_failed', 'Ese código no vale o ha caducado. Pide uno nuevo y escríbelo tal cual te llegue al correo.', { adapter: 'philips' });
-  return String(sessionToken);
+    throw capError(400, 'validation_failed', `Ese código no vale o ha caducado${body.errorCode ? ` (Philips ${body.errorCode}${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 100)}` : ''})` : ''}. Pide uno nuevo y escríbelo tal cual te llegue al correo.`, { adapter: 'philips' });
+  return { sessionToken: String(sessionToken), cookie: mergeCookies(cookie, cookiesOf(response)) };
 }
 
 /** OIDC authorization code + PKCE from a Gigya session, over plain HTTP (`prompt=none`: he already consented in the app). */
-async function oidcTokens(sessionToken: string, client: PhilipsOAuthClient): Promise<PhilipsTokens> {
+async function oidcTokens(sessionToken: string, client: PhilipsOAuthClient, cookie = ''): Promise<PhilipsTokens> {
   const cfg = OAUTH_CLIENTS[client];
   const verifier = randomBytes(48).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -272,16 +281,17 @@ async function oidcTokens(sessionToken: string, client: PhilipsOAuthClient): Pro
     code_challenge_method: 'S256',
     prompt: 'none',
   }).toString();
-  const first = await philipsFetch(authorize.toString(), { headers: { 'user-agent': USER_AGENT } }, 'entrar en Philips');
+  const first = await philipsFetch(authorize.toString(), { headers: { 'user-agent': USER_AGENT, ...(cookie ? { cookie } : {}) } }, 'entrar en Philips');
+  cookie = mergeCookies(cookie, cookiesOf(first));
   const context = new URL(first.headers.get('location') ?? 'https://invalid/', GIGYA_BASE).searchParams.get('context');
   if (!context) refused('el inicio de sesión', first.status);
   const ids = await jsonOf(
-    await philipsFetch(`${GIGYA_BASE}/socialize.getIDs`, form({ APIKey: GIGYA_API_KEY, includeTicket: 'true', format: 'json' }), 'entrar en Philips'),
+    await philipsFetch(`${GIGYA_BASE}/socialize.getIDs`, form({ APIKey: GIGYA_API_KEY, includeTicket: 'true', format: 'json' }, cookie), 'entrar en Philips'),
   );
   if (!ids.gmidTicket) throw capError(502, 'adapter_unavailable', 'Philips no me ha dejado completar el inicio de sesión. Prueba otra vez; si sigue, entra en la app Air+ y vuelve.', { adapter: 'philips' });
   const cont = new URL(`${OIDC_ISSUER}/authorize/continue`);
   cont.search = new URLSearchParams({ context: context!, login_token: sessionToken, gmidTicket: String(ids.gmidTicket), client_id: cfg.clientId }).toString();
-  const second = await philipsFetch(cont.toString(), { headers: { 'user-agent': USER_AGENT } }, 'entrar en Philips');
+  const second = await philipsFetch(cont.toString(), { headers: { 'user-agent': USER_AGENT, ...(cookie ? { cookie } : {}) } }, 'entrar en Philips');
   const location = new URL(second.headers.get('location') ?? 'https://invalid/', GIGYA_BASE);
   const code = location.searchParams.get('code');
   if (!code) refused('el inicio de sesión', second.status);
@@ -443,17 +453,17 @@ export async function philipsGeofence(docs: Docs, where: 'casa' | 'fuera' | 'des
  */
 export async function connectPhilips(docs: Docs, email: string, code: string): Promise<{ email: string; devices: string[] }> {
   const clean = email.trim().toLowerCase();
-  const pending = unseal<{ email: string; vToken: string }>('philips', docs.read('philips', NO_PHILIPS).pendingSealed);
+  const pending = unseal<{ email: string; vToken: string; cookie?: string }>('philips', docs.read('philips', NO_PHILIPS).pendingSealed);
   if (!pending || pending.email !== clean)
     throw capError(400, 'validation_failed', 'Primero pide el código: escribe tu correo de Air+ y pulsa «Mandarme el código». Luego escribe aquí el código que te llegue.');
   if (!/^\d{4,8}$/.test(code.trim())) throw capError(400, 'validation_failed', 'El código de Philips son los dígitos que te han llegado al correo, tal cual.');
-  const sessionToken = await otpSession(clean, code.trim(), pending.vToken);
+  const { sessionToken, cookie } = await otpSession(clean, code.trim(), pending.vToken, pending.cookie ?? '');
   // Air+ first: that is where an AC0650 paired in the Air+ app lives. HomeID
   // is the same account and the same session, for one paired there instead.
   let lastError: unknown;
   for (const client of ['airplus', 'homeid'] as const) {
     try {
-      const tokens = await oidcTokens(sessionToken, client);
+      const tokens = await oidcTokens(sessionToken, client, cookie);
       const devices = await listDevices(tokens);
       if (!devices.length) {
         lastError = new Error('sin aparatos');
