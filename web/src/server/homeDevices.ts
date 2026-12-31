@@ -223,8 +223,21 @@ export const homeAdapters: Record<AdapterId, HomeAdapter> = {
       const ready = philipsReady(ctx.docs);
       return ready.ready ? { ready: true } : { ready: false, reason: ready.reason };
     },
-    // Listing does not interrogate anything: reading one purifier reads it for real.
-    list: async (ctx) => (await philipsDevices(ctx.docs)).map((device) => philipsView(device)),
+    // Listing reads each purifier live over MQTT: «casa ver» must show the
+    // real mode (sleep/turbo/…), not a permanent unknown. A purifier that
+    // does not answer stays honestly unknown and does not break the list.
+    list: async (ctx) => {
+      const devices: HomeDevice[] = [];
+      for (const device of await philipsDevices(ctx.docs)) {
+        try {
+          const state = await philipsState(ctx.docs, device.entityId);
+          devices.push(philipsView(state.device, state));
+        } catch {
+          devices.push(philipsView(device));
+        }
+      }
+      return devices;
+    },
     state: async (ctx, entityId) => { const state = await philipsState(ctx.docs, entityId); return philipsView(state.device, state); },
     apply: async (ctx, entityId, action, _temperature, mode) => {
       if (action === 'set_temperature') throw capError(400, 'validation_failed', 'El purificador no acepta temperatura: acepta encender, apagar y los modos gentle, sleep y turbo.');

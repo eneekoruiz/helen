@@ -169,8 +169,9 @@ test('OTP + PKCE connects, seals the tokens and lists the purifier as kind purif
     assert.ok(!JSON.stringify(state).includes('refresh-de-prueba'), 'no token is ever shown');
     const devices = await homeAdapters.philips.list(ctx);
     assert.deepEqual(
-      devices.map(({ entityId, name, kind, state: shown }) => ({ entityId, name, kind, state: shown })),
-      [{ entityId: `philips:${THING}`, name: 'Purificador salón', kind: 'purifier', state: 'unknown' }],
+      devices.map(({ entityId, name, kind, state: shown, mode }) => ({ entityId, name, kind, state: shown, mode })),
+      [{ entityId: `philips:${THING}`, name: 'Purificador salón', kind: 'purifier', state: 'off', mode: 'gentle' }],
+      'listing reads the live mode over MQTT, never a permanent unknown',
     );
     assert.equal(adapterForEntity(`philips:${THING}`).id, 'philips');
     await disconnectPhilips(ctx.docs);
@@ -239,6 +240,24 @@ test('a second envío after connecting answers from what is stored, spending no 
     assert.deepEqual(again, { email: 'eneko@example.com', devices: ['Purificador salón'] });
     assert.equal(cloud.calls.length, calls, 'no second trip to Philips');
     assert.equal(philipsAccountState(ctx.docs).connected, true);
+  });
+});
+
+test('listing shows the live mode, and a purifier that does not answer stays unknown without breaking the list', async () => {
+  await withPhilips(async (ctx, _cloud, purifier) => {
+    await connected(ctx);
+    purifier.state.power = true;
+    purifier.state.mode = 'sleep';
+    const [live] = await homeAdapters.philips.list(ctx);
+    assert.equal(live?.state, 'sleep');
+    assert.equal(live?.mode, 'sleep');
+    philipsTransport.mqtt = async () => {
+      throw new Error('sin respuesta');
+    };
+    const [silent] = await homeAdapters.philips.list(ctx);
+    assert.equal(silent?.name, 'Purificador salón');
+    assert.equal(silent?.state, 'unknown');
+    assert.equal(silent?.mode, undefined);
   });
 });
 
