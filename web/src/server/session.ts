@@ -13,7 +13,7 @@ import { merossReady } from './meross.ts';
 import { philipsReady } from './philips.ts';
 import { ApiError, clientIp, limit, origin } from './http.ts';
 import { claims, login, RemoteStore, type Store } from './recordatorios.ts';
-import { isHisAccount, needTwoSteps, ownerClaims, ownLogin, seedIdentity } from './identity.ts';
+import { identitySeeded, isHisAccount, isOwner, needTwoSteps, ownerClaims, ownLogin, seedIdentity, seedOwnPassword } from './identity.ts';
 import { hasOwnDb, ownStore, withOwnDb } from './ownStore.ts';
 import { safeTimeZone } from './time.ts';
 
@@ -97,6 +97,19 @@ export async function signIn(email: string, password: string, code?: string): Pr
       return null;
     }
     if (own && isDown(token)) return own;
+    // Her door is the identity, and it can say why it did not open instead of
+    // blaming Recordatorios: never seeded is not the same as a wrong password.
+    if (!code && isDown(token) && isOwner(email)) {
+      const seeded = await identitySeeded().catch(() => false);
+      if (!seeded)
+        throw new ApiError(
+          503,
+          'recordatorios',
+          'Tu identidad de Helen aún no está sembrada y Recordatorios no responde, así que esta puerta no puede reconocerte todavía. Abre Helen donde ya estás dentro y, en Ajustes, Cuenta, guarda tu contraseña de Helen: desde entonces entrarás sin Recordatorios.',
+          { retry: false },
+        );
+      throw new ApiError(401, 'signed_out', 'Correo o contraseña de Helen incorrectos.', { retry: false });
+    }
     throw token;
   }
   // Another account of Recordatorios is somebody else: out before anything is written.
@@ -104,6 +117,32 @@ export async function signIn(email: string, password: string, code?: string): Pr
   // He has just proved this password, so the next time she can recognise him by herself. With a second step it is not enough.
   await hers((store) => seedIdentity(store, email, password)); // code or not: proven here, seeded for her own door
   return token;
+}
+
+/** Whether her own door is seeded, for Ajustes. Never the hash, never the password. */
+export async function ownPasswordState(req: Request): Promise<{ seeded: boolean; fromServer: boolean; headers: Headers }> {
+  const { store, headers } = await open(req);
+  if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para ver tu contraseña de Helen.', { retry: false });
+  return { seeded: await identitySeeded(), fromServer: Boolean(env.ownerPassword), headers };
+}
+
+/**
+ * He is already inside, so this session is the proof: keep the hash of the
+ * password he chooses for Helen, without asking Recordatorios anything.
+ * This seeds her door the first time and changes it afterwards.
+ */
+export async function keepOwnPassword(req: Request, password: string): Promise<{ seeded: boolean; headers: Headers }> {
+  const { store, headers } = await open(req);
+  if (store.demo) throw new ApiError(401, 'signed_out', 'Entra con tu cuenta para guardar tu contraseña de Helen.', { retry: false });
+  const email = sessionInfo(req).email;
+  if (!email || !isOwner(email)) throw new ApiError(403, 'signed_out', 'Esta Helen es de otra cuenta.', { retry: false });
+  if (!hasOwnDb()) throw new ApiError(503, 'internal', 'Helen no tiene base propia en este servidor, así que no puede guardar tu contraseña.', { retry: false });
+  const own = ownStore();
+  await own.load();
+  const seeded = await seedOwnPassword(own, email, password);
+  if (!seeded)
+    throw new ApiError(409, 'internal', 'La contraseña de Helen la manda el servidor (HELEN_OWNER_PASSWORD): cámbiala allí y esta puerta la seguirá.', { retry: false });
+  return { seeded, headers };
 }
 
 export interface Access {

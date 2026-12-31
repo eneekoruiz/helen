@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 
 import { Bell, Brain, CircleUser, ContactRound, LockKeyhole, MapPin, MessageCircle, Plug, Smartphone, Smile, Volume2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,6 +18,7 @@ import Sections, { type Part } from '@/components/Sections';
 import Security from '@/components/Security';
 import Spots from '@/components/Spots';
 import { ANIMAL_NAMES, LOOK } from '@/lib/cara';
+import { api } from '@/lib/client/api';
 import { CONNECTION_IDS } from '@/lib/conexiones';
 import type { SessionInfo } from '@/lib/contract';
 import { DETAILS } from '@/lib/details';
@@ -116,9 +117,51 @@ function VoiceSettings({ live }: { live: boolean }) {
 function Account({ session }: { session: SessionInfo }) {
   const { signOut, act } = useData();
   const [sure, setSure] = useState(false);
+  const [own, setOwn] = useState<{ seeded: boolean; fromServer: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!session.demo) api<{ seeded: boolean; fromServer: boolean }>('/api/session/password').then(setOwn, () => setOwn(null));
+  }, [session.demo]);
+  const keep = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setBusy(true);
+    try {
+      await api('/api/session/password', { password: String(new FormData(form).get('password') ?? '') });
+      form.reset();
+      setOwn({ seeded: true, fromServer: false });
+      toast.success('Contraseña de Helen guardada: ya entras sin Recordatorios.');
+    } catch (reason) {
+      toast.error(reason instanceof Error ? reason.message : 'No se ha podido guardar.');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <section>
       <p>{session.demo ? 'Modo de prueba, sin cuenta.' : `Entras con ${session.email}.`}</p>
+      {!session.demo && own && (
+        <form className="login" onSubmit={(event) => void keep(event)}>
+          <p>
+            {own.fromServer
+              ? 'La contraseña de Helen la manda el servidor.'
+              : own.seeded
+                ? 'Tu contraseña de Helen está guardada: entras aunque Recordatorios no responda. Escribe otra si quieres cambiarla.'
+                : 'Tu identidad de Helen aún no está sembrada: sin esto, entrar depende de que Recordatorios responda. Guarda aquí tu contraseña de Helen y esta puerta será suya.'}
+          </p>
+          {!own.fromServer && (
+            <>
+              <label className="field">
+                Contraseña de Helen
+                <input name="password" type="password" autoComplete="new-password" minLength={8} required />
+              </label>
+              <button type="submit" className="button button--main" disabled={busy}>
+                {busy ? 'Guardando…' : 'Guardar mi contraseña de Helen'}
+              </button>
+            </>
+          )}
+        </form>
+      )}
       <div className="chips">
         {!session.demo && (
           <button type="button" className="button" onClick={() => void signOut()}>

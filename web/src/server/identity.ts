@@ -8,11 +8,11 @@
  *
  * His password, without inventing authentication:
  * - HELEN_OWNER_PASSWORD, while the server has it: changing it there changes it here.
- * - If not, the last one that Recordatorios has accepted: its hash is kept, so
- *   the next entry is Helen's own even if Neon falls again. When it is another
- *   one, he has changed it there and the one before stops working here too; when
- *   his account asks for a second step, a password is not enough and none is kept.
- * - If there is none yet, the one of the channels (RECORDATORIOS_PASSWORD).
+ * - If not, a hash kept in her own database. It is seeded only from proof that
+ *   is already his: a password Recordatorios has just accepted, or a session
+ *   of Helen that is already open (Ajustes, Cuenta). Seeding from an unverified
+ *   password typed at the door would let anybody claim her while Recordatorios
+ *   is down, so the door itself never seeds.
  * Recordatorios stays an integration for his tasks, never the identity.
  */
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -29,7 +29,7 @@ export interface IdentityDoc {
   /** How much work the hash takes. Missing on the first ones, made with less. */
   cost?: number;
   seededAt?: string;
-  seededFrom?: 'entorno' | 'recordatorios';
+  seededFrom?: 'entorno' | 'recordatorios' | 'sesion';
   /** His account asks for a second step: no password kept here is enough. */
   twoStep?: true;
 }
@@ -58,9 +58,8 @@ export const isOwner = (email?: string): boolean => Boolean(email) && [env.owner
 /** The account of Recordatorios that is his. With two addresses it is the one of the channels: the other may be anybody's there. */
 export const isHisAccount = (email?: string): boolean => Boolean(email) && email!.toLowerCase() === (env.email ?? env.ownerEmail);
 
-/** Keeps the hash of the password that Recordatorios has just accepted. True when it was not that one. */
-export async function seedIdentity(store: Store, email: string, password: string): Promise<boolean> {
-  if (!hasOwnDb() || !password || !isHisAccount(email)) return false;
+/** Keeps the hash of a password already proved his. True when it was not that one. */
+async function keepHash(store: Store, email: string, password: string, from: IdentityDoc['seededFrom']): Promise<boolean> {
   const docs = new StoreDocs(store);
   const old = docs.read('identity', NO_IDENTITY);
   if (old.hash && isOwner(old.email) && old.cost === COST && (await matches(password, old))) return false;
@@ -70,9 +69,36 @@ export async function seedIdentity(store: Store, email: string, password: string
   await docs.update('identity', NO_IDENTITY, (doc): IdentityDoc => {
     // Somebody else has kept one meanwhile: the next time it is looked at again.
     seeded = doc.hash === old.hash;
-    return seeded ? { email: email.toLowerCase(), salt, hash, cost: COST, seededAt: new Date().toISOString(), seededFrom: 'recordatorios' } : doc;
+    return seeded ? { email: email.toLowerCase(), salt, hash, cost: COST, seededAt: new Date().toISOString(), seededFrom: from } : doc;
   });
   return seeded;
+}
+
+/** Keeps the hash of the password that Recordatorios has just accepted. */
+export async function seedIdentity(store: Store, email: string, password: string): Promise<boolean> {
+  if (!hasOwnDb() || !password || !isHisAccount(email)) return false;
+  return keepHash(store, email, password, 'recordatorios');
+}
+
+/**
+ * Seeds her own door from a session that is already his, without asking
+ * Recordatorios anything: this is how she is claimed the first time, and how
+ * he changes the password of Helen. The caller has already proved the session.
+ */
+export async function seedOwnPassword(store: Store, email: string, password: string): Promise<boolean> {
+  if (!hasOwnDb() || !password || !isOwner(email)) return false;
+  await keepHash(store, email, password, 'sesion');
+  return ownLogin(email, password).then((token) => token !== null);
+}
+
+/** Whether her own door can recognise him at all: a server password, or a kept hash. */
+export async function identitySeeded(): Promise<boolean> {
+  if (env.ownerPassword) return true;
+  if (!hasOwnDb()) return false;
+  const store = ownStore();
+  await store.load();
+  const doc = new StoreDocs(store).read('identity', NO_IDENTITY);
+  return Boolean(doc.hash && isOwner(doc.email));
 }
 
 /** His account has asked for a second step: from now on his password alone does not open this door either. */
