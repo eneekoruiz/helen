@@ -134,3 +134,123 @@ export const PLACE_EXAMPLES: HabitualPlace[] = [
   { id: "peluqueria-1", category: "peluqueria", name: "Peluquería habitual", person: "otra-persona",
     booking: { channel: "app", preparable: true }, learnedFrom: "ejemplo", updatedAt: "2026-01-01T00:00:00Z" },
 ];
+
+/* ------------------------------------------------------------------ */
+/* Reservas genéricas: cualquier cosa reservable/confirmable con web.  */
+/* Cine, teatro, restaurante, transporte, hotel, eventos, clases…     */
+/* Flujo: preparar todo hasta pago/confirmación final de la persona.   */
+/* Helen nunca paga ni confirma sin el sí explícito a esa reserva.     */
+/* ------------------------------------------------------------------ */
+
+/** Categoría abierta: "cine", "teatro", "restaurante", "tren", "hotel"… */
+export type ReservationCategory = string;
+
+export type PaymentMode =
+  | "sin-pago"            // gratis o sin coste
+  | "pago-en-sitio"       // se paga al llegar
+  | "pago-online"         // exige pagar en la web para confirmar
+  | "senal-online"        // señal/fianza online, resto en sitio
+  | "desconocido";
+
+export type ReservationState =
+  | "borrador"            // faltan datos
+  | "preparada"           // todo elegido, falta el sí final
+  | "esperando-pago"      // sí dado, pago lo hace la persona
+  | "confirmada"          // solo tras sí explícito (+ pago si tocaba)
+  | "cancelada"
+  | "caducada";           // la retención/opción expiró
+
+export interface ReservationOption {
+  label: string;                       // "20:30, fila 8, butacas 5-6"
+  startsAt?: string;                   // ISO
+  endsAt?: string;
+  priceEur?: number;                   // total estimado, no cobrado
+  seats?: string;
+  detail?: string;
+}
+
+export interface PreparedReservation {
+  id: string;
+  category: ReservationCategory;
+  placeId?: string;                    // sitio habitual si lo hay
+  provider: string;                    // cine, restaurante, compañía…
+  title: string;                       // película, obra, trayecto, clase…
+  partySize?: number;
+  person?: string;
+  option?: ReservationOption;          // opción elegida/preparada
+  alternatives?: ReservationOption[];
+  payment: PaymentMode;
+  /** URL donde queda todo preparado para el último paso. */
+  checkoutUrl?: string;
+  /** Hasta cuándo aguanta la retención/opción, si consta. */
+  holdExpiresAt?: string;
+  cancellation?: string;               // política en una línea
+  requires?: string[];                 // qué pedirá (descripción, sin valores)
+  state: ReservationState;
+  /** Qué tiene que hacer la persona para cerrar: "pagar 16 €", "dar el sí". */
+  nextStepForPerson: string;
+  updatedAt: string;
+}
+
+const PAYMENT_KEYS = /tarjeta|card|cvv|iban|bizum|paypal/i;
+
+/** Prepara una reserva: valida y deja estado "preparada". Nunca confirma. */
+export function prepareReservation(r: PreparedReservation): PreparedReservation {
+  for (const k of Object.keys(r)) {
+    if (SECRET_KEYS.test(k) || PAYMENT_KEYS.test(k)) {
+      throw new Error(`reservas: campo sensible no permitido: ${k}`);
+    }
+  }
+  if (!r.option) return { ...r, state: "borrador", nextStepForPerson: "elegir opción" };
+  const next = r.payment === "pago-online" || r.payment === "senal-online"
+    ? `dar el sí y pagar${r.option.priceEur !== undefined ? ` ${r.option.priceEur} €` : ""} en la web preparada`
+    : "dar el sí a esta reserva";
+  return { ...r, state: "preparada", nextStepForPerson: next };
+}
+
+/**
+ * Confirmar exige sí explícito a ESTA reserva. Sin él, error: preparar
+ * no es reservar y pagar nunca lo hace Helen por su cuenta.
+ */
+export function confirmReservation(
+  r: PreparedReservation, explicitYes: boolean, paidByPerson = false,
+): PreparedReservation {
+  if (!explicitYes) throw new Error("reservas: falta el sí explícito de la persona");
+  if (r.state !== "preparada" && r.state !== "esperando-pago") {
+    throw new Error(`reservas: no se puede confirmar desde ${r.state}`);
+  }
+  if ((r.payment === "pago-online" || r.payment === "senal-online") && !paidByPerson) {
+    return { ...r, state: "esperando-pago", nextStepForPerson: "pagar en la web preparada" };
+  }
+  return { ...r, state: "confirmada", nextStepForPerson: "nada: reserva confirmada" };
+}
+
+export function isHoldExpired(r: PreparedReservation, now = new Date()): boolean {
+  return r.holdExpiresAt !== undefined && new Date(r.holdExpiresAt) <= now
+    && r.state !== "confirmada";
+}
+
+/** Ejemplos de forma, muchos sectores (sin datos de nadie). */
+export const RESERVATION_EXAMPLES: PreparedReservation[] = [
+  ["cine", "Cine habitual", "Película elegida", "pago-online", "20:30, fila 8"],
+  ["teatro", "Teatro habitual", "Obra elegida", "pago-online", "19:00, patio"],
+  ["restaurante", "Restaurante habitual", "Mesa para 2", "sin-pago", "21:00"],
+  ["tren", "Compañía de tren", "Trayecto ida", "pago-online", "09:15, asiento ventana"],
+  ["autobus", "Compañía de autobús", "Trayecto ida", "pago-online", "08:00"],
+  ["vuelo", "Aerolínea", "Vuelo ida y vuelta", "pago-online", "salida 07:40"],
+  ["hotel", "Hotel elegido", "2 noches, doble", "senal-online", "entrada viernes"],
+  ["evento", "Recinto de conciertos", "Concierto elegido", "pago-online", "pista"],
+  ["clase", "Academia habitual", "Clase suelta", "pago-en-sitio", "18:00"],
+  ["museo", "Museo", "Entrada con hora", "pago-online", "11:00"],
+  ["escape-room", "Escape room", "Sala elegida, 4 personas", "senal-online", "17:30"],
+  ["pista-deporte", "Polideportivo habitual", "Pista 1 hora", "pago-en-sitio", "19:00"],
+  ["biblioteca-sala", "Biblioteca habitual", "Sala de grupo", "sin-pago", "15:30-20:20"],
+  ["taller-itv", "Taller/ITV habitual", "Revisión/ITV", "pago-en-sitio", "10:15"],
+  ["peluqueria", "Peluquería habitual", "Corte", "pago-en-sitio", "12:00"],
+  ["medico", "Centro de salud habitual", "Cita presencial", "sin-pago", "09:40"],
+].map(([category, provider, title, payment, label], i) => prepareReservation({
+  id: `reserva-ejemplo-${i + 1}`, category, provider, title,
+  payment: payment as PaymentMode,
+  option: { label }, state: "borrador", nextStepForPerson: "",
+  updatedAt: "2026-01-01T00:00:00Z",
+}));

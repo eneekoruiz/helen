@@ -32,3 +32,34 @@ describe("places", () => {
     expect(isOpenAt(base.places[0], new Date(2027, 0, 1, 10, 0))).toBe(false);
   });
 });
+
+import { confirmReservation, isHoldExpired, prepareReservation, RESERVATION_EXAMPLES } from "../src/assistant/places.js";
+
+describe("reservas genéricas", () => {
+  const cine = RESERVATION_EXAMPLES.find((r) => r.category === "cine")!;
+  it("preparar no es reservar: queda preparada esperando sí y pago", () => {
+    expect(cine.state).toBe("preparada");
+    expect(cine.nextStepForPerson).toContain("pagar");
+  });
+  it("sin sí explícito no se confirma", () => {
+    expect(() => confirmReservation(cine, false)).toThrow();
+  });
+  it("con sí pero sin pagar, esperando-pago; pagado por la persona, confirmada", () => {
+    expect(confirmReservation(cine, true).state).toBe("esperando-pago");
+    expect(confirmReservation(cine, true, true).state).toBe("confirmada");
+  });
+  it("sin pago online, el sí confirma", () => {
+    const mesa = RESERVATION_EXAMPLES.find((r) => r.category === "restaurante")!;
+    expect(confirmReservation(mesa, true).state).toBe("confirmada");
+  });
+  it("categorías abiertas y muchos sectores", () => {
+    const cats = new Set(RESERVATION_EXAMPLES.map((r) => r.category));
+    for (const c of ["cine","teatro","restaurante","tren","hotel","evento","clase"]) expect(cats.has(c)).toBe(true);
+    expect(cats.size).toBeGreaterThanOrEqual(15);
+  });
+  it("retención caducada y campos de pago rechazados", () => {
+    const r = { ...cine, holdExpiresAt: "2026-01-01T00:00:00Z" };
+    expect(isHoldExpired(r, new Date("2026-01-02T00:00:00Z"))).toBe(true);
+    expect(() => prepareReservation({ ...cine, ...({ tarjeta: "x" } as object) })).toThrow();
+  });
+});

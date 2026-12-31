@@ -34,3 +34,18 @@ dentista (teléfono), peluquería de otra persona (app): en `PLACE_EXAMPLES`.
 Persistencia en la memoria/documentos de Helen, herramienta MCP
 (`sitios`), geocodificación de direcciones, horarios desde fuente oficial
 cuando exista, y adaptadores de cita por proveedor tras la vía genérica.
+
+## Reservas genéricas (ampliación)
+Cualquier cosa reservable/confirmable con web, categoría abierta: cine,
+teatro, restaurante, tren, autobús, vuelo, hotel, eventos/conciertos,
+clases, museo, escape room, pista deportiva, sala de biblioteca, taller/ITV,
+peluquería, médico… y lo que venga.
+
+Flujo: Helen prepara todo —opción, hora, butacas/mesa/asiento, precio
+estimado, alternativas, política de cancelación, caducidad de la retención
+y URL de checkout— y se para en el último paso. Estados: borrador →
+preparada → (esperando-pago) → confirmada / cancelada / caducada.
+**Sin sí explícito a esa reserva no se confirma, y el pago online lo hace
+la persona**: `confirmReservation` sin sí lanza error, y con sí pero sin
+pagar queda en `esperando-pago`. Nunca se guardan tarjetas ni credenciales.
+Ejemplos de 16 sectores en `RESERVATION_EXAMPLES`.

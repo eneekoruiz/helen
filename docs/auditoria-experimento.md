@@ -21,3 +21,12 @@ Tests en `tests/assistantPlaces.test.ts`, diseño en
 ## Veredicto pedido
 Fusionar / seguir probando / archivar / borrar, con mejoras concretas y
 criterio de cierre verificable.
+
+## Ampliación: reservas genéricas
+Añadida capa de reservas sobre el mismo modelo: categoría abierta, estados
+borrador/preparada/esperando-pago/confirmada/cancelada/caducada, modos de
+pago, retención con caducidad, cancelación y checkout preparado.
+A juzgar además: ¿la frontera sí/pago es suficiente en todos los sectores?
+¿Faltan acompañantes, accesibilidad, idioma, reembolsos parciales, lista de
+espera? ¿Cómo se verifica que una reserva quedó confirmada de verdad?
+Ninguna reserva ni pago real en el experimento.
