@@ -39,6 +39,7 @@
  *   (AC0650: gentle 1, sleep 17, turbo 18). State is read back from the
  *   shadow and the Status port (D0310C mode, D0310D fan speed) in the same
  *   session: a mode that does not read back is unknown, never success.
+ *   Docs: docs/PHILIPS.md.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { connect as tlsConnect } from 'node:tls';
