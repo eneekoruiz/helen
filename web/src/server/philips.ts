@@ -247,7 +247,7 @@ async function gigyaJson(response: Response, what: string): Promise<Record<strin
     throw capError(502, 'adapter_unavailable', `Philips ha contestado algo que no es su respuesta normal al ${what} (HTTP ${response.status}, ${type}): puede estar bloqueando la petición desde el servidor. El código no consta como rechazado; pide uno nuevo y prueba otra vez.`, { adapter: 'philips', status: response.status });
   }
   if (body.errorCode !== 0 || what === 'comprobar el código')
-    console.error(`[philips] ${what}: HTTP ${response.status} errorCode=${String(body.errorCode)} ${redact(String(body.errorMessage ?? '')).slice(0, 120)} keys=${Object.keys(body).join(',')}`);
+    console.error(`[philips] ${what}: HTTP ${response.status} errorCode=${String(body.errorCode)} ${redact(String(body.errorMessage ?? '')).slice(0, 120)} keys=${Object.keys(body).join(',')} sessionInfoKeys=${Object.keys(body.sessionInfo ?? {}).join(',')}`);
   return body;
 }
 
@@ -289,9 +289,11 @@ async function otpSession(email: string, code: string, vToken: string, cookie = 
     throw capError(502, 'adapter_unavailable', 'Ese correo no es una cuenta Philips terminada de registrar: entra una vez en la app Air+ con él, acepta lo que pida, y vuelve a conectar aquí.', {
       adapter: 'philips',
     });
-  const sessionToken = body.sessionInfo?.sessionToken ?? body.sessionToken;
+  // Gigya puts the login_token in sessionInfo.cookieValue (the HA integration reads exactly that);
+  // sessionToken is not a field it returns, which made a good code look session-less.
+  const sessionToken = body.sessionInfo?.cookieValue ?? body.sessionInfo?.sessionToken ?? body.sessionToken;
   if (body.errorCode === 0 && !sessionToken)
-    throw capError(502, 'adapter_unavailable', `Philips ha aceptado la respuesta sin dar sesión (HTTP ${response.status}, campos: ${Object.keys(body).join(', ') || 'ninguno'}): la cuenta puede estar pendiente de completar en la app Air+. Entra una vez en Air+ con ese correo, acepta lo que pida, y vuelve a conectar aquí.`, { adapter: 'philips', status: response.status });
+    throw capError(502, 'adapter_unavailable', `Philips ha aceptado el código sin dar sesión (HTTP ${response.status}, sessionInfo: ${Object.keys(body.sessionInfo ?? {}).join(', ') || 'sin sessionInfo'}). Pide un código nuevo y prueba otra vez; si se repite, es un fallo de esta conexión, no de tu cuenta Air+.`, { adapter: 'philips', status: response.status });
   if (body.errorCode !== 0 || !sessionToken)
     throw capError(400, 'validation_failed', `Ese código no vale o ha caducado (HTTP ${response.status}, Philips ${String(body.errorCode)}${body.errorMessage ? `: ${redact(String(body.errorMessage)).slice(0, 100)}` : ''}). Pide uno nuevo y escríbelo tal cual te llegue al correo.`, { adapter: 'philips' });
   return { sessionToken: String(sessionToken), cookie: mergeCookies(cookie, cookiesOf(response)) };

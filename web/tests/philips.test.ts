@@ -41,7 +41,7 @@ function fakeCloud() {
     if (parsed.pathname.endsWith('/accounts.auth.otp.email.login')) {
       assert.equal(form.get('vToken'), 'vtoken-de-prueba');
       if (form.get('code') !== '123456') return Response.json({ errorCode: 403042, errorMessage: 'Invalid code' });
-      return Response.json({ errorCode: 0, sessionInfo: { sessionToken: 'sesion-gigya' } });
+      return Response.json({ errorCode: 0, sessionInfo: { cookieName: 'glt_4_JGZWlP8eQHpEqkvQElolbA', cookieValue: 'sesion-gigya' } });
     }
     if (parsed.pathname.endsWith('/authorize')) {
       assert.equal(parsed.searchParams.get('prompt'), 'none');
