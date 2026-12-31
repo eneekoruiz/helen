@@ -17,3 +17,9 @@ Sin API oficial; firmware puede cerrar local; PC encendido para CoAP; cloud pued
 
 ## Auditoría para Claude
 Auditar exigentemente, no versión final, buscar mejoras y valor real.
+
+## Vía cloud activada en código (2026-12-31)
+Eneko acepta pasar por Philips. Cliente `src/assistant/philipsCloud.ts`: OAuth PKCE/email+código, tokens cifrados en almacén seguro, refresh, descubrimiento dispositivos, MQTT WSS AWS IoT Versuni, shadow update sueño/turbo y lectura de vuelta con reintentos acotados. Geovalla: casa confirmada sueño, salida turbo, desconocida nada.
+Falta solo login de Eneko en Helen Ajustes -> Conexiones -> Philips Air+ (formulario seguro, nunca chat): email Air+, código email o redirect OAuth pegado en formulario. Sin eso no hay tokens ni thingName y no se puede verificar estado real.
+Límites: protocolo no oficial puede romperse; no Home Assistant.
+Auditoría: no versión final, auditar exigentemente, buscar mejoras y valor real.
