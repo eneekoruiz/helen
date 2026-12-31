@@ -65,6 +65,15 @@ export interface Where {
 }
 
 const RADIUS = 150;
+/**
+ * Home is the house, not the neighbourhood (Eneko, 2026-12-31): he is only
+ * confirmed home when distance + accuracy fits in 60 m, and only confirmed
+ * out when distance − accuracy passes 120 m. Between the two he is in the
+ * neighbourhood band: unknown, and nothing acts on it. Accuracy never widens
+ * a fence; a vague fix confirms less, never more.
+ */
+export const HOME_RADIUS = 60;
+export const HOME_EXIT = 120;
 const DAYS = 60;
 /** Nobody stays longer: a longer one is a way out that never arrived. */
 const LONGEST = 12 * HOUR;
@@ -78,11 +87,33 @@ export function distance(a: { lat: number; lon: number }, b: { lat: number; lon:
   return 12_742_000 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** The closest one he is inside of. A vague position widens them, but not much. */
+/** The radius that counts: home never more than 60 m, whatever was saved before. */
+export const effectiveRadius = (spot: Spot): number => (spot.type === 'casa' ? Math.min(spot.radius || HOME_RADIUS, HOME_RADIUS) : spot.radius);
+const normalizedRadius = (type: SpotType, radius: number): number => (type === 'casa' ? Math.min(radius || HOME_RADIUS, HOME_RADIUS) : radius);
+
+export type HomeVerdict = 'casa' | 'fuera' | 'desconocida';
+/**
+ * The precise home fence. `casa` only when the whole accuracy circle fits in
+ * the effective radius; `fuera` only past the 120 m exit hysteresis; the band
+ * between (the neighbourhood, or a fix too vague to tell) is `desconocida`.
+ * Without coordinates, or without a home placed on the map, it says so.
+ */
+export function homeVerdict(spots: Spot[], at?: Where): HomeVerdict {
+  const homes = spots.filter((spot) => spot.type === 'casa' && spot.lat !== undefined && spot.lon !== undefined);
+  if (!at || !homes.length) return 'desconocida';
+  const accuracy = Math.max(0, at.accuracy ?? 0);
+  const far = homes.map((home) => ({ home, metres: distance(at, { lat: home.lat!, lon: home.lon! }) }));
+  if (far.some(({ home, metres }) => metres + accuracy <= effectiveRadius(home))) return 'casa';
+  if (far.every(({ metres }) => metres - accuracy > HOME_EXIT)) return 'fuera';
+  return 'desconocida';
+}
+
+/** The closest one he is confirmed inside of. Accuracy never widens a place. */
 export function nearest(spots: Spot[], at: Where): Spot | undefined {
+  const accuracy = Math.max(0, at.accuracy ?? 0);
   return spots
     .flatMap((spot) => (spot.lat === undefined || spot.lon === undefined ? [] : [{ spot, far: distance(at, { lat: spot.lat, lon: spot.lon }) }]))
-    .filter(({ spot, far }) => far <= spot.radius + Math.min(at.accuracy ?? 0, 100))
+    .filter(({ spot, far }) => far + accuracy <= effectiveRadius(spot))
     .sort((a, b) => a.far - b.far)[0]?.spot;
 }
 
@@ -138,9 +169,10 @@ const leave = (doc: SpotsDoc, which: (visit: Visit) => boolean, at: string): Spo
 });
 
 /** What he had been there before it had a name counts as his visits. */
-export function claim(doc: SpotsDoc, { id, lat, lon, radius }: Spot): SpotsDoc {
+export function claim(doc: SpotsDoc, spot: Spot): SpotsDoc {
+  const { id, lat, lon } = spot;
   if (lat === undefined || lon === undefined) return doc;
-  const there = (stay: Stay) => distance(stay, { lat, lon }) <= radius;
+  const there = (stay: Stay) => distance(stay, { lat, lon }) <= effectiveRadius(spot);
   const past = (doc.stays ?? []).filter(there);
   return past.length ? { ...doc, stays: doc.stays!.filter((stay) => !there(stay)), visits: [...doc.visits, ...past.map((stay) => ({ spot: id, in: stay.in, out: stay.out }))].sort((a, b) => a.in.localeCompare(b.in)) } : doc;
 }
@@ -149,8 +181,12 @@ export function claim(doc: SpotsDoc, { id, lat, lon, radius }: Spot): SpotsDoc {
 export function upsert(doc: SpotsDoc, name: string, where: Where | undefined, type?: SpotType, move = false): { doc: SpotsDoc; spot: Spot } {
   const old = findSpot(doc.spots, name);
   if (!old && doc.spots.length >= 50) throw new ToolError('Ya hay 50 sitios. Borra alguno en Ajustes.');
-  const spot: Spot = { ...(old ?? { id: newId(), name, type: type ?? typeOf(name), radius: RADIUS }), ...(type ? { type } : {}) };
-  if (where && (move || spot.lat === undefined)) Object.assign(spot, { lat: where.lat, lon: where.lon, radius: Math.min(500, Math.max(spot.radius, Math.round(where.accuracy ?? 0))) });
+  const kind = type ?? old?.type ?? typeOf(name);
+  const spot: Spot = { ...(old ?? { id: newId(), name, type: kind, radius: normalizedRadius(kind, RADIUS) }), type: kind };
+  // A vague fix never widens the fence, and home is normalized to 60 m even
+  // when an older, wider radius is still saved.
+  spot.radius = normalizedRadius(kind, spot.radius);
+  if (where && (move || spot.lat === undefined)) Object.assign(spot, { lat: where.lat, lon: where.lon });
   return { doc: { ...doc, spots: old ? doc.spots.map((item) => (item.id === old.id ? spot : item)) : [...doc.spots, spot] }, spot };
 }
 
@@ -197,10 +233,17 @@ export interface Report {
   fuente?: string;
 }
 
-/** Keeps it and says what to tell him. `spot`: where he has just got. */
-export async function report(ctx: ToolContext, { que, sitio, where, at, dia, pasos, minutos, entrenos, suenoMinutos, frecuencia, frecuenciaReposo, pesoKg, fuente }: Report): Promise<{ di?: string; spot?: Spot }> {
+/**
+ * Keeps it and says what to tell him. `spot`: where he has just got. `home`:
+ * the precise fence's verdict for the purifier (`desconocida` acts on
+ * nothing); `precise` is false when it rests on the signal's word alone.
+ */
+export async function report(
+  ctx: ToolContext,
+  { que, sitio, where, at, dia, pasos, minutos, entrenos, suenoMinutos, frecuencia, frecuenciaReposo, pesoKg, fuente }: Report,
+): Promise<{ di?: string; spot?: Spot; home?: HomeVerdict; precise?: boolean }> {
   const time = at.toISOString();
-  let said: { di?: string; spot?: Spot } = {};
+  let said: { di?: string; spot?: Spot; home?: HomeVerdict; precise?: boolean } = {};
   await editSpots(ctx, (old) => {
     let doc = old;
     said = {};
@@ -229,44 +272,110 @@ export async function report(ctx: ToolContext, { que, sitio, where, at, dia, pas
       return { ...doc, car: { at: time, ...(where ? { lat: where.lat, lon: where.lon } : {}), ...(sitio ? { note: sitio } : {}) } };
     }
     const found = (sitio ? findSpot(doc.spots, sitio) : undefined) ?? (!sitio && where ? nearest(doc.spots, where) : undefined);
+    // The precise home fence decides casa/fuera whenever coordinates and a
+    // placed home exist; the signal's word alone is only compatibility, and
+    // is marked as not precise. The neighbourhood band confirms neither.
+    const placedHome = doc.spots.some((spot) => spot.type === 'casa' && spot.lat !== undefined && spot.lon !== undefined);
+    const verdict = where && placedHome ? homeVerdict(doc.spots, where) : undefined;
+    const precise = verdict !== undefined;
+    const compat = precise ? '' : ' (sin coordenadas precisas de casa: compatibilidad, no geovalla precisa)';
+    const homeNamed = found ? found.type === 'casa' : sitio !== undefined && typeOf(sitio) === 'casa';
+    const barrio = 'Estás por el barrio, en la banda de la geovalla de casa: todavía no consta que estés en casa, así que no apunto la llegada ni toco el purificador.';
+    const leaveFar = (from: SpotsDoc): SpotsDoc =>
+      where
+        ? leave(from, (visit) => {
+            const spot = from.spots.find(({ id }) => id === visit.spot);
+            if (!spot || spot.lat === undefined || spot.lon === undefined) return false;
+            const threshold = spot.type === 'casa' ? HOME_EXIT : effectiveRadius(spot);
+            return distance(where, { lat: spot.lat, lon: spot.lon }) - Math.max(0, where.accuracy ?? 0) > threshold;
+          }, time)
+        : from;
     if (que === 'salgo') {
+      if (homeNamed && verdict === 'desconocida') {
+        said = { di: 'Sigues dentro de la banda de la geovalla de casa (barrio o ubicación imprecisa): no confirmo que hayas salido ni pongo el purificador en turbo.', home: 'desconocida', precise };
+        return doc;
+      }
+      if (homeNamed && verdict === 'casa') {
+        said = { di: 'Las coordenadas precisas te sitúan todavía en casa: no confirmo la salida.', home: 'casa', precise };
+        return doc;
+      }
       const open = doc.visits.filter((visit) => !visit.out && (!found || visit.spot === found.id)).at(-1);
       const spot = found ?? doc.spots.find(({ id }) => id === open?.spot);
+      const away: HomeVerdict = homeNamed || !where ? 'fuera' : (verdict ?? 'fuera');
       if (!open) {
         // Leaving home is confirmed away even when no arrival was ever
         // recorded (presence desconocida): without this, «salgo de casa»
         // was a no-op and the purifier geofence never fired. Persist the
-        // home spot and a closed visit so presence reads «fuera».
+        // home spot and a closed visit so presence reads «fuera». The exit
+        // point never teaches where home is.
         const name = spot?.name ?? sitio;
-        if (!name || typeOf(name) !== 'casa') return doc;
-        const kept = spot ? { doc, spot } : upsert(doc, name, where);
-        said = { di: `Apuntado: has salido de ${kept.spot.name}.` };
+        if (!name || (spot ? spot.type !== 'casa' : typeOf(name) !== 'casa')) return doc;
+        const kept = spot ? { doc, spot } : upsert(doc, name, undefined, 'casa');
+        said = { di: `Apuntado: has salido de ${kept.spot.name}.${compat}`, home: 'fuera', precise };
         return { ...kept.doc, visits: [...kept.doc.visits, { spot: kept.spot.id, in: time, out: time }] };
       }
       if (!spot) return doc;
       const out = leave(doc, (visit) => visit === open, time);
       const spent = Math.round((Date.parse(end(open, at.getTime())) - Date.parse(open.in)) / MINUTE);
-      said = { di: `Apuntado: ${sayMinutes(spent)} en ${spot.name}.` };
+      said = { di: `Apuntado: ${sayMinutes(spent)} en ${spot.name}.${spot.type === 'casa' ? compat : ''}`, home: spot.type === 'casa' ? 'fuera' : away, precise };
       return out;
     }
     if (que === 'estoy') {
-      // Far from a place he had not left, he has left it.
-      if (where && !found)
-        return leave(doc, (visit) => {
-          const spot = doc.spots.find(({ id }) => id === visit.spot);
-          return spot?.lat !== undefined && distance(where, { lat: spot.lat, lon: spot.lon! }) > spot.radius + (where.accuracy ?? 0);
-        }, time);
-      if (!found) return doc;
-      said = { di: `Estás en ${found.name}.`, spot: found };
-      return enter(doc, found.id, time);
+      if (homeNamed && verdict && verdict !== 'casa') {
+        if (verdict === 'fuera') {
+          said = { di: 'Las coordenadas precisas te sitúan fuera de casa, no en casa.', home: 'fuera', precise };
+          return leaveFar(doc);
+        }
+        said = { di: barrio, home: 'desconocida', precise };
+        return leaveFar(doc);
+      }
+      if (!found) {
+        // A precise fix at home enters even when the arrival was rejected
+        // from the neighbourhood: the next precise signal puts sleep on in
+        // real time. A precise fix away leaves, past the exit hysteresis.
+        const home = verdict === 'casa' ? doc.spots.find((spot) => spot.type === 'casa' && spot.lat !== undefined) : undefined;
+        if (home) {
+          said = { di: `Estás en ${home.name}.`, spot: home, home: 'casa', precise };
+          const next = enter(doc, home.id, time);
+          if (!next.away) return next;
+          const { away: _, ...back } = next;
+          return back;
+        }
+        if (verdict === 'desconocida') said = { di: barrio, home: 'desconocida', precise };
+        else if (verdict === 'fuera') said = { home: 'fuera', precise };
+        return leaveFar(doc);
+      }
+      const kept = found.type === 'casa' && where && found.lat === undefined ? upsert(doc, found.name, where, 'casa') : { doc, spot: found };
+      said = { di: `Estás en ${kept.spot.name}.${kept.spot.type === 'casa' ? compat : ''}`, spot: kept.spot, home: kept.spot.type === 'casa' ? 'casa' : 'fuera', precise };
+      const next = enter(kept.doc, kept.spot.id, time);
+      if (kept.spot.type !== 'casa' || !next.away) return next;
+      const { away: _, ...back } = next;
+      return back;
+    }
+    if (homeNamed && verdict && verdict !== 'casa') {
+      if (verdict === 'fuera') {
+        said = { di: 'No consta que estés en casa: las coordenadas precisas te sitúan fuera de la geovalla precisa de casa. No apunto la llegada a casa.', home: 'fuera', precise };
+        return leaveFar(doc);
+      }
+      said = { di: barrio, home: 'desconocida', precise };
+      return doc;
     }
     const name = found?.name ?? sitio;
     if (!name) {
-      said = { di: 'No tengo guardado este sitio. Dímelo y lo guardo.' };
-      return doc;
+      if (verdict === 'desconocida') {
+        said = { di: barrio, home: 'desconocida', precise };
+        return doc;
+      }
+      said = { di: 'No tengo guardado este sitio. Dímelo y lo guardo.', ...(verdict === 'fuera' ? { home: 'fuera' as const, precise } : {}) };
+      return verdict === 'fuera' ? leaveFar(doc) : doc;
     }
     const kept = upsert(doc, name, where);
-    said = { di: `Apuntado: has llegado ${to('a', kept.spot.name)}.`, spot: kept.spot };
+    said = {
+      di: `Apuntado: has llegado ${to('a', kept.spot.name)}.${kept.spot.type === 'casa' ? compat : ''}`,
+      spot: kept.spot,
+      home: kept.spot.type === 'casa' ? 'casa' : 'fuera',
+      precise,
+    };
     const next = enter(kept.doc, kept.spot.id, time);
     if (kept.spot.type !== 'casa' || !next.away) return next;
     const { away: _, ...home } = next;
@@ -350,7 +459,7 @@ export async function saveSpot(ctx: ToolContext, { id, ...spot }: ByHand['spot']
     const old = doc.spots.find((item) => item.id === id);
     if (id && !old) throw new ToolError('Ese sitio ya no está.');
     if (!old && doc.spots.length >= 50) throw new ToolError('Ya hay 50 sitios. Borra alguno.');
-    const next: Spot = { ...spot, id: old?.id ?? newId(), ...(old?.last ? { last: old.last } : {}) };
+    const next: Spot = { ...spot, radius: normalizedRadius(spot.type, spot.radius), id: old?.id ?? newId(), ...(old?.last ? { last: old.last } : {}) };
     return claim({ ...doc, spots: old ? doc.spots.map((item) => (item === old ? next : item)) : [...doc.spots, next] }, next);
   });
 }

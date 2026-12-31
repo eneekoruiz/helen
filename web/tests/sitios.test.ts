@@ -7,7 +7,7 @@ import { createContext } from '../src/server/context.ts';
 import { docId } from '../src/server/docs.ts';
 import { RemoteStore } from '../src/server/recordatorios.ts';
 import { buildState } from '../src/server/state.ts';
-import { distance, minutesAt, nearest, readSpots, type SpotsDoc } from '../src/server/spots.ts';
+import { distance, homeVerdict, minutesAt, nearest, readSpots, upsert, type SpotsDoc } from '../src/server/spots.ts';
 import { tick } from '../src/server/tick.ts';
 import { runTool } from '../src/server/tools/index.ts';
 import { token, World, NOW } from './fakes.ts';
@@ -40,6 +40,25 @@ test('distance and the nearest place he is inside of', () => {
   assert.ok(Math.abs(distance(HOME, LIBRARY) - 1112) < 10);
   assert.equal(nearest(SPOTS as never, { lat: 40.0101, lon: -3 })?.id, 'l');
   assert.equal(nearest(SPOTS as never, { lat: 40.005, lon: -3 }), undefined);
+});
+
+test('home is the house, not the neighbourhood: 60 m in, 120 m out, accuracy never widens', () => {
+  const north = (metres: number, accuracy?: number) => ({ lat: HOME.lat + metres / 111_320, lon: HOME.lon, accuracy });
+  // Saved radius is still 150 in the fixture; the effective home radius is 60.
+  assert.equal(homeVerdict(SPOTS as never, north(20, 10)), 'casa', 'distance + accuracy inside 60 confirms home');
+  assert.equal(homeVerdict(SPOTS as never, north(90, 10)), 'desconocida', 'the neighbourhood band confirms neither');
+  assert.equal(homeVerdict(SPOTS as never, north(150, 10)), 'fuera', '150 m precise is out, past the exit hysteresis');
+  assert.equal(homeVerdict(SPOTS as never, north(0, 200)), 'desconocida', 'a vague fix at the door confirms nothing');
+  assert.equal(homeVerdict(SPOTS as never, north(90, 100)), 'desconocida', 'accuracy never widens the fence');
+  assert.equal(homeVerdict(SPOTS as never, north(130, 20)), 'desconocida', 'exit needs distance − accuracy past 120');
+  assert.equal(homeVerdict(SPOTS as never, north(150, 20)), 'fuera');
+  assert.equal(homeVerdict(SPOTS as never, undefined), 'desconocida', 'no coordinates, no verdict');
+  assert.equal(nearest(SPOTS as never, north(100, 100)), undefined, 'nearest no longer widens home by accuracy');
+  assert.equal(nearest(SPOTS as never, north(20, 10))?.id, 'h');
+  // Saving/upserting home normalizes the radius, and a vague fix never grows it.
+  const doc = { spots: SPOTS, visits: [], health: [] } as unknown as SpotsDoc;
+  assert.equal(upsert(doc, 'casa', north(0, 400)).spot.radius, 60);
+  assert.equal(upsert({ spots: [], visits: [], health: [] }, 'casa', north(0, 400)).spot.radius, 60);
 });
 
 test('the door refuses whoever has no key, and rubbish', async () => {

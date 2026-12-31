@@ -474,14 +474,24 @@ export async function philipsSetMode(docs: Docs, entityId: string, mode: Philips
 /**
  * Geofence: home confirmed → sleep, away confirmed → turbo, unknown → nothing.
  * Only ever called with a confirmed presence, and only when Philips is connected.
+ * No blind dedupe: the real state is read first, every time. Already on in
+ * the right mode → nothing is written. Off, or in another mode → power on,
+ * set the mode and read it back before claiming it (philipsSetMode does all
+ * three, and throws when the read-back does not confirm).
  */
-export async function philipsGeofence(docs: Docs, where: 'casa' | 'fuera' | 'desconocida'): Promise<{ acted: boolean; mode?: PhilipsMode; name?: string }> {
+export async function philipsGeofence(
+  docs: Docs,
+  where: 'casa' | 'fuera' | 'desconocida',
+): Promise<{ acted: boolean; already?: boolean; mode?: PhilipsMode; name?: string }> {
   if (where === 'desconocida' || !philipsReady(docs).ready) return { acted: false };
   const mode: PhilipsMode = where === 'casa' ? 'sleep' : 'turbo';
-  const doc = docs.read('philips', NO_PHILIPS);
-  if (doc.geofence?.where === where && doc.geofence.mode === mode && Date.now() - Date.parse(doc.geofence.at) < 30 * 60_000) return { acted: false, mode };
   const [device] = await philipsDevices(docs);
   if (!device) return { acted: false };
+  const before = await philipsState(docs, device.entityId);
+  if (before.power && before.mode === mode) {
+    await docs.update('philips', NO_PHILIPS, (current) => ({ ...current, geofence: { where, mode, at: new Date().toISOString() } }));
+    return { acted: false, already: true, mode, name: before.device.name };
+  }
   const state = await philipsSetMode(docs, device.entityId, mode);
   await docs.update('philips', NO_PHILIPS, (current) => ({ ...current, geofence: { where, mode, at: new Date().toISOString() } }));
   return { acted: true, mode, name: state.device.name };

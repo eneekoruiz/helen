@@ -9,7 +9,7 @@ import { open } from './session.ts';
 import { writeWeight } from './cuerpo.ts';
 import { alive, moved, readReglas, tickReglas } from './reglas.ts';
 import { philipsGeofence } from './philips.ts';
-import { presence, report, tickAway } from './spots.ts';
+import { report, tickAway } from './spots.ts';
 import { routines } from './tick.ts';
 import { DAY, MINUTE, saidAt } from './time.ts';
 
@@ -71,7 +71,7 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
     await tickReglas(ctx);
     return {};
   }
-  let { di, spot } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
+  let { di, spot, home } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
   if (que === 'salud' && peso_kg !== undefined) await writeWeight(ctx, dia || at.toISOString().slice(0, 10), peso_kg).catch(() => false);
   // Getting somewhere, or leaving it, is having moved. Only if somebody is counting it.
   if ((que === 'llego' || que === 'salgo') && readReglas(ctx.docs).move) await moved(ctx, at, readReglas(ctx.docs).move!.local);
@@ -84,16 +84,18 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
     }
   }
   // Geofence for the purifier: home confirmed → sleep, away confirmed →
-  // turbo, unknown → nothing. Only a fresh arrival/departure fires it, and
-  // a failure is told, never swallowed as done.
-  if ((que === 'llego' || que === 'salgo') && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
+  // turbo, the neighbourhood band → nothing. `report` decides with the
+  // precise fence (60 m in, 120 m out, accuracy never widening); the
+  // signal's word alone never confirms home when coordinates say otherwise.
+  // A fresh `estoy` is evaluated too, so the first precise fix at home after
+  // a rejected neighbourhood arrival puts sleep on in real time, and the
+  // first precise fix away puts turbo on. A failure is told, never
+  // swallowed as done.
+  if ((que === 'llego' || que === 'salgo' || que === 'estoy') && home && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
     try {
-      // The signal itself confirms it: leaving home is away, arriving
-      // home is home, even if presence history says desconocida.
-      const home = sitio !== undefined && /^(la\s+)?casa\b/i.test(sitio.trim());
-      const where = presence(ctx).where !== 'desconocida' ? presence(ctx).where : home ? (que === 'salgo' ? 'fuera' : 'casa') : 'desconocida';
-      const done = await philipsGeofence(ctx.docs, where);
+      const done = await philipsGeofence(ctx.docs, home);
       if (done.acted) di = [di, `${done.name} en modo ${done.mode === 'sleep' ? 'sueño' : 'turbo'}, comprobado.`].filter(Boolean).join(' ');
+      else if (done.already && que !== 'estoy') di = [di, `${done.name} ya estaba en modo ${done.mode === 'sleep' ? 'sueño' : 'turbo'}, comprobado; no lo he tocado.`].filter(Boolean).join(' ');
     } catch (error) {
       await ctx.notify({
         id: `philips-geofence-${at.toISOString()}`,

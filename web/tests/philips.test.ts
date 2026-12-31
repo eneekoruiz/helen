@@ -212,6 +212,75 @@ test('salgo de casa sin llegada registrada pone turbo y persiste fuera', async (
     assert.equal(purifier.state.mode, 'turbo', 'leaving home fires the geofence even with no open home visit');
     assert.equal(presence(ctx).where, 'fuera', 'the departure persists as confirmed away');
     assert.match(di ?? '', /turbo, comprobado/);
+    assert.match(di ?? '', /no geovalla precisa/, 'without coordinates it is compatibility, marked as not precise');
+  });
+});
+
+/** Home placed on the map with the old 150 m radius still saved. */
+async function seedHome(ctx: ToolContext): Promise<void> {
+  await ctx.docs.update('spots', { spots: [], visits: [], health: [] }, () => ({
+    spots: [{ id: 'h', name: 'casa', type: 'casa', radius: 150, lat: 40, lon: -3 }],
+    visits: [],
+    health: [],
+  }));
+}
+const north = (metres: number, exactitud = 10) => ({ lat: 40 + metres / 111_320, lon: -3, exactitud });
+const writes = (purifier: ReturnType<typeof fakePurifier>) => purifier.sessions.filter((session) => session.want !== undefined).length;
+
+test('neighbourhood arrival puts no sleep on; the next precise estoy at home does, in real time', async () => {
+  await withPhilips(async (ctx, _cloud, purifier) => {
+    await connected(ctx);
+    await seedHome(ctx);
+    purifier.state.power = true;
+    purifier.state.mode = 'turbo';
+    const band = await takeIn(ctx as never, hereBody.parse({ que: 'llego', sitio: 'casa', ...north(90) }));
+    assert.match(band.di ?? '', /barrio/);
+    assert.equal(purifier.state.mode, 'turbo', 'the band acts on nothing: no sleep from the neighbourhood');
+    assert.equal(presence(ctx).where, 'desconocida', 'no home visit is created from the band');
+    const far = await takeIn(ctx as never, hereBody.parse({ que: 'llego', sitio: 'casa', ...north(150) }));
+    assert.match(far.di ?? '', /fuera de la geovalla precisa/);
+    assert.notEqual(purifier.state.mode, 'sleep', '150 m precise is not home either');
+    const vague = await takeIn(ctx as never, hereBody.parse({ que: 'llego', sitio: 'casa', lat: 40, lon: -3, exactitud: 200 }));
+    assert.match(vague.di ?? '', /barrio/);
+    assert.notEqual(purifier.state.mode, 'sleep', 'bad accuracy at the door confirms nothing');
+    const home = await takeIn(ctx as never, hereBody.parse({ que: 'estoy', ...north(20) }));
+    assert.equal(purifier.state.mode, 'sleep', 'first precise fix at home puts sleep on');
+    assert.match(home.di ?? '', /sueño, comprobado/);
+    assert.equal(presence(ctx).where, 'casa');
+  });
+});
+
+test('exit hysteresis: salgo inside the band confirms nothing; precise estoy away puts turbo on', async () => {
+  await withPhilips(async (ctx, _cloud, purifier) => {
+    await connected(ctx);
+    await seedHome(ctx);
+    await takeIn(ctx as never, hereBody.parse({ que: 'llego', sitio: 'casa', ...north(20) }));
+    assert.equal(purifier.state.mode, 'sleep');
+    const band = await takeIn(ctx as never, hereBody.parse({ que: 'salgo', sitio: 'casa', ...north(90) }));
+    assert.match(band.di ?? '', /no confirmo que hayas salido/);
+    assert.equal(purifier.state.mode, 'sleep', 'inside the hysteresis there is no turbo');
+    assert.equal(presence(ctx).where, 'casa', 'the home visit stays open');
+    const away = await takeIn(ctx as never, hereBody.parse({ que: 'estoy', ...north(200) }));
+    assert.equal(purifier.state.mode, 'turbo', 'first precise fix away puts turbo on');
+    assert.match(away.di ?? '', /turbo, comprobado/);
+    assert.equal(presence(ctx).where, 'fuera');
+  });
+});
+
+test('geofence reads the real state first: off powers on into sleep and turbo; already right writes nothing', async () => {
+  await withPhilips(async (ctx, _cloud, purifier) => {
+    await connected(ctx);
+    purifier.state.power = false;
+    purifier.state.mode = 'gentle';
+    assert.equal((await philipsGeofence(ctx.docs, 'casa')).acted, true);
+    assert.deepEqual([purifier.state.power, purifier.state.mode], [true, 'sleep'], 'off at home: powers on into sleep');
+    purifier.state.power = false;
+    assert.equal((await philipsGeofence(ctx.docs, 'fuera')).acted, true);
+    assert.deepEqual([purifier.state.power, purifier.state.mode], [true, 'turbo'], 'off away: powers on into turbo, no blind 30-minute dedupe');
+    const before = writes(purifier);
+    const again = await philipsGeofence(ctx.docs, 'fuera');
+    assert.deepEqual([again.acted, again.already], [false, true]);
+    assert.equal(writes(purifier), before, 'already on in the right mode: read back, nothing written');
   });
 });
 

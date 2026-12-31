@@ -28,7 +28,9 @@ export interface Step {
 export async function keepInStep(app: HelenApp, { spots, timers, still }: Step): Promise<void> {
   if (still) await app.still?.(still);
   if (app.phone === 'ios') await app.ring(timers.map(({ id, label, endsAt }) => ({ id, label, at: Date.parse(endsAt) })));
-  await app.watch(spots.flatMap(({ id, name, lat, lon, radius }) => (lat === undefined || lon === undefined ? [] : [{ id, name, lat, lon, radius }])));
+  // Home is the house, not the neighbourhood: the phone watches it at 60 m
+  // even if an older, wider radius is still saved.
+  await app.watch(spots.flatMap(({ id, name, type, lat, lon, radius }) => (lat === undefined || lon === undefined ? [] : [{ id, name, lat, lon, radius: type === 'casa' ? Math.min(radius || 60, 60) : radius }])));
   const { key, places, steps, moves, siri, car } = await app.status();
   if (!key && [places, steps, moves, siri, car].some((one) => one?.on)) await giveKey(app);
 }
