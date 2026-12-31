@@ -232,7 +232,18 @@ export async function report(ctx: ToolContext, { que, sitio, where, at, dia, pas
     if (que === 'salgo') {
       const open = doc.visits.filter((visit) => !visit.out && (!found || visit.spot === found.id)).at(-1);
       const spot = found ?? doc.spots.find(({ id }) => id === open?.spot);
-      if (!open || !spot) return doc;
+      if (!open) {
+        // Leaving home is confirmed away even when no arrival was ever
+        // recorded (presence desconocida): without this, «salgo de casa»
+        // was a no-op and the purifier geofence never fired. Persist the
+        // home spot and a closed visit so presence reads «fuera».
+        const name = spot?.name ?? sitio;
+        if (!name || typeOf(name) !== 'casa') return doc;
+        const kept = spot ? { doc, spot } : upsert(doc, name, where);
+        said = { di: `Apuntado: has salido de ${kept.spot.name}.` };
+        return { ...kept.doc, visits: [...kept.doc.visits, { spot: kept.spot.id, in: time, out: time }] };
+      }
+      if (!spot) return doc;
       const out = leave(doc, (visit) => visit === open, time);
       const spent = Math.round((Date.parse(end(open, at.getTime())) - Date.parse(open.in)) / MINUTE);
       said = { di: `Apuntado: ${sayMinutes(spent)} en ${spot.name}.` };

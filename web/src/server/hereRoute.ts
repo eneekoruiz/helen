@@ -88,7 +88,11 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
   // a failure is told, never swallowed as done.
   if ((que === 'llego' || que === 'salgo') && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
     try {
-      const done = await philipsGeofence(ctx.docs, presence(ctx).where);
+      // The signal itself confirms it: leaving home is away, arriving
+      // home is home, even if presence history says desconocida.
+      const home = sitio !== undefined && /^(la\s+)?casa\b/i.test(sitio.trim());
+      const where = presence(ctx).where !== 'desconocida' ? presence(ctx).where : home ? (que === 'salgo' ? 'fuera' : 'casa') : 'desconocida';
+      const done = await philipsGeofence(ctx.docs, where);
       if (done.acted) di = [di, `${done.name} en modo ${done.mode === 'sleep' ? 'sueño' : 'turbo'}, comprobado.`].filter(Boolean).join(' ');
     } catch (error) {
       await ctx.notify({

@@ -19,6 +19,8 @@ import {
   type PhilipsMqttSession,
 } from '../src/server/philips.ts';
 import type { ToolContext } from '../src/server/tool.ts';
+import { hereBody, takeIn } from '../src/server/hereRoute.ts';
+import { presence } from '../src/server/spots.ts';
 
 process.env.HELEN_SECRET = 'secreto-de-prueba-para-philips';
 
@@ -199,6 +201,17 @@ test('set_mode powers on, writes D0310C and reads the mode back; geofence sleep/
     assert.equal(purifier.sessions.length, before, 'unknown presence touches nothing');
     const off = await runHome(ctx, 'eneko', { adapter: 'philips', entityId: `philips:${THING}`, action: 'turn_off' });
     assert.equal(off.device.state, 'off');
+  });
+});
+
+test('salgo de casa sin llegada registrada pone turbo y persiste fuera', async () => {
+  await withPhilips(async (ctx, _cloud, purifier) => {
+    await connected(ctx);
+    assert.equal(presence(ctx).where, 'desconocida');
+    const { di } = await takeIn(ctx as never, hereBody.parse({ que: 'salgo', sitio: 'casa' }));
+    assert.equal(purifier.state.mode, 'turbo', 'leaving home fires the geofence even with no open home visit');
+    assert.equal(presence(ctx).where, 'fuera', 'the departure persists as confirmed away');
+    assert.match(di ?? '', /turbo, comprobado/);
   });
 });
 
