@@ -126,7 +126,16 @@ test('all her tools are within reach: looking is direct, noting takes its permis
   assert.equal(readApprovals(await his()).length, 1);
   assert.equal((await uses(writer, 'apuntar', { cosas: [{ titulo: 'Comprar pilas' }] })).failed, false);
   assert.ok(world.titled('Comprar pilas'));
-  assert.equal(world.doc('history').entries.at(-1).what, 'Muse. Apuntado: Comprar pilas.');
+  // Eneko (2027-01-01): one flat task too, direct over MCP, «cuando puedas» with no date, never needs_approval.
+  world.list('personal', 'Personal');
+  const flat = await uses(writer, 'apuntar', { titulo: 'Lugares: banco tapado en Pontika para lluvia (2-3 personas)', lista: 'Personal', notas: 'Entre Asociación de Pontika y Club de Jubilados Arramendipe', cuando: 'cuando puedas' });
+  assert.equal(flat.failed, false);
+  assert.notEqual(flat.out.status, 'needs_approval');
+  assert.equal(flat.out.result.apuntado[0].cuando, 'sin fecha');
+  assert.equal(flat.out.result.apuntado[0].lista, 'Personal');
+  assert.ok(world.titled('Lugares: banco tapado en Pontika para lluvia (2-3 personas)'));
+  assert.equal(readApprovals(await his()).length, 1);
+  assert.equal(world.doc('history').entries.at(-1).what, 'Muse. Apuntado: Lugares: banco tapado en Pontika para lluvia (2-3 personas).');
   // Eneko (2027-01-01): deleting tasks he explicitly asked for is direct over MCP, in a batch too, never needs_approval.
   await uses(writer, 'apuntar', { cosas: [{ titulo: 'Comprar tornillos' }] });
   const removed = await uses(writer, 'usar', { herramienta: 'borrar_tareas', argumentos: { cuales: ['pilas', 'tornillos'] } });

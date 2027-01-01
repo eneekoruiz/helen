@@ -53,6 +53,10 @@ test('without its permission an agent changes nothing, and with it only what he 
   assert.ok(c.docs.touched > 0);
   // Sending and what is not in the list are always his. Deleting his tasks is direct with write permission (Eneko, 2027-01-01): it is undoable.
   assert.equal(mayWrite(findTool('borrar_tareas')!, { cuales: ['uno'] }, { ...MUSE, scopes: ['tools:write'] }), true, 'borrar_tareas');
+  // Noting is direct too, batch or one flat task (Eneko, 2027-01-01).
+  assert.equal(mayWrite(findTool('apuntar')!, { cosas: [{ titulo: 'Uno' }] }, { ...MUSE, scopes: ['tools:write'] }), true, 'apuntar lote');
+  assert.equal(mayWrite(findTool('apuntar')!, { titulo: 'Uno', lista: 'Personal', notas: 'x', cuando: 'cuando puedas' }, { ...MUSE, scopes: ['tools:write'] }), true, 'apuntar plana');
+  assert.equal(mayWrite(findTool('apuntar')!, { titulo: 'Uno' }, { ...MUSE, scopes: [] }), false, 'apuntar sin permiso');
   for (const [name, args] of [ ['redactar_correo', { para: 'x', cuerpo: 'y' }], ['finanzas', { hacer: 'borrar' }], ['drive', { hacer: 'compartir' }], ['encargar_ia', { encargo: 'algo' }]] as const) {
     const tool = findTool(name)!;
     assert.equal(onlyLooks(tool, args) || mayWrite(tool, args, { ...MUSE, scopes: ['tools:write', 'devices:control'] }), false, name);

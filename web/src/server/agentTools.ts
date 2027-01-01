@@ -79,7 +79,8 @@ export const writeScope = (tool: string): 'tools:write' | 'devices:control' => (
 export const WRITES: Record<string, May> = {
   ahorro: ['aportar'],
   altavoz: ['alarma', 'musica', 'radio', 'podcast', 'aviso_todos', 'intercomunicador'],
-  apuntar: ['cosas'],
+  // Eneko (2027-01-01): noting in his PWA over MCP/API is direct and complete, batch (`cosas`) or one flat task, never «Por decidir».
+  apuntar: ['cosas', 'titulo', 'cuando', 'repite', 'lista', 'urgente', 'notas'],
   borrar_tareas: ['cuales'],
   biblioteca: ['apuntar'],
   cambiar_tareas: ['cuales', 'cambios', 'cuando', 'sin_fecha', 'titulo', 'lista', 'repite', 'urgente', 'notas'],
