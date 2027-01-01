@@ -127,8 +127,14 @@ test('all her tools are within reach: looking is direct, noting takes its permis
   assert.equal((await uses(writer, 'apuntar', { cosas: [{ titulo: 'Comprar pilas' }] })).failed, false);
   assert.ok(world.titled('Comprar pilas'));
   assert.equal(world.doc('history').entries.at(-1).what, 'Muse. Apuntado: Comprar pilas.');
-  assert.equal((await uses(writer, 'usar', { herramienta: 'borrar_tareas', argumentos: { cuales: ['pilas'] } })).out.status, 'needs_approval');
-  assert.ok(!world.titled('Comprar pilas')!.deleted_at);
+  // Eneko (2027-01-01): deleting tasks he explicitly asked for is direct over MCP, in a batch too, never needs_approval.
+  await uses(writer, 'apuntar', { cosas: [{ titulo: 'Comprar tornillos' }] });
+  const removed = await uses(writer, 'usar', { herramienta: 'borrar_tareas', argumentos: { cuales: ['pilas', 'tornillos'] } });
+  assert.equal(removed.failed, false);
+  assert.notEqual(removed.out.status, 'needs_approval');
+  assert.equal(removed.out.result.borrado.length, 2);
+  assert.ok(world.titled('Comprar pilas')!.deleted_at);
+  assert.ok(world.titled('Comprar tornillos')!.deleted_at);
   assert.equal((await uses(writer, 'apuntar', { cosas: [{ titulo: 'Banco', notas: 'mi contraseña es Gato_Azul-2931' }] })).failed, true);
 });
 

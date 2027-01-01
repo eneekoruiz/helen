@@ -51,8 +51,9 @@ test('without its permission an agent changes nothing, and with it only what he 
   const done = await runTool('cuerpo', wants, c);
   assert.equal(done.ask, undefined);
   assert.ok(c.docs.touched > 0);
-  // Deleting, sending and what is not in the list are always his.
-  for (const [name, args] of [['borrar_tareas', { cuales: ['uno'] }], ['redactar_correo', { para: 'x', cuerpo: 'y' }], ['finanzas', { hacer: 'borrar' }], ['drive', { hacer: 'compartir' }], ['encargar_ia', { encargo: 'algo' }]] as const) {
+  // Sending and what is not in the list are always his. Deleting his tasks is direct with write permission (Eneko, 2027-01-01): it is undoable.
+  assert.equal(mayWrite(findTool('borrar_tareas')!, { cuales: ['uno'] }, { ...MUSE, scopes: ['tools:write'] }), true, 'borrar_tareas');
+  for (const [name, args] of [ ['redactar_correo', { para: 'x', cuerpo: 'y' }], ['finanzas', { hacer: 'borrar' }], ['drive', { hacer: 'compartir' }], ['encargar_ia', { encargo: 'algo' }]] as const) {
     const tool = findTool(name)!;
     assert.equal(onlyLooks(tool, args) || mayWrite(tool, args, { ...MUSE, scopes: ['tools:write', 'devices:control'] }), false, name);
   }
