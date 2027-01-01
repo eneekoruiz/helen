@@ -104,7 +104,7 @@ export async function runTool(name: string, args: unknown, ctx: ToolContext): Pr
   // Heard in the live voice, or read in a photo or a mail: it is neither written nor looked for anywhere.
   const secret = secretInside(args);
   if (secret) return ctx.agent ? failed('Ahí va una contraseña o una clave. Eso no pasa por aquí: que la ponga Eneko.') : secretCard(secret, ctx);
-  // An outside agent only looks, or writes what he can take back if its key says so. The rest waits for Eneko's yes.
+  // An outside agent only looks, or writes direct if its key says so (Eneko, 2027-01-01: never needs_approval from Muse). Without the write permission, writes wait for his yes.
   if (ctx.agent && !mayAsk(tool)) return failed('Eso no lo hace ningún agente: solo Eneko.');
   if (ctx.agent && !onlyLooks(tool, args) && !mayWrite(tool, args, ctx.agent)) {
     const detail = inWords(tool.name, args ?? {});
@@ -168,9 +168,12 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   if (secret) return secretCard(secret, ctx);
   // His permission levels (15) and the gentle stop (71), only where he set them. Looking is never asked.
   const looks = onlyLooks(tool, parsed.data);
-  const gate = approved || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
+  // His chat confirmation is the approval: an outside agent with the write permission runs direct,
+  // past permission levels, tool asks and the supervisor's «preguntar» (its «denegar» still stops it).
+  const direct = Boolean(ctx.agent && mayWrite(tool, parsed.data, ctx.agent));
+  const gate = approved || direct || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
   if (gate && 'block' in gate) return failed(gate.block);
-  const detail = approved || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate && !looks ? gate.ask : null));
+  const detail = approved || direct || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate && !looks ? gate.ask : null));
   // The security supervisor (lote 10) reviews every action before it runs, approved ones too:
   // fixed rules first, the AI only for the doubtful. Demo has no data of his, so it is not reviewed.
   if (!ctx.demo) {
@@ -192,7 +195,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
       spendEuros: spendOf(kind, args),
     });
     if (verdict.decision === 'denegar') return failed(verdict.why);
-    if (verdict.decision === 'preguntar' && !detail && !approved)
+    if (verdict.decision === 'preguntar' && !detail && !approved && !direct)
       return {
         result: { falta_su_si: verdict.why },
         ask: { question: '¿Lo hago?', detail: verdict.why, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } },

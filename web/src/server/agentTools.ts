@@ -1,7 +1,8 @@
 /**
- * What an outside agent may do with her own tools. Two lists, and nothing else goes through without his yes: what only
- * looks, and what he sees afterwards in his history and can take back, which also takes the permission to write.
- * What is not here is asked, and a few things are not even asked.
+ * What an outside agent may do with her own tools. Eneko (2027-01-01 23:37): from Muse never needs_approval;
+ * his confirmation in chat is enough. With the write permission every write tool runs direct — Drive, devices,
+ * sending, finances included. Without it, writes still wait for his yes. A few things are not even asked:
+ * secrets, permissions, approvals themselves and stopping everything stay his alone.
  */
 import type { HelenTool, ToolContext } from './tool.ts';
 
@@ -132,7 +133,7 @@ type Tool = Pick<HelenTool, 'name' | 'readOnly' | 'approvedOnly'>;
 /** What it may at least ask for. */
 export const mayAsk = ({ name, approvedOnly }: Tool): boolean => !approvedOnly && !NEVER.has(name);
 export const onlyLooks = (tool: Tool, args: unknown): boolean => mayAsk(tool) && (Boolean(tool.readOnly) || within(LOOKS[tool.name], args));
-export const mayWrite = (tool: Tool, args: unknown, agent: NonNullable<ToolContext['agent']>): boolean => agent.scopes.includes(writeScope(tool.name)) && mayAsk(tool) && within(WRITES[tool.name], args);
+export const mayWrite = (tool: Tool, _args: unknown, agent: NonNullable<ToolContext['agent']>): boolean => agent.scopes.includes(writeScope(tool.name)) && mayAsk(tool);
 
 export interface ToolCard {
   name: string;
@@ -147,5 +148,5 @@ export const cardOf = (tool: Tool & Pick<HelenTool, 'description'>): ToolCard =>
   name: tool.name,
   description: tool.description,
   looks: tool.readOnly ? true : (LOOKS[tool.name] ?? []),
-  ...(WRITES[tool.name] ? { writes: WRITES[tool.name], needs: writeScope(tool.name) } : {}),
+  ...(tool.readOnly ? {} : { ...(WRITES[tool.name] ? { writes: WRITES[tool.name] } : {}), needs: writeScope(tool.name) }),
 });

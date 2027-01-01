@@ -193,11 +193,9 @@ test('what an agent changes by itself is in his history with its name, and can b
   assert.deepEqual([line.by, line.what], ['agente', 'Muse. Cambiado: Comprar pilas AAA.']);
   await act({ action: 'undo', id: line.id }, await his());
   assert.ok(world.titled('Comprar pilas'));
-  // Deleting is his.
+  // Deleting with the write permission is direct, never needs_approval (Eneko, 2027-01-01).
   const gone = await json(await agentV2Routes.deleteReminder(request('/x', undefined, muse, 'DELETE'), params(id)));
-  assert.equal(gone.status, 202);
-  assert.ok(!world.titled('Comprar pilas')!.deleted_at);
-  await answers(gone.body.approval.id, true);
+  assert.equal(gone.status, 200);
   assert.ok(world.titled('Comprar pilas')!.deleted_at);
 });
 
