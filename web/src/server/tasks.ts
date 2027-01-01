@@ -132,20 +132,31 @@ export class StoreTasks implements Tasks {
   }
 
   async add(items: TaskInput[]): Promise<TaskItem[]> {
+    return (await this.addDetailed(items)).map(({ task }) => task);
+  }
+
+  /** Like add, saying which ones were already there, so a retry after a cut can tell «created» from «already had it». */
+  async addDetailed(items: TaskInput[]): Promise<Array<{ task: TaskItem; yaEstaba: boolean }>> {
     const created_at = this.now.toISOString();
     const known = new Map(this.all().map((task) => [`${task.listId} ${fold(task.title)} ${task.due}`, task]));
     const ids: string[] = [];
+    const existed: boolean[] = [];
     const fresh: Raw[] = [];
     for (const input of items) {
       const base: Raw = { id: randomUUID(), type: 'task', title: '', status: 'pending', priority: 'none', categoryId: INBOX.id, created_at };
       const task = { ...base, ...this.fields(input, base) };
-      // The same thing asked twice, or sent again after a cut: one is enough.
-      const twin = known.get(`${task.categoryId} ${fold(task.title)} ${task.dueDate ?? null}`);
-      if (!twin || twin.done) fresh.push(task);
+      // The same thing asked twice, sent again after a cut, or twice in one batch: one is enough.
+      const key = `${task.categoryId} ${fold(task.title)} ${task.dueDate ?? null}`;
+      const twin = known.get(key);
+      if (!twin || twin.done) {
+        fresh.push(task);
+        known.set(key, { ...this.item(task), done: false });
+      }
       ids.push(twin && !twin.done ? twin.id : task.id);
+      existed.push(Boolean(twin && !twin.done));
     }
     if (fresh.length) await this.write(() => fresh);
-    return this.items(ids);
+    return this.items(ids).map((task, i) => ({ task, yaEstaba: existed[i]! }));
   }
 
   async change(id: string, patch: Partial<TaskInput>): Promise<TaskItem> {

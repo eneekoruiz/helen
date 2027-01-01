@@ -4,7 +4,7 @@ import { own, type Context } from '../context.ts';
 import { NO_CHAT, type DocUndo } from '../docs.ts';
 import { mentions } from '../extras/shared.ts';
 import { findDone, readHistory, undoneTurn, undoOne } from '../history.ts';
-import type { Undo } from '../tasks.ts';
+import { refOf, type Undo } from '../tasks.ts';
 import { addDays, DAY, dayOf, instant, MINUTE, sayWhen, startOfDay, wall } from '../time.ts';
 import { ToolError, type HelenTool, type TaskInput } from '../tool.ts';
 import { fold, repeatsIn, understandSpan, understandWhen } from '../when.ts';
@@ -12,7 +12,7 @@ import { fold, repeatsIn, understandSpan, understandWhen } from '../when.ts';
 export const REPEATS: Record<string, Repeats> = { diario: 'day', semanal: 'week', mensual: 'month', anual: 'year' };
 const RHYTHM: Record<Repeats, string> = { day: 'cada día', week: 'cada semana', month: 'cada mes', year: 'cada año' };
 export const CUANDO = 'Sus palabras sobre la fecha, sin calcular nada: «luego», «el jueves por la tarde», «en tres semanas», «una semana antes del 15 de marzo»';
-const CUALES = { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' }, description: 'Unas palabras del título de cada una' };
+const CUALES = { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string' }, description: 'Ref (#…) o palabras del título' };
 
 /** "Llamar al dentista, el jueves a las 17:00 y Pan". */
 const short = (tasks: TaskItem[], ctx: Context): string =>
@@ -20,6 +20,7 @@ const short = (tasks: TaskItem[], ctx: Context): string =>
 
 /** What the model reads about a task. */
 export const tell = (task: TaskItem, ctx: Context) => ({
+  ref: refOf(task.id),
   titulo: task.title,
   cuando: task.due ? sayWhen(task.due, task.allDay, ctx.now, ctx.timeZone) : 'sin fecha',
   ...(task.repeats ? { repite: RHYTHM[task.repeats] } : {}),
@@ -60,7 +61,7 @@ interface Thing {
 export const tareasTools: HelenTool[] = [
   {
     name: 'apuntar',
-    description: 'Apunta tareas y recordatorios: todos los que haya dicho, de una vez. Lo del súper va en compra; las citas con hora, en crear_evento.',
+    description: 'Apunta tareas y recordatorios: todos, de una vez. Reintentar no duplica («ya_estaba», con ref). Lo del súper va en compra; las citas con hora, en crear_evento.',
     status: 'Apuntándolo',
     parameters: {
       type: 'object',
@@ -72,10 +73,10 @@ export const tareasTools: HelenTool[] = [
           items: {
             type: 'object',
             properties: {
-              titulo: { type: 'string', description: 'Corto, con el verbo delante y sin la fecha: «Llamar al dentista»' },
+              titulo: { type: 'string', description: 'Corto, verbo delante, sin fecha' },
               cuando: { type: 'string', description: `${CUANDO}. Déjalo fuera si no lo ha dicho` },
               repite: { type: 'string', enum: Object.keys(REPEATS) },
-              lista: { type: 'string', description: 'Solo si la nombra o encaja sin duda' },
+              lista: { type: 'string', description: 'Solo si la nombra' },
               urgente: { type: 'boolean' },
               notas: { type: 'string' },
             },
@@ -104,29 +105,38 @@ export const tareasTools: HelenTool[] = [
         }
       }
       if (!items.length) throw new ToolError(failed.map(({ titulo, motivo }) => `«${titulo}»: ${motivo}`).join(' '));
-      const made = await ctx.tasks.add(items);
+      const detailed = await ctx.tasks.addDetailed(items);
+      const made = detailed.filter(({ yaEstaba }) => !yaEstaba).map(({ task }) => task);
+      const already = detailed.filter(({ yaEstaba }) => yaEstaba).map(({ task }) => task);
       return {
-        result: { apuntado: made.map((task) => tell(task, ctx)), ...(failed.length ? { sin_apuntar: failed } : {}) },
-        cards: [card('created', made)],
-        ...(failed.length ? {} : { done: `Apuntado: ${short(made, ctx)}.` }),
+        result: {
+          apuntado: made.map((task) => tell(task, ctx)),
+          ...(already.length ? { ya_estaba: already.map((task) => tell(task, ctx)) } : {}),
+          ...(failed.length ? { sin_apuntar: failed } : {}),
+        },
+        cards: made.length ? [card('created', made)] : [],
+        ...(failed.length ? {} : { done: made.length ? `Apuntado: ${short(made, ctx)}.` : `Ya estaba apuntado: ${short(already, ctx)}.` }),
       };
     },
   },
   {
     name: 'ver_tareas',
-    description: 'Mira sus tareas, recordatorios y citas: de un día o periodo, de una lista o que hablen de algo. Úsala antes de decir qué tiene o qué ha hecho.',
+    description: 'Mira sus tareas, recordatorios y citas: periodo, lista o búsqueda. Úsala antes de decir qué tiene.',
     status: 'Mirando tus tareas',
     readOnly: true,
     parameters: {
       type: 'object',
       properties: {
-        cuando: { type: 'string', description: 'Periodo con sus palabras: «hoy», «mañana», «esta semana», «enero». Sin él: lo atrasado, lo de hoy y lo próximo' },
-        buscar: { type: 'string', description: 'Palabras del título' },
+        cuando: { type: 'string', description: '«hoy», «esta semana», «enero». Sin él: atrasado, hoy y próximo' },
+        buscar: { type: 'string' },
         lista: { type: 'string' },
         solo: { type: 'string', enum: ['atrasadas', 'sin_fecha', 'hechas'] },
+        limite: { type: 'integer', minimum: 1, maximum: 100 },
+        desde: { type: 'integer', minimum: 0 },
+        breve: { type: 'boolean' },
       },
     },
-    async run({ cuando, buscar, lista, solo }: { cuando?: string; buscar?: string; lista?: string; solo?: string }, context) {
+    async run({ cuando, buscar, lista, solo, limite = 20, desde = 0, breve = false }: { cuando?: string; buscar?: string; lista?: string; solo?: string; limite?: number; desde?: number; breve?: boolean }, context) {
       const ctx = own(context);
       const { now, timeZone, tasks } = ctx;
       const today = dayOf(now, timeZone);
@@ -156,14 +166,16 @@ export const tareasTools: HelenTool[] = [
       }
       found.sort((a, b) => (a.due ?? '9').localeCompare(b.due ?? '9'));
       const title = buscar ? `Con «${buscar}»` : list ? list.name : solo === 'atrasadas' ? 'Atrasadas' : solo === 'sin_fecha' ? 'Sin fecha' : past ? 'Hecho' : cuando && !ctx.saidAt ? cuando.charAt(0).toUpperCase() + cuando.slice(1) : 'Lo que viene';
+      const page = found.slice(desde, desde + limite);
       return {
         result: {
-          tareas: found.slice(0, 20).map((task) => tell(task, ctx)),
-          ...(found.length > 20 ? { hay_mas: found.length - 20 } : {}),
+          tareas: page.map((task) => (breve ? { ref: refOf(task.id), titulo: task.title, ...(task.due ? { cuando: sayWhen(task.due, task.allDay, now, timeZone) } : {}) } : tell(task, ctx))),
+          total: found.length,
+          ...(desde + page.length < found.length ? { hay_mas: found.length - desde - page.length, siguiente_desde: desde + page.length } : {}),
           ...(events.length ? { citas: events.slice(0, 15).map((event) => ({ titulo: event.title, cuando: sayWhen(event.start, event.allDay, now, timeZone), ...(event.location ? { lugar: event.location } : {}) })) } : {}),
         },
         cards: [
-          ...(found.length ? [card('found', found.slice(0, 20), title)] : []),
+          ...(page.length ? [card('found', page, title)] : []),
           ...(events.length ? [{ kind: 'events', action: 'found', title: 'Citas', items: events.slice(0, 15) } satisfies Card] : []),
         ],
       };
@@ -171,13 +183,17 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'cambiar_tareas',
-    description: 'Cambia tareas o citas que ya existen: mueve la fecha, el título, la lista… También cuando corrige algo recién apuntado.',
+    description: 'Cambia tareas o citas que ya existen: fecha, título, lista… Con «cambios», uno distinto por tarea en una llamada, por su ref.',
     status: 'Cambiándolo',
     parameters: {
       type: 'object',
       properties: {
         cuales: CUALES,
-        cuando: { type: 'string', description: 'Fecha nueva con sus palabras; basta con lo que cambia: «mejor el jueves», «por la tarde», «una hora antes»' },
+        cambios: {
+          type: 'array', minItems: 1, maxItems: 30, description: 'Uno por tarea',
+          items: { type: 'object', description: '{cual, cuando?, sin_fecha?, titulo?, lista?, repite?, urgente?, notas?}', properties: { cual: { type: 'string' } }, required: ['cual'] },
+        },
+        cuando: { type: 'string', description: 'Fecha nueva: «mejor el jueves», «una hora antes»' },
         sin_fecha: { type: 'boolean' },
         titulo: { type: 'string' },
         lista: { type: 'string' },
@@ -185,10 +201,37 @@ export const tareasTools: HelenTool[] = [
         urgente: { type: 'boolean' },
         notas: { type: 'string' },
       },
-      required: ['cuales'],
     },
-    async run({ cuales, cuando, sin_fecha, titulo, lista, repite, urgente, notas }: Omit<Thing, 'titulo'> & { cuales: string[]; titulo?: string; sin_fecha?: boolean }, context) {
+    async run(args: Omit<Thing, 'titulo'> & { cuales?: string[]; titulo?: string; sin_fecha?: boolean; cambios?: Array<Omit<Thing, 'titulo'> & { cual: string; titulo?: string; sin_fecha?: boolean }> }, context) {
       const ctx = own(context);
+      if (args.cambios?.length) {
+        const changed: TaskItem[] = [];
+        const failed: Array<{ cual: string; motivo: string }> = [];
+        for (const one of args.cambios) {
+          try {
+            const [task] = ctx.tasks.find([one.cual]);
+            if (one.lista && !ctx.tasks.list(one.lista)) throw new ToolError(`No hay ninguna lista «${one.lista}». Tiene: ${ctx.tasks.lists().map(({ name }) => name).join(', ')}.`);
+            const patch: Partial<TaskInput> = {
+              ...(one.titulo ? { title: one.titulo } : {}),
+              ...(one.lista ? { list: one.lista } : {}),
+              ...(one.repite === 'nunca' ? { repeats: null } : one.repite || (one.cuando && repeatsIn(one.cuando)) ? { repeats: rhythm(one.repite, one.cuando) } : {}),
+              ...(one.urgente === undefined ? {} : { priority: one.urgente ? 'high' : 'normal' }),
+              ...(one.notas ? { notes: one.notas } : {}),
+              ...(one.sin_fecha ? { due: null } : {}),
+              ...(one.cuando ? moveTo(task!, one.cuando, ctx) : {}),
+            };
+            if (!Object.keys(patch).length) throw new ToolError('Falta decir qué cambia.');
+            changed.push(await ctx.tasks.change(task!.id, patch));
+          } catch (error) {
+            if (!(error instanceof ToolError)) throw error;
+            failed.push({ cual: one.cual, motivo: error.message });
+          }
+        }
+        if (!changed.length) throw new ToolError(failed.map(({ cual, motivo }) => `«${cual}»: ${motivo}`).join(' '));
+        return { result: { cambiado: changed.map((task) => tell(task, ctx)), ...(failed.length ? { sin_cambiar: failed } : {}) }, cards: [card('updated', changed)], ...(failed.length ? {} : { done: `Cambiado: ${short(changed, ctx)}.` }) };
+      }
+      const { cuales, cuando, sin_fecha, titulo, lista, repite, urgente, notas } = args;
+      if (!cuales?.length) throw new ToolError('Falta decir cuáles, o pasar «cambios» con una entrada por tarea.');
       const chosen = ctx.tasks.find(cuales);
       if (titulo && chosen.length > 1) throw new ToolError('Un título nuevo es para una sola tarea.');
       if (lista && !ctx.tasks.list(lista)) throw new ToolError(`No hay ninguna lista «${lista}». Tiene: ${ctx.tasks.lists().map(({ name }) => name).join(', ')}.`);
@@ -209,14 +252,14 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'completar_tareas',
-    description: 'Marca tareas como hechas cuando dice que ya lo ha hecho. Con pendiente: true las vuelve a dejar por hacer.',
+    description: 'Marca tareas hechas (en lote). Con pendiente: true, por hacer otra vez.',
     status: 'Marcándolo',
     parameters: { type: 'object', properties: { cuales: CUALES, pendiente: { type: 'boolean' } }, required: ['cuales'] },
     async run({ cuales, pendiente = false }: { cuales: string[]; pendiente?: boolean }, context) {
       const ctx = own(context);
       const items = await ctx.tasks.setDone(ctx.tasks.find(cuales, { done: pendiente }).map(({ id }) => id), !pendiente);
       const left = ctx.tasks.all().filter((task) => !task.done && task.due && dayOf(task.due, ctx.timeZone) <= dayOf(ctx.now, ctx.timeZone)).length;
-      return { result: { [pendiente ? 'pendiente_otra_vez' : 'hecho']: items.map(({ title }) => title), quedan_para_hoy: left }, cards: [card(pendiente ? 'updated' : 'completed', items)], done: pendiente ? 'Otra vez por hacer.' : `${items.length === 1 ? 'Una menos' : `${items.length} menos`}. ${left ? `Para hoy te ${left === 1 ? 'queda una' : `quedan ${left}`}.` : 'Por hoy no te queda nada.'}` };
+      return { result: { [pendiente ? 'pendiente_otra_vez' : 'hecho']: items.map((task) => ({ ref: refOf(task.id), titulo: task.title })), quedan_para_hoy: left }, cards: [card(pendiente ? 'updated' : 'completed', items)], done: pendiente ? 'Otra vez por hacer.' : `${items.length === 1 ? 'Una menos' : `${items.length} menos`}. ${left ? `Para hoy te ${left === 1 ? 'queda una' : `quedan ${left}`}.` : 'Por hoy no te queda nada.'}` };
     },
   },
   {
@@ -229,7 +272,7 @@ export const tareasTools: HelenTool[] = [
       const items = ctx.tasks.find(cuales);
       if (items.length > 1) return askToRemove(items);
       const gone = await ctx.tasks.remove(items.map(({ id }) => id));
-      return { result: { borrado: gone.map(({ title }) => title), se_puede_deshacer: true }, cards: [card('deleted', gone)], done: `Borrado: ${gone.map(({ title }) => title).join(' y ')}.` };
+      return { result: { borrado: gone.map((task) => ({ ref: refOf(task.id), titulo: task.title })), se_puede_deshacer: true }, cards: [card('deleted', gone)], done: `Borrado: ${gone.map(({ title }) => title).join(' y ')}.` };
     },
   },
   {
@@ -291,11 +334,11 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'crear_evento',
-    description: 'Apunta en su agenda una cita o un plan que ya está cerrado: médico, clase, cena, examen. Si no dice el día, pregúntaselo.',
+    description: 'Apunta en su agenda una cita cerrada: médico, clase, cena. Sin día, pregúntaselo.',
     status: 'Poniéndolo en la agenda',
     parameters: {
       type: 'object',
-      properties: { titulo: { type: 'string' }, cuando: { type: 'string', description: CUANDO }, minutos: { type: 'integer', minimum: 5, maximum: 1440, description: 'Duración, si la dice' }, lugar: { type: 'string' }, notas: { type: 'string' } },
+      properties: { titulo: { type: 'string' }, cuando: { type: 'string', description: CUANDO }, minutos: { type: 'integer', minimum: 5, maximum: 1440 }, lugar: { type: 'string' }, notas: { type: 'string' } },
       required: ['titulo', 'cuando'],
     },
     async run({ titulo, cuando, minutos, lugar, notas }: { titulo: string; cuando: string; minutos?: number; lugar?: string; notas?: string }, context) {
