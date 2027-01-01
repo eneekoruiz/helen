@@ -61,11 +61,17 @@ interface Thing {
 export const tareasTools: HelenTool[] = [
   {
     name: 'apuntar',
-    description: 'Apunta tareas y recordatorios: todos, de una vez. Reintentar no duplica («ya_estaba», con ref). Lo del súper va en compra; las citas con hora, en crear_evento.',
+    description: 'Apunta tareas directo: lote en «cosas» o una plana (titulo…). «Cuando puedas»: sin fecha. Reintentar no duplica («ya_estaba»). Súper: compra; citas: crear_evento.',
     status: 'Apuntándolo',
     parameters: {
       type: 'object',
       properties: {
+        titulo: { type: 'string' },
+        cuando: { type: 'string' },
+        repite: { type: 'string', enum: Object.keys(REPEATS) },
+        lista: { type: 'string' },
+        urgente: { type: 'boolean' },
+        notas: { type: 'string' },
         cosas: {
           type: 'array',
           minItems: 1,
@@ -73,10 +79,10 @@ export const tareasTools: HelenTool[] = [
           items: {
             type: 'object',
             properties: {
-              titulo: { type: 'string', description: 'Corto, verbo delante, sin fecha' },
-              cuando: { type: 'string', description: `${CUANDO}. Déjalo fuera si no lo ha dicho` },
+              titulo: { type: 'string', description: 'Corto, sin fecha' },
+              cuando: { type: 'string', description: 'Sus palabras: «el jueves», «cuando puedas»' },
               repite: { type: 'string', enum: Object.keys(REPEATS) },
-              lista: { type: 'string', description: 'Solo si la nombra' },
+              lista: { type: 'string' },
               urgente: { type: 'boolean' },
               notas: { type: 'string' },
             },
@@ -84,10 +90,12 @@ export const tareasTools: HelenTool[] = [
           },
         },
       },
-      required: ['cosas'],
     },
-    async run({ cosas }: { cosas: Thing[] }, context) {
+    async run(args: { cosas?: Thing[] } & Partial<Thing>, context) {
       const ctx = own(context);
+      // One flat task is the same as a batch of one (Eneko, 2027-01-01: noting over MCP is direct and complete).
+      const cosas: Thing[] = args.cosas?.length ? args.cosas : args.titulo ? [{ titulo: args.titulo, cuando: args.cuando, repite: args.repite, lista: args.lista, urgente: args.urgente, notas: args.notas }] : [];
+      if (!cosas.length) throw new ToolError('Falta qué apuntar: pasa «cosas» con el lote, o «titulo» para una sola.');
       const items: TaskInput[] = [];
       const failed: Array<{ titulo: string; motivo: string }> = [];
       /** "Y avísame una semana antes": before what he has just said. */
@@ -95,8 +103,10 @@ export const tareasTools: HelenTool[] = [
       for (const { titulo, cuando, repite, lista, urgente, notas } of cosas) {
         try {
           const repeats = rhythm(repite, cuando);
+          // "cuando puedas" is his no-date pile, not a date to parse.
+          const noDate = cuando ? /^(?:cuando (?:puedas|pueda)|sin fecha|sin prisa)$/.test(fold(cuando).trim()) : false;
           // "todos los días" says how often, not when it starts.
-          const when = cuando?.trim() && !(repeats && !understandWhen(cuando, ctx)) ? moment(cuando, ctx, { about: titulo, from: /\b(?:antes|despues)$/.test(fold(cuando).trim()) ? last : undefined }) : null;
+          const when = cuando?.trim() && !noDate && !(repeats && !understandWhen(cuando, ctx)) ? moment(cuando, ctx, { about: titulo, from: /\b(?:antes|despues)$/.test(fold(cuando).trim()) ? last : undefined }) : null;
           last = when?.at ?? last;
           items.push({ title: titulo, due: when?.at.toISOString() ?? null, allDay: when?.allDay, repeats, list: lista, priority: urgente ? 'high' : 'normal', notes: notas });
         } catch (error) {
