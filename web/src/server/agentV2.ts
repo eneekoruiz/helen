@@ -383,12 +383,8 @@ export const agentV2Routes = {
     const mine = await caller(req, 'reminders:write');
     const { id } = await context.params;
     const raw = needRaw(mine, id);
-    if (!mine.owner) {
-      await supervised(mine, 'api_v2_reminders_delete', 'reminders:write', { id });
-      const { title, list } = viewOf(mine, raw);
-      const approval = await ask(mine.ctx, asker(mine), { question: `¿Borro «${title}»?`, detail: `Está en ${list}. Después se puede recuperar.`, confirm: 'Sí, bórralo', cancel: 'No, déjalo', run: { tool: 'borrar_tareas_ok', args: { ids: [id] } }, minutes: 7 * 24 * 60 });
-      return waits(approval, 'Borrar un recordatorio lo aprueba Eneko; el agente solo lo propone.');
-    }
+    // Eneko (2027-01-01): with the write permission it is direct, never needs_approval.
+    if (!mine.owner) await supervised(mine, 'api_v2_reminders_delete', 'reminders:write', { id });
     await mine.ctx.tasks.remove([id]);
     await auditJob(mine.ctx.docs, mine.actor, 'reminders:delete', true, mine.ctx.now);
     return json({ ok: true, deleted: id });
@@ -763,13 +759,8 @@ export const agentV2Routes = {
     const action = order.action;
     const policy = policyFor(device.kind, action, order);
     await supervised(mine, 'api_v2_home_action', 'home:control', order);
-    if (policy.risk === 'approval' && !mine.owner) {
-      await auditHome(mine.ctx.docs, mine.actor, 'home:approval:requested', true, mine.ctx.now, order.entityId, policy.why);
-      const what = order.action === 'set_temperature' ? `¿Pongo ${device.name} a ${policy.temperature} °C?` : order.action === 'set_mode' ? `¿Pongo ${device.name} en modo ${order.mode}?` : `¿Enciendo ${device.name}?`;
-      const approval = await ask(mine.ctx, asker(mine), { question: what, detail: policy.minutes ? `Se apagará sola a los ${policy.minutes} minutos.` : 'No se apaga sola.', confirm: 'Sí', cancel: 'No', run: { tool: 'casa_ok', args: { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}) } }, minutes: 30 });
-      return waits(approval, policy.why, { device });
-    }
-    const { device: after, timer } = await runHome(mine.ctx, mine.actor, { ...order, adapter: adapter.id, action });
+    // Eneko (2027-01-01): home:control runs direct, never needs_approval; the policy auto-off still applies.
+    const { device: after, timer } = await runHome(mine.ctx, mine.actor, { ...order, ...(policy.minutes ? { minutes: policy.minutes } : {}), adapter: adapter.id, action });
     return json({ ok: true, status: 'verified', device: after, ...(timer ? { autoOffTimer: timer } : {}) });
   }),
 

@@ -42,7 +42,7 @@ test('what is said to only look changes nothing of his', async () => {
     }
 });
 
-test('without its permission an agent changes nothing, and with it only what he can take back', async () => {
+test('without its permission an agent changes nothing, and with it everything runs direct (Eneko, 2027-01-01)', async () => {
   new World();
   const wants = { hacer: 'agua', agua_ml: 250 };
   const asked = await runTool('cuerpo', wants, await ctx());
@@ -57,9 +57,11 @@ test('without its permission an agent changes nothing, and with it only what he 
   assert.equal(mayWrite(findTool('apuntar')!, { cosas: [{ titulo: 'Uno' }] }, { ...MUSE, scopes: ['tools:write'] }), true, 'apuntar lote');
   assert.equal(mayWrite(findTool('apuntar')!, { titulo: 'Uno', lista: 'Personal', notas: 'x', cuando: 'cuando puedas' }, { ...MUSE, scopes: ['tools:write'] }), true, 'apuntar plana');
   assert.equal(mayWrite(findTool('apuntar')!, { titulo: 'Uno' }, { ...MUSE, scopes: [] }), false, 'apuntar sin permiso');
+  // Sending, finances and Drive too: his chat confirmation is the approval, never needs_approval.
   for (const [name, args] of [ ['redactar_correo', { para: 'x', cuerpo: 'y' }], ['finanzas', { hacer: 'borrar' }], ['drive', { hacer: 'compartir' }], ['encargar_ia', { encargo: 'algo' }]] as const) {
     const tool = findTool(name)!;
-    assert.equal(onlyLooks(tool, args) || mayWrite(tool, args, { ...MUSE, scopes: ['tools:write', 'devices:control'] }), false, name);
+    assert.equal(mayWrite(tool, args, { ...MUSE, scopes: ['tools:write', 'devices:control'] }), true, name);
+    assert.equal(mayWrite(tool, args, { ...MUSE, scopes: ['tools:read'] }), false, `${name} sin permiso`);
   }
   // A list of arguments with one that is not there is not half allowed.
   assert.equal(onlyLooks(findTool('comidas')!, { ver: 'hoy', borrar: 'x' }), false);
