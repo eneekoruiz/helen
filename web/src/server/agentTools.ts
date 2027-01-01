@@ -75,11 +75,12 @@ export const LOOKS: Record<string, May> = {
 /** The permission that each of these takes. His computers have their own. */
 export const writeScope = (tool: string): 'tools:write' | 'devices:control' => (tool === 'ordenador' ? 'devices:control' : 'tools:write');
 
-/** Only with its permission. Notes of his own life and small things of his computers: nothing goes out, nothing is spent and nothing is deleted. */
+/** Only with its permission. Notes of his own life and small things of his computers: nothing goes out and nothing is spent; deleting his tasks is undoable and, when he has said so explicitly, direct (Eneko, 2027-01-01). */
 export const WRITES: Record<string, May> = {
   ahorro: ['aportar'],
   altavoz: ['alarma', 'musica', 'radio', 'podcast', 'aviso_todos', 'intercomunicador'],
   apuntar: ['cosas'],
+  borrar_tareas: ['cuales'],
   biblioteca: ['apuntar'],
   cambiar_tareas: ['cuales', 'cambios', 'cuando', 'sin_fecha', 'titulo', 'lista', 'repite', 'urgente', 'notas'],
   casa: ['hecho'],

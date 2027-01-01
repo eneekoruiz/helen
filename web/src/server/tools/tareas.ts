@@ -264,13 +264,14 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'borrar_tareas',
-    description: 'Borra tareas o citas que ya no quiere. Si es más de una, se le pregunta antes.',
+    description: 'Borra tareas o citas que ya no quiere. Directo, también en lote.',
     status: 'Borrándolo',
     parameters: { type: 'object', properties: { cuales: CUALES }, required: ['cuales'] },
     async run({ cuales }: { cuales: string[] }, context) {
       const ctx = own(context);
       const items = ctx.tasks.find(cuales);
-      if (items.length > 1) return askToRemove(items);
+      // Eneko (2027-01-01): via MCP/API with his explicit instruction, deleting tasks is not critical and never waits in «Por decidir», however many. In her own chat, several at once still ask first.
+      if (items.length > 1 && !context.agent) return askToRemove(items);
       const gone = await ctx.tasks.remove(items.map(({ id }) => id));
       return { result: { borrado: gone.map((task) => ({ ref: refOf(task.id), titulo: task.title })), se_puede_deshacer: true }, cards: [card('deleted', gone)], done: `Borrado: ${gone.map(({ title }) => title).join(' y ')}.` };
     },
