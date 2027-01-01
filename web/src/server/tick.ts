@@ -31,6 +31,7 @@ import { ensureWebhook, NO_NUDGES, wakeUp } from './notices.ts';
 import { problem, runRoutine, type Said } from './routines.ts';
 import { tickKeys } from './keys.ts';
 import { nextPerf, tickPerf } from './potencia.ts';
+import { tickHomePcOff } from './pcCasa.ts';
 import { alive, readReglas, reglasNext, tickHours, tickReglas, wouldWake } from './reglas.ts';
 import { nextSession, tickSessions } from './sessions.ts';
 import { sweeping, tickSignups } from './signups.ts';
@@ -115,6 +116,7 @@ export const BEATS: Array<[Specialist | null, Beat]> = [
   ['casa', tickPantry],
   ['calle', tickOut],
   ['ordenadores', tickPcOff],
+  ['ordenadores', tickHomePcOff],
   [null, mirror],
   [null, locks],
   [null, copies],

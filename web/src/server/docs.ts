@@ -98,6 +98,18 @@ export interface PcDoc {
   power?: Record<string, import('../lib/bunker.ts').PerfMode>;
   /** And when, so that one that cannot change it is not told every minute. */
   powerTry?: Record<string, { mode: import('../lib/bunker.ts').PerfMode; at: string }>;
+  /** The home computer on arrival (Eneko, 2027-01-01): one record per arrival, ordered is not off. */
+  homeOff?: HomeOff;
+}
+
+/** Shutting the home computer down on a precise home arrival: what was done for that arrival, and how it ended. */
+export interface HomeOff {
+  /** When the home visit began: the arrival this belongs to, so it acts once per stay. */
+  arrival: string;
+  at: string;
+  device?: string;
+  name?: string;
+  status: 'encargado' | 'verificado' | 'ya_desconectado' | 'esperando_trabajo' | 'sin_permiso' | 'ambiguo' | 'sin_verificar';
 }
 export const NO_PC: PcDoc = { devices: {}, jobs: [] };
 

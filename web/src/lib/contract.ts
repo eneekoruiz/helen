@@ -429,6 +429,8 @@ export interface PcState extends Device {
   can: PcAction[];
   /** Last pace it read back from itself. Missing: an older program, or it cannot read it. */
   power?: PcPower;
+  /** Version of the program running there, as it reports it: without it an old program and a lost receipt look the same. */
+  version?: string;
   /** The permissions Claude Code asks for there reach him. Missing in an older program. */
   asks?: boolean;
 }

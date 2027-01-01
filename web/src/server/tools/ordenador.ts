@@ -73,7 +73,7 @@ function pace(ctx: Context) {
     confirmado_a: able.filter(({ power }) => power?.cpuMax === CPU_MAX[mode]).map(({ name }) => name),
     esperando_acuse: able
       .filter(({ power }) => power?.cpuMax !== CPU_MAX[mode])
-      .map(({ name, power }) => ({ equipo: name, porque: power ? `él mismo lee un máximo de procesador del ${power.cpuMax} % y el ritmo ${mode} es el ${CPU_MAX[mode]} %` : 'aún no ha leído de vuelta su ritmo (programa antiguo o acuse en camino)' })),
+      .map(({ name, power, version }) => ({ equipo: name, porque: power ? `él mismo lee un máximo de procesador del ${power.cpuMax} % y el ritmo ${mode} es el ${CPU_MAX[mode]} %` : `aún no ha leído de vuelta su ritmo (programa ${version ?? 'sin versión'}: si es anterior al acuse, hay que actualizarlo en el PC; si no, no ha podido leerlo con powercfg)` })),
     sin_aplicar: states
       .filter(({ online, can }) => !(online && can.includes('power')))
       .map(({ name, online }) => ({ equipo: name, porque: online ? 'no deja cambiar el ritmo: al conectarlo hay que contestar «Todo»' : 'desconectado: se le dirá cuando vuelva, si deja cambiarlo' })),
@@ -89,6 +89,7 @@ function view(ctx: Context) {
     ultima_vez: one.at,
     ...(one.always ? { siempre_encendido: true } : {}),
     puede: one.can,
+    ...(one.version ? { version: one.version } : {}),
     ...(one.power ? { ritmo_leido: one.power } : {}),
     despertar: waking(ctx, states, one),
   }));
@@ -99,6 +100,7 @@ function view(ctx: Context) {
       en_linea: online,
       donde_esta: presence(ctx).where,
       ritmo,
+      ...(ctx.docs.read('pc', NO_PC).homeOff ? { apagado_al_llegar: ctx.docs.read('pc', NO_PC).homeOff } : {}),
       ordenadores,
       ...(states.length ? {} : { nota: NONE }),
     },
