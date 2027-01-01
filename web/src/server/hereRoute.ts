@@ -9,6 +9,7 @@ import { open } from './session.ts';
 import { writeWeight } from './cuerpo.ts';
 import { alive, moved, readReglas, tickReglas } from './reglas.ts';
 import { philipsGeofence } from './philips.ts';
+import { homeArrivalPcOff } from './pcCasa.ts';
 import { report, tickAway } from './spots.ts';
 import { routines } from './tick.ts';
 import { DAY, MINUTE, saidAt } from './time.ts';
@@ -71,7 +72,7 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
     await tickReglas(ctx);
     return {};
   }
-  let { di, spot, home } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
+  let { di, spot, home, precise } = await report(ctx, { que, sitio: sitio || undefined, where, at, dia: dia || undefined, pasos, minutos, entrenos, suenoMinutos: sueno_minutos, frecuencia, frecuenciaReposo: frecuencia_reposo, pesoKg: peso_kg, fuente: fuente || undefined });
   if (que === 'salud' && peso_kg !== undefined) await writeWeight(ctx, dia || at.toISOString().slice(0, 10), peso_kg).catch(() => false);
   // Getting somewhere, or leaving it, is having moved. Only if somebody is counting it.
   if ((que === 'llego' || que === 'salgo') && readReglas(ctx.docs).move) await moved(ctx, at, readReglas(ctx.docs).move!.local);
@@ -101,6 +102,24 @@ export async function takeIn(ctx: Context, told: z.infer<typeof hereBody>): Prom
         id: `philips-geofence-${at.toISOString()}`,
         title: 'No he podido poner el purificador',
         text: error instanceof Error ? error.message : 'Philips no ha contestado: el purificador consta como estaba.',
+        loud: true,
+      });
+    }
+  }
+  // Home computer off on arrival (Eneko, 2027-01-01, standing consent in
+  // pcCasa.ts): only a fresh, precise home confirmation — never the
+  // neighbourhood band, unknown, away, the signal's word alone, or
+  // leaving (nothing is turned on). Ordered is not off: pcCasa verifies
+  // by disconnection on the heartbeat.
+  if ((que === 'llego' || que === 'estoy') && home === 'casa' && precise && ctx.now.getTime() - at.getTime() < 30 * MINUTE) {
+    try {
+      const said = await homeArrivalPcOff(ctx);
+      if (said) di = [di, said].filter(Boolean).join(' ');
+    } catch (error) {
+      await ctx.notify({
+        id: `pc-casa-${at.toISOString()}`,
+        title: 'No he podido apagar el PC de casa',
+        text: error instanceof Error ? error.message : 'No consta apagado: se ha quedado como estaba.',
         loud: true,
       });
     }

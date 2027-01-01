@@ -42,6 +42,7 @@ export class StorePc implements Pc {
       can: report.can ?? [],
       ...(report.asks === undefined ? {} : { asks: report.asks }),
       ...(report.power ? { power: report.power } : {}),
+      ...(report.version ? { version: report.version } : {}),
     }));
     states.sort((a, b) => Number(b.online) - Number(a.online) || Number(b.always ?? 0) - Number(a.always ?? 0) || (b.at ?? '').localeCompare(a.at ?? ''));
     // What nobody has picked up yet is shown too, on the one it is for or on the first.
