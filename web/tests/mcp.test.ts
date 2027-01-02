@@ -136,6 +136,13 @@ test('all her tools are within reach: looking is direct, noting takes its permis
   assert.ok(world.titled('Lugares: banco tapado en Pontika para lluvia (2-3 personas)'));
   assert.equal(readApprovals(await his()).length, 1);
   assert.equal(world.doc('history').entries.at(-1).what, 'Muse. Apuntado: Lugares: banco tapado en Pontika para lluvia (2-3 personas).');
+  // recurrencePattern over MCP: seasonal plants, then changed by ref.
+  const seasonal = { type: 'seasonal', summerDays: 14, winterDays: 21 };
+  const plants = await uses(writer, 'apuntar', { titulo: 'Regar plantas prueba', lista: 'Personal', recurrencePattern: seasonal });
+  assert.deepEqual(plants.out.result.apuntado[0].recurrencePattern, seasonal);
+  assert.deepEqual(world.titled('Regar plantas prueba')!.recurrencePattern, seasonal);
+  const changed = await uses(writer, 'usar', { herramienta: 'cambiar_tareas', argumentos: { cambios: [{ cual: plants.out.result.apuntado[0].ref, recurrencePattern: { type: 'weekdays', days: [1, 3, 5] } }] } });
+  assert.deepEqual(changed.out.result.cambiado[0].recurrencePattern, { type: 'weekdays', days: [1, 3, 5] });
   // Eneko (2027-01-01): deleting tasks he explicitly asked for is direct over MCP, in a batch too, never needs_approval.
   await uses(writer, 'apuntar', { cosas: [{ titulo: 'Comprar tornillos' }] });
   const removed = await uses(writer, 'usar', { herramienta: 'borrar_tareas', argumentos: { cuales: ['pilas', 'tornillos'] } });

@@ -1,5 +1,5 @@
 /** Tasks, reminders and appointments. */
-import type { CalendarItem, Card, Repeats, TaskItem } from '../../lib/contract.ts';
+import type { CalendarItem, Card, RecurrencePattern, Repeats, TaskItem } from '../../lib/contract.ts';
 import { own, type Context } from '../context.ts';
 import { NO_CHAT, type DocUndo } from '../docs.ts';
 import { mentions } from '../extras/shared.ts';
@@ -24,6 +24,7 @@ export const tell = (task: TaskItem, ctx: Context) => ({
   titulo: task.title,
   cuando: task.due ? sayWhen(task.due, task.allDay, ctx.now, ctx.timeZone) : 'sin fecha',
   ...(task.repeats ? { repite: RHYTHM[task.repeats] } : {}),
+  ...(task.recurrencePattern ? { recurrencePattern: task.recurrencePattern } : {}),
   ...(task.overdue ? { atrasada: true } : {}),
   ...(task.done ? { hecha: true } : {}),
   lista: task.list,
@@ -49,10 +50,19 @@ function rhythm(repite: string | undefined, cuando: string | undefined): Repeats
   return (repite ? REPEATS[repite] : undefined) ?? heard ?? undefined;
 }
 
+const PATTERN = { type: 'object' }; // interval/days | weekdays/days | seasonal/summerDays+winterDays
+export function pattern(p: any): RecurrencePattern | null | undefined {
+  if (p === undefined) return undefined; if (p === null) return null;
+  if (p?.type === 'interval' && p.days > 0) return { type: 'interval', days: Math.round(p.days) };
+  if (p?.type === 'weekdays' && Array.isArray(p.days) && p.days.length) return { type: 'weekdays', days: [...new Set((p.days as number[]).filter((d) => d >= 0 && d <= 6))].sort() };
+  if (p?.type === 'seasonal' && p.summerDays > 0 && p.winterDays > 0) return { type: 'seasonal', summerDays: Math.round(p.summerDays), winterDays: Math.round(p.winterDays) };
+  throw new ToolError('recurrencePattern no válido: interval+days, weekdays+days o seasonal+summerDays/winterDays.');
+}
 interface Thing {
   titulo: string;
   cuando?: string;
   repite?: string;
+  recurrencePattern?: RecurrencePattern | null;
   lista?: string;
   urgente?: boolean;
   notas?: string;
@@ -61,7 +71,7 @@ interface Thing {
 export const tareasTools: HelenTool[] = [
   {
     name: 'apuntar',
-    description: 'Apunta tareas directo: lote en «cosas» o una plana (titulo…). «Cuando puedas»: sin fecha. Reintentar no duplica («ya_estaba»). Súper: compra; citas: crear_evento.',
+    description: 'Apunta directo: «cosas» o plana. «Cuando puedas»: sin fecha. No duplica. Citas: crear_evento.',
     status: 'Apuntándolo',
     parameters: {
       type: 'object',
@@ -69,6 +79,7 @@ export const tareasTools: HelenTool[] = [
         titulo: { type: 'string' },
         cuando: { type: 'string' },
         repite: { type: 'string', enum: Object.keys(REPEATS) },
+        recurrencePattern: PATTERN,
         lista: { type: 'string' },
         urgente: { type: 'boolean' },
         notas: { type: 'string' },
@@ -82,6 +93,7 @@ export const tareasTools: HelenTool[] = [
               titulo: { type: 'string', description: 'Corto, sin fecha' },
               cuando: { type: 'string', description: 'Sus palabras: «el jueves», «cuando puedas»' },
               repite: { type: 'string', enum: Object.keys(REPEATS) },
+              recurrencePattern: PATTERN,
               lista: { type: 'string' },
               urgente: { type: 'boolean' },
               notas: { type: 'string' },
@@ -94,13 +106,13 @@ export const tareasTools: HelenTool[] = [
     async run(args: { cosas?: Thing[] } & Partial<Thing>, context) {
       const ctx = own(context);
       // One flat task is the same as a batch of one (Eneko, 2027-01-01: noting over MCP is direct and complete).
-      const cosas: Thing[] = args.cosas?.length ? args.cosas : args.titulo ? [{ titulo: args.titulo, cuando: args.cuando, repite: args.repite, lista: args.lista, urgente: args.urgente, notas: args.notas }] : [];
+      const cosas: Thing[] = args.cosas?.length ? args.cosas : args.titulo ? [{ titulo: args.titulo, cuando: args.cuando, repite: args.repite, recurrencePattern: args.recurrencePattern, lista: args.lista, urgente: args.urgente, notas: args.notas }] : [];
       if (!cosas.length) throw new ToolError('Falta qué apuntar: pasa «cosas» con el lote, o «titulo» para una sola.');
       const items: TaskInput[] = [];
       const failed: Array<{ titulo: string; motivo: string }> = [];
       /** "Y avísame una semana antes": before what he has just said. */
       let last: Date | undefined;
-      for (const { titulo, cuando, repite, lista, urgente, notas } of cosas) {
+      for (const { titulo, cuando, repite, recurrencePattern, lista, urgente, notas } of cosas) {
         try {
           const repeats = rhythm(repite, cuando);
           // "cuando puedas" is his no-date pile, not a date to parse.
@@ -108,7 +120,7 @@ export const tareasTools: HelenTool[] = [
           // "todos los días" says how often, not when it starts.
           const when = cuando?.trim() && !noDate && !(repeats && !understandWhen(cuando, ctx)) ? moment(cuando, ctx, { about: titulo, from: /\b(?:antes|despues)$/.test(fold(cuando).trim()) ? last : undefined }) : null;
           last = when?.at ?? last;
-          items.push({ title: titulo, due: when?.at.toISOString() ?? null, allDay: when?.allDay, repeats, list: lista, priority: urgente ? 'high' : 'normal', notes: notas });
+          items.push({ title: titulo, due: when?.at.toISOString() ?? null, allDay: when?.allDay, repeats, recurrencePattern: pattern(recurrencePattern), list: lista, priority: urgente ? 'high' : 'normal', notes: notas });
         } catch (error) {
           if (!(error instanceof ToolError)) throw error;
           failed.push({ titulo, motivo: error.message });
@@ -193,7 +205,7 @@ export const tareasTools: HelenTool[] = [
   },
   {
     name: 'cambiar_tareas',
-    description: 'Cambia tareas o citas que ya existen: fecha, título, lista… Con «cambios», uno distinto por tarea en una llamada, por su ref.',
+    description: 'Cambia tareas/citas. «cambios»: uno por tarea, por ref.',
     status: 'Cambiándolo',
     parameters: {
       type: 'object',
@@ -201,13 +213,14 @@ export const tareasTools: HelenTool[] = [
         cuales: CUALES,
         cambios: {
           type: 'array', minItems: 1, maxItems: 30, description: 'Uno por tarea',
-          items: { type: 'object', description: '{cual, cuando?, sin_fecha?, titulo?, lista?, repite?, urgente?, notas?}', properties: { cual: { type: 'string' } }, required: ['cual'] },
+          items: { type: 'object', description: '{cual,cuando?,titulo?,lista?,repite?,recurrencePattern?,notas?}', properties: { cual: { type: 'string' } }, required: ['cual'] },
         },
         cuando: { type: 'string', description: 'Fecha nueva: «mejor el jueves», «una hora antes»' },
         sin_fecha: { type: 'boolean' },
         titulo: { type: 'string' },
         lista: { type: 'string' },
         repite: { type: 'string', enum: [...Object.keys(REPEATS), 'nunca'] },
+        recurrencePattern: PATTERN,
         urgente: { type: 'boolean' },
         notas: { type: 'string' },
       },
@@ -225,6 +238,7 @@ export const tareasTools: HelenTool[] = [
               ...(one.titulo ? { title: one.titulo } : {}),
               ...(one.lista ? { list: one.lista } : {}),
               ...(one.repite === 'nunca' ? { repeats: null } : one.repite || (one.cuando && repeatsIn(one.cuando)) ? { repeats: rhythm(one.repite, one.cuando) } : {}),
+              ...(one.recurrencePattern === undefined ? {} : { recurrencePattern: pattern(one.recurrencePattern) }),
               ...(one.urgente === undefined ? {} : { priority: one.urgente ? 'high' : 'normal' }),
               ...(one.notas ? { notes: one.notas } : {}),
               ...(one.sin_fecha ? { due: null } : {}),
@@ -240,7 +254,7 @@ export const tareasTools: HelenTool[] = [
         if (!changed.length) throw new ToolError(failed.map(({ cual, motivo }) => `«${cual}»: ${motivo}`).join(' '));
         return { result: { cambiado: changed.map((task) => tell(task, ctx)), ...(failed.length ? { sin_cambiar: failed } : {}) }, cards: [card('updated', changed)], ...(failed.length ? {} : { done: `Cambiado: ${short(changed, ctx)}.` }) };
       }
-      const { cuales, cuando, sin_fecha, titulo, lista, repite, urgente, notas } = args;
+      const { cuales, cuando, sin_fecha, titulo, lista, repite, recurrencePattern, urgente, notas } = args;
       if (!cuales?.length) throw new ToolError('Falta decir cuáles, o pasar «cambios» con una entrada por tarea.');
       const chosen = ctx.tasks.find(cuales);
       if (titulo && chosen.length > 1) throw new ToolError('Un título nuevo es para una sola tarea.');
@@ -249,6 +263,7 @@ export const tareasTools: HelenTool[] = [
         ...(titulo ? { title: titulo } : {}),
         ...(lista ? { list: lista } : {}),
         ...(repite === 'nunca' ? { repeats: null } : repite || (cuando && repeatsIn(cuando)) ? { repeats: rhythm(repite, cuando) } : {}),
+        ...(recurrencePattern === undefined ? {} : { recurrencePattern: pattern(recurrencePattern) }),
         ...(urgente === undefined ? {} : { priority: urgente ? 'high' : 'normal' }),
         ...(notas ? { notes: notas } : {}),
         ...(sin_fecha ? { due: null } : {}),

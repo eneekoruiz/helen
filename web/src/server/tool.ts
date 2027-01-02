@@ -117,6 +117,7 @@ export interface TaskInput {
   /** The day matters, the clock time does not. */
   allDay?: boolean;
   repeats?: Repeats | null;
+  recurrencePattern?: import('../lib/contract.ts').RecurrencePattern | null;
   priority?: TaskItem['priority'];
   notes?: string;
 }
