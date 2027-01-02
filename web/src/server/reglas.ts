@@ -465,5 +465,6 @@ export function reglasView(ctx: Around & Pick<ToolContext, 'timeZone'>): ReglasV
     face: faceFor({ ...LOOK, off: ctx.docs.read('settings', FACTORY).look?.off ?? [] }, { hour: wall(ctx.now, ctx.timeZone).hh, at: placeOfHim(him), ...(woke ? { awake: (ctx.now.getTime() - Date.parse(woke)) / MINUTE } : {}) }),
     hours: doc.hours ?? [],
     changes: (doc.changes ?? []).toReversed().slice(0, 30),
+    espejo: (() => { const pending = (doc.changes ?? []).filter((c) => c.status === 'pendiente'); const oldest = pending.map((c) => c.at).sort()[0] ?? null; return { pendientes: pending.length, mas_viejo: oldest, roto: Boolean(oldest && ctx.now.getTime() - Date.parse(oldest) > 48 * 3_600_000) }; })(),
   };
 }

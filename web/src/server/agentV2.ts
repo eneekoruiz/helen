@@ -128,6 +128,10 @@ export const agentV2Routes = {
   /** What Muse cannot do itself: Eneko's local life, read with its own scope. */
   localState: route(async (req: Request) => {
     const mine = await caller(req, 'local:read');
+    if (new URL(req.url).searchParams.get('breve') === '1') {
+      const view = reglasView(mine.ctx); const apple = appleMirrorView(mine.ctx);
+      return json({ ok: true, breve: true, equipo: equipoView(mine.ctx).personas.map(({ id, name }) => ({ id, name })), espejo: view.espejo ?? null, espejoApple: { on: apple.on, pending: apple.pending, mirrored: apple.mirrored, lastRun: apple.lastRun }, pendienteDeSuSi: readApprovals(mine.ctx, mine.key?.id).filter(({ status }) => status === 'pending').length, conversaciones: { esperan: sessionsView(mine.ctx).filter(({ state }) => state === 'esperando').length } });
+    }
     const food = readFood(mine.ctx.docs);
     const active = dietOn(food.diets, dayOf(mine.ctx.now, mine.ctx.timeZone));
     return json({

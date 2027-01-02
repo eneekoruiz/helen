@@ -65,9 +65,9 @@ const TOOLS: Record<string, Tool> = {
     title: 'Todo de un vistazo',
     description: 'Dónde está, si lleva mucho quieto, cómo están sus aparatos, qué conversaciones de IA esperan, qué te ha dejado Helen, quién avisa de cada cosa y cómo va su equipo. Empieza por aquí.',
     scope: 'local:read',
-    input: object(),
+    input: object({ breve: { type: 'boolean', description: 'Solo conteos, sin payloads' } }),
     reads: true,
-    run: (_, req) => v2.localState(to(req, '/api/agent/v2/local/state'), undefined),
+    run: ({ breve }, req) => v2.localState(to(req, `/api/agent/v2/local/state${breve ? '?breve=1' : ''}`), undefined),
   },
   conversaciones_ia: {
     title: 'Las conversaciones de sus IA',

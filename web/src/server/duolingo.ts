@@ -19,6 +19,8 @@ export interface DuolingoDoc {
   streakDay?: string;
   /** Day (his wall clock) whose daily task she already marked from the streak. */
   markedDay?: string;
+  /** Stable id of his daily Duolingo task, once found. */
+  taskId?: string;
   /** Why the last look did not settle it, in words he can act on. */
   problem?: string;
 }
@@ -101,6 +103,9 @@ export async function disconnectDuolingo(ctx: Context): Promise<ReturnType<typeo
 /** His pending daily Duolingo task for today, if his lists have one. */
 function todaysTask(ctx: Context) {
   const today = dayOf(ctx.now, ctx.timeZone);
+  const saved = ctx.docs.read('duolingo', NO_DUOLINGO).taskId;
+  const byId = saved ? ctx.tasks.all().find((task) => task.id === saved && !task.done) : undefined;
+  if (byId) return byId;
   return ctx.tasks
     .all()
     .filter((task) => !task.done && fold(task.title).includes('duolingo'))
@@ -123,7 +128,7 @@ async function markIfDone(ctx: Context, streak: Streak): Promise<boolean> {
     return false;
   }
   await ctx.tasks.setDone([task.id], true);
-  await ctx.docs.update('duolingo', NO_DUOLINGO, (doc) => ({ ...doc, markedDay: today, problem: undefined }));
+  await ctx.docs.update('duolingo', NO_DUOLINGO, (doc) => ({ ...doc, markedDay: today, taskId: task.id, problem: undefined }));
   return true;
 }
 

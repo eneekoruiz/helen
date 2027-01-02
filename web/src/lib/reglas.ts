@@ -235,4 +235,5 @@ export interface ReglasView {
   face: { who: string; why?: string };
   hours: PlaceHours[];
   changes: Change[];
+  espejo?: { pendientes: number; mas_viejo: string | null; roto: boolean };
 }
