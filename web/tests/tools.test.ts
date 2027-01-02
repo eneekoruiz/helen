@@ -133,6 +133,15 @@ test('recetas and comidas', async () => {
   assert.equal(world.doc('meals').meals.length, 1);
 });
 
+test('her own chat: his words run direct, work born inside without his order may ask (Eneko, 2027-01-01)', async () => {
+  new World();
+  const his = await run('memoria', { guardar: ['Le gusta el mar'] }, await open(NOW, 'hazlo, sin pedirme permiso otra vez'));
+  assert.equal(his.ask, undefined);
+  const aloneCtx = await open(); aloneCtx.others.read = true;
+  const alone = await run('memoria', { guardar: ['Le gusta la montaña'] }, aloneCtx);
+  assert.ok(alone.ask, 'sin orden suya sigue preguntando');
+});
+
 test('memoria: learns, corrects, forgets and refuses secrets', async () => {
   const world = new World();
   await run('memoria', { guardar: ['No le gusta el pescado', 'Su hermana se llama Ane'] });

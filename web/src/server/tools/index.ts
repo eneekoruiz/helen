@@ -168,12 +168,18 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
   if (secret) return secretCard(secret, ctx);
   // His permission levels (15) and the gentle stop (71), only where he set them. Looking is never asked.
   const looks = onlyLooks(tool, parsed.data);
-  // His chat confirmation is the approval: an outside agent with the write permission runs direct,
-  // past permission levels, tool asks and the supervisor's «preguntar» (its «denegar» still stops it).
+  // Criterion (Eneko, 2027-01-01 23:37 and 23:47): never needs_approval, neither from Muse nor from
+  // tu Helen's own chat, when he ordered or confirmed it — his chat confirmation is the approval and
+  // work must not stall half-done on a surprise button. So: an outside agent with the write permission
+  // runs direct, and so does her own chat in a turn that comes from his words (`ctx.said`). What still
+  // stops it, because he set it expressly himself: permission levels «nunca»/«consultando» and the
+  // gentle stop (levelGate, own chat only), the supervisor's «denegar», and secrets. Work born inside
+  // tu Helen with no order of his (no `said`: heartbeat, cron) keeps the old criterion and may ask.
   const direct = Boolean(ctx.agent && mayWrite(tool, parsed.data, ctx.agent));
+  const hisTurn = Boolean(!ctx.agent && ctx.said.trim());
   const gate = approved || direct || ctx.demo || tool.readOnly ? null : levelGate(ctx, tool.name, approved);
   if (gate && 'block' in gate) return failed(gate.block);
-  const detail = approved || direct || ctx.demo ? null : (tool.asks?.(parsed.data, ctx) ?? (gate && 'ask' in gate && !looks ? gate.ask : null));
+  const detail = approved || direct || ctx.demo ? null : ((hisTurn ? null : tool.asks?.(parsed.data, ctx)) ?? (gate && 'ask' in gate && !looks ? gate.ask : null));
   // The security supervisor (lote 10) reviews every action before it runs, approved ones too:
   // fixed rules first, the AI only for the doubtful. Demo has no data of his, so it is not reviewed.
   if (!ctx.demo) {
@@ -195,7 +201,7 @@ async function execute(tool: HelenTool, args: unknown, ctx: ToolContext, approve
       spendEuros: spendOf(kind, args),
     });
     if (verdict.decision === 'denegar') return failed(verdict.why);
-    if (verdict.decision === 'preguntar' && !detail && !approved && !direct)
+    if (verdict.decision === 'preguntar' && !detail && !approved && !direct && !hisTurn)
       return {
         result: { falta_su_si: verdict.why },
         ask: { question: '¿Lo hago?', detail: verdict.why, confirm: 'Sí, hazlo', cancel: 'No', run: { tool: tool.name, args: parsed.data } },
