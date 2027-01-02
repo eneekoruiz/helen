@@ -90,6 +90,18 @@ export async function syncJobs(
       if (!jobs.some((job) => job.id === id))
         jobs.push({ id, taskId: task.id, occurrence, title: cleanTitle(task.title), status: 'due', createdAt: at, updatedAt: at, attempts: 0 });
     }
+    // Occurrence already completed/rolled: close its job instead of leaving it due forever.
+    const dueIds = new Set(due.map(({ task, occurrence }) => jobIdOf(task.id, occurrence)));
+    const seenSinFecha = new Set<string>();
+    for (const job of jobs) {
+      if ((job.status === 'due' || job.status === 'claimed') && !dueIds.has(job.id)) {
+        job.status = 'done'; job.completedAt = at; job.result = job.result ?? 'Ocurrencia ya completada o rodada.'; delete job.leaseUntil; job.updatedAt = at;
+      } else if (job.status === 'due' && job.occurrence === 'sin-fecha') {
+        const key = job.title.trim().toLowerCase();
+        if (seenSinFecha.has(key)) { job.status = 'cancelled'; job.error = 'Duplicado sin fecha.'; job.updatedAt = at; }
+        else seenSinFecha.add(key);
+      }
+    }
     // A claimed job whose lease ran out goes back to due: a crashed worker must not strand it.
     for (const job of jobs)
       if (job.status === 'claimed' && job.leaseUntil && Date.parse(job.leaseUntil) <= now.getTime()) {

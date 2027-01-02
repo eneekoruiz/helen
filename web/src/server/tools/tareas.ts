@@ -193,6 +193,7 @@ export const tareasTools: HelenTool[] = [
         result: {
           tareas: page.map((task) => (breve ? { ref: refOf(task.id), titulo: task.title, ...(task.due ? { cuando: sayWhen(task.due, task.allDay, now, timeZone) } : {}) } : tell(task, ctx))),
           total: found.length,
+          por_secciones: Object.fromEntries([...new Set(found.map((task) => task.list))].map((list) => [list, found.filter((task) => task.list === list).length])),
           ...(desde + page.length < found.length ? { hay_mas: found.length - desde - page.length, siguiente_desde: desde + page.length } : {}),
           ...(events.length ? { citas: events.slice(0, 15).map((event) => ({ titulo: event.title, cuando: sayWhen(event.start, event.allDay, now, timeZone), ...(event.location ? { lugar: event.location } : {}) })) } : {}),
         },
