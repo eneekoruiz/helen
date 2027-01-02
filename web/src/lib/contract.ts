@@ -12,6 +12,8 @@ export type Channel = 'web' | 'telegram' | 'alexa' | 'siri' | 'cli' | 'cron' | '
 // ---------------------------------------------------------------- tasks and reminders (Recordatorios)
 
 export type Repeats = 'day' | 'week' | 'month' | 'year';
+/** Special rhythms his app understands: every N days, certain weekdays (0=Sunday), or seasonal. */
+export type RecurrencePattern = { type: 'interval'; days: number } | { type: 'weekdays'; days: number[] } | { type: 'seasonal'; summerDays: number; winterDays: number };
 
 export interface TaskItem {
   id: string;
@@ -26,6 +28,7 @@ export interface TaskItem {
   done: boolean;
   priority: 'high' | 'normal' | 'low';
   repeats?: Repeats | null;
+  recurrencePattern?: RecurrencePattern | null;
   notes?: string;
   overdue?: boolean;
 }

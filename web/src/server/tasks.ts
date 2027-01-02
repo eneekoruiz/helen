@@ -292,6 +292,7 @@ export class StoreTasks implements Tasks {
       done,
       priority: raw.priority === 'high' ? 'high' : raw.priority === 'low' ? 'low' : 'normal',
       ...(repeats ? { repeats } : {}),
+      ...(raw.recurrencePattern ? { recurrencePattern: raw.recurrencePattern } : {}),
       ...(notes ? { notes } : {}),
       ...(overdue ? { overdue } : {}),
     };
@@ -338,6 +339,7 @@ export class StoreTasks implements Tasks {
       // It may repeat only because of the section it is in.
       if (!patch.repeats && repeatsOf({ ...raw, ...out }, this.store.data)) out.sectionId = undefined;
     }
+    if (patch.recurrencePattern !== undefined) out.recurrencePattern = patch.recurrencePattern ?? undefined;
     if (patch.due !== undefined) {
       const due = patch.due ? new Date(patch.due) : null;
       out.dueDate = due ? (patch.allDay ? startOfDay(dayOf(due, this.timeZone), this.timeZone) : due).toISOString() : undefined;
